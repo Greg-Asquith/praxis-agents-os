@@ -278,18 +278,18 @@ async def test_share_rejections_are_uniform_and_access_audit_is_throttled(
     assert all(unknown_token not in row.endpoint for row in limiter_rows)
 
 
-async def test_share_management_requires_admin_but_member_can_edit_and_restore(
+async def test_member_can_share_edit_and_restore(
     db_session: AsyncSession,
     db_async_client: AsyncClient,
     local_storage_settings: None,
 ) -> None:
     headers, artifact, first_version_id, _session_token = await _seed(db_session)
-    denied = await db_async_client.post(
+    shared = await db_async_client.post(
         f"/api/v1/artifacts/{artifact.id}/shares",
         headers=headers,
         json={"expires_in_days": 7},
     )
-    assert denied.status_code == 403
+    assert shared.status_code == 201
 
     edited = await db_async_client.patch(
         f"/api/v1/artifacts/{artifact.id}",
@@ -363,7 +363,7 @@ async def test_share_lifetime_cap_listing_and_disabled_gate(
     assert disabled.json()["detail"] == "Artifact sharing is not enabled"
 
 
-async def test_read_only_members_cannot_edit_or_restore(
+async def test_read_only_members_cannot_share_edit_or_restore(
     db_session: AsyncSession,
     db_async_client: AsyncClient,
     local_storage_settings: None,
@@ -372,6 +372,12 @@ async def test_read_only_members_cannot_edit_or_restore(
         db_session,
         role=WorkspaceRole.READ_ONLY,
     )
+    shared = await db_async_client.post(
+        f"/api/v1/artifacts/{artifact.id}/shares",
+        headers=headers,
+        json={"expires_in_days": 7},
+    )
+    assert shared.status_code == 403
     edited = await db_async_client.patch(
         f"/api/v1/artifacts/{artifact.id}",
         headers=headers,

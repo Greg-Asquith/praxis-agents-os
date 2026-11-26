@@ -49,7 +49,7 @@ Legend: ✓ allowed, — denied. All non-_(enforced)_ cells are
 | Edit/delete own-scope (user/agent) memories _(enforced)_                                        | —         | ✓      | ✓     | ✓     |
 | Create artifacts via agents _(enforced)_                                                        | —         | ✓      | ✓     | ✓     |
 | Edit published platform Artifacts directly or through agents _(enforced)_                       | —         | ✓      | ✓     | ✓     |
-| Create/revoke artifact share links _(enforced)_                                                 | —         | —      | ✓     | ✓     |
+| Create/revoke artifact share links _(enforced)_                                                 | —         | ✓      | ✓     | ✓     |
 | View audit log _(enforced: MANAGER)_                                                            | —         | —      | ✓     | ✓     |
 | View and add to the Do Not Email list _(enforced: EDITOR)_                                      | —         | ✓      | ✓     | ✓     |
 | Remove an address from the Do Not Email list _(enforced: MANAGER)_                              | —         | —      | ✓     | ✓     |

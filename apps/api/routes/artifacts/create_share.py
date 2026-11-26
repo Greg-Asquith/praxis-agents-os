@@ -12,13 +12,13 @@ from core.dependencies import (
     AsyncDbSessionDep,
     CurrentUserDep,
     CurrentWorkspaceDep,
-    require_owner,
+    require_editor,
 )
 from core.settings import settings
 from services.artifacts import create_artifact_share
 from services.artifacts.schemas import ArtifactShareCreated, ArtifactShareCreateRequest
 
-router = APIRouter(dependencies=[Depends(require_owner)])
+router = APIRouter(dependencies=[Depends(require_editor)])
 
 
 @router.post("/{artifact_id}/shares", status_code=status.HTTP_201_CREATED)

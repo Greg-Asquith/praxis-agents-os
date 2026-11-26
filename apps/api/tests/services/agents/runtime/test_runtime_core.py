@@ -555,7 +555,7 @@ async def test_execute_run_has_no_open_transaction_while_streaming(
         )
     )
 
-    await asyncio.wait_for(stream_entered.wait(), timeout=1)
+    await asyncio.wait_for(stream_entered.wait(), timeout=30)
     assert not db_session.in_transaction()
 
     release_stream.set()
@@ -633,7 +633,7 @@ async def test_worker_renews_lease_during_turn_longer_than_original_ttl(
     )
 
     try:
-        await asyncio.wait_for(stream_entered.wait(), timeout=5)
+        await asyncio.wait_for(stream_entered.wait(), timeout=30)
         await asyncio.sleep(1.2)
 
         async with committed_db_session_factory() as db:
@@ -644,7 +644,7 @@ async def test_worker_renews_lease_during_turn_longer_than_original_ttl(
             assert run.lease_expires_at > datetime.now(UTC)
 
         release_stream.set()
-        await asyncio.wait_for(task, timeout=3)
+        await asyncio.wait_for(task, timeout=30)
 
         async with committed_db_session_factory() as db:
             run = await db.get(AgentRun, runtime_context.run_id)

@@ -11,11 +11,11 @@ from core.dependencies import (
     AsyncDbSessionDep,
     CurrentUserDep,
     CurrentWorkspaceDep,
-    require_owner,
+    require_editor,
 )
 from services.artifacts import revoke_artifact_share
 
-router = APIRouter(dependencies=[Depends(require_owner)])
+router = APIRouter(dependencies=[Depends(require_editor)])
 
 
 @router.delete("/{artifact_id}/shares/{share_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -7,11 +7,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path
 
-from core.dependencies import AsyncDbSessionDep, CurrentWorkspaceDep, require_owner
+from core.dependencies import AsyncDbSessionDep, CurrentWorkspaceDep, require_editor
 from services.artifacts import list_artifact_shares
 from services.artifacts.schemas import ArtifactShareListResponse
 
-router = APIRouter(dependencies=[Depends(require_owner)])
+router = APIRouter(dependencies=[Depends(require_editor)])
 
 
 @router.get("/{artifact_id}/shares")

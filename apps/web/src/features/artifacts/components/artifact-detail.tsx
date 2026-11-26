@@ -74,9 +74,7 @@ export function ArtifactDetail({
   const editableContent = artifact.can_edit ? selectedContent.content : null
   const canCopy =
     isPlatform && artifact.is_published && canEditWorkspace(workspace.current_user_role)
-  const canManageShares =
-    !isPlatform &&
-    (workspace.current_user_role === "owner" || workspace.current_user_role === "admin")
+  const canManageShares = !isPlatform && canEditWorkspace(workspace.current_user_role)
   const versionCount = artifact.versions.length
 
   async function handleOpen() {
