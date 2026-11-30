@@ -1,9 +1,11 @@
 // apps/web/src/features/usage/components/model-pricing-dialog.tsx
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { InfoIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { DataTable, type DataColumn, type DataTableTab } from "@/components/ui/data-table"
 import {
   Dialog,
   DialogContent,
@@ -12,17 +14,22 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { modelCatalogQueryOptions } from "@/features/models/api/list-model-catalog"
 import { useModelPricingQuery } from "@/features/usage/api/get-model-pricing"
-import { formatUsd } from "@/features/usage/format"
+import { modelPricingRows } from "@/features/usage/format"
 import type { ModelPricing } from "@/features/usage/types"
+
+const COLUMNS: DataColumn[] = [
+  { key: "model", kind: "text", label: "Model", width: 220 },
+  { key: "provider", kind: "text", label: "Provider", width: 140 },
+  { key: "input", kind: "currency", currencyCode: "USD", label: "Input" },
+  { key: "cache_read", kind: "currency", currencyCode: "USD", label: "Cache Read" },
+  { key: "cache_write", kind: "currency", currencyCode: "USD", label: "Cache Write" },
+  { key: "output", kind: "currency", currencyCode: "USD", label: "Output" },
+  { key: "model_id", kind: "id", label: "Model ID", hidden: true },
+]
+
+const ROW_NOUN = ["model", "models"] as const
 
 export function ModelPricingDialog() {
   const [open, setOpen] = useState(false)
@@ -32,13 +39,15 @@ export function ModelPricingDialog() {
     <Dialog open={open} onOpenChange={setOpen} disablePointerDismissal>
       <DialogTrigger render={<Button variant="outline" size="sm" />}>
         <InfoIcon data-icon="inline-start" />
-        Model pricing
+        Model Pricing
       </DialogTrigger>
-      <DialogContent className="flex h-[min(52rem,calc(100dvh-2rem))] min-h-0 flex-col gap-4 overflow-hidden sm:max-w-6xl">
+      <DialogContent className="flex h-[min(52rem,calc(100dvh-2rem))] min-h-0 flex-col gap-4 overflow-hidden sm:max-w-5xl">
         <DialogHeader className="shrink-0 pr-8">
-          <DialogTitle>Model pricing</DialogTitle>
+          <DialogTitle>Model Pricing</DialogTitle>
           <DialogDescription>
-            USD per million tokens. These rates estimate your AI usage costs.
+            USD per million tokens, used to estimate your AI usage costs.
+            {query.data ? ` Rates as of ${query.data.as_of}.` : null} Longer prompts and some
+            regions cost more.
           </DialogDescription>
         </DialogHeader>
         {query.isPending ? (
@@ -53,55 +62,46 @@ export function ModelPricingDialog() {
             </Button>
           </div>
         ) : (
-          <>
-            <p className="text-muted-foreground text-xs">
-              Rates effective on {query.data.as_of} (UTC).
-            </p>
-            <ModelPricingTable pricing={query.data} />
-          </>
+          <ModelPricingTable pricing={query.data} />
         )}
-        <p className="text-muted-foreground shrink-0 text-xs">
-          Past usage uses the rate effective on its usage date. Cache reads reuse saved input; cache
-          writes save input for reuse. Image output charges and provider-specific extras are
-          excluded from this table. Models without a known rate remain unpriced.
-        </p>
       </DialogContent>
     </Dialog>
   )
 }
 
 function ModelPricingTable({ pricing }: { pricing: ModelPricing }) {
+  // Without the catalogue the table still lists every rate, under raw model IDs.
+  const catalog = useQuery(modelCatalogQueryOptions())
+  const rows = useMemo(() => modelPricingRows(pricing, catalog.data), [catalog.data, pricing])
+  const tabs = useMemo<DataTableTab[]>(() => {
+    const providers = [...new Set(rows.map((row) => row.provider))]
+    return [
+      {
+        id: "available",
+        label: "Available Here",
+        match: (row) => row["available"] === true,
+        hideWhenEmpty: true,
+      },
+      { id: "all", label: "All Models", match: () => true },
+      ...providers.map((provider) => ({
+        id: `provider:${provider}`,
+        label: provider,
+        match: (row: Record<string, unknown>) => row["provider"] === provider,
+      })),
+    ]
+  }, [rows])
+
   return (
-    <div className="min-h-0 flex-1 overflow-hidden rounded-md border [&>[data-slot=table-container]]:h-full [&>[data-slot=table-container]]:overflow-auto">
-      <Table className="min-w-[44rem]" aria-label="Model token rates in USD per million tokens">
-        <TableHeader className="bg-popover sticky top-0">
-          <TableRow>
-            <TableHead>Model</TableHead>
-            <TableHead className="text-right">Input</TableHead>
-            <TableHead className="text-right">Cache read</TableHead>
-            <TableHead className="text-right">Cache write</TableHead>
-            <TableHead className="text-right">Output</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {pricing.models.map((price) => (
-            <TableRow key={`${price.provider}:${price.model}`}>
-              <TableCell>
-                <span className="font-medium">{price.model}</span>
-                <span className="text-muted-foreground block text-xs">{price.provider}</span>
-              </TableCell>
-              <TableCell className="text-right">{formatUsd(price.input_usd_per_mtok)}</TableCell>
-              <TableCell className="text-right">
-                {formatUsd(price.cache_read_usd_per_mtok)}
-              </TableCell>
-              <TableCell className="text-right">
-                {formatUsd(price.cache_write_usd_per_mtok)}
-              </TableCell>
-              <TableCell className="text-right">{formatUsd(price.output_usd_per_mtok)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+    <div className="min-h-0 flex-1 overflow-auto">
+      <DataTable
+        columns={COLUMNS}
+        exportFilename="model-pricing.csv"
+        rowDetails={false}
+        rowNoun={ROW_NOUN}
+        rows={rows}
+        searchable
+        tabs={tabs}
+      />
     </div>
   )
 }

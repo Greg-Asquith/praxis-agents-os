@@ -40,7 +40,8 @@ input tokens. The model and pricing checks took place on 19 November 2026.
 | `gpt-6.2-sol` | $2 | $0.10 | $2.50 | $10 |
 
 Above that threshold, input and cache rates double and output costs 1.5 times
-the base rate for the whole request. Usage estimates use base rates.
+the base rate for the whole request. Usage estimates apply these rates per
+request.
 Pydantic AI 2.71 supplies the reasoning profiles. Both models accept `low`
 through `max` and map disabled or minimal thinking to `low`. OpenAI returned
 both IDs to the configured account. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing)
@@ -67,7 +68,7 @@ Usage estimates use the Gemini API rates of $3 input, $0.15 cached input,
 and $15 output per million tokens. Implicit caching has no separate write
 charge on that API. Vertex regional rates are $3.30, $0.165, and $16.50,
 respectively. Vertex lists cache writes from 12 January 2027 at $3.75 globally
-and $4.125 regionally. Estimates apply the regional premium to agent runs on
+and $4.125 regionally. Estimates apply the regional premium to usage on
 Vertex `us` or `eu`, and the cache-write rate from 12 January 2027. See [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
 and [Vertex pricing](https://cloud.google.com/model-garden/pricing).
 
@@ -86,7 +87,7 @@ and Fable 5 remain selectable.
 Standard prices are $8 input, $0.20 cache read, $10 five-minute cache write,
 and $40 output per million tokens, effective from 9 November 2026. One-hour
 cache writes cost $16. Estimates use Claude API and Vertex `global` standard
-rates, plus 10% for agent runs on a Vertex location other than `global`.
+rates, plus 10% for usage on a Vertex location other than `global`.
 One-hour cache writes and fast-mode charges remain outside the estimates. Fast mode costs $16 input
 and $80 output per million tokens on the Claude API. Vertex fast-mode requests
 remain pending because the installed SDK suppresses the speed setting there.
@@ -123,7 +124,7 @@ Tool calls require Responses, which Praxis uses.
 
 For prompts up to 272,000 tokens, Terra costs $1 input, $0.05 cache read,
 $1.25 30-minute cache write, and $5 output per million tokens. Longer prompts
-use the same multipliers as GPT-6 Sol. Usage estimates use the base rates.
+use the same multipliers as GPT-6 Sol. Usage estimates apply them per request.
 
 Terra is an OpenAI **Standard** model listed after GPT-6 Luna, so Luna stays
 the Standard default. Terra accepts `none` to `max` reasoning efforts with
@@ -227,7 +228,7 @@ checked on 10 November 2026, list these standard prices in USD per million token
 
 Thinking tokens count as output. Implicit caching has no separate write
 charge. Usage estimates use Gemini API and Vertex `global` rates, plus 10%
-for agent runs on Vertex `us` or `eu`. Vertex promotional-credit
+for usage on Vertex `us` or `eu`. Vertex promotional-credit
 reconciliation remains pending. Flex, Priority, and
 grounding charges remain outside standard token estimates.
 
@@ -278,7 +279,7 @@ Standard token prices are USD per million tokens:
 Output rates include thinking tokens. Argon supports implicit caching only,
 with no separate cache-write charge. Vertex provides its introductory discount
 through credits against net spend. Usage estimates use Gemini API and Vertex
-`global` rates for both transports, plus 10% for agent runs on Vertex `us` or
+`global` rates for both transports, plus 10% for usage on Vertex `us` or
 `eu`. Billing-credit reconciliation is pending. Flex, Priority, and grounding charges remain outside these
 standard token estimates.
 

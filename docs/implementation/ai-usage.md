@@ -5,20 +5,24 @@ Backend paths are relative to `apps/api/`.
 
 ## Ledger and read boundaries
 
-In **AI Usage**, select **Model pricing** to view the token rates used for
-cost estimates. The modal loads `GET /usage/model-pricing` on demand under
-the same owner/admin permissions as other workspace usage reads. It shows
-the latest rate effective today in UTC for each model, directly from the
-API pricing catalogue, in USD per million input, cache read, cache write,
-and output tokens. Historical and future rates are excluded from this view;
-past usage retains its effective-dated estimates. Image output charges are
-outside the token table. The table scrolls within the modal and keeps its
-column headings visible. Click **Close** or press **Escape** to dismiss it.
+In **AI Usage**, select **Model Pricing** to view the token rates used for
+cost estimates. The dialog loads `GET /usage/model-pricing` on demand under
+the same owner/admin permissions as other workspace usage reads, and the
+model catalogue to name each model. It shows the latest standard rate
+effective today in UTC for each priced model, in USD per million input,
+cache read, cache write, and output tokens, in the shared data table: search,
+column sorting, and tabs for **Available Here** (the models this deployment
+offers, shown first and selected by default), **All Models**, and each
+provider. A rate of zero shows as a dash, and the hidden **Model ID** column
+keeps raw IDs searchable. Historical and future rates, long-context and
+regional premiums, and image output charges are outside the table; past
+usage keeps its effective-dated estimates.
 
 Standard rates apply from release for [GPT-6.2 Astra and Sol](model-providers.md#gpt-62-astra-and-sol)
 on 17 November 2026 and [Gemini 4 Neon](model-providers.md#gemini-4-neon)
-on 18 November 2026. OpenAI estimates use short-context input, cached input,
-30-minute cache writes, and output. Neon uses Gemini API implicit-cache rates. Historical GPT-5.6 Sol usage
+on 18 November 2026. OpenAI estimates use input, cached input,
+30-minute cache writes, and output, at the longer-prompt rates for requests
+over 272,000 tokens. Neon uses Gemini API implicit-cache rates. Historical GPT-5.6 Sol usage
 uses promotional rates from 21 August 2026. OpenAI lists 30 November 2026
 as the promotion end. The post-promotion estimate needs confirmation.
 See the [GPT-5.6 Sol model card](https://developers.openai.com/api/docs/models/gpt-5.6-sol).
@@ -27,7 +31,7 @@ Gemini 4 Argon rates apply from 13 October 2026: $2 input, $0.10 cached input,
 and $10 output per million tokens. From 1 December 2026, these rates become
 $4, $0.20, and $20. Thinking tokens count as output. Implicit caching has no
 separate cache-write charge, so that column shows zero. Both transports use
-the Gemini API and Vertex `global` rates, and agent runs on Vertex `us` or
+the Gemini API and Vertex `global` rates, and usage on Vertex `us` or
 `eu` add 10%. Billing-credit reconciliation is pending. See
 [Argon pricing and transport limits](model-providers.md#gemini-4-argon).
 
@@ -35,15 +39,16 @@ Gemini 4 Carbon rates apply from 10 November 2026: $2 input, $0.10 cached
 input, and $10 output per million tokens. From 1 December 2026, these become
 $4, $0.20, and $20. Thinking counts as output, and implicit caching has no
 separate write charge. Estimates use Gemini API and Vertex `global` rates,
-plus 10% for agent runs on Vertex `us` or `eu`. Vertex promotional-credit
+plus 10% for usage on Vertex `us` or `eu`. Vertex promotional-credit
 reconciliation remains pending.
 See [Carbon pricing and transport limits](model-providers.md#gemini-4-carbon).
 
 Claude Fable 5.2 rates apply from 9 November 2026: $8 input, $0.20 cache read,
 $10 five-minute cache write, and $40 output per million tokens. Estimates use
-Claude API and Vertex `global` standard rates. See
+Claude API and Vertex `global` standard rates, plus 10% on other Vertex
+locations. See
 [Fable pricing and transport limits](model-providers.md#claude-fable-52) for
-the one-hour cache rate, fast mode, and regional pricing limitations.
+the one-hour cache rate and fast mode.
 
 GPT-6 Sol, GPT-6 Luna, and Claude Opus 5.5 have base rates effective from
 22 September 2026. Claude Sonnet 5.5 rates apply from 28 September 2026 and
@@ -79,8 +84,7 @@ Two more details keys select a price the same way:
   one price list.
 
 Batch halving applies after the tier and region. A row without either key
-prices at the standard `global` rates, so rows recorded before the keys existed
-can be low for agents that carry long conversations. Agent runs and text model
+prices at the standard `global` rates. Agent runs and text model
 helpers record both keys: history summaries, conversation naming, progress
 reviews, knowledge base annotation, memory learning, native helper tools such
 as `ask_url` and classifiers, and video understanding. A memory learning batch

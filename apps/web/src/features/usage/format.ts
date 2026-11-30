@@ -1,6 +1,12 @@
 // apps/web/src/features/usage/format.ts
 
-import type { PricingCoverage, TokenCounts, UsageBreakdownRow } from "@/features/usage/types"
+import type {
+  ModelPricing,
+  PricingCoverage,
+  TokenCounts,
+  UsageBreakdownRow,
+} from "@/features/usage/types"
+import { titleCaseToken } from "@/lib/format"
 
 const INTEGER_FORMATTER = new Intl.NumberFormat(undefined, { notation: "compact" })
 const USD_FORMATTER = new Intl.NumberFormat("en-US", {
@@ -114,4 +120,64 @@ function emptyGroup(key: string, label: string) {
     pricing_coverage: coverage,
     pricedCost: 0,
   }
+}
+
+type CatalogName = { provider: string; model: string; display_name: string }
+
+// The parts of the model catalogue that name priced models.
+type CatalogNames = {
+  decision_models: CatalogName[]
+  models: CatalogName[]
+  providers: { provider: string; display_name: string }[]
+}
+
+export type ModelPricingRow = {
+  available: boolean
+  cache_read: number | null
+  cache_write: number | null
+  input: number | null
+  model: string
+  model_id: string
+  output: number | null
+  provider: string
+}
+
+/** Price rows named from the catalogue, models this deployment offers first; a zero rate is null. */
+export function modelPricingRows(
+  pricing: ModelPricing,
+  catalog: CatalogNames | undefined
+): ModelPricingRow[] {
+  const catalogNames = new Map(
+    [...(catalog?.models ?? []), ...(catalog?.decision_models ?? [])].map((entry) => [
+      `${entry.provider}:${entry.model}`,
+      entry.display_name,
+    ])
+  )
+  const providerNames = new Map(
+    (catalog?.providers ?? []).map((provider) => [provider.provider, provider.display_name])
+  )
+  const rows = pricing.models.map((price) => {
+    const name = catalogNames.get(`${price.provider}:${price.model}`)
+    return {
+      available: name !== undefined,
+      cache_read: rate(price.cache_read_usd_per_mtok),
+      cache_write: rate(price.cache_write_usd_per_mtok),
+      input: rate(price.input_usd_per_mtok),
+      model: name ?? price.model,
+      model_id: price.model,
+      output: rate(price.output_usd_per_mtok),
+      provider: providerNames.get(price.provider) ?? titleCaseToken(price.provider, price.provider),
+    }
+  })
+  return rows.sort(
+    (left, right) =>
+      Number(right.available) - Number(left.available) ||
+      left.provider.localeCompare(right.provider) ||
+      left.model.localeCompare(right.model, undefined, { numeric: true })
+  )
+}
+
+function rate(value: string) {
+  const numeric = Number(value)
+  return numeric === 0 ? null : numeric
 }

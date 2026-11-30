@@ -2,7 +2,12 @@
 
 import { describe, expect, it } from "vitest"
 
-import { formatShare, formatUsd, groupPurposeBreakdownRows } from "@/features/usage/format"
+import {
+  formatShare,
+  formatUsd,
+  groupPurposeBreakdownRows,
+  modelPricingRows,
+} from "@/features/usage/format"
 import type { UsageBreakdownRow } from "@/features/usage/types"
 
 describe("usage presentation", () => {
@@ -10,6 +15,37 @@ describe("usage presentation", () => {
     expect(formatUsd(null)).toBe("—")
     expect(formatUsd("12.5")).toBe("$12.50")
     expect(formatShare("0.125")).toBe("12.5%")
+  })
+
+  it("names priced models from the catalogue, lists offered ones first, and blanks zero rates", () => {
+    const price = (provider: string, model: string) => ({
+      provider,
+      model,
+      effective_from: "2026-01-01",
+      input_usd_per_mtok: "1",
+      cache_read_usd_per_mtok: "0.1",
+      cache_write_usd_per_mtok: "0",
+      output_usd_per_mtok: "5",
+    })
+    const catalog = {
+      providers: [{ provider: "openai", display_name: "OpenAI" }],
+      models: [{ provider: "openai", model: "gpt-6-luna", display_name: "GPT-6 Luna" }],
+      decision_models: [],
+    }
+
+    const rows = modelPricingRows(
+      {
+        as_of: "2026-11-30",
+        models: [price("anthropic", "claude-haiku-4-5"), price("openai", "gpt-6-luna")],
+      },
+      catalog
+    )
+
+    expect(rows.map((row) => [row.model, row.provider, row.available])).toEqual([
+      ["GPT-6 Luna", "OpenAI", true],
+      ["claude-haiku-4-5", "Anthropic", false],
+    ])
+    expect(rows[0]).toMatchObject({ cache_read: 0.1, cache_write: null })
   })
 
   it("groups purposes, sums only priced cost, and leaves fully unpriced groups unknown", () => {
