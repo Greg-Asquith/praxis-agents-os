@@ -148,10 +148,11 @@ The following contracts apply in this area:
   their helper-token costs; historical GPT Image 2 output estimates remain
   unchanged.
 - Runway bills in credits ($0.01 each) and reports each task's charge.
-  Runway image rows record one request with no tokens and the charge in
-  `details.billed_usd`; reads add the summed `billed_usd` to the bucket's
-  cost and count the row as a priced image generation. A refused task Runway
-  charged is recorded the same way. Any provider that reports its own charge
+  Runway image and video rows record one request with no tokens and the
+  charge in `details.billed_usd`; reads add the summed `billed_usd` to the
+  bucket's cost and count the row as a priced image or video generation. A
+  refused or failed task Runway charged is recorded the same way, and a
+  Runway video row without a reported charge counts as unmeasured. Any provider that reports its own charge
   can use the same detail.
 - Platform usage reads are confined to `services/ai_usage/platform_queries.py`,
   use the sanctioned maintenance session, and set each transaction read-only

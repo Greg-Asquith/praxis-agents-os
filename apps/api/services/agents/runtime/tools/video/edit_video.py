@@ -223,7 +223,7 @@ async def edit_video(
     if not instruction:
         raise ModelRetry("edit_video requires a non-empty instruction.")
     if len(instruction) > MAX_PROMPT_CHARS:
-        raise ModelRetry(f"instruction must be at most {MAX_PROMPT_CHARS} characters.")
+        raise ModelRetry(f"instruction must be at most {MAX_PROMPT_CHARS:,} characters.")
     entry, route = resolve_media_model(model, TASK)
     file, revision = await workspace_video(ctx, file_id, tool_name=TOOL_NAME)
 

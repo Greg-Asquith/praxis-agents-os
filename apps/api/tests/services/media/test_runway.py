@@ -1,6 +1,6 @@
 # apps/api/tests/services/media/test_runway.py
 
-"""Runway image tasks: what is sent, how refusals and charges are metered, and what is fetched."""
+"""Runway tasks: what is sent, how refusals and charges are metered, and what is fetched."""
 
 import base64
 import struct
@@ -18,6 +18,8 @@ from core.settings import settings
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.native import image_generation
 from services.media import runway
+from services.media.generation import VideoGenerationRequest, VideoReference
+from services.media.runway_video import RunwayVideoBackend
 from tests.support.openai_images import IMAGE_BYTES
 from tests.support.runway import OUTPUT_URL, TASK_ID, mock_runway, request_body, task
 
@@ -170,3 +172,28 @@ async def test_a_task_past_its_deadline_is_cancelled(monkeypatch: pytest.MonkeyP
             await client.wait(TASK_ID, timeout_seconds=5)
 
     assert [request.method for request in requests] == ["GET", "DELETE"]
+
+
+async def test_gen_4_5_sends_its_image_as_the_opening_frame(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"id": TASK_ID})
+
+    async with mock_runway(monkeypatch, respond) as requests:
+        await RunwayVideoBackend().start(
+            VideoGenerationRequest(
+                provider_model="gen4.5",
+                prompt="Push in on the bottle",
+                aspect_ratio="16:9",
+                resolution="720p",
+                duration_seconds=5,
+                references=(VideoReference("image", b"bottle", "image/png"),),
+            )
+        )
+
+    [request] = requests
+    assert request.url.path == "/v1/image_to_video"
+    assert request_body(request)["promptImage"] == [
+        {"uri": "data:image/png;base64,Ym90dGxl", "position": "first"}
+    ]

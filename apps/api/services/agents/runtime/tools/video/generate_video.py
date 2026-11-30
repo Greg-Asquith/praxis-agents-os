@@ -84,18 +84,25 @@ AspectRatio = Literal["9:16", "16:9"]
 Resolution = Literal["720p", "1080p", "4k"]
 
 
-def _model_labels() -> dict[str, str]:
-    labels = {}
+def _model_prices() -> dict[str, str]:
+    prices = {}
     for model in available_media_models(TASK):
         if route := available_route(model, TASK):
-            prices = [route.price_per_second(item) for item in model.limits.resolutions]
-            low, high = min(prices, default=route.price(TASK)), max(prices, default=0)
-            price = f"${low:.2f} to ${high:.2f} a second" if high > low else f"${low:.2f} a second"
-            labels[model.id] = f"{model.label} · {price} · {PROCESSED_IN[model.processing]}"
-    return labels
+            by_resolution = [route.price_per_second(item) for item in model.limits.resolutions]
+            low = min(by_resolution, default=route.price(TASK))
+            high = max(by_resolution, default=0)
+            prices[model.id] = (
+                f"${low:.2f} to ${high:.2f} a second" if high > low else f"${low:.2f} a second"
+            )
+    return prices
 
 
-_MODEL_LABELS = _model_labels()
+_MODEL_PRICES = _model_prices()
+_MODEL_LABELS = {
+    model.id: f"{model.label} · {_MODEL_PRICES[model.id]} · {PROCESSED_IN[model.processing]}"
+    for model in available_media_models(TASK)
+    if model.id in _MODEL_PRICES
+}
 
 
 def _task(images: object, clips: object) -> MediaTask:
@@ -188,9 +195,9 @@ class GenerateVideoOutput(BaseModel):
     label="Generate Video",
     code_eligible=False,
     description=(
-        "Generate one new video clip of 3 to 15 seconds, with sound, from a prompt and save it to "
+        "Generate one new video clip of 3 to 15 seconds, with sound on most models, from a prompt and save it to "
         "workspace Files. Use it for hook shots, B-roll, product shots, and transitions. Each "
-        "call costs money: about $0.07 a second at 720p, more at 1080p and 4K. Describe the "
+        "call costs money by the second, more at 1080p and 4K; see each model's price. Describe the "
         "shot, camera movement, lighting, and sound. To keep a product, person, or place "
         "looking like the person's own, pass workspace images as image_file_ids, clips of 3 "
         "seconds or less as reference_video_file_ids, or both, and say in the prompt how each is used, "
@@ -274,7 +281,13 @@ class GenerateVideoOutput(BaseModel):
 async def generate_video(
     ctx: RunContext[RuntimeDeps],
     prompt: Annotated[
-        str, Field(description="The shot to generate: subject, action, camera, light, and sound.")
+        str,
+        Field(
+            description=(
+                "The shot to generate: subject, action, camera, light, and sound. A detailed "
+                "brief is welcome, in prose or as JSON with a key for each part."
+            )
+        ),
     ],
     aspect_ratio: Annotated[
         AspectRatio | None,
@@ -313,7 +326,13 @@ async def generate_video(
         Annotated[str, Field(json_schema_extra={"enum": list(_MODEL_LABELS)})] | None,
         Field(
             description="Optional video model. Omit it unless the person named one. Available: "
-            + ("; ".join(f"{m.id} ({m.strengths})" for m in available_media_models(TASK)) or "none")
+            + (
+                "; ".join(
+                    f"{m.id} ({m.strengths}, {_MODEL_PRICES.get(m.id, 'unpriced')})"
+                    for m in available_media_models(TASK)
+                )
+                or "none"
+            )
         ),
     ] = None,
     name: Annotated[
@@ -329,7 +348,7 @@ async def generate_video(
     if not prompt:
         raise ModelRetry("generate_video requires a non-empty prompt.")
     if len(prompt) > MAX_PROMPT_CHARS:
-        raise ModelRetry(f"prompt must be at most {MAX_PROMPT_CHARS} characters.")
+        raise ModelRetry(f"prompt must be at most {MAX_PROMPT_CHARS:,} characters.")
     task = _task(image_file_ids, reference_video_file_ids)
     entry, route = resolve_media_model(model, task)
     request = VideoGenerationRequest(
@@ -405,6 +424,12 @@ def _estimate(
 
 def _check_limits(entry: MediaModel, request: VideoGenerationRequest) -> None:
     limits = entry.limits
+    if limits.max_prompt_chars is not None and len(request.prompt) > limits.max_prompt_chars:
+        raise ModelRetry(
+            f"{entry.label} takes prompts of up to {limits.max_prompt_chars:,} characters, and "
+            f"this one is {len(request.prompt):,}. Shorten it, keeping the subject, action, "
+            "camera, and light, or choose another model."
+        )
     if limits.aspect_ratios and request.aspect_ratio not in limits.aspect_ratios:
         raise ModelRetry(f"{entry.label} makes {', '.join(limits.aspect_ratios)} clips.")
     if limits.resolutions and request.resolution not in limits.resolutions:

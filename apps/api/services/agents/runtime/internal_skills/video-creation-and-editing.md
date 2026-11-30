@@ -193,17 +193,19 @@ the person names one.
 
 Use `generate_video` for a shot the footage doesn't have: an opening hook,
 B-roll over a talking head, a product shot, or a transition. It makes one
-clip of 3 to 15 seconds, with sound, and saves it to Files.
+clip of 3 to 15 seconds, with sound on most models, and saves it to Files.
 
 - Each call costs money and asks the person to approve it first, so agree
   the shot before you call. Make one clip, check it, then make the next.
 - Describe one shot: the subject and what it does, the camera's framing
-  and movement, the light, and the sound. Say "no text on screen" unless
+  and movement, the light, and the sound. A detailed brief helps; you can
+  write it as prose or as JSON with a key for each part. Gen-4.5 takes up
+  to 1,000 characters, so keep briefs for it short. Say "no text on screen" unless
   the person wants text; add text with `cut_video_clips` instead, where it
   stays sharp and editable.
 - Match the reel: 9:16 for Reels, Shorts, and TikTok, 16:9 for wide video.
-  Use 720p unless the person needs more; 1080p costs half as much again
-  and 4K three times as much, and they take longer.
+  Use 1080p unless the person needs more; 4K costs more and takes
+  longer, and not every model can use 4K.
 - Ask for the length the edit needs, usually 3 to 6 seconds for B-roll.
   Trim or join it with `cut_video_clips`.
 - Leave `model` out unless the person named one.

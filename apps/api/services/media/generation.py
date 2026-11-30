@@ -9,6 +9,7 @@ ID, and ``wait`` polls until the clip is ready. Neither step retries the paid re
 """
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Literal, Protocol
 
 from services.media.catalogue import MediaRoute
@@ -53,18 +54,24 @@ class GeneratedVideo:
     output_tokens: int
     # The provider's own summary of how it read the prompt; untrusted model text.
     thought_summary: str | None
+    # What the provider reports it charged, for providers that bill in their own units.
+    billed_usd: Decimal | None = None
 
 
 class VideoGenerationError(Exception):
     """A generation failure with a message safe to show an agent.
 
     ``refused`` marks a content policy refusal, which a revised prompt can fix.
+    ``billed_usd`` is what the provider reports it charged for the failed call.
     """
 
-    def __init__(self, message: str, *, refused: bool = False) -> None:
+    def __init__(
+        self, message: str, *, refused: bool = False, billed_usd: Decimal | None = None
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.refused = refused
+        self.billed_usd = billed_usd
 
 
 class ChainExpiredError(VideoGenerationError):
@@ -107,4 +114,8 @@ def video_backend(route: MediaRoute) -> VideoBackend:
         from services.media.omni import OmniBackend
 
         return OmniBackend()
+    if route == "runway":
+        from services.media.runway_video import RunwayVideoBackend
+
+        return RunwayVideoBackend()
     raise VideoGenerationError(f"Video generation through {route} isn't available.")

@@ -33,10 +33,13 @@ DATA_URI_MAX_CHARS = 5 * 1024 * 1024
 UPLOAD_MAX_BYTES = 200 * 1024 * 1024
 # Runway asks clients to poll no more than every 5 seconds.
 POLL_SECONDS = 5.0
+# Reads are free, so a wait rides out this many failed polls in a row before giving up.
+_MAX_POLL_FAILURES = 5
 _REQUEST_TIMEOUT = httpx2.Timeout(30.0, connect=10.0)
 _UPLOAD_TIMEOUT = httpx2.Timeout(300.0, connect=10.0)
 _DONE = frozenset({"SUCCEEDED", "FAILED", "CANCELLED"})
 _ERROR_DETAIL_CHARS = 300
+_UPLOAD_EXTENSIONS = {"image/jpeg": "jpg", "video/quicktime": "mov"}
 
 
 class RunwayError(Exception):
@@ -49,6 +52,13 @@ class RunwayError(Exception):
         super().__init__(message)
         self.message = message
         self.refused = refused
+
+
+class RunwayOutputTooLargeError(RunwayError):
+    """An output larger than the caller's cap; downloading it again won't help."""
+
+    def __init__(self) -> None:
+        super().__init__("Runway's output is larger than Files accepts.")
 
 
 @dataclass(frozen=True)
@@ -123,10 +133,18 @@ class RunwayClient:
     async def wait(self, task_id: str, *, timeout_seconds: float) -> RunwayTask:
         """Poll until the task finishes; cancel it and raise when the deadline passes."""
         deadline = time.monotonic() + timeout_seconds
+        failures = 0
         while True:
-            task = await self.get_task(task_id)
-            if task.done:
-                return task
+            try:
+                task = await self.get_task(task_id)
+            except RunwayError:
+                failures += 1
+                if failures >= _MAX_POLL_FAILURES:
+                    raise
+            else:
+                failures = 0
+                if task.done:
+                    return task
             if time.monotonic() + POLL_SECONDS > deadline:
                 await self.cancel(task_id)
                 raise RunwayError(
@@ -152,13 +170,13 @@ class RunwayClient:
                     raise RunwayError("Runway's output couldn't be downloaded. Try again.")
                 declared = response.headers.get("content-length")
                 if declared and declared.isdigit() and int(declared) > max_bytes:
-                    raise RunwayError("Runway's output is larger than Files accepts.")
+                    raise RunwayOutputTooLargeError()
                 chunks: list[bytes] = []
                 received = 0
                 async for chunk in response.aiter_bytes():
                     received += len(chunk)
                     if received > max_bytes:
-                        raise RunwayError("Runway's output is larger than Files accepts.")
+                        raise RunwayOutputTooLargeError()
                     chunks.append(chunk)
                 media_type = response.headers.get("content-type")
         except httpx2.TransportError as exc:
@@ -169,7 +187,7 @@ class RunwayClient:
         if len(content) > UPLOAD_MAX_BYTES:
             raise RunwayError("The file is larger than Runway accepts (200 MB).")
         # A generic name, so nothing about the workspace or File reaches Runway.
-        extension = media_type.split("/", 1)[-1].replace("jpeg", "jpg")
+        extension = _UPLOAD_EXTENSIONS.get(media_type, media_type.split("/", 1)[-1])
         slot = await self._request(
             "POST", "/v1/uploads", json={"filename": f"input.{extension}", "type": "ephemeral"}
         )

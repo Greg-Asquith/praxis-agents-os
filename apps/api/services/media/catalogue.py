@@ -55,6 +55,8 @@ class MediaLimits(_Record):
     """What a model accepts and produces; an empty tuple or None means not stated."""
 
     aspect_ratios: tuple[str, ...] = ()
+    # Below the tools' own prompt limit, for models that take shorter prompts.
+    max_prompt_chars: int | None = Field(default=None, ge=1)
     max_input_images: int | None = Field(default=None, ge=1)
     durations_seconds: tuple[int, ...] = ()
     resolutions: tuple[str, ...] = ()
@@ -80,6 +82,8 @@ class MediaModelRoute(_Record):
     usd_per_input_second: Decimal | None = Field(default=None, gt=0)
     # The provider's own value for each catalogue aspect ratio, for routes that take pixel sizes.
     ratios: dict[str, str] = Field(default_factory=dict)
+    # The same for video, by output resolution, since Runway's pixel size sets the resolution.
+    ratios_by_resolution: dict[str, dict[str, str]] = Field(default_factory=dict)
     # Fixed request settings the price assumes, such as a quality level.
     parameters: dict[str, str] = Field(default_factory=dict)
 
@@ -133,9 +137,21 @@ class MediaModel(_Record):
             by_resolution = route.usd_per_second_by_resolution
             if by_resolution and (unpriced := set(self.limits.resolutions) - set(by_resolution)):
                 raise ValueError(f"{self.id} has no price at {sorted(unpriced)}.")
-            if route.route == "runway" and set(route.ratios) != set(self.limits.aspect_ratios):
+            if route.route == "runway" and not self._runway_sizes_complete(route):
                 raise ValueError(f"{self.id} needs a Runway ratio for each of its aspect ratios.")
         return self
+
+    def _runway_sizes_complete(self, route: MediaModelRoute) -> bool:
+        """Whether a Runway route sizes every shape, and for video every resolution too."""
+        shapes = set(self.limits.aspect_ratios)
+        if IMAGE_TASKS & set(self.tasks) and set(route.ratios) != shapes:
+            return False
+        if not set(self.tasks) - IMAGE_TASKS:
+            return True
+        sizes = route.ratios_by_resolution
+        return set(sizes) == set(self.limits.resolutions) and all(
+            set(by_shape) == shapes for by_shape in sizes.values()
+        )
 
 
 class MediaCatalogue(_Record):

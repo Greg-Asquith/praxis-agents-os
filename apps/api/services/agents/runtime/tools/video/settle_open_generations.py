@@ -3,7 +3,7 @@
 """Settles a paid video call that its run left open, such as after a deploy or a cancel.
 
 Only a call whose run has finished is settled, so a resumed tool call waiting on the
-same clip is never raced. A clip Google finished is saved as the File the call would
+same clip is never raced. A clip the provider finished is saved as the File the call would
 have made and metered once; anything else is marked failed.
 """
 
@@ -37,13 +37,14 @@ from services.workspaces.utils import get_active_membership
 logger = logging.getLogger(__name__)
 
 OPEN_STATUSES = ("requested", "running")
-# Google keeps a finished interaction for at least a day; after that it is treated as lost.
+# Google keeps a finished interaction, and Runway a task's output link, for at least a day;
+# after that the clip is treated as lost.
 GIVE_UP_AFTER = timedelta(days=1)
 NOT_SENT = (
-    "The worker stopped before Google answered, so Google may have been asked and may "
+    "The worker stopped before the provider answered, so it may have been asked and may "
     "charge for the clip."
 )
-NOT_RETURNED = "Google never returned the clip."
+NOT_RETURNED = "The provider never returned the clip."
 MAX_PER_SWEEP = 50
 
 
@@ -85,14 +86,14 @@ async def settle_open_generation(db: AsyncSession, record_id: UUID) -> None:
         )
     except VideoGenerationError as exc:
         await settle_media_generation(db, record, "failed", error=exc.message)
-        await meter_clip(run, record, None)
+        await meter_clip(run, record, None, billed_usd=exc.billed_usd)
         return
     if video is None:
         if age > GIVE_UP_AFTER:
             await settle_media_generation(db, record, "failed", error=NOT_RETURNED)
             await meter_clip(run, record, None)
         else:
-            # Releases the lock; a later sweep asks Google again.
+            # Releases the lock; a later sweep asks the provider again.
             await db.commit()
         return
     await meter_clip(run, record, video)

@@ -171,3 +171,86 @@ usd_per_second_by_resolution = { "720p" = "0.0695", "1080p" = "0.1043", "4k" = "
 # An edit is also billed for the clip it changes, uploaded or chained: about 5,800
 # input tokens a second at $1.50 per million (measured on 1.1, 2026-10-01).
 usd_per_input_second = "0.0087"
+
+# Runway video models. Each pixel size sets both the shape and the resolution, and
+# Runway charges in credits at $0.01 each. https://docs.dev.runwayml.com/guides/pricing/
+
+[[models]]
+id = "kling-4"
+label = "Kling 4"
+tasks = ["text_to_video", "image_to_video"]
+lab = "Kuaishou"
+processing = "global"
+strengths = "lifelike people and motion with native sound at a lower price, keeps a product or person from up to 6 images"
+indemnified = false
+
+[models.limits]
+aspect_ratios = ["9:16", "16:9"]
+durations_seconds = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+resolutions = ["720p", "1080p"]
+max_input_images = 6
+native_audio = true
+
+[[models.routes]]
+route = "runway"
+model = "kling_4"
+# List price from 2026-12-01: 15.7 credits a second at 720p and 23.5 at 1080p, with sound.
+usd_per_second = "0.157"
+usd_per_second_by_resolution = { "720p" = "0.157", "1080p" = "0.235" }
+ratios_by_resolution = { "720p" = { "9:16" = "720:1280", "16:9" = "1280:720" }, "1080p" = { "9:16" = "1080:1920", "16:9" = "1920:1080" } }
+
+[[models]]
+id = "seedance-2.5"
+label = "Seedance 2.5"
+tasks = ["text_to_video", "image_to_video", "reference_to_video"]
+lab = "ByteDance"
+processing = "global"
+strengths = "top-ranked cinematic quality with native sound, follows reference images and clips closely, up to 4K"
+indemnified = false
+
+[models.limits]
+aspect_ratios = ["9:16", "16:9"]
+durations_seconds = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+resolutions = ["720p", "1080p", "4k"]
+max_input_images = 6
+# Runway takes reference clips of up to 30 seconds together.
+reference_clips_by_length = { "15" = 3 }
+max_reference_seconds = 10
+native_audio = true
+# Runway refuses a longer prompt.
+max_prompt_chars = 15000
+
+[[models.routes]]
+route = "runway"
+model = "seedance2_5"
+# 30 credits a second at 720p, 68 at 1080p, and 110 at 4K, with a minimum of 80 a clip.
+usd_per_second = "0.30"
+usd_per_second_by_resolution = { "720p" = "0.30", "1080p" = "0.68", "4k" = "1.10" }
+# Reference clips at 15 credits a second; Runway charges 34 at 1080p and 57 at 4K.
+usd_per_input_second = "0.15"
+ratios_by_resolution = { "720p" = { "9:16" = "720:1280", "16:9" = "1280:720" }, "1080p" = { "9:16" = "1080:1920", "16:9" = "1920:1080" }, "4k" = { "9:16" = "2160:3840", "16:9" = "3840:2160" } }
+
+[[models]]
+id = "gen-4.5"
+label = "Gen-4.5"
+tasks = ["text_to_video", "image_to_video"]
+lab = "Runway"
+processing = "global"
+strengths = "Runway's own model, precise camera moves from a prompt or an opening image, silent, up to 10 seconds"
+indemnified = false
+
+[models.limits]
+aspect_ratios = ["9:16", "16:9"]
+durations_seconds = [3, 4, 5, 6, 7, 8, 9, 10]
+resolutions = ["720p"]
+# Runway refuses a longer prompt.
+max_prompt_chars = 1000
+# The image is always the opening frame.
+max_input_images = 1
+
+[[models.routes]]
+route = "runway"
+model = "gen4.5"
+# 12 credits a second.
+usd_per_second = "0.12"
+ratios_by_resolution = { "720p" = { "9:16" = "720:1280", "16:9" = "1280:720" } }

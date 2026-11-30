@@ -653,7 +653,8 @@ a name clash) and linked by `file_folders.source_file_id`.
 `generate_video` (`runtime/tools/video/generate_video.py`) makes one clip of
 3 to 15 seconds, with sound, from a prompt. It asks for approval by default,
 because every call is paid; an owner can switch it to automatic. Its
-arguments are the prompt (up to 4,000 characters), `aspect_ratio` (`9:16`,
+arguments are the prompt (up to 20,000 characters, room for a detailed or
+JSON brief; a model can take less), `aspect_ratio` (`9:16`,
 the default, or `16:9`), `duration_seconds` (default 8), `resolution`
 (`720p`, the default, `1080p`, or `4k`), an optional catalogue `model`, and
 an optional File `name` and `folder`. The approval card shows the model that
@@ -679,20 +680,25 @@ becomes `reference_to_video` when it has clips and `image_to_video` when it
 has only images, so only models that list it can run. Each reference must be the workspace's own File of the right
 type, and a clip must be probed and short enough; a longer one gets a
 pointer to `cut_video_clips`. All of this is checked before the paid
-record is written. The references go to Google inline before the prompt,
-with no task set, so the model reads from the prompt how each is used. Each
+record is written. Omni takes the references inline before the prompt,
+with no task set, so the model reads from the prompt how each is used;
+Runway's handling is under [Runway](#runway). Each
 is audited as a File read (`video_generation_reference`), and the saved
 revision's provenance lists their revisions (`reference_revision_ids`).
 The approval card lists the references, and its estimate adds the reference
 clips' measured length at the route's `usd_per_input_second`, because Google
-bills them as input (about 5,800 tokens a second, measured live). Each
+and Runway bill them as input (Google at about 5,800 tokens a second,
+measured live). Each
 reference image is about 1,100 input tokens, about $0.002, so the estimate
 leaves images out.
 
 The model comes from the media catalogue (`services/media/models.toml`, see
 [native tools](native-tools.md#media-model-catalogue)): `DEFAULT_VIDEO_GENERATION_MODEL`
 (`omni-1.2-flash`) when the agent names none. Each model's limits (shapes,
-durations, resolutions) are checked before any call, and a route may price a
+durations, resolutions, and `max_prompt_chars`: 1,000 for Gen-4.5 and
+15,000 for Seedance 2.5) are
+checked before any call, and a prompt that's too long asks the agent to
+shorten it or choose another model, and a route may price a
 second by resolution (`usd_per_second_by_resolution`).
 
 Backends implement `VideoBackend` (`services/media/generation.py`), chosen by
@@ -716,9 +722,10 @@ steps, so the provider's ID is recorded between them:
 A call that finds its own row `saved` returns that File, and one that finds
 it `running` waits on the same provider ID, so a paid request is never sent
 twice for one tool call. A row left at `requested` means the worker stopped
-before Google answered; the call fails rather than pay again. A failed or
-timed-out wait marks the row `failed` and meters one request with unknown
-tokens, because Google may bill it. The usage event's ID is the row's ID, and
+before the provider answered; the call fails rather than pay again. A failed
+or timed-out wait marks the row `failed` and meters one request, with
+Runway's reported charge in `billed_usd` or, for Google, unknown tokens,
+because Google may bill it. The usage event's ID is the row's ID, and
 `record_ai_usage_durable` records an event with a fixed ID once, so a resumed
 call or the sweep never meters a call twice. The table has forced row-level
 security by workspace.
@@ -733,15 +740,16 @@ tool's timeout (1,020 s), the worker's `media_generations.sweep_open` job
 job per row, which runs in the workspace's tenant context
 (`runtime/tools/video/settle_open_generations.py`):
 
-- A `running` row is read from Google once (`VideoBackend.fetch`). A
+- A `running` row is read from its provider once (`VideoBackend.fetch`,
+  dispatched by the row's route). A
   finished clip is metered and saved as the File the call would have made,
   through the same `save_clip`, in the run's own context; the run's user
   must still be an active member, or the row fails with nothing saved.
-- A clip Google failed marks the row `failed` and meters one request with
-  unknown tokens. A clip still in progress, or a read that fails, waits for
+- A clip the provider failed marks the row `failed` and meters one request,
+  with Runway's charge or Google's unknown tokens. A clip still in progress, or a read that fails, waits for
   the next sweep, and after a day the row fails as never returned.
-- A `requested` row fails with "Google may have been asked", because
-  whether the request reached Google is unknown.
+- A `requested` row fails with "the provider may have been asked", because
+  whether the request reached it is unknown.
 
 Run recovery evidence lists each row still open when the run stopped as an
 uncertain `generate_video` or `edit_video` action with
@@ -754,8 +762,9 @@ ID, the task, a SHA-256 digest of the prompt or instruction, the shape,
 resolution, and length, and for an edit the revision it changed). It's set once, with the revision. Files reports `ai_generated` for a
 File whose current revision has provenance, and the Files table, the File
 details, and the generation row show **AI-Generated**. The result also
-returns the cost from the tokens Google reported, the model's own notes on
-the prompt as untrusted content, and a reminder to check the clip with
+returns the cost, from the tokens Google reported or the charge Runway
+reported, the model's own notes on
+the prompt as untrusted content (Omni only), and a reminder to check the clip with
 `ask_video`. While it runs, the row is a collapsed loading card with the
 stage, the clip's length, shape, and resolution, and how long it usually
 takes.
@@ -766,7 +775,7 @@ takes.
 by instruction and saves the result as the File's next revision, so the File
 stays in its folder and the person can restore the old version from Files.
 It asks for approval by default; an owner can switch it to automatic. Its
-arguments are the File, the `instruction` (up to 4,000 characters),
+arguments are the File, the `instruction` (up to 20,000 characters),
 `base_revision_id`, and an optional catalogue `model` (models with the
 `edit_video` task; `DEFAULT_VIDEO_GENERATION_MODEL` when the agent names
 none). The approval card shows the File, the full instruction (editable),
@@ -860,6 +869,33 @@ and video output plus thinking tokens as output, priced at the video rate.
 A refusal Google marks as safety or policy returns a retry asking for a
 revised prompt; other failures fail the call. Clips carry a C2PA manifest
 and Google's SynthID watermark.
+
+#### Runway
+
+`services/media/runway_video.py` serves the catalogue's Runway video models
+(`kling-4`, `seedance-2.5`, `gen-4.5`) through the Runway client described
+in [native tools](native-tools.md#runway). `start` submits one
+`/v1/text_to_video` task with `model`, `promptText`, `duration`, and
+`ratio`, the pixel size the route's `ratios_by_resolution` gives for the
+chosen resolution and shape. Reference images go as `references` and
+reference clips as `referenceVideos`, each as a data URI up to 5 MB or else
+an ephemeral upload. Gen-4.5 reads an image only as the opening frame, so
+its call goes to `/v1/image_to_video` with the image as `promptImage` at
+`position: "first"`, and the catalogue gives it one image. Kling 4 and
+Gen-4.5 list no `reference_to_video` task, so a call with reference clips
+is refused before the paid record.
+
+`wait` polls every 5 seconds and cancels the task when the 900 second wait
+passes. A tool call that's cancelled, or a worker that stops, leaves the
+task running, so the sweep can still save the clip Runway charged for;
+`fetch` reads the task once and returns nothing while it runs or when the
+read or the download fails, so a later sweep asks again. The clip is copied
+at once from Runway's output host, capped at the video size limit, and must
+be an MP4 (`ftyp` box, not QuickTime). Every finished task carries Runway's
+charge, success or failure, as `GeneratedVideo.billed_usd` or
+`VideoGenerationError.billed_usd`, which the tool meters as `billed_usd`
+and returns as the call's cost. Runway returns no notes on the prompt.
+Video editing through Runway (Aleph) is pending.
 
 ### Video skill and evals
 

@@ -54,7 +54,8 @@ from utils.validation import normalize_optional_text
 # A 4 second 4K clip took about two minutes, so a 15 second one can take several.
 GENERATION_WAIT_SECONDS = 900
 TOOL_TIMEOUT_SECONDS = GENERATION_WAIT_SECONDS + 120
-MAX_PROMPT_CHARS = 4000
+# Room for a detailed or JSON brief; models that take less set limits.max_prompt_chars.
+MAX_PROMPT_CHARS = 20_000
 _ACTIONS = {
     "text_to_video": "generate video",
     "image_to_video": "generate video from images",
@@ -178,11 +179,11 @@ async def start_generation(
 async def wait_for_clip(ctx: RunContext[RuntimeDeps], record: MediaGeneration) -> GeneratedVideo:
     """Polls the provider for the clip and meters the call, billed or not."""
     if not record.external_id:
-        # The worker stopped between the record and Google's answer; whether it was sent is unknown.
+        # The worker stopped between the record and the provider's answer; whether it was sent is unknown.
         await settle_media_generation(
-            ctx.deps.db, record, "failed", error="The worker stopped before Google answered."
+            ctx.deps.db, record, "failed", error="The worker stopped before the provider answered."
         )
-        raise ToolFailed("The video request may not have reached Google. Try again.")
+        raise ToolFailed("The video request may not have reached the provider. Try again.")
     try:
         video = await video_backend(record.route).wait(
             record.provider_model,
@@ -192,15 +193,26 @@ async def wait_for_clip(ctx: RunContext[RuntimeDeps], record: MediaGeneration) -
         )
     except VideoGenerationError as exc:
         await settle_media_generation(ctx.deps.db, record, "failed", error=exc.message)
-        await meter_clip(ctx.deps.run, record, None)
+        await meter_clip(ctx.deps.run, record, None, billed_usd=exc.billed_usd)
         raise agent_error(exc) from exc
     await meter_clip(ctx.deps.run, record, video)
     return video
 
 
-async def meter_clip(run: AgentRun, record: MediaGeneration, video: GeneratedVideo | None) -> None:
+async def meter_clip(
+    run: AgentRun,
+    record: MediaGeneration,
+    video: GeneratedVideo | None,
+    *,
+    billed_usd: Decimal | None = None,
+) -> None:
     """Meters the call once, keyed on its record, so a resumed call or the sweep can't add a
-    second; a failed clip may still be billed, so its tokens are unknown."""
+    second. A failed clip may still be billed, so it's unmeasured unless the provider
+    reported its charge."""
+    billed = video.billed_usd if video is not None else billed_usd
+    details = {"media_model": record.media_model, "media_generation_id": str(record.id)}
+    if billed is not None:
+        details["billed_usd"] = str(billed)
     await record_ai_usage_durable(
         AIUsageEventData(
             event_id=record.id,
@@ -212,9 +224,9 @@ async def meter_clip(run: AgentRun, record: MediaGeneration, video: GeneratedVid
             user_id=run.user_id,
             run_id=run.id,
             conversation_id=run.conversation_id,
-            details={"media_model": record.media_model, "media_generation_id": str(record.id)},
+            details=details,
             requests=1,
-            unmeasured_requests=1 if video is None else 0,
+            unmeasured_requests=1 if video is None and billed is None else 0,
             input_tokens=video.input_tokens if video else 0,
             output_tokens=video.output_tokens if video else 0,
         )
@@ -315,7 +327,9 @@ def agent_error(exc: VideoGenerationError) -> Exception:
 
 
 def clip_cost(record: MediaGeneration, video: GeneratedVideo) -> str | None:
-    """Returns the call's cost in US dollars from the tokens the provider reported."""
+    """Returns the call's cost in US dollars, as the provider charged or from its tokens."""
+    if video.billed_usd is not None:
+        return f"{video.billed_usd:.2f}"
     price = find_price(record.route, record.provider_model, datetime.now(UTC).date())
     if price is None:
         return None

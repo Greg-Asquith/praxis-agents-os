@@ -1,6 +1,6 @@
 # apps/api/tests/support/runway.py
 
-"""A recorded Runway API for tests: one image task that runs once, then succeeds."""
+"""A recorded Runway API for tests: one task that runs once, then succeeds."""
 
 import json
 from collections.abc import AsyncIterator, Callable
@@ -13,7 +13,7 @@ from pydantic import SecretStr
 
 from core.settings import settings
 from services.agents.runtime.tools.native import runway_images
-from services.media import runway
+from services.media import runway, runway_video
 from tests.support.openai_images import IMAGE_BYTES
 
 TASK_ID = "4c6f2d1e-8a1b-4c2d-9e3f-0a1b2c3d4e5f"
@@ -58,9 +58,7 @@ async def mock_runway(
 
     monkeypatch.setattr(settings, "RUNWAY_API_KEY", SecretStr("key_runway-test"))
     monkeypatch.setattr(runway, "POLL_SECONDS", 0.0)
-    monkeypatch.setattr(
-        runway_images,
-        "RunwayClient",
-        partial(runway.RunwayClient, transport=httpx.MockTransport(record)),
-    )
+    client = partial(runway.RunwayClient, transport=httpx.MockTransport(record))
+    monkeypatch.setattr(runway_images, "RunwayClient", client)
+    monkeypatch.setattr(runway_video, "RunwayClient", client)
     yield requests

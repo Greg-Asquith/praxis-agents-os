@@ -53,8 +53,20 @@ def both_routes_configured(monkeypatch: pytest.MonkeyPatch) -> None:
                 }
             ],
         },
+        {
+            "tasks": ["text_to_video"],
+            "limits": {"aspect_ratios": ["9:16", "16:9"], "resolutions": ["720p", "1080p"]},
+            "routes": [
+                {
+                    "route": "runway",
+                    "model": "test_runway_video",
+                    "usd_per_second": "0.10",
+                    "ratios_by_resolution": {"720p": {"9:16": "720:1280", "16:9": "1280:720"}},
+                }
+            ],
+        },
     ],
-    ids=["unknown task", "missing price", "runway ratio missing"],
+    ids=["unknown task", "missing price", "runway ratio missing", "runway resolution missing"],
 )
 def test_catalogue_refuses_an_unknown_task_a_missing_price_or_an_unmapped_ratio(
     bad: dict,

@@ -85,19 +85,22 @@ The following contracts apply in this area:
 optional `model`:
 an ID from the media catalogue, `apps/api/services/media/models.toml`. Each
 entry records the model's tasks, limits (aspect ratios, source images,
-durations, and resolutions), routes, upstream lab,
+durations, resolutions, and a prompt length where the model takes less than
+the tool), routes, upstream lab,
 processing location, a one-line `strengths`, and whether the vendor
 indemnifies output. Each route names the provider's own model ID, per task
 where it differs, and an estimated price per image or per second, optionally
 by output resolution, plus, for a video model that edits, a price a second
 for the input clip (`usd_per_input_second`). A Runway route also maps each
-of the model's aspect ratios to Runway's pixel size (`ratios`) and can fix
-request settings its price assumes (`parameters`, such as Ideogram's
-quality). Adding or
+of the model's aspect ratios to Runway's pixel size (`ratios`; for video,
+`ratios_by_resolution`, since the pixel size also sets the resolution) and
+can fix request settings its price assumes (`parameters`, such as
+Ideogram's quality). Adding or
 retiring a model is an edit to the file. `services/media/catalogue.py` loads
 and validates it once per process, so an unknown task, a missing price, a
 duplicate ID or route, a video route without a price for each resolution it
-lists, a Runway route without a size for each aspect ratio, or a `DEFAULT_IMAGE_GENERATION_MODEL` or `DEFAULT_VIDEO_GENERATION_MODEL`
+lists, a Runway route without a size for each aspect ratio (and, for video,
+each resolution), or a `DEFAULT_IMAGE_GENERATION_MODEL` or `DEFAULT_VIDEO_GENERATION_MODEL`
 that can't do its task fails startup.
 
 | ID | Route and provider model | Estimate | Processed |
@@ -109,11 +112,14 @@ that can't do its task fails startup.
 | `gen-4-image` | `runway`: `gen4_image` | $0.05 per 720p image | Globally (pending Runway's answer) |
 | `ideogram-4.5` | `runway`: `ideogram_4_5` | $0.08 per image at medium quality | Globally (pending Runway's answer) |
 | `omni-1.2-flash` | `google`: `gemini-omni-1.2-flash` | $0.07 a second at 720p, $0.10 at 1080p, $0.21 at 4K, and $0.009 a second of input clip for an edit (billed by token) | Globally |
+| `kling-4` | `runway`: `kling_4` | $0.157 a second at 720p, $0.235 at 1080p, with sound | Globally (pending Runway's answer) |
+| `seedance-2.5` | `runway`: `seedance2_5` | $0.30 a second at 720p, $0.68 at 1080p, $1.10 at 4K, plus $0.15 a second of reference clip | Globally (pending Runway's answer) |
+| `gen-4.5` | `runway`: `gen4.5` | $0.12 a second at 720p, silent | Globally (pending Runway's answer) |
 
 A model is available when one of its routes is configured: Google and OpenAI
 by their provider credentials, with Google on Vertex also needing a supported
-location, and Runway by `RUNWAY_API_KEY`. Runway serves images only; its
-video models are pending. Replicate routes are never available until its
+location, and Runway by `RUNWAY_API_KEY`. Runway serves images and video
+generation; video editing through Runway (Aleph) is pending. Replicate routes are never available until its
 backend lands. When two configured routes serve one model, the
 cheaper one is used, and equal prices go to the earlier route in
 `MEDIA_ROUTE_PREFERENCE` (Google, OpenAI, Runway, Replicate). The tool schema
@@ -202,7 +208,9 @@ output (`INTERNAL.BAD_OUTPUT.*`) asks the agent to revise the prompt; other
 failures are safe tool failures. Runway still charges some refusals, so the
 usage row takes whatever cost the task reports. The task ID is in the usage
 row and the generated File's audit details as `provider_task_id`. Runway's
-Model Router isn't used.
+Model Router isn't used. A wait rides out up to five failed polls in a row,
+since reads are free. Video generation through Runway is described in
+[video tools](video-tools.md#runway).
 
  rechecked
 at 2.68 on 2026-11-17, with no Runway, Replicate, or video adapter) is not
