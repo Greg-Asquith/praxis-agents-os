@@ -663,7 +663,7 @@ setting is editable. Under the settings it shows **Estimated Cost**, such as
 "About $0.56 · 8 s, Vertical, 720p", which follows the approver's edits: the
 display arguments carry each available model's price a second by resolution
 (`_prices`), and the card multiplies the chosen one by the length.
-`extend_video` is pending (plan 250 C3).
+`extend_video` is pending.
 
 A generation can draw on the workspace's own Files, from either list or
 both:
@@ -926,8 +926,12 @@ takes clips of 2 to 30 seconds at 30 frames a second or less, and costs 28
 credits a second with a 56 credit minimum, which a 2 second clip meets.
 
 `wait` polls every 5 seconds and cancels the task when the 900 second wait
-passes. A tool call that's cancelled, or a worker that stops, leaves the
-task running, so the sweep can still save the clip Runway charged for;
+passes. After five failed polls in a row it gives up without cancelling
+(`VideoGenerationError.still_running`): the tool fails, leaves the row
+`running`, meters nothing, and tells the agent the clip is saved to Files if
+it finishes. A tool call that's cancelled, or a worker that stops, also
+leaves the task running, so the sweep can still save the clip Runway charged
+for;
 `fetch` reads the task once and returns nothing while it runs or when the
 read or the download fails, so a later sweep asks again. The clip is copied
 at once from Runway's output host, capped at the video size limit, and must

@@ -11,6 +11,7 @@ which reads only from Runway's documented output host and stops at a byte cap.
 import asyncio
 import base64
 import contextlib
+import math
 import time
 from dataclasses import dataclass
 from decimal import Decimal
@@ -42,6 +43,11 @@ _ERROR_DETAIL_CHARS = 300
 _UPLOAD_EXTENSIONS = {"image/jpeg": "jpg", "video/quicktime": "mov"}
 
 
+_UNREACHABLE = "Runway couldn't be reached. Try again."
+MAY_HAVE_BEEN_SENT = (
+    "Runway didn't answer, so the request may have been accepted and may be charged. Tell "
+    "the person, and don't send it again until an admin has checked the Runway account."
+)
 INSUFFICIENT_CREDITS = (
     "Runway refused this request because this deployment's Runway account doesn't have "
     "enough credits, so nothing was made or charged. Runway sets aside credits for the "
@@ -64,6 +70,16 @@ class RunwayError(Exception):
         self.refused = refused
 
 
+class RunwayLostContactError(RunwayError):
+    """Polling gave up while the task may still be running, and charged."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Runway stopped answering while the request was running, so it may still finish "
+            "and be charged. Don't send it again."
+        )
+
+
 class RunwayOutputTooLargeError(RunwayError):
     """An output larger than the caller's cap; downloading it again won't help."""
 
@@ -77,7 +93,7 @@ class RunwayTask:
     status: str
     output: tuple[str, ...] = ()
     failure_code: str | None = None
-    credits: int | None = None
+    credits: Decimal | None = None
 
     @property
     def done(self) -> bool:
@@ -126,7 +142,7 @@ class RunwayClient:
 
     async def submit(self, path: str, body: dict[str, Any]) -> str:
         """Send one paid task request and return its task ID. Never retried."""
-        payload = await self._request("POST", path, json=body)
+        payload = await self._request("POST", path, paid=True, json=body)
         task_id = payload.get("id")
         if not isinstance(task_id, str) or not task_id:
             raise RunwayError("Runway accepted the request but returned no task.")
@@ -141,16 +157,19 @@ class RunwayClient:
             await self._request("DELETE", f"/v1/tasks/{task_id}")
 
     async def wait(self, task_id: str, *, timeout_seconds: float) -> RunwayTask:
-        """Poll until the task finishes; cancel it and raise when the deadline passes."""
+        """Poll until the task finishes; cancel it and raise when the deadline passes.
+
+        Raises ``RunwayLostContactError``, leaving the task running, when polls keep failing.
+        """
         deadline = time.monotonic() + timeout_seconds
         failures = 0
         while True:
             try:
                 task = await self.get_task(task_id)
-            except RunwayError:
+            except RunwayError as exc:
                 failures += 1
                 if failures >= _MAX_POLL_FAILURES:
-                    raise
+                    raise RunwayLostContactError() from exc
             else:
                 failures = 0
                 if task.done:
@@ -222,13 +241,18 @@ class RunwayClient:
             raise RunwayError("The upload to Runway failed. Try again.")
         return str(uri)
 
-    async def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+    async def _request(
+        self, method: str, path: str, *, paid: bool = False, **kwargs: Any
+    ) -> dict[str, Any]:
         try:
             response = await self._http.request(
                 method, f"{RUNWAY_API_URL}{path}", headers=self._headers, **kwargs
             )
+        except (httpx2.ConnectError, httpx2.ConnectTimeout) as exc:
+            raise RunwayError(_UNREACHABLE) from exc
         except httpx2.TransportError as exc:
-            raise RunwayError("Runway couldn't be reached. Try again.") from exc
+            # Past the connection, a paid request may have arrived before the failure.
+            raise RunwayError(MAY_HAVE_BEEN_SENT if paid else _UNREACHABLE) from exc
         if response.status_code == 204:
             return {}
         try:
@@ -258,7 +282,10 @@ def _task(payload: dict[str, Any]) -> RunwayTask:
         if isinstance(output, list)
         else (),
         failure_code=failure_code if isinstance(failure_code, str) else None,
-        credits=credits if type(credits) is int and credits >= 0 else None,
+        # type(), not isinstance, so a bool is never read as credits.
+        credits=Decimal(str(credits))
+        if type(credits) in (int, float) and math.isfinite(credits) and credits >= 0
+        else None,
     )
 
 

@@ -233,7 +233,7 @@ async def _open_paid_calls(
 ) -> list[tuple[tuple[str, str], str, str | None]]:
     """Returns paid media calls still open, with the estimate the approver saw.
 
-    Google may still finish or bill one; a sweep settles it once the run has stopped.
+    The provider may still finish or bill one; a sweep settles it once the run has stopped.
     """
     rows = await db.execute(
         select(

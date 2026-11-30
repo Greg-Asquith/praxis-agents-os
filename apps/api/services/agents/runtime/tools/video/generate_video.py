@@ -193,13 +193,14 @@ class GenerateVideoOutput(BaseModel):
     label="Generate Video",
     code_eligible=False,
     description=(
-        "Generate one new video clip of 3 to 15 seconds, with sound on most models, from a prompt and save it to "
-        "workspace Files. Use it for hook shots, B-roll, product shots, and transitions. Each "
-        "call costs money by the second, more at 1080p and 4K; see each model's price. Describe the "
-        "shot, camera movement, lighting, and sound. To keep a product, person, or place "
-        "looking like the person's own, pass workspace images as image_file_ids, clips of 3 "
-        "seconds or less as reference_video_file_ids, or both, and say in the prompt how each is used, "
-        "such as the opening frame or the product to show. It takes one to several minutes. "
+        "Generate one new video clip of 3 to 15 seconds, with sound on most models, from a "
+        "prompt and save it to workspace Files. Use it for hook shots, B-roll, product shots, "
+        "and transitions. Each call costs money by the second, more at 1080p and 4K; see each "
+        "model's price. Describe the shot, camera movement, lighting, and sound. To keep a "
+        "product, person, or place looking like the person's own, pass workspace images as "
+        "image_file_ids, short clips as reference_video_file_ids, or both, and say in the "
+        "prompt how each is used, such as the opening frame or the product to show. It takes "
+        "one to several minutes. "
         "The UI plays the saved clip; don't link to it."
     ),
     effect=TOOL_EFFECT_WRITE,
@@ -314,8 +315,9 @@ async def generate_video(
         Field(
             max_length=3,
             description=(
-                "Optional workspace clips of 3 seconds or less whose subject, motion, or style "
-                "to follow. Up to three for a clip of 10 seconds or less, one for a longer clip. "
+                "Optional short workspace clips whose subject, motion, or style to follow. Each "
+                "model that takes them has its own limits; Omni takes clips of 3 seconds or "
+                "less, up to three for a clip of 10 seconds or less and one for a longer clip. "
                 "Their sound is ignored."
             ),
         ),

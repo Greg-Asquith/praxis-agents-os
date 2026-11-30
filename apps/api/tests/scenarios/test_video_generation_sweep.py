@@ -4,6 +4,7 @@
 metered once, anything else fails, and a live run's call is left to the run."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, update
@@ -13,13 +14,16 @@ from core.settings import settings
 from models.agent_run import AgentRun
 from models.ai_usage_event import AIUsageEvent
 from models.files import File, FileRevision
+from models.jobs import Job
 from models.media_generation import MediaGeneration
 from services.agent_runs.build_family_recovery_evidence import build_family_recovery_evidence
 from services.agents.runtime.tools.video.generation import meter_clip
-from services.agents.runtime.tools.video.settle_open_generations import (
-    NOT_SENT,
-    find_open_generations,
-    settle_open_generation,
+from services.agents.runtime.tools.video.settle_open_generations import NOT_SENT
+from services.jobs.handlers.sweep_open_media_generations import (
+    SETTLE_MEDIA_GENERATION_KIND,
+    SWEEP_OPEN_MEDIA_GENERATIONS_KIND,
+    settle_media_generation_job,
+    sweep_open_media_generations,
 )
 from tests.support.scenario import build_scenario_agent
 from tests.support.storage import reset_storage_provider_cache
@@ -81,13 +85,21 @@ async def _set_run_status(db_session_factory, context, status: str) -> None:
 
 
 async def _sweep(db_session_factory, context) -> None:
-    """Runs the sweep's two jobs: find as maintenance, then settle in the workspace."""
+    """Runs the sweep's two jobs: find and queue as maintenance, then settle in the workspace."""
     async with db_session_factory() as db:
-        found = await find_open_generations(db)
-    for record_id, workspace_id, user_id in found:
+        await sweep_open_media_generations(
+            db, Job(id=uuid4(), kind=SWEEP_OPEN_MEDIA_GENERATIONS_KIND)
+        )
+        queued = (
+            await db.scalars(select(Job).where(Job.kind == SETTLE_MEDIA_GENERATION_KIND))
+        ).all()
+        await db.commit()
+    for job in queued:
         async with db_session_factory() as db:
-            await set_session_tenant_context(db, workspace_id=workspace_id, user_id=user_id)
-            await settle_open_generation(db, record_id)
+            await set_session_tenant_context(
+                db, workspace_id=job.workspace_id, user_id=context.user_id
+            )
+            await settle_media_generation_job(db, job)
 
 
 async def test_a_finished_clip_is_saved_as_the_call_would_have_and_metered_once(

@@ -3,10 +3,11 @@
 """Video generation and editing through Runway's tasks, for the catalogue's models on the
 Runway route.
 
-``start`` or ``start_edit`` sends one task and returns its ID, which the tool commits before ``wait`` polls.
-A wait the tool call abandons leaves the task running, so the open-record sweep can still
-save the clip it paid for; only a task past the deadline is cancelled. Clips come back as
-signed links, copied at once, and each call reports what Runway charged.
+``start`` or ``start_edit`` sends one task and returns its ID, which the tool commits before
+``wait`` polls. A wait the tool call abandons, or one that loses Runway, leaves the task
+running, so the open-record sweep can still save the clip it paid for; only a task past the
+deadline is cancelled. Clips come back as signed links, copied at once, and each call reports
+what Runway charged.
 """
 
 from services.media.catalogue import MediaModelRoute, media_catalogue
@@ -20,6 +21,7 @@ from services.media.generation import (
 from services.media.runway import (
     RunwayClient,
     RunwayError,
+    RunwayLostContactError,
     RunwayOutputTooLargeError,
     RunwayTask,
     task_failure,
@@ -109,7 +111,9 @@ class RunwayVideoBackend:
             try:
                 task = await client.wait(external_id, timeout_seconds=timeout_seconds)
             except RunwayError as exc:
-                raise VideoGenerationError(exc.message) from exc
+                raise VideoGenerationError(
+                    exc.message, still_running=isinstance(exc, RunwayLostContactError)
+                ) from exc
             try:
                 return await _clip(client, task, max_bytes=max_bytes)
             except RunwayError as exc:

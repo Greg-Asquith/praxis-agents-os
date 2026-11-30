@@ -156,6 +156,28 @@ async def test_a_refused_runway_clip_saves_nothing_and_meters_the_charge_runway_
     assert usage.details.get("unmeasured_requests", 0) == 0
 
 
+async def test_a_clip_runway_stops_answering_for_stays_open_for_the_sweep(
+    db_session_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handler = _runway(*[httpx.Response(502, json={"error": "Bad gateway"})] * 5)
+
+    context = await _context(db_session_factory)
+    result, requests = await _run(db_session_factory, monkeypatch, context, handler)
+
+    [returned] = result.tool_returns("generate_video")
+    assert returned["outcome"] == "failed"
+    # The task is still running and charged, so it's neither cancelled nor written off.
+    assert "DELETE" not in [request.method for request in requests]
+    async with db_session_factory() as db:
+        await set_session_tenant_context(
+            db, workspace_id=context.workspace_id, user_id=context.user_id
+        )
+        [record] = (await db.scalars(select(MediaGeneration))).all()
+        assert (record.status, record.external_id) == ("running", TASK_ID)
+        metered = select(AIUsageEvent.id).where(AIUsageEvent.purpose == "video_generation")
+        assert (await db.scalars(metered)).all() == []
+
+
 async def test_a_prompt_too_long_for_gen_4_5_is_refused_free_and_the_agent_shortens_it(
     db_session_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

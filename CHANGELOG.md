@@ -78,6 +78,24 @@ minor release. Patch releases contain backward-compatible fixes only.
   recipient. The check runs when the email is sent, so an address added
   after approval is still refused. An entry also covers a plus-tag version
   of the address and, for Gmail, versions with different dots.
+- More image and video models through Runway: set `RUNWAY_API_KEY` and
+  agents can use Seedream 5.5, Gen-4 Image, and Ideogram 4.5 in
+  `generate_image` and `edit_image`, Kling 4, Seedance 2.5, and Gen-4.5 in
+  `generate_video`, and Aleph 2.0, Kling 4, and Seedance 2.5 in
+  `edit_video`, each billed to your own Runway account. The model list gives
+  each model's price, best use, and limits, and usage records what Runway
+  charged. Results are copied to Files at once, only from Runway's
+  documented output host. On GCP, bind the key as a runtime secret; see the
+  deployment guide.
+- Show an edit what the result should look like: `edit_video` takes up to
+  five guide images (`image_file_ids`, with `image_seconds` for when each
+  applies) on models that support them, such as Aleph 2.0, for product
+  swaps and exact looks.
+- A paid video is never left unsettled. If a deploy, crash, or cancel stops
+  a `generate_video` or `edit_video` call while its clip is being made, a
+  background job saves the finished clip to Files and records its cost
+  once, or marks the call failed. The run's alert lists the call with what
+  it may have cost.
 - Generate a shot that looks like the person's own product, place, or
   presenter: `generate_video` takes up to six workspace images
   (`image_file_ids`) and up to three clips of 3 seconds or less
@@ -627,6 +645,18 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Editors can create, list, and revoke artifact share links. These needed
+  an admin or owner before.
+- Long conversations are trimmed by size as well as by turn count. Before
+  each model request the runtime estimates the history's tokens and drops
+  the oldest turns once they pass `AGENT_HISTORY_CONTEXT_FRACTION` of the
+  model's context window, now 0.75 by default (was 0.6). If a provider
+  still rejects a request as too long, the run retries with a shorter
+  history instead of failing.
+- An `edit_video` edit whose File changed while the provider worked is
+  saved as a new File, where it used to be lost after it was paid for.
+- New clips from `generate_video` and `cut_video_clips` appear in Files as
+  soon as the reply finishes, without a refresh.
 - The helper-model page reader is renamed to `ask_url(url, question,
   provider, model)`. It answers a question about one page and returns
   `answer` in place of `content`; `model_provider` is renamed to `provider`.
@@ -843,6 +873,12 @@ minor release. Patch releases contain backward-compatible fixes only.
   (`xn--`) form; list it in that form.
 - A web fetch drops any cookie a site sets before it follows a redirect, so
   a cookie can't reach a second site at the same address.
+- A worksheet with a document type declaration is refused when its cells
+  are counted, as the other spreadsheet readers already did. This keeps an
+  uploaded `.xlsx` away from a slow path in the XML parser bundled with
+  Python (CVE-2026-137992), which has no fixed release yet.
+- hono, used only by development tooling, is on 4.13.20
+  (CVE-2026-137483 to CVE-2026-137486). No production bundle includes it.
 - pytest, used only by the test images of the data science service, the
   media renderer, and the isolation driver, is on 9.1.1, which fixes its
   temporary directory handling (CVE-2025-71176). No production image

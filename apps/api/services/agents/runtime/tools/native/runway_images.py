@@ -34,10 +34,6 @@ async def run_runway_image(
     usage_details: Mapping[str, str],
 ) -> BinaryImage:
     """Run one Runway image task and return its image, tagged with the task ID."""
-    if action not in {"generate", "edit"}:
-        raise ModelRetry("Runway supports image generation and editing only.")
-    if action == "edit" and not input_media:
-        raise ModelRetry("Image editing requires an input image.")
     if any(media.media_type not in _RUNWAY_IMAGE_TYPES for media in input_media):
         raise ModelRetry("Runway accepts PNG, JPEG, and WebP images. Convert the source image.")
     details: dict[str, str] = {"action": action, "image_model": route.model, **usage_details}

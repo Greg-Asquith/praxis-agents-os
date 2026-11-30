@@ -222,7 +222,7 @@ def media_route_configured(route: MediaRoute, provider_model: str) -> bool:
     """Return whether this deployment can call one provider model on its route."""
     if route == "runway":
         return settings.RUNWAY_API_KEY is not None
-    # Replicate (354) has no backend yet.
+    # Replicate has no backend yet.
     if route not in ("google", "openai") or not is_provider_configured(route):
         return False
     if route == PROVIDER_GOOGLE and settings.GOOGLE_VERTEX_AI:

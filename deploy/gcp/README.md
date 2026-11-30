@@ -323,11 +323,12 @@ Bootstrap still creates the secret from the binding, but with
 `pagespeedonline.googleapis.com` and `apikeys.googleapis.com` first. With the
 binding present, the API doesn't start until the secret has a version.
 
-#### Optional: Offer Runway's image models
+#### Optional: Offer Runway's image and video models
 
-With a Runway API key, agents can generate and edit images with the models
-Runway sells, such as Seedream 5.5, Gen-4 Image, and Ideogram 4.5, billed to
-the Runway account. To turn it on, do the following:
+With a Runway API key, agents can generate and edit images and video with
+the models Runway sells, such as Seedream 5.5, Ideogram 4.5, Kling 4,
+Seedance 2.5, and Aleph 2.0, billed to the Runway account. To turn it on, do
+the following:
 
 1. In the environment file, append
    `RUNWAY_API_KEY=praxis-runway-api-key` to `RUNTIME_SECRET_BINDINGS`.

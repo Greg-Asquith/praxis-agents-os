@@ -171,7 +171,7 @@ def _count_cells(archive: zipfile.ZipFile, part: str, limit: int) -> int:
     from defusedxml.ElementTree import DefusedXMLParser
 
     counter = _CellCounter()
-    parser = DefusedXMLParser(target=counter)
+    parser = DefusedXMLParser(target=counter, forbid_dtd=True)
     try:
         with archive.open(part) as stream:
             while counter.count <= limit and (chunk := stream.read(_CHUNK_BYTES)):

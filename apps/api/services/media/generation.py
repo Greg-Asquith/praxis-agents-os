@@ -72,15 +72,22 @@ class VideoGenerationError(Exception):
 
     ``refused`` marks a content policy refusal, which a revised prompt can fix.
     ``billed_usd`` is what the provider reports it charged for the failed call.
+    ``still_running`` marks a wait that lost the provider while the call may still finish.
     """
 
     def __init__(
-        self, message: str, *, refused: bool = False, billed_usd: Decimal | None = None
+        self,
+        message: str,
+        *,
+        refused: bool = False,
+        billed_usd: Decimal | None = None,
+        still_running: bool = False,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.refused = refused
         self.billed_usd = billed_usd
+        self.still_running = still_running
 
 
 class ChainExpiredError(VideoGenerationError):

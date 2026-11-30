@@ -159,6 +159,15 @@ async def test_an_output_past_the_size_cap_is_refused_while_streaming() -> None:
             await client.download(OUTPUT_URL, max_bytes=1000)
 
 
+async def test_a_paid_request_that_times_out_after_connecting_isnt_called_unsent() -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("no answer", request=request)
+
+    async with runway.RunwayClient(transport=httpx.MockTransport(respond)) as client:
+        with pytest.raises(runway.RunwayError, match="may have been accepted"):
+            await client.submit("/v1/text_to_video", {"model": "kling_4"})
+
+
 async def test_a_task_past_its_deadline_is_cancelled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(runway, "POLL_SECONDS", 10.0)
     requests: list[httpx.Request] = []

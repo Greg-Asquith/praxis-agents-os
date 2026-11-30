@@ -74,7 +74,7 @@ task_models = { edit_image = "gpt-image-2.5-sunburst" }
 usd_per_image = "0.01317"
 
 # Runway resells the models below. Where Runway sends inputs and how long it keeps
-# them are open questions for Runway (plan 353 step 0), so each says "global".
+# them are open questions for Runway, so each says "global".
 
 [[models]]
 id = "seedream-5.5"

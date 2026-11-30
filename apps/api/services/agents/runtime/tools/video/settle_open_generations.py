@@ -48,11 +48,11 @@ NOT_RETURNED = "The provider never returned the clip."
 MAX_PER_SWEEP = 50
 
 
-async def find_open_generations(db: AsyncSession) -> list[tuple[UUID, UUID, UUID]]:
-    """Returns (record, workspace, user) for open calls whose run finished a while ago."""
+async def find_open_generations(db: AsyncSession) -> list[tuple[UUID, UUID]]:
+    """Returns (record, workspace) for open calls whose run finished a while ago."""
     cutoff = datetime.now(UTC) - timedelta(seconds=TOOL_TIMEOUT_SECONDS)
     rows = await db.execute(
-        select(MediaGeneration.id, MediaGeneration.workspace_id, AgentRun.user_id)
+        select(MediaGeneration.id, MediaGeneration.workspace_id)
         .join(AgentRun, AgentRun.id == MediaGeneration.run_id)
         .where(
             MediaGeneration.status.in_(OPEN_STATUSES),
@@ -62,7 +62,7 @@ async def find_open_generations(db: AsyncSession) -> list[tuple[UUID, UUID, UUID
         .order_by(MediaGeneration.updated_at)
         .limit(MAX_PER_SWEEP)
     )
-    return [(record_id, workspace_id, user_id) for record_id, workspace_id, user_id in rows]
+    return [(record_id, workspace_id) for record_id, workspace_id in rows]
 
 
 async def settle_open_generation(db: AsyncSession, record_id: UUID) -> None:

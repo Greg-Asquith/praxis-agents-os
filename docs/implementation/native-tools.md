@@ -123,7 +123,7 @@ that can't do its task fails startup.
 A model is available when one of its routes is configured: Google and OpenAI
 by their provider credentials, with Google on Vertex also needing a supported
 location, and Runway by `RUNWAY_API_KEY`. Runway serves images, video
-generation, and video editing with Aleph. Replicate routes are never available until its
+generation, and video editing. Replicate routes are never available until its
 backend lands. When two configured routes serve one model, the
 cheaper one is used, and equal prices go to the earlier route in
 `MEDIA_ROUTE_PREFERENCE` (Google, OpenAI, Runway, Replicate). The tool schema
@@ -219,7 +219,12 @@ agreement. The video skill says the same. Runway still charges some refusals, so
 usage row takes whatever cost the task reports. The task ID is in the usage
 row and the generated File's audit details as `provider_task_id`. Runway's
 Model Router isn't used. A wait rides out up to five failed polls in a row,
-since reads are free. Video generation through Runway is described in
+since reads are free; after that it fails without cancelling the task and
+tells the agent the request may still finish and be charged, so not to send
+it again. A paid submit that fails after connecting, such as a read timeout,
+says the request may have been accepted (`MAY_HAVE_BEEN_SENT`) instead of
+asking for a retry. Runway's credits are read as a number, whole or
+fractional. Video generation through Runway is described in
 [video tools](video-tools.md#runway).
 
  rechecked

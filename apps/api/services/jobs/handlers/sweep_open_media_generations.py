@@ -19,19 +19,18 @@ from services.jobs.registry import job_handler
 SWEEP_OPEN_MEDIA_GENERATIONS_KIND = "media_generations.sweep_open"
 SETTLE_MEDIA_GENERATION_KIND = "media_generations.settle"
 SWEEP_INTERVAL = timedelta(minutes=5)
-# Room for one read of a finished clip from Google and its save.
+# Room for one read of a finished clip from its provider and its save.
 SETTLE_TIMEOUT_SECONDS = 300.0
 
 
 @job_handler(kind=SWEEP_OPEN_MEDIA_GENERATIONS_KIND, timeout=120.0)
 async def sweep_open_media_generations(db: AsyncSession, job: Job) -> None:
     """Enqueues one settle job per open call, then the next sweep, in one transaction."""
-    for record_id, workspace_id, user_id in await find_open_generations(db):
+    for record_id, workspace_id in await find_open_generations(db):
         await enqueue_job(
             db,
             kind=SETTLE_MEDIA_GENERATION_KIND,
             workspace_id=workspace_id,
-            concurrency_user_id=user_id,
             subject_type="media_generation",
             subject_id=record_id,
             content_hash=f"settle-media-generation:{record_id}",

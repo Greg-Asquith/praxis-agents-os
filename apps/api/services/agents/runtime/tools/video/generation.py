@@ -76,6 +76,10 @@ HOW_TO_CHECK = (
     "Generated clips can miss parts of the prompt. Check this one with ask_video before "
     "reporting it as done, and say what you checked."
 )
+SAVED_IF_IT_FINISHES = (
+    "If the clip finishes, it's saved to Files within about half an hour of this run "
+    "ending. Tell the person to look there before asking for it again."
+)
 KEPT_AS_NEW_FILE = (
     "The video changed while it was being edited, so the edit was saved as a new File "
     "and the original was left as it was."
@@ -234,6 +238,9 @@ async def wait_for_clip(ctx: RunContext[RuntimeDeps], record: MediaGeneration) -
             max_bytes=min(settings.MAX_FILE_SIZE_VIDEO, settings.MAX_FILE_SIZE_AGENT_FILE),
         )
     except VideoGenerationError as exc:
+        if exc.still_running:
+            # The record stays open, so the sweep saves and meters the clip if it finishes.
+            raise ToolFailed(f"{exc.message} {SAVED_IF_IT_FINISHES}") from exc
         await settle_media_generation(ctx.deps.db, record, "failed", error=exc.message)
         await meter_clip(ctx.deps.run, record, None, billed_usd=exc.billed_usd)
         raise agent_error(exc) from exc
