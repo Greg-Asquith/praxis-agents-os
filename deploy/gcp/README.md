@@ -209,7 +209,8 @@ Decisions is not on Vertex, so a `google` progress reviewer uses
 For OpenAI data residency, create the OpenAI project in the region you need and
 set `OPENAI_BASE_URL` to its regional host, such as
 `https://eu.api.openai.com/v1`. Usage estimates add the 10% that regional
-hosts cost for models released on or after 5 March 2026. The default is `https://api.openai.com/v1`.
+hosts cost for models released on or after 5 March 2026. The default is
+`https://api.openai.com/v1`.
 
 Set `ANTHROPIC_VERTEX_AI=true` to route Claude through Vertex with
 `ANTHROPIC_VERTEX_LOCATION` (default `global`). Set

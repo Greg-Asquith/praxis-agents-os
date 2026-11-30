@@ -31,8 +31,8 @@ Gemini 4 Argon rates apply from 13 October 2026: $2 input, $0.10 cached input,
 and $10 output per million tokens. From 1 December 2026, these rates become
 $4, $0.20, and $20. Thinking tokens count as output. Implicit caching has no
 separate cache-write charge, so that column shows zero. Both transports use
-the Gemini API and Vertex `global` rates, and usage on Vertex `us` or
-`eu` add 10%. Billing-credit reconciliation is pending. See
+the Gemini API and Vertex `global` rates, plus 10% for usage on Vertex `us`
+or `eu`. Billing-credit reconciliation is pending. See
 [Argon pricing and transport limits](model-providers.md#gemini-4-argon).
 
 Gemini 4 Carbon rates apply from 10 November 2026: $2 input, $0.10 cached

@@ -2,7 +2,7 @@
 
 """HTTP-boundary tests for platform-wide AI usage routes."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -46,10 +46,12 @@ async def _authenticated_owner(
     return workspace, bearer_headers(session["session_token"])
 
 
-def _usage_event(workspace_id, *, tokens: int, requests: int) -> AIUsageEvent:
+def _usage_event(
+    workspace_id, occurred_at: datetime, *, tokens: int, requests: int
+) -> AIUsageEvent:
     return AIUsageEvent(
         workspace_id=workspace_id,
-        occurred_at=datetime(2099, 8, 12, 12, tzinfo=UTC),
+        occurred_at=occurred_at,
         provider="openai",
         model="gpt-5.6-luna",
         purpose="agent_run",
@@ -78,22 +80,21 @@ async def test_platform_usage_routes_require_super_admin_and_expose_no_content(
         email=ordinary_email,
     )
     hidden_workspace = build_workspace(slug=f"platform-hidden-{uuid4().hex[:8]}")
+    # The ledger is append-only, so each run reads a day no earlier run wrote to.
+    day = datetime(2100, 1, 1, tzinfo=UTC) + timedelta(days=uuid4().int % 1_000_000)
     async with get_maintenance_async_db_session_factory()() as seed_db:
         seed_db.add(hidden_workspace)
         await seed_db.flush()
         seed_db.add_all(
             [
-                _usage_event(admin_workspace.id, tokens=10, requests=2),
-                _usage_event(owner_workspace.id, tokens=20, requests=3),
-                _usage_event(hidden_workspace.id, tokens=30, requests=4),
+                _usage_event(admin_workspace.id, day, tokens=10, requests=2),
+                _usage_event(owner_workspace.id, day, tokens=20, requests=3),
+                _usage_event(hidden_workspace.id, day, tokens=30, requests=4),
             ]
         )
         await seed_db.commit()
 
-    params = {
-        "from": "2099-08-12T00:00:00Z",
-        "to": "2099-08-13T00:00:00Z",
-    }
+    params = {"from": day.isoformat(), "to": (day + timedelta(days=1)).isoformat()}
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
         denied = await client.get(

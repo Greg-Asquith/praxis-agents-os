@@ -645,6 +645,22 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- **AI Usage** estimates price each request by its prompt size and serving
+  region. A request over a model's long-context threshold (100,000 input
+  tokens for Claude Haiku 5.5, 272,000 for GPT-5.4 to GPT-6.2 apart from
+  the mini and nano models, 200,000 for Gemini 3.1 Pro and Grok 4.20) uses that model's long-context rates, and
+  usage on a Vertex location other than `global` or an OpenAI data
+  residency host adds the provider's 10%. Agent runs and text model helpers
+  record `details.context_tier` and `details.region` on their usage rows;
+  image, transcription, and embedding rows record the region. Usage
+  recorded before this change keeps its standard estimate. Grok 4.20 cache
+  reads are priced at $0.20 per million tokens (was the $1.25 input rate).
+- **Model Pricing** on **AI Usage** is a searchable, sortable table with
+  each model's display name, tabs for the models the deployment offers, all
+  models, and each provider, and CSV export.
+- The GCP deploy passes `OPENAI_BASE_URL` to the API and worker. Set it to
+  a regional host such as `https://eu.api.openai.com/v1` for OpenAI data
+  residency; the default is `https://api.openai.com/v1`.
 - Editors can create, list, and revoke artifact share links. These needed
   an admin or owner before.
 - Long conversations are trimmed by size as well as by turn count. Before
@@ -868,6 +884,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- The media renderer builds ffmpeg 9.0.3 (was 9.0.2), which fixes
+  CVE-2026-135709, CVE-2026-135712, CVE-2026-135724, CVE-2026-135735, and
+  CVE-2026-135739. None was reachable through the renderer's operations.
 - `WEB_FETCH_BLOCKED_DOMAINS` also blocks an internationalised domain name.
   The web tools match, resolve, and request such a name in its ASCII
   (`xn--`) form; list it in that form.

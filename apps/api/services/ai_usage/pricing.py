@@ -174,7 +174,7 @@ _OPENAI_PRICES = (
 
 # Standard Claude API rates, shared by direct and global Vertex transports, as of
 # 2026-09-05. Cache writes use the default five-minute rate; no call site asks for
-# one-hour writes. Vertex regional endpoints add `_REGIONAL_PREMIUMS`.
+# one-hour writes. Vertex regional endpoints add `REGIONAL_PREMIUMS`.
 # https://platform.claude.com/docs/en/about-claude/pricing
 _ANTHROPIC_PRICES = (
     # https://platform.claude.com/docs/en/models/fable-5-2/overview (2026-11-11).
