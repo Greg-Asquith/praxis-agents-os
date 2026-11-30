@@ -39,11 +39,13 @@ class ModelPrice:
 
 @dataclass(frozen=True)
 class RegionalPremium:
-    """A factor on every token rate for requests served outside a provider's global endpoint."""
+    """A factor on every rate for requests served outside a provider's global endpoint."""
 
     provider: str
     effective_from: date
     factor: Decimal
+    # Set when only models released on or after this date pay the premium.
+    models_released_from: date | None = None
 
 
 @dataclass(frozen=True)
@@ -315,14 +317,16 @@ CONTEXT_TIER_STANDARD = "standard"
 CONTEXT_TIER_LONG = "long"
 
 # Vertex `us`, `eu`, and single-region endpoints add 10% to every rate, in both context
-# tiers, as do OpenAI data residency hosts. Vertex partner models have one price list.
+# tiers. Vertex partner models have one price list. OpenAI data residency hosts add 10%
+# "for models released on or after March 5, 2026", text, image, audio, and embedding alike;
+# a model's first row in these tables is its release.
 # Checked 2026-11-30: https://platform.claude.com/docs/en/about-claude/pricing,
 # https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing, and
 # https://developers.openai.com/api/docs/pricing
 REGIONAL_PREMIUMS: tuple[RegionalPremium, ...] = (
     RegionalPremium("anthropic", date(2026, 1, 1), Decimal("1.1")),
     RegionalPremium("google", date(2026, 7, 1), Decimal("1.1")),
-    RegionalPremium("openai", date(2026, 1, 1), Decimal("1.1")),
+    RegionalPremium("openai", date(2026, 1, 1), Decimal("1.1"), date(2026, 3, 5)),
 )
 
 # Image-output estimates as of 2026-08-12. Text and source-image input costs are
@@ -384,7 +388,8 @@ IMAGE_TOKEN_PRICES: tuple[ImageTokenPrice, ...] = tuple(
 # https://cloud.google.com/speech-to-text/pricing and https://openai.com/api/pricing
 AUDIO_INPUT_PRICES: tuple[AudioInputPrice, ...] = (
     AudioInputPrice("google", "chirp_3", date(2026, 10, 13), Decimal("0.016")),
-    AudioInputPrice("openai", "whisper-1", date(2026, 10, 13), Decimal("0.006")),
+    # Released 2023-03-01 at this rate, before OpenAI's data residency premium applies.
+    AudioInputPrice("openai", "whisper-1", date(2023, 3, 1), Decimal("0.006")),
 )
 
 
@@ -425,20 +430,45 @@ def find_price(
             cache_write_usd_per_mtok=long.cache_write_usd_per_mtok,
             output_usd_per_mtok=long.output_usd_per_mtok,
         )
+    factor = regional_factor(provider, model, on_date, region)
+    if factor == 1:
+        return price
+    return replace(
+        price,
+        input_usd_per_mtok=price.input_usd_per_mtok * factor,
+        cache_read_usd_per_mtok=price.cache_read_usd_per_mtok * factor,
+        cache_write_usd_per_mtok=price.cache_write_usd_per_mtok * factor,
+        output_usd_per_mtok=price.output_usd_per_mtok * factor,
+    )
+
+
+def regional_factor(provider: str, model: str, on_date: date, region: str | None) -> Decimal:
+    """Returns the factor on a model's rates for a request served in `region`."""
     premium = (
         _latest_effective(REGIONAL_PREMIUMS, on_date, provider=provider)
         if region and region != GLOBAL_REGION
         else None
     )
     if premium is None:
-        return price
-    return replace(
-        price,
-        input_usd_per_mtok=price.input_usd_per_mtok * premium.factor,
-        cache_read_usd_per_mtok=price.cache_read_usd_per_mtok * premium.factor,
-        cache_write_usd_per_mtok=price.cache_write_usd_per_mtok * premium.factor,
-        output_usd_per_mtok=price.output_usd_per_mtok * premium.factor,
-    )
+        return Decimal(1)
+    if premium.models_released_from is not None:
+        released = min(
+            (
+                price.effective_from
+                for table in (
+                    MODEL_PRICES,
+                    IMAGE_OUTPUT_PRICES,
+                    IMAGE_TOKEN_PRICES,
+                    AUDIO_INPUT_PRICES,
+                )
+                for price in table
+                if price.provider == provider and price.model == model
+            ),
+            default=None,
+        )
+        if released is None or released < premium.models_released_from:
+            return Decimal(1)
+    return premium.factor
 
 
 def long_context_threshold(provider: str, model: str, on_date: date) -> int | None:
@@ -453,18 +483,41 @@ def find_image_output_price(
     quality: str,
     size: str,
     on_date: date,
+    *,
+    region: str | None = None,
 ) -> ImageOutputPrice | None:
     """Return the latest exact image-output estimate for known output metadata."""
-    return _latest_effective(
+    price = _latest_effective(
         IMAGE_OUTPUT_PRICES, on_date, provider=provider, model=model, quality=quality, size=size
+    )
+    if price is None:
+        return None
+    factor = regional_factor(provider, model, on_date, region)
+    return replace(price, usd_per_image=price.usd_per_image * factor)
+
+
+def find_image_token_price(
+    provider: str, model: str, on_date: date, *, region: str | None = None
+) -> ImageTokenPrice | None:
+    """Return the latest per-token image rates effective on a UTC usage date."""
+    price = _latest_effective(IMAGE_TOKEN_PRICES, on_date, provider=provider, model=model)
+    if price is None:
+        return None
+    factor = regional_factor(provider, model, on_date, region)
+    return replace(
+        price,
+        text_input_usd_per_mtok=price.text_input_usd_per_mtok * factor,
+        image_input_usd_per_mtok=price.image_input_usd_per_mtok * factor,
+        image_output_usd_per_mtok=price.image_output_usd_per_mtok * factor,
     )
 
 
-def find_image_token_price(provider: str, model: str, on_date: date) -> ImageTokenPrice | None:
-    """Return the latest per-token image rates effective on a UTC usage date."""
-    return _latest_effective(IMAGE_TOKEN_PRICES, on_date, provider=provider, model=model)
-
-
-def find_audio_input_price(provider: str, model: str, on_date: date) -> AudioInputPrice | None:
+def find_audio_input_price(
+    provider: str, model: str, on_date: date, *, region: str | None = None
+) -> AudioInputPrice | None:
     """Return the latest per-minute estimate for a speech-to-text model."""
-    return _latest_effective(AUDIO_INPUT_PRICES, on_date, provider=provider, model=model)
+    price = _latest_effective(AUDIO_INPUT_PRICES, on_date, provider=provider, model=model)
+    if price is None:
+        return None
+    factor = regional_factor(provider, model, on_date, region)
+    return replace(price, usd_per_minute=price.usd_per_minute * factor)

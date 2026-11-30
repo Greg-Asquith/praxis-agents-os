@@ -15,7 +15,11 @@ from pydantic_ai.messages import BinaryContent, BinaryImage
 from pydantic_ai.usage import RunUsage
 
 from core.settings import settings
-from services.agents.models.utils import provider_api_key, retrying_http_client
+from services.agents.models.utils import (
+    openai_data_residency_region,
+    provider_api_key,
+    retrying_http_client,
+)
 from services.agents.runtime.context import RuntimeDeps
 from services.ai_usage.domain import PURPOSE_IMAGE_GENERATION, AIUsageEventData
 from services.ai_usage.run_metered_helper import run_metered_helper
@@ -53,6 +57,8 @@ async def run_openai_image(
         "usage_source": "images_api",
         **usage_details,
     }
+    if region := openai_data_residency_region():
+        details["region"] = region
 
     async def call(usage: RunUsage) -> ImagesResponse:
         usage.requests = 1

@@ -318,10 +318,9 @@ The Google Cloud `eu` rates apply the 10% premium that Anthropic's pricing page
 documents for regional and multi-region endpoints; Google's partner pricing page
 confirmed them on 30 November 2026. A request over 100,000 tokens pays the
 longer-prompt rate for its whole prompt, cache hits included. One-hour cache
-writes cost twice the input rate. Agent-run estimates apply the longer-prompt
-rate per request and the `eu` premium; see
-[AI usage](ai-usage.md#ledger-and-read-boundaries). Helper calls still use the shorter-prompt
-rate.
+writes cost twice the input rate. Agent-run and helper estimates apply the
+longer-prompt rate per request and the `eu` premium; see
+[AI usage](ai-usage.md#ledger-and-read-boundaries).
 
 Haiku 5.5 uses adaptive thinking with `medium` default effort and accepts
 `low` through `max`. It rejects budget-based thinking and non-default sampling
@@ -398,9 +397,11 @@ cache rates and multiply output rates by 1.5 for the entire request. Batch
 and Flex halve standard rates; Fast doubles them. Regional processing adds
 10%, and EU data residency requires Standard processing. For data residency,
 create the OpenAI project in its region and set `OPENAI_BASE_URL` to the
-regional host, such as `https://eu.api.openai.com/v1`. Agent-run estimates
-apply the longer-prompt rate per request and the 10% regional premium, and
-halve batch rows. Flex, Fast, and Priority rates are pending.
+regional host, such as `https://eu.api.openai.com/v1`. Estimates apply the
+longer-prompt rate per request and halve batch rows. They add the 10%
+regional premium to models released on or after 5 March 2026, including GPT
+Image, but not to `whisper-1` or `text-embedding-3`, as OpenAI's pricing page
+says. Flex, Fast, and Priority rates are pending.
 
 Opus 5.5 uses adaptive thinking with `medium` default effort. Its five-minute
 cache writes cost $5; one-hour writes cost $8. Cache reads cost 5% of base input.

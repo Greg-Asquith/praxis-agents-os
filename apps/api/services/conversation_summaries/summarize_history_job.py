@@ -9,7 +9,6 @@ from uuid import UUID
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai.models import Model
-from pydantic_ai.usage import RunUsage
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +20,7 @@ from services.agents.models import build_model, resolve_history_summary_model
 from services.agents.runtime.persistence import load_message_history_span
 from services.agents.runtime.untrusted import UntrustedContent, frame_untrusted_content
 from services.ai_usage.domain import PURPOSE_HISTORY_SUMMARY, AIUsageEventData
-from services.ai_usage.run_metered_helper import run_metered_helper
+from services.ai_usage.run_metered_helper import HelperUsage, run_tiered_helper
 from services.conversation_summaries.domain import HistorySummaryOutput
 
 logger = logging.getLogger(__name__)
@@ -131,10 +130,14 @@ async def summarize_history_job(
     provider = resolved_model.provider if resolved_model is not None else model.system
     model_name = resolved_model.model if resolved_model is not None else model.model_name
 
-    async def call(usage: RunUsage):
-        return await summary_agent.run(_SUMMARY_PROMPT.format(span=framed_span), usage=usage)
+    async def call(metered: HelperUsage):
+        return await summary_agent.run(
+            _SUMMARY_PROMPT.format(span=framed_span),
+            usage=metered.usage,
+            capabilities=[metered.capability],
+        )
 
-    result = await run_metered_helper(
+    result = await run_tiered_helper(
         AIUsageEventData(
             workspace_id=conversation.workspace_id,
             provider=provider,
@@ -144,6 +147,7 @@ async def summarize_history_job(
             conversation_id=conversation.id,
         ),
         call,
+        region=resolved_model.pricing_region if resolved_model is not None else None,
     )
     content = " ".join(result.output.summary.split())
     content = content[: settings.AGENT_HISTORY_SUMMARY_MAX_CHARS].rstrip()

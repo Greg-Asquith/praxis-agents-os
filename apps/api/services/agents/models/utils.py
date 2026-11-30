@@ -9,6 +9,7 @@ secret-manager branches are wired, swap the body here without touching callers.
 """
 
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 import httpx2 as httpx
 from pydantic_ai.models import DEFAULT_HTTP_TIMEOUT
@@ -173,6 +174,12 @@ def has_provider_api_key(provider: str) -> bool:
 
     secret = getattr(settings, setting_name, None)
     return secret is not None and bool(secret.get_secret_value().strip())
+
+
+def openai_data_residency_region() -> str | None:
+    """Returns the region of an OpenAI data residency host, such as `eu` for eu.api.openai.com."""
+    region, _, domain = (urlsplit(settings.OPENAI_BASE_URL).hostname or "").partition(".")
+    return region if domain == "api.openai.com" else None
 
 
 def vertex_project() -> str | None:

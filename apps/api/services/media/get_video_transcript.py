@@ -129,7 +129,11 @@ async def _transcribe(
 
     event = replace(
         usage,
-        details={"audio_seconds": round(duration_ms / 1000), "chunks": len(extracted.outputs)},
+        details={
+            "audio_seconds": round(duration_ms / 1000),
+            "chunks": len(extracted.outputs),
+            **({"region": provider.region} if provider.region else {}),
+        },
     )
     return await run_metered_helper(event, call)
 

@@ -35,8 +35,8 @@ from services.agents.models import build_model, resolve_dream_model
 from services.agents.runtime.persistence import load_message_history_span
 from services.ai_usage.domain import PURPOSE_MEMORY_DREAMING, AIUsageEventData
 from services.ai_usage.record_in_transaction import record_ai_usage_in_transaction
-from services.ai_usage.run_metered_helper import run_metered_helper
-from services.ai_usage.utils import usage_values
+from services.ai_usage.run_metered_helper import HelperUsage, run_tiered_helper
+from services.ai_usage.utils import LongContextTally, usage_values
 from services.audit_events.enums import AuditAction, AuditActorType, AuditResourceType
 from services.audit_events.operations import safe_record_operation_audit_event
 from services.conversation_review import collect_finished_conversations, render_transcript
@@ -96,6 +96,7 @@ class _DreamModel:
     model: Model
     provider: str
     name: str
+    region: str | None = None
 
 
 @dataclass(frozen=True)
@@ -463,14 +464,17 @@ async def _call_all[T](
             instructions=call.instructions,
         )
 
-        async def run_helper(usage: RunUsage) -> T:
-            usages.append(usage)
-            return (await helper.run(call.prompt, usage=usage)).output
+        async def run_helper(metered: HelperUsage) -> T:
+            usages.append(metered.usage)
+            result = await helper.run(
+                call.prompt, usage=metered.usage, capabilities=[metered.capability]
+            )
+            return result.output
 
         event = _usage_event(model, workspace=workspace, context=call.context)
         async with semaphore:
             try:
-                return await run_metered_helper(event, run_helper)
+                return await run_tiered_helper(event, run_helper, region=model.region)
             except Exception:
                 logger.warning(
                     "Dream model call failed; it changes nothing",
@@ -597,10 +601,15 @@ async def _record_batch_usage(
     """Records one result's usage in the step's transaction, once per batch request."""
     usage = RunUsage(requests=1)
     usage.incr(response.usage)
+    tier = LongContextTally(model.provider, model.name).tier(response.usage)
     event = replace(
         _usage_event(model, workspace=workspace, context=context),
         **usage_values(usage),
-        details={"processing": "batch"},
+        details={
+            "processing": "batch",
+            "context_tier": tier,
+            **({"region": model.region} if model.region else {}),
+        },
         event_id=uuid5(run.id, f"{batch.id}:{key}"),
     )
     await record_ai_usage_in_transaction(db, event)
@@ -632,7 +641,12 @@ def _dream_model(model: Model | None) -> _DreamModel:
     if model is not None:
         return _DreamModel(model=model, provider=model.system, name=model.model_name)
     resolved = resolve_dream_model()
-    return _DreamModel(model=build_model(resolved), provider=resolved.provider, name=resolved.model)
+    return _DreamModel(
+        model=build_model(resolved),
+        provider=resolved.provider,
+        name=resolved.model,
+        region=resolved.pricing_region,
+    )
 
 
 def _usage_event(

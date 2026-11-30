@@ -10,7 +10,6 @@ resolve from settings-owned constants.
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
-from urllib.parse import urlsplit
 
 from pydantic_ai import ModelRetry
 
@@ -34,6 +33,7 @@ from services.agents.models.utils import (
     has_provider_api_key,
     is_model_available,
     is_vertex_model_enabled,
+    openai_data_residency_region,
     partner_location,
     provider_transport,
     vertex_project,
@@ -105,9 +105,7 @@ def resolve_catalog_model(
 def _pricing_region(provider: str, model: str) -> str | None:
     """Returns the serving region for Vertex transports and OpenAI data residency hosts."""
     if provider == PROVIDER_OPENAI:
-        # A data residency host is `<region>.api.openai.com`, such as eu.api.openai.com.
-        region, _, domain = (urlsplit(settings.OPENAI_BASE_URL).hostname or "").partition(".")
-        return region if domain == "api.openai.com" else None
+        return openai_data_residency_region()
     if provider_transport(provider) == "direct":
         return None
     if provider == PROVIDER_GOOGLE:

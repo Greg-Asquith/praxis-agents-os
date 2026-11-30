@@ -30,6 +30,8 @@ class EmbeddingProvider(ABC):
     """Batch-first interface implemented by every embedding provider."""
 
     provider: ClassVar[str]
+    # The region that serves the requests, recorded with their usage. None on global endpoints.
+    region: str | None = None
 
     @abstractmethod
     async def embed_texts(

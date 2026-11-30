@@ -26,6 +26,7 @@ from services.agents.models.factory import build_model
 from services.agents.models.resolution import has_available_helper_model, resolve_catalog_model
 from services.agents.models.utils import (
     has_provider_api_key,
+    openai_data_residency_region,
     provider_api_key,
     retrying_http_client,
     vertex_project,
@@ -80,6 +81,8 @@ class TranscriptionProvider:
     # Each call adds its own requests and tokens to the shared usage.
     transcribe: Callable[[StagedMediaOutput, str | None, RunUsage], Awaitable[ChunkTranscript]]
     concurrency: int = 4
+    # The region that serves the requests, for models with regional rates.
+    region: str | None = None
 
 
 class GeminiWord(BaseModel):
@@ -99,7 +102,13 @@ def transcription_provider() -> TranscriptionProvider | None:
     if settings.GOOGLE_VERTEX_AI and settings.STORAGE_PROVIDER == "gcs" and vertex_project():
         return TranscriptionProvider(PROVIDER_GOOGLE, "chirp_3", CHIRP_MAX_CHUNK_MS, _chirp)
     if has_provider_api_key(PROVIDER_OPENAI):
-        return TranscriptionProvider(PROVIDER_OPENAI, "whisper-1", WHISPER_MAX_CHUNK_MS, _whisper)
+        return TranscriptionProvider(
+            PROVIDER_OPENAI,
+            "whisper-1",
+            WHISPER_MAX_CHUNK_MS,
+            _whisper,
+            region=openai_data_residency_region(),
+        )
     # Gemini's word times are about a second out at p95, so it comes last.
     if has_available_helper_model(PROVIDER_GOOGLE, {PROVIDER_GOOGLE: GEMINI_TRANSCRIPTION_MODEL}):
         return TranscriptionProvider(
@@ -108,6 +117,9 @@ def transcription_provider() -> TranscriptionProvider | None:
             GEMINI_MAX_CHUNK_MS,
             _gemini,
             concurrency=GEMINI_CONCURRENT_CHUNKS,
+            region=resolve_catalog_model(
+                PROVIDER_GOOGLE, GEMINI_TRANSCRIPTION_MODEL
+            ).pricing_region,
         )
     return None
 

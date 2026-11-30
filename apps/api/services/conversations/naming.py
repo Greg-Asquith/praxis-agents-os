@@ -9,7 +9,6 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
-from pydantic_ai.usage import RunUsage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import (
@@ -21,7 +20,7 @@ from services.agents.models import build_model, resolve_naming_model
 from services.agents.runtime.sinks import EventSink
 from services.agents.runtime.stream_protocol import ConversationUpdatedEvent
 from services.ai_usage.domain import PURPOSE_CONVERSATION_NAMING, AIUsageEventData
-from services.ai_usage.run_metered_helper import run_metered_helper
+from services.ai_usage.run_metered_helper import HelperUsage, run_tiered_helper
 from services.conversations.get_conversation import get_conversation
 from services.workspaces.utils import get_user_or_raise, get_workspace_or_raise
 
@@ -70,10 +69,10 @@ async def generate_conversation_title(
     provider = resolved_model.provider if resolved_model is not None else model.system
     model_name = resolved_model.model if resolved_model is not None else model.model_name
 
-    async def call(usage: RunUsage):
-        return await agent.run(user_prompt, usage=usage)
+    async def call(metered: HelperUsage):
+        return await agent.run(user_prompt, usage=metered.usage, capabilities=[metered.capability])
 
-    result = await run_metered_helper(
+    result = await run_tiered_helper(
         AIUsageEventData(
             workspace_id=workspace_id,
             provider=provider,
@@ -83,6 +82,7 @@ async def generate_conversation_title(
             conversation_id=conversation_id,
         ),
         call,
+        region=resolved_model.pricing_region if resolved_model is not None else None,
     )
     title = _normalize_title(result.output.title)
     if not title:

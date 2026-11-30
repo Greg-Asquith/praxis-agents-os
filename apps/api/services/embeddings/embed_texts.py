@@ -151,6 +151,9 @@ async def embed_texts(
                     user_id=user_id,
                     run_id=run_id,
                     conversation_id=conversation_id,
+                    details={"region": resolved_provider.region}
+                    if resolved_provider.region
+                    else None,
                 )
             )
 

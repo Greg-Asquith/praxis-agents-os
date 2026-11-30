@@ -381,7 +381,7 @@ async def test_failed_batch_request_changes_nothing_and_is_read_again(
             AIUsageEvent.purpose == "memory_dreaming",
         )
     )
-    assert list(usage) == [{"processing": "batch"}] * 2
+    assert list(usage) == [{"processing": "batch", "context_tier": "standard"}] * 2
 
 
 async def test_unfinished_batch_is_cancelled_at_its_deadline_and_fails_the_run(

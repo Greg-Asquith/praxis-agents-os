@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from services.agents.models.registry import list_models
 from services.ai_usage.get_model_pricing import get_model_pricing
-from services.ai_usage.pricing import find_image_output_price, find_price
+from services.ai_usage.pricing import find_audio_input_price, find_image_output_price, find_price
 from services.embeddings.registry import list_embedding_models
 
 
@@ -73,3 +73,16 @@ def test_gpt_image_output_pricing_uses_returned_quality_and_size() -> None:
         )
         is None
     )
+
+
+def test_openai_data_residency_premium_applies_only_to_models_released_from_march_2026() -> None:
+    day = date(2026, 11, 20)
+    image = find_image_output_price(
+        "openai", "gpt-image-2", "medium", "1024x1024", day, region="eu"
+    )
+    whisper = find_audio_input_price("openai", "whisper-1", day, region="eu")
+    embedding = find_price("openai", "text-embedding-3-small", day, region="eu")
+
+    assert image is not None and image.usd_per_image == Decimal("0.053") * Decimal("1.1")
+    assert whisper is not None and whisper.usd_per_minute == Decimal("0.006")
+    assert embedding is not None and embedding.input_usd_per_mtok == Decimal("0.02")

@@ -15,14 +15,14 @@ import httpx2 as httpx
 from pydantic_ai import Agent as PydanticAgent
 from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.messages import BinaryContent, UploadedFile, VideoUrl
-from pydantic_ai.usage import RunUsage, UsageLimits
+from pydantic_ai.usage import UsageLimits
 
 from core.settings import settings
 from services.agents.models.domain import PROVIDER_GOOGLE
 from services.agents.models.factory import build_model
 from services.agents.models.resolution import resolve_catalog_model
 from services.ai_usage.domain import AIUsageEventData
-from services.ai_usage.run_metered_helper import run_metered_helper
+from services.ai_usage.run_metered_helper import HelperUsage, run_tiered_helper
 from services.media.domain import VideoUnderstandingError
 
 type VideoPart = BinaryContent | VideoUrl | UploadedFile
@@ -38,9 +38,10 @@ async def watch_video[T](
     output_type: type[T],
     usage: AIUsageEventData,
 ) -> list[T]:
-    """Runs one model call per request, three at a time, metered as one usage event."""
+    """Runs one model call per request, three at a time, metered as one helper invocation."""
+    resolved = resolve_catalog_model(PROVIDER_GOOGLE, settings.VIDEO_UNDERSTANDING_MODEL)
     helper = PydanticAgent(
-        build_model(resolve_catalog_model(PROVIDER_GOOGLE, settings.VIDEO_UNDERSTANDING_MODEL)),
+        build_model(resolved),
         name="praxis_video_understanding_google",
         instructions=instructions,
         output_type=output_type,
@@ -49,11 +50,14 @@ async def watch_video[T](
     )
     limit = asyncio.Semaphore(CONCURRENT_UNDERSTANDING_CALLS)
 
-    async def call(run_usage: RunUsage) -> list[T]:
+    async def call(metered: HelperUsage) -> list[T]:
         async def one(request: UnderstandingRequest) -> T:
             async with limit:
                 result = await helper.run(
-                    list(request), usage_limits=UsageLimits(request_limit=2), usage=run_usage
+                    list(request),
+                    usage_limits=UsageLimits(request_limit=2),
+                    usage=metered.usage,
+                    capabilities=[metered.capability],
                 )
                 return result.output
 
@@ -70,6 +74,8 @@ async def watch_video[T](
                 raise result
         return results
 
-    return await run_metered_helper(
-        replace(usage, details={**(usage.details or {}), "calls": len(requests)}), call
+    return await run_tiered_helper(
+        replace(usage, details={**(usage.details or {}), "calls": len(requests)}),
+        call,
+        region=resolved.pricing_region,
     )

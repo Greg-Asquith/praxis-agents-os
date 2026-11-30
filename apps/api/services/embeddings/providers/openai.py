@@ -12,6 +12,7 @@ from openai import AsyncOpenAI
 from core.settings import settings
 from services.agents.models import provider_api_key, retrying_http_client
 from services.agents.models.domain import PROVIDER_OPENAI
+from services.agents.models.utils import openai_data_residency_region
 from services.embeddings.domain import (
     EMBEDDING_PROVIDER_OPENAI,
     EmbeddingBatch,
@@ -33,6 +34,7 @@ class OpenAIEmbeddingsProvider(EmbeddingProvider):
             http_client=retrying_http_client(),
             max_retries=0,
         )
+        self.region = openai_data_residency_region()
 
     async def embed_texts(
         self,

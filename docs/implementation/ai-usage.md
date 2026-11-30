@@ -71,22 +71,34 @@ Two more details keys select a price the same way:
 - `details.region` is the region that served the request: the Vertex
   location for Gemini, Claude, and partner models on Google Cloud, or the
   data residency region of an OpenAI host such as `eu.api.openai.com`. A
-  region other than `global` adds 10% to every Claude, Gemini, and OpenAI
-  rate, in both tiers. Partner models have one price list.
+  region other than `global` adds 10% to every Claude and Gemini rate, in
+  both tiers. OpenAI adds 10% only for models released on or after 5 March
+  2026, which covers every GPT model in the price table and the GPT Image
+  models, but not `whisper-1` or the `text-embedding-3` models. The price
+  table takes a model's first row as its release date. Partner models have
+  one price list.
 
 Batch halving applies after the tier and region. A row without either key
 prices at the standard `global` rates, so rows recorded before the keys existed
-can be low for agents that carry long conversations. Only agent runs record
-the keys so far; helper calls record one standard row. One-hour cache writes
-and the Flex and Priority tiers are pending.
+can be low for agents that carry long conversations. Agent runs and text model
+helpers record both keys: history summaries, conversation naming, progress
+reviews, knowledge base annotation, memory learning, native helper tools such
+as `ask_url` and classifiers, and video understanding. A memory learning batch
+row is one request, so it records the tier of that request beside
+`processing = 'batch'`. Image, transcription, and embedding rows record the
+region but no tier, and the region applies to their per-image, per-minute, and
+per-token rates in the same way. Gemini image models run only on Vertex
+`global`. Google lists embedding prices for `global` only, so Google embedding
+rows record no region. Chirp 3, video generation, and Runway rows carry neither
+key. One-hour cache writes and the Flex and Priority tiers are pending.
 
 The following contracts apply in this area:
 
 - `ai_usage_events` is runtime append-only: `praxis_app` may select and insert,
   but may not update or delete. Its exact cardinality is one row per logical
   agent-run invocation (including each approval resume) and context tier,
-  helper invocation, or embedding API batch; `requests` sums provider requests
-  within that row.
+  helper invocation and context tier, or embedding API batch; `requests` sums
+  provider requests within that row.
   Agent rows count the model responses the run acted on. A model call that
   fails without a response adds no request, and an invocation with no
   usage writes no row. Responses that omit usage still count as requests,

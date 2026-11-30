@@ -440,6 +440,7 @@ async def run_native_image_generation(
         "image_model": model_spec.model,
         "image_quality": DEFAULT_GOOGLE_IMAGE_QUALITY,
         "image_size": DEFAULT_GOOGLE_IMAGE_SIZE,
+        **({"region": model_spec.pricing_region} if model_spec.pricing_region else {}),
         **(usage_details or {}),
     }
 

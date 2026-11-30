@@ -9,7 +9,6 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
-from pydantic_ai.usage import RunUsage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.settings import settings
@@ -17,7 +16,7 @@ from models.kb import KBChunk, KBDocument
 from services.agents.models import build_model, resolve_catalog_model
 from services.agents.models.domain import ResolvedModel
 from services.ai_usage.domain import PURPOSE_KB_ANNOTATION, AIUsageEventData
-from services.ai_usage.run_metered_helper import run_metered_helper
+from services.ai_usage.run_metered_helper import HelperUsage, run_tiered_helper
 from utils.content import ContentScope
 
 logger = logging.getLogger(__name__)
@@ -87,10 +86,12 @@ async def annotate_chunks(
             provider = resolved_model.provider if resolved_model is not None else model.system
             model_name = resolved_model.model if resolved_model is not None else model.model_name
 
-            async def call(usage: RunUsage, *, current_prompt: str = prompt):
-                return await annotation_agent.run(current_prompt, usage=usage)
+            async def call(metered: HelperUsage, *, current_prompt: str = prompt):
+                return await annotation_agent.run(
+                    current_prompt, usage=metered.usage, capabilities=[metered.capability]
+                )
 
-            result = await run_metered_helper(
+            result = await run_tiered_helper(
                 AIUsageEventData(
                     workspace_id=document.workspace_id,
                     scope=ContentScope(document.scope or "workspace"),
@@ -105,6 +106,7 @@ async def annotate_chunks(
                     details={"document_id": str(document.id), "chunk_id": str(chunk.id)},
                 ),
                 call,
+                region=resolved_model.pricing_region if resolved_model is not None else None,
                 db=db,
             )
             context_line = " ".join(result.output.context.split())

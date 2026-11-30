@@ -6,13 +6,13 @@ from pydantic_ai import Agent as PydanticAgent
 from pydantic_ai.agent import AgentRunResult
 from pydantic_ai.models import check_allow_model_requests
 from pydantic_ai.models.decision import DecisionRequest, DecisionResponse
-from pydantic_ai.usage import RunUsage, UsageLimits
+from pydantic_ai.usage import UsageLimits
 
 from services.agents.models.domain import ResolvedModel
 from services.agents.models.factory import build_decision_model
 from services.agents.runtime.context import RuntimeDeps
 from services.ai_usage.domain import AIUsageEventData
-from services.ai_usage.run_metered_helper import run_metered_helper
+from services.ai_usage.run_metered_helper import HelperUsage, run_tiered_helper
 
 
 async def run_native_helper[T](
@@ -24,16 +24,19 @@ async def run_native_helper[T](
     purpose: str,
     details: dict[str, object] | None = None,
 ) -> AgentRunResult[T]:
-    """Runs the helper for the calling agent and records one usage row."""
+    """Runs the helper for the calling agent and records its usage."""
 
-    async def call(usage: RunUsage) -> AgentRunResult[T]:
+    async def call(metered: HelperUsage) -> AgentRunResult[T]:
         return await helper.run(
             prompt,
             usage_limits=UsageLimits(request_limit=model_spec.max_steps),
-            usage=usage,
+            usage=metered.usage,
+            capabilities=[metered.capability],
         )
 
-    return await run_metered_helper(_usage_event(deps, model_spec, purpose, details), call)
+    return await run_tiered_helper(
+        _usage_event(deps, model_spec, purpose, details), call, region=model_spec.pricing_region
+    )
 
 
 async def run_native_decision(
@@ -44,18 +47,20 @@ async def run_native_decision(
     purpose: str,
     details: dict[str, object] | None = None,
 ) -> DecisionResponse:
-    """Sends one Decisions request for the calling agent and records one usage row."""
+    """Sends one Decisions request for the calling agent and records its usage."""
     model, model_settings = build_decision_model(model_spec)
 
-    async def call(usage: RunUsage) -> DecisionResponse:
+    async def call(metered: HelperUsage) -> DecisionResponse:
         # decide() skips the guard that Agent runs apply.
         check_allow_model_requests()
-        usage.requests = 1
+        metered.usage.requests = 1
         response = await model.decide(request, model_settings)
-        usage.incr(response.usage)
+        metered.add(response.usage)
         return response
 
-    return await run_metered_helper(_usage_event(deps, model_spec, purpose, details), call)
+    return await run_tiered_helper(
+        _usage_event(deps, model_spec, purpose, details), call, region=model_spec.pricing_region
+    )
 
 
 def _usage_event(

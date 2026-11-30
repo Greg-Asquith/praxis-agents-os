@@ -233,12 +233,12 @@ def fold_buckets(
         folded.requests += bucket.requests
         # Speech-to-text models bill per minute of audio, not per token.
         audio_price = (
-            find_audio_input_price(bucket.provider, bucket.model, bucket.day)
+            find_audio_input_price(bucket.provider, bucket.model, bucket.day, region=bucket.region)
             if bucket.purpose == PURPOSE_VIDEO_TRANSCRIPTION
             else None
         )
         image_token_price = (
-            find_image_token_price(bucket.provider, bucket.model, bucket.day)
+            find_image_token_price(bucket.provider, bucket.model, bucket.day, region=bucket.region)
             if bucket.purpose == PURPOSE_IMAGE_GENERATION
             else None
         )
@@ -275,6 +275,7 @@ def _fold_image_output(folded: UsageFold, bucket: UsageBucket, *, priced: bool) 
             bucket.image_quality,
             bucket.image_size,
             bucket.day,
+            region=bucket.region,
         )
         if bucket.image_model and bucket.image_quality and bucket.image_size
         else None
@@ -470,8 +471,14 @@ class LongContextTally:
     def __post_init__(self) -> None:
         self.threshold = long_context_threshold(self.provider, self.model, datetime.now(UTC).date())
 
+    def tier(self, usage: RequestUsage) -> str:
+        """Returns the context tier of one response."""
+        if self.threshold is not None and usage.input_tokens > self.threshold:
+            return CONTEXT_TIER_LONG
+        return CONTEXT_TIER_STANDARD
+
     def add(self, usage: RequestUsage) -> None:
-        if self.threshold is None or usage.input_tokens <= self.threshold:
+        if self.tier(usage) == CONTEXT_TIER_STANDARD:
             return
         for name in ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens"):
             self.totals[name] = self.totals.get(name, 0) + getattr(usage, name)

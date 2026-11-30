@@ -8,7 +8,7 @@ from typing import cast
 from pydantic_ai.exceptions import ContentFilterError
 from pydantic_ai.models import check_allow_model_requests
 from pydantic_ai.models.decision import ChoiceAnswer, ChoiceQuestion, DecisionRequest
-from pydantic_ai.usage import RequestUsage, RunUsage
+from pydantic_ai.usage import RequestUsage
 
 from core.settings import settings
 from services.agents.models.domain import ResolvedModel
@@ -21,7 +21,7 @@ from services.agents.runtime.progress_review.verdict import (
     ask_person,
 )
 from services.ai_usage.domain import PURPOSE_RUN_REVIEW, AIUsageEventData
-from services.ai_usage.run_metered_helper import run_metered_helper
+from services.ai_usage.run_metered_helper import HelperUsage, run_tiered_helper
 
 _QUESTION_NAME = "verdict"
 _QUESTION = ChoiceQuestion(criteria=dict(VERDICT_DESCRIPTIONS), instructions=REVIEWER_INSTRUCTIONS)
@@ -33,10 +33,10 @@ async def decide(deps: RuntimeDeps, digest: str, model_spec: ResolvedModel) -> P
     """Asks Decisions to pick a verdict. It returns no text, so the reason is the choice's description."""
     model, model_settings = build_decision_model(model_spec)
 
-    async def call(usage: RunUsage) -> ChoiceAnswer | None:
+    async def call(metered: HelperUsage) -> ChoiceAnswer | None:
         # decide() skips the guard that Agent runs apply.
         check_allow_model_requests()
-        usage.requests = 1
+        metered.usage.requests = 1
         try:
             response = await model.decide(
                 DecisionRequest(state=digest, questions={_QUESTION_NAME: _QUESTION}),
@@ -44,13 +44,13 @@ async def decide(deps: RuntimeDeps, digest: str, model_spec: ResolvedModel) -> P
             )
         except ContentFilterError as error:
             # An OpenAI refusal is still billed; its usage is only in the error body.
-            usage.incr(_usage_from_body(error.body, model.base_url))
+            metered.add(_usage_from_body(error.body, model.base_url))
             return None
-        usage.incr(response.usage)
+        metered.add(response.usage)
         # decide() rejects an answer that doesn't match its choice question.
         return cast(ChoiceAnswer, response.answers[_QUESTION_NAME])
 
-    answer = await run_metered_helper(
+    answer = await run_tiered_helper(
         AIUsageEventData(
             workspace_id=deps.workspace.id,
             provider=model_spec.provider,
@@ -62,6 +62,7 @@ async def decide(deps: RuntimeDeps, digest: str, model_spec: ResolvedModel) -> P
             conversation_id=deps.conversation.id,
         ),
         call,
+        region=model_spec.pricing_region,
     )
     if answer is None:
         return ask_person(REFUSED_REASON)

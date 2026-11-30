@@ -350,6 +350,7 @@ async def test_native_classifier_batches_calls_and_records_each_invocation(
             "classifier_name": "relevance",
             "item_count": batch_size,
             "label_count": 2,
+            "context_tier": "standard",
         }
         assert event.requests == 1
         assert event.input_tokens > 0
@@ -831,7 +832,7 @@ async def test_ask_url_parser_handles_normalized_provider_messages_and_bounds(
             captured["model"] = model
             captured.update(kwargs)
 
-        async def run(self, prompt, *, usage_limits, usage):
+        async def run(self, prompt, *, usage_limits, usage, capabilities):
             captured["prompt"] = prompt
             captured["usage_limits"] = usage_limits
             return FakeResult()
