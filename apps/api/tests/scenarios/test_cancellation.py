@@ -453,7 +453,7 @@ async def test_cancellation_during_failure_settlement(
 
     async def failure(db, **kwargs):
         nonlocal expected
-        captured.append(kwargs["metering"].event())
+        captured.append(kwargs["metering"].events())
         await db.rollback()
         if winner is not None:
             async with committed_db_session_factory() as remote:
@@ -500,12 +500,12 @@ async def test_cancellation_during_failure_settlement(
         return await original_failure(db, **kwargs)
 
     async def isolated_cancel(**kwargs):
-        assert kwargs["metering"].event() == captured[0]
+        assert kwargs["metering"].events() == captured[0]
         await isolated_barrier.pause()
         await original_cancel(**kwargs)
 
     async def isolated_stopped(**kwargs):
-        assert kwargs["metering"].event() == captured[0]
+        assert kwargs["metering"].events() == captured[0]
         await isolated_barrier.pause()
         await original_stopped(**kwargs)
 
@@ -536,7 +536,7 @@ async def test_cancellation_during_failure_settlement(
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 
-    [payload] = captured
+    [[payload]] = captured
     assert payload.requests == 1
     assert payload.input_tokens > 0
     async with committed_db_session_factory() as db:

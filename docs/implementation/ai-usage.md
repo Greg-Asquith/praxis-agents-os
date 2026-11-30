@@ -27,15 +27,16 @@ Gemini 4 Argon rates apply from 13 October 2026: $2 input, $0.10 cached input,
 and $10 output per million tokens. From 1 December 2026, these rates become
 $4, $0.20, and $20. Thinking tokens count as output. Implicit caching has no
 separate cache-write charge, so that column shows zero. Both transports use
-the Gemini API and Vertex `global` rates; Vertex `us` and `eu` premiums and
-billing-credit reconciliation are pending. See
+the Gemini API and Vertex `global` rates, and agent runs on Vertex `us` or
+`eu` add 10%. Billing-credit reconciliation is pending. See
 [Argon pricing and transport limits](model-providers.md#gemini-4-argon).
 
 Gemini 4 Carbon rates apply from 10 November 2026: $2 input, $0.10 cached
 input, and $10 output per million tokens. From 1 December 2026, these become
 $4, $0.20, and $20. Thinking counts as output, and implicit caching has no
-separate write charge. Estimates use Gemini API and Vertex `global` rates;
-regional premiums and Vertex promotional-credit reconciliation remain pending.
+separate write charge. Estimates use Gemini API and Vertex `global` rates,
+plus 10% for agent runs on Vertex `us` or `eu`. Vertex promotional-credit
+reconciliation remains pending.
 See [Carbon pricing and transport limits](model-providers.md#gemini-4-carbon).
 
 Claude Fable 5.2 rates apply from 9 November 2026: $8 input, $0.20 cache read,
@@ -48,9 +49,8 @@ GPT-6 Sol, GPT-6 Luna, and Claude Opus 5.5 have base rates effective from
 22 September 2026. Claude Sonnet 5.5 rates apply from 28 September 2026 and
 GPT-6.1 Sol rates from 29 September 2026. From 7 October 2026, Claude Sonnet
 5.5 cache reads cost $0.10 instead of $0.20. Claude Haiku 5.5 rates apply from
-7 October 2026 at its Claude API rate for prompts up to 100,000 tokens; see
-[model providers](model-providers.md#claude-haiku-55) for its longer-prompt and
-Google Cloud `eu` rates. GPT-6.1 Terra rates apply from 26 October 2026; see
+7 October 2026; requests over 100,000 tokens cost five times as much. See
+[model providers](model-providers.md#claude-haiku-55). GPT-6.1 Terra rates apply from 26 October 2026; see
 [model providers](model-providers.md#gpt-61-terra). Claude Sonnet 5 stays at its launch
 rate because Anthropic cancelled the 1 September 2026 increase. Models removed
 from the catalogue keep their rates for past usage. Historical model rates
@@ -59,16 +59,34 @@ retain their original effective dates. See
 prices and limits. Estimates use standard processing and five-minute cache
 writes, except that a row with `details.processing = 'batch'` costs half its
 standard token rates, as the OpenAI, Anthropic, and Gemini batch APIs charge.
-Reads group on that key like the image price keys. Long-context premiums,
-regional premiums, one-hour cache writes, and the Flex and Priority tiers are
-pending because the ledger aggregates requests.
+
+Two more details keys select a price the same way:
+
+- `details.context_tier` is `standard` or `long`. A `long` row holds the
+  requests whose prompt was over the model's long-context threshold, and
+  prices at the model's long-context rates. The thresholds are over 100,000
+  input tokens for Claude Haiku 5.5, over 272,000 for GPT-6.2, 6.1, 6, 5.6,
+  5.5, and 5.4, and over 200,000 for Gemini 3.1 Pro and Grok 4.20. Other
+  models have no long-context tier.
+- `details.region` is the region that served the request: the Vertex
+  location for Gemini, Claude, and partner models on Google Cloud, or the
+  data residency region of an OpenAI host such as `eu.api.openai.com`. A
+  region other than `global` adds 10% to every Claude, Gemini, and OpenAI
+  rate, in both tiers. Partner models have one price list.
+
+Batch halving applies after the tier and region. A row without either key
+prices at the standard `global` rates, so rows recorded before the keys existed
+can be low for agents that carry long conversations. Only agent runs record
+the keys so far; helper calls record one standard row. One-hour cache writes
+and the Flex and Priority tiers are pending.
 
 The following contracts apply in this area:
 
 - `ai_usage_events` is runtime append-only: `praxis_app` may select and insert,
   but may not update or delete. Its exact cardinality is one row per logical
-  agent-run invocation (including each approval resume), helper invocation, or
-  embedding API batch; `requests` sums provider requests within that row.
+  agent-run invocation (including each approval resume) and context tier,
+  helper invocation, or embedding API batch; `requests` sums provider requests
+  within that row.
   Agent rows count the model responses the run acted on. A model call that
   fails without a response adds no request, and an invocation with no
   usage writes no row. Responses that omit usage still count as requests,
@@ -214,8 +232,21 @@ Do not replay image requests to recover accounting or add `result.cost()`
 to the ledger. Image pricing and historical price records remain unchanged.
 
 Each execution and approval continuation receives a server-owned invocation
-UUID before execution. Its agent usage event ID derives from the run ID,
-invocation ID, and purpose. Repeated insertion of a matching event is a no-op.
+UUID before execution. Its agent usage event IDs derive from the run ID,
+invocation ID, purpose, and context tier. Repeated insertion of a matching
+event is a no-op.
+
+Tiers apply per request, so the run classifies each model response as it
+arrives, in an `after_model_request` hook. A response whose `input_tokens`,
+cached tokens included, is over the threshold adds to the invocation's long
+tally. At settlement, the long row holds that tally and the standard row holds
+the rest of the invocation's own delta, so the two rows sum to the single row
+recorded before tiers existed. A response that omits usage, or a request cut
+off before its response completes, counts as standard. A request that runs a
+server-side tool, such as native web search, is classified by the
+`input_tokens` its provider reports. Anthropic server-side compaction folds
+its iterations into that count, so such a request can classify as long when
+each iteration was under the threshold.
 A conflicting payload records bounded mismatch evidence and never updates
 the existing ledger row. Other callers retain their generated event IDs.
 

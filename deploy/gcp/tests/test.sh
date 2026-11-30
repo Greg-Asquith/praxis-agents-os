@@ -442,6 +442,7 @@ for flag_and_models in ANTHROPIC_VERTEX_AI:ANTHROPIC_VERTEX_MODELS:claude-haiku-
     grep -A1 'name: GOOGLE_VERTEX_AI' "$manifest" | grep -q 'value: "false"'
     grep -A1 "name: $flag" "$manifest" | grep -q 'value: "true"'
     grep -A1 'name: ANTHROPIC_VERTEX_LOCATION' "$manifest" | grep -q 'value: "global"'
+    grep -A1 'name: OPENAI_BASE_URL' "$manifest" | grep -q 'value: "https://api.openai.com/v1"'
     grep -A1 'name: VERTEX_PARTNER_MODEL_LOCATIONS' "$manifest" | grep -q 'value: "{}"'
     grep -A1 "name: $models_var\$" "$manifest" | grep -qF "[\\\"$model\\\"]"
   done

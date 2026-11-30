@@ -83,16 +83,28 @@ async def test_summary_prices_utc_days_before_folding_and_sums_requests(
 
 
 @pytest.mark.asyncio
-async def test_summary_prices_batch_requests_at_half_the_standard_rate(
-    db_session: AsyncSession,
-) -> None:
+async def test_summary_prices_tier_region_and_batch_rows(db_session: AsyncSession) -> None:
     occurred_at = datetime(2026, 11, 20, 12, tzinfo=UTC)
+    long_on_eu = {"context_tier": "long", "region": "eu"}
     costs = []
-    for details in (None, {"processing": "batch"}):
-        workspace = build_workspace(slug=f"batch-{uuid4().hex}")
+    for details in (
+        None,
+        {"processing": "batch"},
+        long_on_eu,
+        {**long_on_eu, "processing": "batch"},
+    ):
+        workspace = build_workspace(slug=f"tiers-{uuid4().hex}")
         db_session.add(workspace)
         await db_session.flush()
-        db_session.add(_event(workspace.id, occurred_at, output_tokens=200_000, details=details))
+        db_session.add(
+            _event(
+                workspace.id,
+                occurred_at,
+                model="claude-haiku-5-5",
+                output_tokens=200_000,
+                details=details,
+            )
+        )
         await db_session.flush()
         summary = await get_usage_summary(
             db_session,
@@ -102,9 +114,12 @@ async def test_summary_prices_batch_requests_at_half_the_standard_rate(
         )
         costs.append(summary.totals.estimated_cost_usd)
 
-    standard, batch = costs
-    assert standard > 0
+    standard, batch, long_eu, long_eu_batch = costs
+    assert standard == Decimal("0.2")
     assert batch == standard / 2
+    # Haiku 5.5's long-context rates are 5x, and Vertex `eu` adds 10%.
+    assert long_eu == standard * Decimal("5.5")
+    assert long_eu_batch == long_eu / 2
 
 
 @pytest.mark.asyncio

@@ -72,7 +72,7 @@ async def finalize_terminal_run(
     skip_initial_user_prompt: bool = False,
     live_deferred_result_ids: Sequence[str] | set[str] = (),
     eager_tool_return_ids: set[str] | None = None,
-    usage_event: AIUsageEventData | None = None,
+    usage_events: Sequence[AIUsageEventData] = (),
     checkpoint: MessageCheckpoint | None = None,
 ) -> ExecuteRunResult:
     if deferred_tool_results is not None:
@@ -96,7 +96,7 @@ async def finalize_terminal_run(
             deps=deps,
             skip_initial_user_prompt=skip_initial_user_prompt,
             eager_tool_return_ids=eager_tool_return_ids,
-            usage_event=usage_event,
+            usage_events=usage_events,
             checkpoint=checkpoint,
         )
 
@@ -111,7 +111,7 @@ async def finalize_terminal_run(
         deferred_tool_results=deferred_tool_results,
         skip_initial_user_prompt=skip_initial_user_prompt,
         eager_tool_return_ids=eager_tool_return_ids,
-        usage_event=usage_event,
+        usage_events=usage_events,
         checkpoint=checkpoint,
     )
 
@@ -128,7 +128,7 @@ async def finalize_suspended_run(
     deps: RuntimeDeps,
     skip_initial_user_prompt: bool = False,
     eager_tool_return_ids: set[str] | None = None,
-    usage_event: AIUsageEventData | None = None,
+    usage_events: Sequence[AIUsageEventData] = (),
     checkpoint: MessageCheckpoint | None = None,
 ) -> ExecuteRunResult:
     await record_policy_approval_request_audit_events(
@@ -144,7 +144,7 @@ async def finalize_suspended_run(
         client_message_id=client_message_id,
         skip_initial_user_prompt=skip_initial_user_prompt,
         eager_tool_return_ids=eager_tool_return_ids,
-        usage_event=usage_event,
+        usage_events=usage_events,
         checkpoint=checkpoint,
     )
     if suspended_run.status != RUN_STATUS_AWAITING_APPROVAL or deferred_tool_requests is None:
@@ -183,7 +183,7 @@ async def finalize_successful_run(
     deferred_tool_results: DeferredToolResults | None,
     skip_initial_user_prompt: bool = False,
     eager_tool_return_ids: set[str] | None = None,
-    usage_event: AIUsageEventData | None = None,
+    usage_events: Sequence[AIUsageEventData] = (),
     checkpoint: MessageCheckpoint | None = None,
 ) -> ExecuteRunResult:
     tool_approval_metadata_by_call_id = (
@@ -205,7 +205,7 @@ async def finalize_successful_run(
         tool_approval_metadata_by_call_id=tool_approval_metadata_by_call_id,
         skip_initial_user_prompt=skip_initial_user_prompt,
         eager_tool_return_ids=eager_tool_return_ids,
-        usage_event=usage_event,
+        usage_events=usage_events,
         checkpoint=checkpoint,
     )
     await emit_final_events(event_sink, final_run)
@@ -216,9 +216,10 @@ async def finalize_successful_run(
             terminal_result.output
             if final_run.status == RUN_STATUS_COMPLETED
             and (
-                usage_event is None
+                not usage_events
                 or final_run.owner_instance_id is None
-                or final_run.owner_instance_id == (usage_event.details or {}).get("invocation_id")
+                or final_run.owner_instance_id
+                == (usage_events[0].details or {}).get("invocation_id")
             )
             else None
         ),
@@ -332,11 +333,13 @@ async def emit_final_events(event_sink: EventSink, run: AgentRun) -> None:
     await event_sink.emit(DoneEvent(status=run.status))
 
 
-async def finalize_interrupted_usage(event: AIUsageEventData) -> None:
+async def finalize_interrupted_usage(events: Sequence[AIUsageEventData]) -> None:
     """Settles shutdown usage without changing the run's lifecycle verdict."""
+    owner = events[0]
     async with get_ai_usage_async_db_session_factory()() as db:
-        await set_session_tenant_context(db, workspace_id=event.workspace_id, user_id=event.user_id)
-        await record_ai_usage_in_transaction(db, event)
+        await set_session_tenant_context(db, workspace_id=owner.workspace_id, user_id=owner.user_id)
+        for event in events:
+            await record_ai_usage_in_transaction(db, event)
         await db.commit()
 
 

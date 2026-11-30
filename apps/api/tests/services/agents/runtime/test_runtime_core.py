@@ -535,6 +535,7 @@ async def test_execute_run_has_no_open_transaction_while_streaming(
             qualified_id="openai:gpt-6-luna",
             provider="openai",
             model="gpt-6-luna",
+            pricing_region=None,
         ),
         usage_limits=UsageLimits(),
         history_trimmer=SimpleNamespace(watermark_key=None),

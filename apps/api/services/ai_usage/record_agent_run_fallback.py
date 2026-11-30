@@ -18,4 +18,9 @@ async def record_agent_run_fallback(
     """Records the invocation once, including after a competing terminal verdict."""
     if metering is None:
         return False
-    return await record_ai_usage_in_transaction(db, metering.event(run))
+    recorded = [
+        await record_ai_usage_in_transaction(db, event)
+        for event in metering.events(run)
+        if not event.is_zero
+    ]
+    return bool(recorded) and all(recorded)

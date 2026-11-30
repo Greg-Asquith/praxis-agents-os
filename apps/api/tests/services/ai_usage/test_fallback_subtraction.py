@@ -2,7 +2,7 @@
 
 """Invocation attribution remains independent of child commit timing."""
 
-from pydantic_ai.usage import RunUsage
+from pydantic_ai.usage import RequestUsage, RunUsage
 from sqlalchemy import select
 
 from models.agent_run import AgentRun
@@ -86,3 +86,48 @@ def test_child_and_grandchild_freeze_aggregate_each_interval_once():
     assert child.freeze()["input_tokens"] == 7
     assert child.freeze()["input_tokens"] == 7
     assert parent.freeze()["input_tokens"] == 3
+
+
+async def test_long_context_responses_settle_as_a_second_row_once(db_session_factory):
+    context = await build_scenario_agent(db_session_factory)
+    shared = RunUsage()
+    parent = AgentRunMeteringContext(
+        baseline=usage_values(shared),
+        usage=shared,
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        region="eu",
+    )
+
+    def respond(metering: AgentRunMeteringContext, input_tokens: int, output_tokens: int) -> None:
+        usage = RequestUsage(input_tokens=input_tokens, output_tokens=output_tokens)
+        shared.incr(usage)
+        shared.requests += 1
+        metering.record_response(usage)
+
+    # Haiku 5.5's threshold is "over 100,000", so a prompt of exactly 100,000 is standard.
+    respond(parent, 100_000, 10)
+    child = AgentRunMeteringContext(
+        baseline=usage_values(shared),
+        usage=shared,
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        parent=parent,
+    )
+    respond(child, 150_000, 20)
+    child.freeze()
+    respond(parent, 100_001, 30)
+
+    async with db_session_factory() as db:
+        run = await db.get(AgentRun, context.run_id)
+        assert await record_agent_run_fallback(db, run=run, metering=parent)
+        assert await record_agent_run_fallback(db, run=run, metering=parent)
+        rows = (await db.scalars(select(AIUsageEvent).where(AIUsageEvent.run_id == run.id))).all()
+
+    by_tier = {
+        row.details["context_tier"]: (row.input_tokens, row.output_tokens, row.requests)
+        for row in rows
+    }
+    assert len(rows) == 2
+    assert by_tier == {"standard": (100_000, 10, 1), "long": (100_001, 30, 1)}
+    assert {row.details["region"] for row in rows} == {"eu"}

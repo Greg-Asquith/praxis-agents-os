@@ -3,7 +3,7 @@
 """Effective-dated public API prices for metered models."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Protocol
@@ -15,6 +15,17 @@ class _EffectivePrice(Protocol):
 
 
 @dataclass(frozen=True)
+class LongContextRates:
+    """Rates for a request whose prompt is over `threshold` input tokens, cached tokens included."""
+
+    threshold: int
+    input_usd_per_mtok: Decimal
+    cache_read_usd_per_mtok: Decimal
+    cache_write_usd_per_mtok: Decimal
+    output_usd_per_mtok: Decimal
+
+
+@dataclass(frozen=True)
 class ModelPrice:
     provider: str
     model: str
@@ -23,6 +34,16 @@ class ModelPrice:
     cache_read_usd_per_mtok: Decimal
     cache_write_usd_per_mtok: Decimal
     output_usd_per_mtok: Decimal
+    long_context: LongContextRates | None = None
+
+
+@dataclass(frozen=True)
+class RegionalPremium:
+    """A factor on every token rate for requests served outside a provider's global endpoint."""
+
+    provider: str
+    effective_from: date
+    factor: Decimal
 
 
 @dataclass(frozen=True)
@@ -63,6 +84,7 @@ def _price(
     cache_read_rate: str,
     cache_write_rate: str,
     output_rate: str,
+    long_context: LongContextRates | None = None,
 ) -> ModelPrice:
     return ModelPrice(
         provider=provider,
@@ -72,32 +94,76 @@ def _price(
         cache_read_usd_per_mtok=Decimal(cache_read_rate),
         cache_write_usd_per_mtok=Decimal(cache_write_rate),
         output_usd_per_mtok=Decimal(output_rate),
+        long_context=long_context,
     )
 
 
-# Standard OpenAI API rates as of 2026-11-19, for prompts up to 272K tokens.
-# https://developers.openai.com/api/docs/pricing
+def _long(
+    threshold: int, input_rate: str, cache_read_rate: str, cache_write_rate: str, output_rate: str
+) -> LongContextRates:
+    return LongContextRates(
+        threshold=threshold,
+        input_usd_per_mtok=Decimal(input_rate),
+        cache_read_usd_per_mtok=Decimal(cache_read_rate),
+        cache_write_usd_per_mtok=Decimal(cache_write_rate),
+        output_usd_per_mtok=Decimal(output_rate),
+    )
+
+
+# OpenAI's long-context tier doubles input, cached input, and cache writes, and raises output by half.
+_OPENAI_LONG_CONTEXT_TOKENS = 272_000
+
+
+def _openai_price(
+    model: str,
+    effective_from: date,
+    input_rate: str,
+    cache_read: str,
+    cache_write: str,
+    output: str,
+) -> ModelPrice:
+    return _price(
+        "openai",
+        model,
+        effective_from,
+        input_rate,
+        cache_read,
+        cache_write,
+        output,
+        LongContextRates(
+            threshold=_OPENAI_LONG_CONTEXT_TOKENS,
+            input_usd_per_mtok=Decimal(input_rate) * 2,
+            cache_read_usd_per_mtok=Decimal(cache_read) * 2,
+            cache_write_usd_per_mtok=Decimal(cache_write) * 2,
+            output_usd_per_mtok=Decimal(output) * Decimal("1.5"),
+        ),
+    )
+
+
+# Standard OpenAI API rates as of 2026-11-19. Prompts over 272K input tokens take the
+# long-context rates; data residency hosts add `REGIONAL_PREMIUMS`.
+# https://developers.openai.com/api/docs/pricing (long-context rates checked 2026-11-30)
 _OPENAI_PRICES = (
-    _price("openai", "gpt-6.2-astra", date(2026, 11, 17), "8", "0.4", "10", "40"),
-    _price("openai", "gpt-6.2-sol", date(2026, 11, 17), "2", "0.1", "2.5", "10"),
+    _openai_price("gpt-6.2-astra", date(2026, 11, 17), "8", "0.4", "10", "40"),
+    _openai_price("gpt-6.2-sol", date(2026, 11, 17), "2", "0.1", "2.5", "10"),
     # https://developers.openai.com/api/docs/models/gpt-6.1-terra (2026-11-05).
-    _price("openai", "gpt-6.1-terra", date(2026, 10, 26), "1", "0.05", "1.25", "5"),
+    _openai_price("gpt-6.1-terra", date(2026, 10, 26), "1", "0.05", "1.25", "5"),
     # https://developers.openai.com/api/docs/models/gpt-6.1-sol (2026-09-29).
-    _price("openai", "gpt-6.1-sol", date(2026, 9, 29), "2", "0.1", "2.5", "10"),
+    _openai_price("gpt-6.1-sol", date(2026, 9, 29), "2", "0.1", "2.5", "10"),
     # GPT-6 Sol and Luna model pages (2026-09-22), Standard processing.
-    _price("openai", "gpt-6-sol", date(2026, 9, 22), "2", "0.2", "2.5", "10"),
-    _price("openai", "gpt-6-luna", date(2026, 9, 22), "0.1", "0.01", "0.125", "0.5"),
+    _openai_price("gpt-6-sol", date(2026, 9, 22), "2", "0.2", "2.5", "10"),
+    _openai_price("gpt-6-luna", date(2026, 9, 22), "0.1", "0.01", "0.125", "0.5"),
     # https://developers.openai.com/api/docs/models/gpt-6-astra (2026-09-07).
-    _price("openai", "gpt-6-astra", date(2026, 9, 7), "10", "1", "12.5", "50"),
-    _price("openai", "gpt-5.6-sol", date(2026, 7, 9), "5", "0.5", "6.25", "30"),
+    _openai_price("gpt-6-astra", date(2026, 9, 7), "10", "1", "12.5", "50"),
+    _openai_price("gpt-5.6-sol", date(2026, 7, 9), "5", "0.5", "6.25", "30"),
     # OpenAI lists 30 November as the promotion end. Check the replacement rate at expiry.
-    _price("openai", "gpt-5.6-sol", date(2026, 8, 21), "4", "0.4", "5", "20"),
-    _price("openai", "gpt-5.6-terra", date(2026, 7, 9), "2.5", "0.25", "3.125", "15"),
-    _price("openai", "gpt-5.6-terra", date(2026, 7, 30), "2", "0.2", "2.5", "12"),
-    _price("openai", "gpt-5.6-luna", date(2026, 7, 9), "1", "0.1", "1.25", "6"),
-    _price("openai", "gpt-5.6-luna", date(2026, 7, 30), "0.2", "0.02", "0.25", "1.2"),
-    _price("openai", "gpt-5.5", date(2026, 4, 23), "5", "0.5", "5", "30"),
-    _price("openai", "gpt-5.4", date(2026, 3, 5), "2.5", "0.25", "2.5", "15"),
+    _openai_price("gpt-5.6-sol", date(2026, 8, 21), "4", "0.4", "5", "20"),
+    _openai_price("gpt-5.6-terra", date(2026, 7, 9), "2.5", "0.25", "3.125", "15"),
+    _openai_price("gpt-5.6-terra", date(2026, 7, 30), "2", "0.2", "2.5", "12"),
+    _openai_price("gpt-5.6-luna", date(2026, 7, 9), "1", "0.1", "1.25", "6"),
+    _openai_price("gpt-5.6-luna", date(2026, 7, 30), "0.2", "0.02", "0.25", "1.2"),
+    _openai_price("gpt-5.5", date(2026, 4, 23), "5", "0.5", "5", "30"),
+    _openai_price("gpt-5.4", date(2026, 3, 5), "2.5", "0.25", "2.5", "15"),
     _price("openai", "gpt-5.4-mini", date(2026, 3, 17), "0.75", "0.075", "0.75", "4.5"),
     _price("openai", "gpt-5.4-nano", date(2026, 3, 17), "0.2", "0.02", "0.2", "1.25"),
     _price("openai", "text-embedding-3-small", date(2024, 1, 25), "0.02", "0", "0", "0"),
@@ -105,9 +171,8 @@ _OPENAI_PRICES = (
 )
 
 # Standard Claude API rates, shared by direct and global Vertex transports, as of
-# 2026-09-05. Cache writes use
-# the default five-minute rate; one-hour writes and regional inference are not
-# distinguishable in the usage ledger.
+# 2026-09-05. Cache writes use the default five-minute rate; no call site asks for
+# one-hour writes. Vertex regional endpoints add `_REGIONAL_PREMIUMS`.
 # https://platform.claude.com/docs/en/about-claude/pricing
 _ANTHROPIC_PRICES = (
     # https://platform.claude.com/docs/en/models/fable-5-2/overview (2026-11-11).
@@ -117,8 +182,18 @@ _ANTHROPIC_PRICES = (
     _price("anthropic", "claude-sonnet-5-5", date(2026, 9, 28), "2", "0.2", "2.5", "10"),
     # Cache reads cut to 0.05x input (release notes, 2026-10-07).
     _price("anthropic", "claude-sonnet-5-5", date(2026, 10, 7), "2", "0.1", "2.5", "10"),
-    # Prompts up to 100K tokens; longer prompts cost 5x and Vertex `eu` adds 10%.
-    _price("anthropic", "claude-haiku-5-5", date(2026, 10, 7), "0.1", "0.01", "0.125", "0.5"),
+    # Prompts over 100K tokens cost 5x, cache hits included. Checked 2026-11-30:
+    # https://platform.claude.com/docs/en/about-claude/pricing
+    _price(
+        "anthropic",
+        "claude-haiku-5-5",
+        date(2026, 10, 7),
+        "0.1",
+        "0.01",
+        "0.125",
+        "0.5",
+        _long(100_000, "0.5", "0.05", "0.625", "2.5"),
+    ),
     _price("anthropic", "claude-fable-5-1", date(2026, 9, 1), "10", "0.25", "12.5", "50"),
     _price("anthropic", "claude-fable-5", date(2026, 6, 9), "10", "1", "12.5", "50"),
     _price("anthropic", "claude-opus-4-8", date(2026, 5, 27), "5", "0.5", "6.25", "25"),
@@ -135,6 +210,9 @@ _ANTHROPIC_PRICES = (
 # https://ai.google.dev/gemini-api/docs/pricing
 _GOOGLE_PRICES = (
     _price("google", "gemini-4-neon", date(2026, 11, 18), "3", "0.15", "0", "15"),
+    # Neon and Hydrogen charge cache writes from 2027-01-12. Checked 2026-11-30:
+    # https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing
+    _price("google", "gemini-4-neon", date(2027, 1, 12), "3", "0.15", "3.75", "15"),
     # Carbon standard rates checked 2026-11-10; implicit caching has no write charge.
     # https://ai.google.dev/gemini-api/docs/pricing#gemini-4-carbon
     _price("google", "gemini-4-carbon", date(2026, 11, 10), "2", "0.1", "0", "10"),
@@ -146,6 +224,7 @@ _GOOGLE_PRICES = (
     # Hydrogen standard rates checked 2026-11-13; implicit caching has no write charge.
     # https://ai.google.dev/gemini-api/docs/pricing#gemini-4-hydrogen
     _price("google", "gemini-4-hydrogen", date(2026, 11, 12), "1.5", "0.075", "0", "7.5"),
+    _price("google", "gemini-4-hydrogen", date(2027, 1, 12), "1.5", "0.075", "1.875", "7.5"),
     # Checked 2026-11-13: input only, as Decisions writes no output and has no caching.
     # https://ai.google.dev/gemini-api/docs/pricing#gemini-decision
     _price("google", "gemini-decision-1", date(2026, 11, 11), "0.1", "0", "0", "0"),
@@ -158,7 +237,18 @@ _GOOGLE_PRICES = (
     _price("google", "gemini-3.6-flash", date(2027, 1, 1), "1.5", "0.15", "1.5", "7.5"),
     _price("google", "gemini-3.5-flash", date(2026, 7, 21), "1.5", "0.15", "1.5", "9"),
     _price("google", "gemini-3.5-flash-lite", date(2026, 8, 12), "0.3", "0.03", "0.3", "2.5"),
-    _price("google", "gemini-3.1-pro", date(2026, 8, 12), "2", "0.2", "2", "12"),
+    # Prompts over 200K tokens take the long-context rates. Checked 2026-11-30:
+    # https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing
+    _price(
+        "google",
+        "gemini-3.1-pro",
+        date(2026, 8, 12),
+        "2",
+        "0.2",
+        "2",
+        "12",
+        _long(200_000, "4", "0.4", "4", "18"),
+    ),
     _price("google", "gemini-3.1-flash-lite", date(2026, 8, 12), "0.25", "0.025", "0.25", "1.5"),
     _price("google", "gemini-embedding-2", date(2026, 4, 22), "0.2", "0", "0", "0"),
     # Video output is $12 a million and thinking $9; output is priced at the video rate.
@@ -171,13 +261,31 @@ _GOOGLE_PRICES = (
 # https://www.ollama.com/pricing (local models are unlimited on local hardware)
 _OLLAMA_PRICES = (_price("ollama", "bge-m3", date(2024, 1, 1), "0", "0", "0", "0"),)
 
-# Vertex public rates checked 2026-09-05, for contexts up to 200K tokens.
-# The daily ledger cannot distinguish the doubled long-context tier.
-# Cache rates use input pricing when probes report no cached input usage.
-# https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing
+# Vertex public rates checked 2026-11-30. Prompts over 200K tokens double every rate.
+# Cache writes use the input rate, as Vertex lists none.
+# https://cloud.google.com/model-garden/partner-models/pricing
+_GROK_LONG_CONTEXT = _long(200_000, "2.5", "0.4", "2.5", "5")
 _XAI_PRICES = (
-    _price("xai", "grok-4-20-reasoning", date(2026, 9, 5), "1.25", "1.25", "1.25", "2.50"),
-    _price("xai", "grok-4-20-non-reasoning", date(2026, 9, 5), "1.25", "1.25", "1.25", "2.50"),
+    _price(
+        "xai",
+        "grok-4-20-reasoning",
+        date(2026, 9, 5),
+        "1.25",
+        "0.2",
+        "1.25",
+        "2.5",
+        _GROK_LONG_CONTEXT,
+    ),
+    _price(
+        "xai",
+        "grok-4-20-non-reasoning",
+        date(2026, 9, 5),
+        "1.25",
+        "0.2",
+        "1.25",
+        "2.5",
+        _GROK_LONG_CONTEXT,
+    ),
 )
 
 # Vertex public rates checked 2026-09-07; cache rates fall back to input pricing.
@@ -199,6 +307,22 @@ MODEL_PRICES: tuple[ModelPrice, ...] = (
     *_XAI_PRICES,
     *_META_PRICES,
     *_MISTRAL_PRICES,
+)
+
+# The region a request's row records, for transports that serve more than one.
+GLOBAL_REGION = "global"
+CONTEXT_TIER_STANDARD = "standard"
+CONTEXT_TIER_LONG = "long"
+
+# Vertex `us`, `eu`, and single-region endpoints add 10% to every rate, in both context
+# tiers, as do OpenAI data residency hosts. Vertex partner models have one price list.
+# Checked 2026-11-30: https://platform.claude.com/docs/en/about-claude/pricing,
+# https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing, and
+# https://developers.openai.com/api/docs/pricing
+REGIONAL_PREMIUMS: tuple[RegionalPremium, ...] = (
+    RegionalPremium("anthropic", date(2026, 1, 1), Decimal("1.1")),
+    RegionalPremium("google", date(2026, 7, 1), Decimal("1.1")),
+    RegionalPremium("openai", date(2026, 1, 1), Decimal("1.1")),
 )
 
 # Image-output estimates as of 2026-08-12. Text and source-image input costs are
@@ -277,9 +401,50 @@ def _latest_effective[P: _EffectivePrice](
     return max(applicable, key=lambda price: price.effective_from, default=None)
 
 
-def find_price(provider: str, model: str, on_date: date) -> ModelPrice | None:
-    """Return the latest price effective on a UTC usage date."""
-    return _latest_effective(MODEL_PRICES, on_date, provider=provider, model=model)
+def find_price(
+    provider: str,
+    model: str,
+    on_date: date,
+    *,
+    context_tier: str | None = None,
+    region: str | None = None,
+) -> ModelPrice | None:
+    """Return the latest price effective on a UTC usage date, for one context tier and region.
+
+    Rows without a tier or a region price at the standard global rates.
+    """
+    price = _latest_effective(MODEL_PRICES, on_date, provider=provider, model=model)
+    if price is None:
+        return None
+    if context_tier == CONTEXT_TIER_LONG and price.long_context is not None:
+        long = price.long_context
+        price = replace(
+            price,
+            input_usd_per_mtok=long.input_usd_per_mtok,
+            cache_read_usd_per_mtok=long.cache_read_usd_per_mtok,
+            cache_write_usd_per_mtok=long.cache_write_usd_per_mtok,
+            output_usd_per_mtok=long.output_usd_per_mtok,
+        )
+    premium = (
+        _latest_effective(REGIONAL_PREMIUMS, on_date, provider=provider)
+        if region and region != GLOBAL_REGION
+        else None
+    )
+    if premium is None:
+        return price
+    return replace(
+        price,
+        input_usd_per_mtok=price.input_usd_per_mtok * premium.factor,
+        cache_read_usd_per_mtok=price.cache_read_usd_per_mtok * premium.factor,
+        cache_write_usd_per_mtok=price.cache_write_usd_per_mtok * premium.factor,
+        output_usd_per_mtok=price.output_usd_per_mtok * premium.factor,
+    )
+
+
+def long_context_threshold(provider: str, model: str, on_date: date) -> int | None:
+    """Returns the prompt size over which a request takes the model's long-context rates."""
+    price = find_price(provider, model, on_date)
+    return price.long_context.threshold if price and price.long_context else None
 
 
 def find_image_output_price(

@@ -37,6 +37,7 @@ from services.agents.runtime.interrupted_history import InterruptedHistory
 from services.agents.runtime.progress_review.checkpoint import install_progress_review_checkpoint
 from services.agents.runtime.progress_review.save_progress_review import save_progress_review
 from services.agents.runtime.sinks import EventSink
+from services.ai_usage.agent_run_accounting import AgentRunMeteringContext
 
 CHECKPOINT_TIMEOUT = 3.0
 
@@ -54,6 +55,7 @@ async def consume_stream(
     interrupted_history: InterruptedHistory | None = None,
     history: Sequence[ModelMessage] = (),
     client_message_id: str | None = None,
+    metering: AgentRunMeteringContext | None = None,
 ) -> tuple[Any | None, list[ModelMessage]]:
     if messages_so_far is None:
         messages_so_far = []
@@ -104,6 +106,15 @@ async def consume_stream(
                     ),
                 )
             return result
+
+    if checkpoint_hooks is not None and metering is not None:
+        # Context tiers apply per request, so each response is classified before usage is summed.
+        @checkpoint_hooks.on.after_model_request
+        def record_response_usage(
+            ctx: RunContext[RuntimeDeps], *, request_context: Any, response: ModelResponse
+        ) -> ModelResponse:
+            metering.record_response(response.usage)
+            return response
 
     if checkpoint_hooks is not None:
         grant = deps.execution_control.request_grant if deps.execution_control else None

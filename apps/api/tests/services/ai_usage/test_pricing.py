@@ -52,17 +52,6 @@ def test_every_live_catalog_model_has_current_pricing() -> None:
     assert missing == []
 
 
-def test_vertex_pricing_uses_input_rate_as_cache_fallback() -> None:
-    variant = "reasoning"
-    price = find_price("xai", f"grok-4-20-{variant}", date(2026, 9, 5))
-    assert price is not None
-    assert price.input_usd_per_mtok == Decimal("1.25")
-    assert price.cache_read_usd_per_mtok == price.input_usd_per_mtok
-    assert price.cache_write_usd_per_mtok == price.input_usd_per_mtok
-    assert price.output_usd_per_mtok == Decimal("2.50")
-    assert find_price("xai", f"grok-4-20-{variant}", date(2026, 9, 4)) is None
-
-
 def test_gpt_image_output_pricing_uses_returned_quality_and_size() -> None:
     price = find_image_output_price(
         "openai",

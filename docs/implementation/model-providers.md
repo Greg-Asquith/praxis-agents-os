@@ -67,7 +67,8 @@ Usage estimates use the Gemini API rates of $3 input, $0.15 cached input,
 and $15 output per million tokens. Implicit caching has no separate write
 charge on that API. Vertex regional rates are $3.30, $0.165, and $16.50,
 respectively. Vertex lists cache writes from 12 January 2027 at $3.75 globally
-and $4.125 regionally. The ledger excludes these writes and regional premiums. See [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
+and $4.125 regionally. Estimates apply the regional premium to agent runs on
+Vertex `us` or `eu`, and the cache-write rate from 12 January 2027. See [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
 and [Vertex pricing](https://cloud.google.com/model-garden/pricing).
 
 ### Claude Fable 5.2
@@ -85,8 +86,8 @@ and Fable 5 remain selectable.
 Standard prices are $8 input, $0.20 cache read, $10 five-minute cache write,
 and $40 output per million tokens, effective from 9 November 2026. One-hour
 cache writes cost $16. Estimates use Claude API and Vertex `global` standard
-rates. Regional premiums, one-hour cache writes, and fast-mode
-charges remain outside the aggregated estimates. Fast mode costs $16 input
+rates, plus 10% for agent runs on a Vertex location other than `global`.
+One-hour cache writes and fast-mode charges remain outside the estimates. Fast mode costs $16 input
 and $80 output per million tokens on the Claude API. Vertex fast-mode requests
 remain pending because the installed SDK suppresses the speed setting there.
 
@@ -225,9 +226,9 @@ checked on 10 November 2026, list these standard prices in USD per million token
 | Vertex `us` and `eu` | $2.20 / $0.11 / $11 | $4.40 / $0.22 / $22 |
 
 Thinking tokens count as output. Implicit caching has no separate write
-charge. Usage estimates use Gemini API and Vertex `global` rates. Regional
-premiums and Vertex promotional-credit reconciliation remain pending because
-the ledger does not record transport or location. Flex, Priority, and
+charge. Usage estimates use Gemini API and Vertex `global` rates, plus 10%
+for agent runs on Vertex `us` or `eu`. Vertex promotional-credit
+reconciliation remains pending. Flex, Priority, and
 grounding charges remain outside standard token estimates.
 
 ### Gemini 4 Argon
@@ -277,9 +278,8 @@ Standard token prices are USD per million tokens:
 Output rates include thinking tokens. Argon supports implicit caching only,
 with no separate cache-write charge. Vertex provides its introductory discount
 through credits against net spend. Usage estimates use Gemini API and Vertex
-`global` rates for both transports. Regional premiums and billing-credit
-reconciliation are pending because the ledger does not record transport or
-location. Flex, Priority, and grounding charges remain outside these
+`global` rates for both transports, plus 10% for agent runs on Vertex `us` or
+`eu`. Billing-credit reconciliation is pending. Flex, Priority, and grounding charges remain outside these
 standard token estimates.
 
 ### Gemini Flash retirement
@@ -315,12 +315,13 @@ tokens, shown as input / cache read / five-minute cache write / output:
 | Google Cloud `eu` multi-region | $0.11 / $0.011 / $0.1375 / $0.55 | $0.55 / $0.055 / $0.6875 / $2.75 |
 
 The Google Cloud `eu` rates apply the 10% premium that Anthropic's pricing page
-documents for regional and multi-region endpoints. Google's own Claude price
-table was not readable when checked, so confirm it before quoting `eu` costs.
-One-hour cache writes cost twice the input rate. Usage estimates use the Claude
-API rate for prompts up to 100,000 tokens. The longer-prompt rate and the `eu`
-premium are pending because the ledger records neither prompt length nor
-transport.
+documents for regional and multi-region endpoints; Google's partner pricing page
+confirmed them on 30 November 2026. A request over 100,000 tokens pays the
+longer-prompt rate for its whole prompt, cache hits included. One-hour cache
+writes cost twice the input rate. Agent-run estimates apply the longer-prompt
+rate per request and the `eu` premium; see
+[AI usage](ai-usage.md#ledger-and-read-boundaries). Helper calls still use the shorter-prompt
+rate.
 
 Haiku 5.5 uses adaptive thinking with `medium` default effort and accepts
 `low` through `max`. It rejects budget-based thinking and non-default sampling
@@ -395,9 +396,11 @@ sampling settings while reasoning is active.
 For both OpenAI models, prompts above 272,000 input tokens double input and
 cache rates and multiply output rates by 1.5 for the entire request. Batch
 and Flex halve standard rates; Fast doubles them. Regional processing adds
-10%, and EU data residency requires Standard processing. Praxis usage estimates
-use base rates, halved for batch rows; other request-specific premiums and
-discounts are pending.
+10%, and EU data residency requires Standard processing. For data residency,
+create the OpenAI project in its region and set `OPENAI_BASE_URL` to the
+regional host, such as `https://eu.api.openai.com/v1`. Agent-run estimates
+apply the longer-prompt rate per request and the 10% regional premium, and
+halve batch rows. Flex, Fast, and Priority rates are pending.
 
 Opus 5.5 uses adaptive thinking with `medium` default effort. Its five-minute
 cache writes cost $5; one-hour writes cost $8. Cache reads cost 5% of base input.

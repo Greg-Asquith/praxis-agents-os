@@ -225,6 +225,7 @@ async def execute_run(
                     usage=usage_accumulator,
                     provider=resolved_model.provider,
                     model=resolved_model.model,
+                    region=resolved_model.pricing_region,
                 )
                 metering.capture_run(run)
                 prepared = replace(
@@ -284,6 +285,7 @@ async def execute_run(
                                 interrupted_history=interrupted_history,
                                 history=built_agent.history,
                                 client_message_id=client_message_id,
+                                metering=metering,
                             )
                 finally:
                     if deferred_tool_results is not None:
@@ -307,7 +309,7 @@ async def execute_run(
 
             execution_control.phase = ExecutionPhase.FINALISING
             metering.freeze()
-            usage_event = metering.event()
+            usage_events = metering.events()
 
             async with asyncio.timeout(CANCEL_FINALIZE_TIMEOUT):
                 result = await finalize_terminal_run(
@@ -324,7 +326,7 @@ async def execute_run(
                     skip_initial_user_prompt=user_prompt_persisted,
                     live_deferred_result_ids=live_deferred_result_ids,
                     eager_tool_return_ids=eager_tool_return_ids,
-                    usage_event=usage_event,
+                    usage_events=usage_events,
                     checkpoint=interrupted_history.checkpoint,
                 )
                 watermark_key = built_agent.runtime_agent.history_trimmer.watermark_key

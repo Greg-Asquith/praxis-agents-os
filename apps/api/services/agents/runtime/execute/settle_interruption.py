@@ -36,7 +36,7 @@ async def settle_interruption(
     execution_control: ExecutionControl | None = None,
     interrupted_history: InterruptedHistory | None = None,
 ) -> None:
-    interrupted_usage = metering.event() if metering is not None else None
+    interrupted_usage = metering.events() if metering is not None else None
     human_cancel = is_agent_run_cancel_request(exc, run_id=run_id)
     if execution_control is not None:
         try:

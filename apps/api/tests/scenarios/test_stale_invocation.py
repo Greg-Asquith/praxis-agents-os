@@ -91,7 +91,7 @@ async def test_old_invocation_cannot_settle_replacement(
                 client_message_id=None,
                 history=[],
                 deferred_tool_results=None,
-                usage_event=metering.event(),
+                usage_events=metering.events(),
             )
             assert result.output is None
         elif attempt == "suspension":
@@ -102,7 +102,7 @@ async def test_old_invocation_cannot_settle_replacement(
                 terminal_result=terminal,
                 deferred_tool_requests=DeferredToolRequests(),
                 client_message_id=None,
-                usage_event=metering.event(),
+                usage_events=metering.events(),
             )
             assert count == 0 and approvals is None
         elif attempt == "failure":

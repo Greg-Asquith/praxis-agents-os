@@ -206,6 +206,11 @@ the direct Gemini Developer API does not use this location setting. Gemini
 Decisions is not on Vertex, so a `google` progress reviewer uses
 `AGENT_RUN_PROGRESS_REVIEW_MODEL` with structured output there.
 
+For OpenAI data residency, create the OpenAI project in the region you need and
+set `OPENAI_BASE_URL` to its regional host, such as
+`https://eu.api.openai.com/v1`. Usage estimates add the 10% that regional
+hosts cost. The default is `https://api.openai.com/v1`.
+
 Set `ANTHROPIC_VERTEX_AI=true` to route Claude through Vertex with
 `ANTHROPIC_VERTEX_LOCATION` (default `global`). Set
 `VERTEX_PARTNER_MODELS_ENABLED=true` for cataloged partner chat models. Each

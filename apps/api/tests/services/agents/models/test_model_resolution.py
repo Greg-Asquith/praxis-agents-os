@@ -121,3 +121,17 @@ def test_vertex_model_list_limits_anthropic_models_and_helpers(
         resolve_agent_model(_agent("anthropic", "claude-opus-5-5"), workspace=None)
     assert resolution.has_available_helper_model("anthropic", {"anthropic": "claude-haiku-5-5"})
     assert not resolution.has_available_helper_model("anthropic", {"anthropic": "claude-sonnet-5"})
+
+
+def test_resolved_model_records_the_region_that_prices_its_usage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert resolution.resolve_catalog_model("openai", "gpt-6-luna").pricing_region is None
+    monkeypatch.setattr(settings, "OPENAI_BASE_URL", "https://eu.api.openai.com/v1")
+    assert resolution.resolve_catalog_model("openai", "gpt-6-luna").pricing_region == "eu"
+
+    monkeypatch.setattr(settings, "ANTHROPIC_VERTEX_AI", True)
+    monkeypatch.setattr(settings, "ANTHROPIC_VERTEX_MODELS", ["claude-haiku-5-5"])
+    monkeypatch.setattr(settings, "ANTHROPIC_VERTEX_LOCATION", "eu")
+    monkeypatch.setattr(settings, "GOOGLE_VERTEX_PROJECT", "vertex-project")
+    assert resolution.resolve_catalog_model("anthropic", "claude-haiku-5-5").pricing_region == "eu"

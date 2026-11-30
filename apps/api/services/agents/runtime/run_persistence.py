@@ -3,7 +3,7 @@
 """Persist runtime execution outcomes back to agent-run state."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -83,7 +83,7 @@ async def persist_suspended_run(
     client_message_id: str | None,
     skip_initial_user_prompt: bool = False,
     eager_tool_return_ids: set[str] | None = None,
-    usage_event: AIUsageEventData | None = None,
+    usage_events: Sequence[AIUsageEventData] = (),
     checkpoint: MessageCheckpoint | None = None,
 ) -> tuple[AgentRun, int, DeferredToolRequests | None]:
     """Store messages and suspend a running run for human tool approval."""
@@ -95,11 +95,11 @@ async def persist_suspended_run(
         lock_run=True,
     )
     if (
-        usage_event is not None
+        usage_events
         and run.owner_instance_id is not None
-        and run.owner_instance_id != (usage_event.details or {}).get("invocation_id")
+        and run.owner_instance_id != _usage_invocation_id(usage_events)
     ):
-        await record_ai_usage_in_transaction(db, usage_event)
+        await _record_usage_events(db, usage_events)
         await db.commit()
         return run, 0, None
     if is_terminal(run.status):
@@ -111,7 +111,7 @@ async def persist_suspended_run(
             client_message_id=client_message_id,
             skip_initial_user_prompt=skip_initial_user_prompt,
             eager_tool_return_ids=eager_tool_return_ids,
-            usage_event=usage_event,
+            usage_events=usage_events,
             checkpoint=checkpoint,
         )
         return final_run, count, None
@@ -166,15 +166,14 @@ async def persist_suspended_run(
         messages=messages_to_persist,
         client_message_id=client_message_id,
     )
-    _mark_persisted_invocation(run, usage_event)
+    _mark_persisted_invocation(run, usage_events)
     _mark_background_output_unread(
         run,
         conversation,
         persisted_messages_count=len(persisted_messages),
     )
     await record_run_usage(db, run, usage_snapshot(terminal_result.usage))
-    if usage_event is not None:
-        await record_ai_usage_in_transaction(db, usage_event)
+    await _record_usage_events(db, usage_events)
     run.metadata_json = build_suspended_run_metadata(
         run=run,
         conversation=conversation,
@@ -214,7 +213,7 @@ async def persist_successful_run(
     tool_approval_metadata_by_call_id: Mapping[str, Mapping[str, Any]] | None = None,
     skip_initial_user_prompt: bool = False,
     eager_tool_return_ids: set[str] | None = None,
-    usage_event: AIUsageEventData | None = None,
+    usage_events: Sequence[AIUsageEventData] = (),
     checkpoint: MessageCheckpoint | None = None,
 ) -> tuple[AgentRun, int]:
     """Store messages and complete a running run."""
@@ -226,11 +225,11 @@ async def persist_successful_run(
         lock_run=True,
     )
     if (
-        usage_event is not None
+        usage_events
         and run.owner_instance_id is not None
-        and run.owner_instance_id != (usage_event.details or {}).get("invocation_id")
+        and run.owner_instance_id != _usage_invocation_id(usage_events)
     ):
-        await record_ai_usage_in_transaction(db, usage_event)
+        await _record_usage_events(db, usage_events)
         await db.commit()
         return run, 0
     new_messages = terminal_result.new_messages()
@@ -255,10 +254,9 @@ async def persist_successful_run(
             client_message_id=client_message_id,
             tool_approval_metadata_by_call_id=tool_approval_metadata_by_call_id,
         )
-        _mark_persisted_invocation(run, usage_event)
+        _mark_persisted_invocation(run, usage_events)
         await record_run_usage(db, run, usage_snapshot(terminal_result.usage))
-        if usage_event is not None:
-            await record_ai_usage_in_transaction(db, usage_event)
+        await _record_usage_events(db, usage_events)
         run.metadata_json = clear_suspended_run_metadata(run)
         await db.commit()
         return run, len(persisted_messages)
@@ -277,15 +275,14 @@ async def persist_successful_run(
         client_message_id=client_message_id,
         tool_approval_metadata_by_call_id=tool_approval_metadata_by_call_id,
     )
-    _mark_persisted_invocation(run, usage_event)
+    _mark_persisted_invocation(run, usage_events)
     _mark_background_output_unread(
         run,
         conversation,
         persisted_messages_count=len(persisted_messages),
     )
     await record_run_usage(db, run, usage_snapshot(terminal_result.usage))
-    if usage_event is not None:
-        await record_ai_usage_in_transaction(db, usage_event)
+    await _record_usage_events(db, usage_events)
     family = await lock_run_family(db, run_id=run.id)
     if run.parent_run_id is None and any(not is_terminal(child.status) for child in family[1:]):
         await settle_run_family(
@@ -335,7 +332,7 @@ async def persist_failed_run(
         and run.owner_instance_id != owner_instance_id
     ):
         if metering is not None:
-            await record_ai_usage_in_transaction(db, metering.event())
+            await _record_usage_events(db, metering.events())
         await db.commit()
         return run
     if run.status == RUN_STATUS_AWAITING_APPROVAL:
@@ -405,7 +402,7 @@ async def persist_cancelled_run(
                 and run.owner_instance_id != owner_instance_id
             ):
                 if metering is not None:
-                    await record_ai_usage_in_transaction(db, metering.event())
+                    await _record_usage_events(db, metering.events())
                 await db.commit()
                 return run
             if interrupted_history is not None:
@@ -481,9 +478,17 @@ def _mark_background_output_unread(
         conversation.unread = True
 
 
-def _mark_persisted_invocation(run: AgentRun, usage_event: AIUsageEventData | None) -> None:
-    invocation_id = (usage_event.details or {}).get("invocation_id") if usage_event else None
-    invocation_id = invocation_id or run.owner_instance_id
+def _usage_invocation_id(usage_events: Sequence[AIUsageEventData]) -> str | None:
+    return (usage_events[0].details or {}).get("invocation_id") if usage_events else None
+
+
+async def _record_usage_events(db: AsyncSession, usage_events: Sequence[AIUsageEventData]) -> None:
+    for event in usage_events:
+        await record_ai_usage_in_transaction(db, event)
+
+
+def _mark_persisted_invocation(run: AgentRun, usage_events: Sequence[AIUsageEventData]) -> None:
+    invocation_id = _usage_invocation_id(usage_events) or run.owner_instance_id
     if invocation_id is not None:
         run.metadata_json = {
             **(run.metadata_json or {}),

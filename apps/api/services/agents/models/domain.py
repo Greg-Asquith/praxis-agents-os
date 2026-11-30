@@ -123,6 +123,8 @@ class ResolvedModel:
     partner_transport: PartnerTransport | None = None
     vertex_project: str | None = None
     vertex_location: str | None = None
+    # The region that serves the model, recorded with its usage. None on global endpoints.
+    pricing_region: str | None = None
 
     @property
     def qualified_id(self) -> str:

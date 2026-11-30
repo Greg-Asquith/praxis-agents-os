@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from pydantic_ai.usage import RequestUsage
 from sqlalchemy import Label, Numeric, cast, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,12 +22,15 @@ from services.ai_usage.domain import (
     AIUsageEventData,
 )
 from services.ai_usage.pricing import (
+    CONTEXT_TIER_LONG,
+    CONTEXT_TIER_STANDARD,
     ImageTokenPrice,
     ModelPrice,
     find_audio_input_price,
     find_image_output_price,
     find_image_token_price,
     find_price,
+    long_context_threshold,
 )
 from services.ai_usage.schemas import (
     BreakdownUsageRow,
@@ -46,6 +50,8 @@ _OUTPUT_PRICE_DETAIL_KEYS = (
     "image_quality",
     "image_size",
     "processing",
+    "context_tier",
+    "region",
 )
 # OpenAI, Anthropic, and Gemini bill batch requests at half their standard token rates.
 _BATCH_PRICE_FACTOR = Decimal("0.5")
@@ -74,6 +80,10 @@ class UsageBucket:
     image_size: str | None = None
     # "batch" for requests a provider batch API ran.
     processing: str | None = None
+    # "long" for requests over the model's long-context threshold.
+    context_tier: str | None = None
+    # The serving region, for transports with regional rates.
+    region: str | None = None
     audio_seconds: Decimal = Decimal(0)
     input_image_tokens: int = 0
     output_text_tokens: int = 0
@@ -188,6 +198,16 @@ def bucket_cost(bucket: UsageBucket, price: ModelPrice) -> Decimal:
         + Decimal(bucket.output_tokens) * price.output_usd_per_mtok
     ) / _MILLION
     return cost * _BATCH_PRICE_FACTOR if bucket.processing == "batch" else cost
+
+
+def bucket_price(bucket: UsageBucket) -> ModelPrice | None:
+    return find_price(
+        bucket.provider,
+        bucket.model,
+        bucket.day,
+        context_tier=bucket.context_tier,
+        region=bucket.region,
+    )
 
 
 def image_token_cost(bucket: UsageBucket, price: ImageTokenPrice) -> Decimal:
@@ -309,7 +329,7 @@ def build_usage_summary_response(
     usage_range: UsageRange,
 ) -> UsageSummaryResponse:
     """Fold daily pricing buckets into the shared workspace/platform summary."""
-    priced = [(bucket, find_price(bucket.provider, bucket.model, bucket.day)) for bucket in buckets]
+    priced = [(bucket, bucket_price(bucket)) for bucket in buckets]
     total = fold_buckets(priced)
     daily_buckets: dict[object, list] = defaultdict(list)
     model_buckets: dict[tuple[str, str], list] = defaultdict(list)
@@ -376,7 +396,7 @@ def build_usage_summary_response(
 
 def build_usage_breakdown_rows(buckets: list[UsageBucket]) -> list[BreakdownUsageRow]:
     """Fold daily pricing buckets into shared workspace/platform breakdown rows."""
-    priced = [(bucket, find_price(bucket.provider, bucket.model, bucket.day)) for bucket in buckets]
+    priced = [(bucket, bucket_price(bucket)) for bucket in buckets]
     total = fold_buckets(priced)
     grouped: dict[tuple[str, str], list] = defaultdict(list)
     for bucket, price in priced:
@@ -432,6 +452,38 @@ def usage_values(usage: Any) -> dict[str, int]:
             raise ValueError(f"AI usage {name} must be a non-negative integer")
         values[name] = raw
     return values
+
+
+@dataclass(slots=True)
+class LongContextTally:
+    """Sums the responses whose prompt is over the model's long-context threshold.
+
+    Tiers apply per request, so each response is classified as it arrives. A response's
+    `input_tokens` includes its cached tokens, which count towards the threshold.
+    """
+
+    provider: str
+    model: str
+    threshold: int | None = field(init=False)
+    totals: dict[str, int] = field(default_factory=dict, init=False)
+
+    def __post_init__(self) -> None:
+        self.threshold = long_context_threshold(self.provider, self.model, datetime.now(UTC).date())
+
+    def add(self, usage: RequestUsage) -> None:
+        if self.threshold is None or usage.input_tokens <= self.threshold:
+            return
+        for name in ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens"):
+            self.totals[name] = self.totals.get(name, 0) + getattr(usage, name)
+        self.totals["requests"] = self.totals.get("requests", 0) + 1
+
+    def split(self, totals: dict[str, int]) -> dict[str, dict[str, int]]:
+        """Splits usage totals into the long tally, capped at the totals, and the standard rest."""
+        long = {name: min(self.totals.get(name, 0), value) for name, value in totals.items()}
+        return {
+            CONTEXT_TIER_STANDARD: {name: value - long[name] for name, value in totals.items()},
+            CONTEXT_TIER_LONG: long,
+        }
 
 
 def add_event(db: AsyncSession, event: AIUsageEventData) -> None:

@@ -10,6 +10,7 @@ resolve from settings-owned constants.
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
+from urllib.parse import urlsplit
 
 from pydantic_ai import ModelRetry
 
@@ -17,7 +18,9 @@ from core.settings import settings
 from services.agents.models.domain import (
     DECISIONS_MODELS,
     DEFAULT_MAX_STEPS,
+    PROVIDER_ANTHROPIC,
     PROVIDER_AZURE,
+    PROVIDER_GOOGLE,
     PROVIDER_OPENAI,
     VERTEX_PARTNER_PROVIDERS,
     ModelConfigurationError,
@@ -38,6 +41,7 @@ from services.agents.models.utils import (
 from services.agents.models.validate_vertex_configuration import (
     validate_vertex_configuration,
 )
+from services.agents.models.vertex_clients import google_vertex_location
 
 
 def _require_active(provider: str, model: str) -> ModelInfo:
@@ -84,6 +88,7 @@ def resolve_catalog_model(
         **(settings_overrides or {}),
     }
     _apply_openai_reasoning_summary(provider, merged)
+    location = partner_location(info) if partner else None
     return ResolvedModel(
         provider=provider,
         model=model,
@@ -92,8 +97,24 @@ def resolve_catalog_model(
         max_steps=max_steps,
         partner_transport=info.partner_transport if partner else None,
         vertex_project=vertex_project() if partner else None,
-        vertex_location=partner_location(info) if partner else None,
+        vertex_location=location,
+        pricing_region=location or _pricing_region(provider, model),
     )
+
+
+def _pricing_region(provider: str, model: str) -> str | None:
+    """Returns the serving region for Vertex transports and OpenAI data residency hosts."""
+    if provider == PROVIDER_OPENAI:
+        # A data residency host is `<region>.api.openai.com`, such as eu.api.openai.com.
+        region, _, domain = (urlsplit(settings.OPENAI_BASE_URL).hostname or "").partition(".")
+        return region if domain == "api.openai.com" else None
+    if provider_transport(provider) == "direct":
+        return None
+    if provider == PROVIDER_GOOGLE:
+        return google_vertex_location(model)
+    if provider == PROVIDER_ANTHROPIC:
+        return settings.ANTHROPIC_VERTEX_LOCATION
+    return None
 
 
 def configured_helper_providers(

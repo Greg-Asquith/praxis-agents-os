@@ -7,11 +7,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from uuid import UUID, uuid4, uuid5
 
-from pydantic_ai.usage import RunUsage
+from pydantic_ai.usage import RequestUsage, RunUsage
 
 from models.agent_run import AgentRun
 from services.ai_usage.domain import PURPOSE_AGENT_RUN, AIUsageEventData
-from services.ai_usage.utils import usage_values
+from services.ai_usage.pricing import CONTEXT_TIER_STANDARD
+from services.ai_usage.utils import LongContextTally, usage_values
 
 
 @dataclass(slots=True)
@@ -22,11 +23,21 @@ class AgentRunMeteringContext:
     usage: RunUsage
     provider: str
     model: str
+    region: str | None = None
     invocation_id: UUID = field(default_factory=uuid4)
     parent: AgentRunMeteringContext | None = None
+    _long_context: LongContextTally = field(init=False)
     _children: dict[str, int] = field(default_factory=dict, init=False)
     _own: dict[str, int] | None = field(default=None, init=False)
     _event: AIUsageEventData | None = field(default=None, init=False)
+
+    def __post_init__(self) -> None:
+        self._long_context = LongContextTally(self.provider, self.model)
+
+    def record_response(self, usage: RequestUsage) -> None:
+        """Classifies one of this invocation's own model responses by its prompt size."""
+        if self._own is None:
+            self._long_context.add(usage)
 
     def freeze(self) -> dict[str, int]:
         """Freezes usage and attributes the whole child interval to its parent once."""
@@ -48,7 +59,6 @@ class AgentRunMeteringContext:
         if self._event is not None:
             return
         self._event = AIUsageEventData(
-            event_id=uuid5(run.id, f"{self.invocation_id}:{PURPOSE_AGENT_RUN}"),
             workspace_id=run.workspace_id,
             provider=self.provider,
             model=self.model,
@@ -60,13 +70,27 @@ class AgentRunMeteringContext:
             details={
                 "usage_source": "accumulator_delta",
                 "invocation_id": str(self.invocation_id),
+                **({"region": self.region} if self.region else {}),
             },
         )
 
-    def event(self, run: AgentRun | None = None) -> AIUsageEventData:
-        """Returns the same ledger identity and own usage on every settlement attempt."""
+    def events(self, run: AgentRun | None = None) -> tuple[AIUsageEventData, ...]:
+        """Returns one row per context tier, the standard row first and always present.
+
+        Each row keeps the same ledger identity and usage on every settlement attempt.
+        """
         if run is not None:
             self.capture_run(run)
-        if self._event is None:
+        if self._event is None or self._event.run_id is None:
             raise RuntimeError("Invocation attribution has not been captured")
-        return replace(self._event, **self.freeze())
+        run_id = self._event.run_id
+        return tuple(
+            replace(
+                self._event,
+                event_id=uuid5(run_id, f"{self.invocation_id}:{PURPOSE_AGENT_RUN}:{tier}"),
+                details={**(self._event.details or {}), "context_tier": tier},
+                **totals,
+            )
+            for tier, totals in self._long_context.split(self.freeze()).items()
+            if tier == CONTEXT_TIER_STANDARD or any(totals.values())
+        )
