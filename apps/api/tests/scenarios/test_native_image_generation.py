@@ -25,6 +25,7 @@ from services.files.utils import private_ref_from_key
 from services.storage.factory import get_storage_provider
 from tests.support.google_native import google_image_response, mock_google_native
 from tests.support.openai_images import image_request, image_response, mock_openai_images
+from tests.support.runway import TASK_ID, mock_runway, request_body
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -284,6 +285,65 @@ async def test_generate_image_auto_policy_persists_workspace_scoped_file(
                 FileReference.target_id == context.conversation_id,
             )
         )
+
+
+async def test_a_runway_only_deployment_generates_through_runway_and_keeps_the_task_id(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    image_storage: None,
+) -> None:
+    monkeypatch.setattr(settings, "GOOGLE_VERTEX_AI", False)
+    monkeypatch.setattr(settings, "GOOGLE_API_KEY", None)
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
+    context = await build_scenario_agent(
+        db_session_factory,
+        tool_names=["generate_image"],
+        tool_policies={"generate_image": "auto"},
+    )
+    async with mock_runway(monkeypatch) as requests:
+        result = await run_scenario(
+            db_session_factory,
+            context,
+            model=scripted_model(
+                turns=[
+                    ToolTurn(
+                        (
+                            ToolCall(
+                                "generate_image",
+                                {"prompt": "A fox", "aspect_ratio": "16:9"},
+                                "runway-image",
+                            ),
+                        )
+                    ),
+                    "The image is ready.",
+                ]
+            ),
+        )
+
+    assert result.run.status == "completed"
+    [returned] = result.tool_returns("generate_image")
+    # The default model, served by its only configured route.
+    assert returned["content"]["model"] == "nano-banana-2.1"
+    assert request_body(requests[0])["ratio"] == "1376:768"
+    async with db_session_factory() as db:
+        [usage] = (
+            await db.scalars(
+                select(AIUsageEvent).where(
+                    AIUsageEvent.run_id == context.run_id,
+                    AIUsageEvent.purpose == "image_generation",
+                )
+            )
+        ).all()
+        assert (usage.provider, usage.details["billed_usd"]) == ("runway", "0.02")
+        file = await db.scalar(select(File).where(File.workspace_id == context.workspace_id))
+        assert file is not None
+        audit = await db.scalar(
+            select(AuditEvent).where(
+                AuditEvent.resource_type == "file", AuditEvent.resource_id == str(file.id)
+            )
+        )
+        assert audit is not None
+        assert audit.details["provider_task_id"] == TASK_ID
 
 
 async def test_generate_image_is_hidden_without_google_or_openai(

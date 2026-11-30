@@ -135,8 +135,8 @@ async def edit_image(
             min_length=1,
             max_length=14,
             description=(
-                "Current workspace images to edit in reference order. Nano Banana accepts up "
-                "to 14; GPT Image accepts one."
+                "Current workspace images to edit in reference order. Each model has its own "
+                "limit, from 1 (GPT Image) to 14 (Nano Banana)."
             ),
         ),
     ],
@@ -178,6 +178,7 @@ async def edit_image(
         input_media=tuple(item.content for item in input_media),
         output_format="png",
         usage_details=choice.usage_details,
+        route=choice.route,
     )
     try:
         stored = await write_generated_image(
@@ -192,6 +193,7 @@ async def edit_image(
             input_revision_ids=tuple(item.revision_id for item in input_media),
             conversation_id=ctx.deps.conversation.id,
             requested_by_user_id=ctx.deps.user.id,
+            provider_task_id=(image.vendor_metadata or {}).get("provider_task_id"),
         )
     except AppValidationError as exc:
         raise ModelRetry(exc.message) from exc

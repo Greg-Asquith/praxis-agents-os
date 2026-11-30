@@ -60,6 +60,7 @@ async def write_generated_image(
     input_revision_ids: Sequence[UUID] = (),
     conversation_id: UUID | None = None,
     requested_by_user_id: UUID | None = None,
+    provider_task_id: str | None = None,
 ) -> GeneratedImageWriteResult:
     """Validate and store a supported generated image with agent provenance and audit."""
     if len(input_file_ids) != len(input_revision_ids):
@@ -135,6 +136,7 @@ async def write_generated_image(
             "source": source,
             "width": width,
             "height": height,
+            **({"provider_task_id": provider_task_id} if provider_task_id else {}),
             **(
                 {
                     "input_file_ids": [str(value) for value in input_file_ids],

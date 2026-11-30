@@ -42,10 +42,23 @@ def both_routes_configured(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         {"tasks": ["text_to_audio"]},
         {"routes": [{"route": "google", "model": "test-image-google"}]},
+        {
+            "limits": {"aspect_ratios": ["1:1", "16:9"]},
+            "routes": [
+                {
+                    "route": "runway",
+                    "model": "test_runway",
+                    "usd_per_image": "0.02",
+                    "ratios": {"1:1": "1024:1024"},
+                }
+            ],
+        },
     ],
-    ids=["unknown task", "missing price"],
+    ids=["unknown task", "missing price", "runway ratio missing"],
 )
-def test_catalogue_refuses_an_unknown_task_or_a_missing_price(bad: dict) -> None:
+def test_catalogue_refuses_an_unknown_task_a_missing_price_or_an_unmapped_ratio(
+    bad: dict,
+) -> None:
     with pytest.raises(ValidationError):
         MediaCatalogue.model_validate({"models": [_model(**bad)]})
 
@@ -58,7 +71,7 @@ def test_the_cheaper_configured_route_serves_a_model(both_routes_configured: Non
                     routes=[
                         {"route": "google", "model": "test-google", "usd_per_image": "0.04"},
                         {"route": "openai", "model": "test-openai", "usd_per_image": "0.02"},
-                        {"route": "runway", "model": "test-runway", "usd_per_image": "0.01"},
+                        {"route": "replicate", "model": "test-replicate", "usd_per_image": "0.01"},
                     ]
                 )
             ]
@@ -67,7 +80,7 @@ def test_the_cheaper_configured_route_serves_a_model(both_routes_configured: Non
 
     route = available_route(model, "text_to_image")
 
-    # Runway is cheapest but has no backend, so it's never chosen.
+    # Replicate is cheapest but has no backend, so it's never chosen.
     assert route is not None and route.route == "openai"
 
 

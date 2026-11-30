@@ -77,6 +77,8 @@ class UsageBucket:
     audio_seconds: Decimal = Decimal(0)
     input_image_tokens: int = 0
     output_text_tokens: int = 0
+    # What the provider reported charging, for providers that bill in their own units.
+    billed_usd: Decimal = Decimal(0)
     key: str | None = None
     label: str | None = None
 
@@ -162,6 +164,7 @@ def metered_quantity_columns() -> list[Label]:
             "audio_seconds",
             "input_image_tokens",
             "output_text_tokens",
+            "billed_usd",
         )
     ]
 
@@ -173,6 +176,7 @@ def output_price_values(row: Any) -> dict[str, Any]:
         "audio_seconds": Decimal(row.audio_seconds or 0),
         "input_image_tokens": int(row.input_image_tokens or 0),
         "output_text_tokens": int(row.output_text_tokens or 0),
+        "billed_usd": Decimal(row.billed_usd or 0),
     }
 
 
@@ -218,7 +222,8 @@ def fold_buckets(
             if bucket.purpose == PURPOSE_IMAGE_GENERATION
             else None
         )
-        if price is None and audio_price is None and image_token_price is None:
+        billed = bucket.billed_usd > 0
+        if price is None and audio_price is None and image_token_price is None and not billed:
             folded.unpriced_tokens += bucket.tokens
             folded.unpriced_requests += bucket.requests
         else:
@@ -231,15 +236,16 @@ def fold_buckets(
                 folded.estimated_cost_usd += bucket.audio_seconds / 60 * audio_price.usd_per_minute
             if image_token_price is not None:
                 folded.estimated_cost_usd += image_token_cost(bucket, image_token_price)
+            folded.estimated_cost_usd += bucket.billed_usd
         if bucket.purpose == PURPOSE_VIDEO_GENERATION:
-            _fold_video_output(folded, bucket, priced_by_tokens=price is not None)
+            _fold_video_output(folded, bucket, priced=price is not None or billed)
         if bucket.purpose == PURPOSE_IMAGE_GENERATION:
-            _fold_image_output(folded, bucket, priced_by_tokens=image_token_price is not None)
+            _fold_image_output(folded, bucket, priced=image_token_price is not None or billed)
     return folded
 
 
-def _fold_image_output(folded: UsageFold, bucket: UsageBucket, *, priced_by_tokens: bool) -> None:
-    if priced_by_tokens:
+def _fold_image_output(folded: UsageFold, bucket: UsageBucket, *, priced: bool) -> None:
+    if priced:
         folded.priced_image_generations += bucket.invocations
         return
     image_price = (
@@ -261,9 +267,9 @@ def _fold_image_output(folded: UsageFold, bucket: UsageBucket, *, priced_by_toke
     folded.estimated_cost_usd += Decimal(bucket.invocations) * image_price.usd_per_image
 
 
-def _fold_video_output(folded: UsageFold, bucket: UsageBucket, *, priced_by_tokens: bool) -> None:
-    # Every video model Praxis calls is billed by token; anything else has no price.
-    if priced_by_tokens:
+def _fold_video_output(folded: UsageFold, bucket: UsageBucket, *, priced: bool) -> None:
+    # Video is priced by token or by the provider's reported charge; anything else has none.
+    if priced:
         folded.priced_video_generations += bucket.invocations
     else:
         folded.unpriced_video_generations += bucket.invocations

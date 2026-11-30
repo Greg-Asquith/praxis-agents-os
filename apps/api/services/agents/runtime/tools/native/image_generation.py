@@ -164,6 +164,11 @@ def resolve_image_model(model: str | None, task: ImageTask) -> ImageModelChoice:
 
 
 _GENERATE_MODEL_LABELS = image_model_option_labels("text_to_image")
+_ASPECT_RATIOS_BY_MODEL = "; ".join(
+    f"{model.id} {', '.join(model.limits.aspect_ratios)}"
+    for model in available_media_models("text_to_image")
+    if model.limits.aspect_ratios
+)
 _IMAGE_MODELS = tuple(
     model
     for model in media_catalogue().models
@@ -266,8 +271,8 @@ async def generate_image(
         ImageAspectRatio | None,
         Field(
             description=(
-                "Optional output aspect ratio. GPT Image supports 1:1, 2:3, and 3:2; Nano "
-                "Banana supports every listed value. Omit to let the model choose."
+                "Optional output aspect ratio, one the chosen model supports: "
+                f"{_ASPECT_RATIOS_BY_MODEL}. Omit for the model's default."
             )
         ),
     ] = None,
@@ -300,6 +305,7 @@ async def generate_image(
         aspect_ratio=aspect_ratio,
         model_spec=choice.spec,
         usage_details=choice.usage_details,
+        route=choice.route,
     )
     try:
         stored = await write_generated_image(
@@ -311,6 +317,7 @@ async def generate_image(
             media_type=image.media_type,
             conversation_id=ctx.deps.conversation.id,
             requested_by_user_id=ctx.deps.user.id,
+            provider_task_id=(image.vendor_metadata or {}).get("provider_task_id"),
         )
     except AppValidationError as exc:
         raise ModelRetry(exc.message) from exc
@@ -345,10 +352,25 @@ async def run_native_image_generation(
     input_media: Sequence[BinaryContent | VideoUrl | UploadedFile] = (),
     output_format: Literal["png", "webp", "jpeg"] | None = None,
     usage_details: Mapping[str, str] | None = None,
+    route: MediaModelRoute | None = None,
 ) -> BinaryImage:
     """Generate one image through the selected provider."""
     if action == "edit" and not input_media:
         raise ModelRetry("Image editing requires an input image.")
+    if model_spec.provider == "runway":
+        if route is None:
+            raise ValueError("A Runway image call needs its catalogue route.")
+        from services.agents.runtime.tools.native.runway_images import run_runway_image
+
+        return await run_runway_image(
+            deps=deps,
+            prompt=prompt,
+            route=route,
+            action=action,
+            aspect_ratio=aspect_ratio,
+            input_media=[media for media in input_media if isinstance(media, BinaryContent)],
+            usage_details=usage_details or {},
+        )
     if model_spec.provider == PROVIDER_OPENAI:
         # The OpenAI SDK loads on first use, like every model provider SDK.
         from services.agents.runtime.tools.native.openai_images import run_openai_image

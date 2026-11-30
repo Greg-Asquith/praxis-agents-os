@@ -24,6 +24,13 @@ model = "gemini-nano-banana-2.1"
 # Standard tier, 1K output. https://ai.google.dev/gemini-api/docs/pricing
 usd_per_image = "0.0336"
 
+[[models.routes]]
+route = "runway"
+model = "nano_banana_2.1"
+# 4 credits at 1K, at $0.01 a credit. https://docs.dev.runwayml.com/guides/pricing/
+usd_per_image = "0.04"
+ratios = { "21:9" = "1584:672", "16:9" = "1376:768", "4:3" = "1200:896", "3:2" = "1264:848", "1:1" = "1024:1024", "9:16" = "768:1376", "3:4" = "896:1200", "2:3" = "848:1264", "5:4" = "1152:928", "4:5" = "928:1152" }
+
 [[models]]
 id = "gpt-image-2.6"
 label = "GPT Image 2.6"
@@ -65,6 +72,70 @@ task_models = { edit_image = "gpt-image-2.5-sunburst" }
 # Estimated output for 1024x1024 at medium quality, excluding inputs.
 # https://developers.openai.com/api/docs/guides/image-generation#calculating-costs
 usd_per_image = "0.01317"
+
+# Runway resells the models below. Where Runway sends inputs and how long it keeps
+# them are open questions for Runway (plan 353 step 0), so each says "global".
+
+[[models]]
+id = "seedream-5.5"
+label = "Seedream 5.5"
+tasks = ["text_to_image", "edit_image"]
+lab = "ByteDance"
+processing = "global"
+strengths = "very low cost, strong at product shots and edits that keep up to 10 reference images consistent"
+indemnified = false
+
+[models.limits]
+aspect_ratios = ["21:9", "16:9", "4:3", "3:2", "1:1", "9:16", "3:4", "2:3"]
+max_input_images = 10
+
+[[models.routes]]
+route = "runway"
+model = "seedream5.5"
+# 2 credits at 1K and 1.5K, plus 0.8 a reference image. https://docs.dev.runwayml.com/guides/pricing/
+usd_per_image = "0.02"
+ratios = { "21:9" = "1568:672", "16:9" = "1424:800", "4:3" = "1152:864", "3:2" = "1248:832", "1:1" = "1024:1024", "9:16" = "800:1424", "3:4" = "864:1152", "2:3" = "832:1248" }
+
+[[models]]
+id = "gen-4-image"
+label = "Gen-4 Image"
+tasks = ["text_to_image", "edit_image"]
+lab = "Runway"
+processing = "global"
+strengths = "Runway's own model, keeps a person or product consistent from up to 3 reference images"
+indemnified = false
+
+[models.limits]
+aspect_ratios = ["21:9", "16:9", "4:3", "1:1", "9:16", "3:4"]
+max_input_images = 3
+
+[[models.routes]]
+route = "runway"
+model = "gen4_image"
+# 5 credits at 720p. https://docs.dev.runwayml.com/guides/pricing/
+usd_per_image = "0.05"
+ratios = { "21:9" = "1680:720", "16:9" = "1280:720", "4:3" = "960:720", "1:1" = "720:720", "9:16" = "720:1280", "3:4" = "720:960" }
+
+[[models]]
+id = "ideogram-4.5"
+label = "Ideogram 4.5"
+tasks = ["text_to_image", "edit_image"]
+lab = "Ideogram"
+processing = "global"
+strengths = "the most accurate text and typography in images, for posters, packaging, and social graphics"
+indemnified = false
+
+[models.limits]
+aspect_ratios = ["16:9", "4:3", "3:2", "1:1", "9:16", "3:4", "2:3", "5:4", "4:5"]
+max_input_images = 5
+
+[[models.routes]]
+route = "runway"
+model = "ideogram_4_5"
+# 8 credits at medium quality. https://docs.dev.runwayml.com/guides/pricing/
+usd_per_image = "0.08"
+parameters = { quality = "medium" }
+ratios = { "16:9" = "1280:720", "4:3" = "1152:864", "3:2" = "1248:832", "1:1" = "1024:1024", "9:16" = "720:1280", "3:4" = "864:1152", "2:3" = "832:1248", "5:4" = "1120:896", "4:5" = "896:1120" }
 
 [[models]]
 id = "omni-1.2-flash"

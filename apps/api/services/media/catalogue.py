@@ -78,6 +78,10 @@ class MediaModelRoute(_Record):
     usd_per_second_by_resolution: dict[str, Decimal] = Field(default_factory=dict)
     # Input video a video edit sends or chains from, which some providers bill.
     usd_per_input_second: Decimal | None = Field(default=None, gt=0)
+    # The provider's own value for each catalogue aspect ratio, for routes that take pixel sizes.
+    ratios: dict[str, str] = Field(default_factory=dict)
+    # Fixed request settings the price assumes, such as a quality level.
+    parameters: dict[str, str] = Field(default_factory=dict)
 
     def provider_model(self, task: MediaTask) -> str:
         """Return the provider's model ID for one task."""
@@ -129,6 +133,8 @@ class MediaModel(_Record):
             by_resolution = route.usd_per_second_by_resolution
             if by_resolution and (unpriced := set(self.limits.resolutions) - set(by_resolution)):
                 raise ValueError(f"{self.id} has no price at {sorted(unpriced)}.")
+            if route.route == "runway" and set(route.ratios) != set(self.limits.aspect_ratios):
+                raise ValueError(f"{self.id} needs a Runway ratio for each of its aspect ratios.")
         return self
 
 
@@ -174,7 +180,9 @@ def default_media_model(task: MediaTask) -> MediaModel | None:
 
 def media_route_configured(route: MediaRoute, provider_model: str) -> bool:
     """Return whether this deployment can call one provider model on its route."""
-    # Runway (353) and Replicate (354) have no backend yet.
+    if route == "runway":
+        return settings.RUNWAY_API_KEY is not None
+    # Replicate (354) has no backend yet.
     if route not in ("google", "openai") or not is_provider_configured(route):
         return False
     if route == PROVIDER_GOOGLE and settings.GOOGLE_VERTEX_AI:

@@ -440,6 +440,43 @@ async def test_summary_prices_direct_2_5_images_by_token_modality(
 
 
 @pytest.mark.asyncio
+async def test_summary_prices_provider_billed_images_by_the_reported_charge(
+    db_session: AsyncSession,
+) -> None:
+    workspace = build_workspace(slug=f"runway-cost-{uuid4().hex}")
+    db_session.add(workspace)
+    await db_session.flush()
+    occurred_at = datetime(2026, 11, 30, 12, tzinfo=UTC)
+    db_session.add_all(
+        [
+            _event(
+                workspace.id,
+                occurred_at,
+                purpose="image_generation",
+                provider="runway",
+                model="seedream5.5",
+                input_tokens=0,
+                details={"image_model": "seedream5.5", **charge},
+            )
+            # A refused task Runway still charged, and a success with two references.
+            for charge in ({"billed_usd": "0.02"}, {"billed_usd": "0.028"})
+        ]
+    )
+    await db_session.flush()
+
+    summary = await get_usage_summary(
+        db_session,
+        workspace_id=workspace.id,
+        from_=datetime(2026, 11, 30, tzinfo=UTC),
+        to=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+
+    assert summary.totals.estimated_cost_usd == Decimal("0.048")
+    assert summary.pricing_coverage.priced_image_generations == 2
+    assert summary.pricing_coverage.unpriced_image_generations == 0
+
+
+@pytest.mark.asyncio
 async def test_breakdown_labels_soft_deleted_and_unattributed_entities(
     db_session: AsyncSession,
 ) -> None:

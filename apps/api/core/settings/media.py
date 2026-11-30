@@ -72,6 +72,12 @@ class MediaSettingsMixin:
             "available catalogue model is used."
         ),
     )
+    RUNWAY_API_KEY: SecretStr | None = Field(
+        default=None,
+        description=(
+            "Runway API key. While it's set, the media catalogue's Runway models are available."
+        ),
+    )
     VIDEO_UNDERSTANDING_MODEL: str = Field(
         default="gemini-3.8-flash",
         description="Google catalog model that watches video for find_video_moments and ask_video.",
@@ -102,6 +108,16 @@ class MediaSettingsMixin:
         if not value.startswith(("http://", "https://")):
             raise ValueError("MEDIA_RENDERER_URL must start with http:// or https://")
         return value.rstrip("/")
+
+    @field_validator("RUNWAY_API_KEY")
+    @classmethod
+    def validate_runway_api_key(cls, value: SecretStr | None) -> SecretStr | None:
+        # An empty deploy value means no key, so the Runway route stays unavailable.
+        if value is None or not value.get_secret_value().strip():
+            return None
+        if not value.get_secret_value().startswith("key_"):
+            raise ValueError("RUNWAY_API_KEY must be a Runway API key, which starts with key_")
+        return value
 
     @model_validator(mode="after")
     def validate_staging_urls_outlive_renders(self):

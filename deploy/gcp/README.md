@@ -323,6 +323,23 @@ Bootstrap still creates the secret from the binding, but with
 `pagespeedonline.googleapis.com` and `apikeys.googleapis.com` first. With the
 binding present, the API doesn't start until the secret has a version.
 
+#### Optional: Offer Runway's image models
+
+With a Runway API key, agents can generate and edit images with the models
+Runway sells, such as Seedream 5.5, Gen-4 Image, and Ideogram 4.5, billed to
+the Runway account. To turn it on, do the following:
+
+1. In the environment file, append
+   `RUNWAY_API_KEY=praxis-runway-api-key` to `RUNTIME_SECRET_BINDINGS`.
+2. Run bootstrap, which creates the empty secret and grants access.
+3. Add the key, which starts with `key_`, at the silent prompt:
+
+   ```bash
+   printf 'API key: ' && read -rs KEY && printf '%s' "$KEY" | gcloud secrets versions add praxis-runway-api-key --data-file=- --project=$PROJECT --quiet; unset KEY; echo
+   ```
+
+4. Deploy again with `SERVICES=api`, which also replaces the worker job.
+
 ### 5. Create the first super admin
 
 With `ALLOW_SIGNUP=false`, sign in using the configured Google or Microsoft

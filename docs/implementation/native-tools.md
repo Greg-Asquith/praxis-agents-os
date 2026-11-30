@@ -90,24 +90,31 @@ processing location, a one-line `strengths`, and whether the vendor
 indemnifies output. Each route names the provider's own model ID, per task
 where it differs, and an estimated price per image or per second, optionally
 by output resolution, plus, for a video model that edits, a price a second
-for the input clip (`usd_per_input_second`). Adding or
+for the input clip (`usd_per_input_second`). A Runway route also maps each
+of the model's aspect ratios to Runway's pixel size (`ratios`) and can fix
+request settings its price assumes (`parameters`, such as Ideogram's
+quality). Adding or
 retiring a model is an edit to the file. `services/media/catalogue.py` loads
 and validates it once per process, so an unknown task, a missing price, a
 duplicate ID or route, a video route without a price for each resolution it
-lists, or a `DEFAULT_IMAGE_GENERATION_MODEL` or `DEFAULT_VIDEO_GENERATION_MODEL`
+lists, a Runway route without a size for each aspect ratio, or a `DEFAULT_IMAGE_GENERATION_MODEL` or `DEFAULT_VIDEO_GENERATION_MODEL`
 that can't do its task fails startup.
 
 | ID | Route and provider model | Estimate | Processed |
 | --- | --- | --- | --- |
-| `nano-banana-2.1` | `google`: `gemini-nano-banana-2.1` | $0.034 per 1K image | Globally |
+| `nano-banana-2.1` | `google`: `gemini-nano-banana-2.1`; `runway`: `nano_banana_2.1` | $0.034 per 1K image on Google, $0.04 on Runway | Globally |
 | `gpt-image-2.6` | `openai`: `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` for edits | About $0.043 per 1024 × 1024 output at medium quality | Globally |
 | `gpt-image-2.5` | `openai`: `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst` for edits | About $0.013 per 1024 × 1024 output at medium quality | Globally |
+| `seedream-5.5` | `runway`: `seedream5.5` | $0.02 per image at about 1K, plus $0.008 a source image | Globally (pending Runway's answer) |
+| `gen-4-image` | `runway`: `gen4_image` | $0.05 per 720p image | Globally (pending Runway's answer) |
+| `ideogram-4.5` | `runway`: `ideogram_4_5` | $0.08 per image at medium quality | Globally (pending Runway's answer) |
 | `omni-1.2-flash` | `google`: `gemini-omni-1.2-flash` | $0.07 a second at 720p, $0.10 at 1080p, $0.21 at 4K, and $0.009 a second of input clip for an edit (billed by token) | Globally |
 
 A model is available when one of its routes is configured: Google and OpenAI
 by their provider credentials, with Google on Vertex also needing a supported
-location. Runway and Replicate routes are never available until plans 353 and
-354 add their backends. When two configured routes serve one model, the
+location, and Runway by `RUNWAY_API_KEY`. Runway serves images only; its
+video models are pending. Replicate routes are never available until its
+backend lands. When two configured routes serve one model, the
 cheaper one is used, and equal prices go to the earlier route in
 `MEDIA_ROUTE_PREFERENCE` (Google, OpenAI, Runway, Replicate). The tool schema
 lists the models available at process start. A model that isn't in the
@@ -132,8 +139,9 @@ the call's estimated cost (see [video tools](video-tools.md#generation)), and
 a test keeps a 10 second 720p Omni estimate within half a cent of the billed
 token price. Usage reads price the calls
 themselves in `services/ai_usage/pricing.py`: GPT Image by its text and
-image tokens, Nano Banana per image (see [AI usage](ai-usage.md)). Both GPT
-Image versions produce raster images in Praxis.
+image tokens, Nano Banana per image, and Runway by the charge it reports for
+each task (see [AI usage](ai-usage.md)). Both GPT Image versions produce
+raster images in Praxis.
 
 ### Providers
 
@@ -171,7 +179,32 @@ failures. Cancellation propagates. Google retains its Pydantic AI helper.
 OpenAI returned both 2.6 model IDs on 19 November 2026. Paid generation and
 editing remain unverified. See the [image cost calculator](https://developers.openai.com/api/docs/guides/image-generation#calculating-costs) for the output estimates.
 
-Pydantic AI's `ImageGenerator` (OpenAI, Google, and xAI adapters; rechecked
+#### Runway
+
+`RUNWAY_API_KEY` (a Runway key starts with `key_`; settings refuse any other
+value) makes the catalogue's Runway routes available.
+`services/media/runway.py` is a small REST client pinned to API version
+`2024-11-06`, the only one Runway accepted on 2026-11-30. An image call
+(`tools/native/runway_images.py`) submits one `/v1/text_to_image` task,
+polls it every 5 seconds (Runway's minimum), and cancels it after 240
+seconds. Source images go inline as data URIs up to Runway's 5 MB limit and
+otherwise as an ephemeral upload named `input.<type>`, so nothing about the
+workspace or File reaches Runway. Runway accepts PNG, JPEG, and WebP sources.
+With no aspect ratio, an edit uses the model's size closest to the first
+source image and a generation is square.
+
+Runway's output links expire within two days, so the image is copied at
+once. The client fetches it only over HTTPS from the output host Runway
+documents (`dnznrvs05pmza.cloudfront.net`), without the API key, and stops
+at `MAX_FILE_SIZE_IMAGE` while streaming. A moderation failure
+(`SAFETY.*`, `INPUT_PREPROCESSING.SAFETY.*`) or Runway rejecting its own
+output (`INTERNAL.BAD_OUTPUT.*`) asks the agent to revise the prompt; other
+failures are safe tool failures. Runway still charges some refusals, so the
+usage row takes whatever cost the task reports. The task ID is in the usage
+row and the generated File's audit details as `provider_task_id`. Runway's
+Model Router isn't used.
+
+ rechecked
 at 2.68 on 2026-11-17, with no Runway, Replicate, or video adapter) is not
 used by these tools. Its OpenAI
 adapter decodes every returned base64 image before application byte or count
