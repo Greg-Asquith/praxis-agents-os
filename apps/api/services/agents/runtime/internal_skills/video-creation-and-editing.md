@@ -247,6 +247,9 @@ the File's next version, and the person can restore the old one from Files.
   video to change one shot.
 - Check the result with `ask_video`, as for a generated clip. A first edit
   can miss the defect; a second, more specific instruction often fixes it.
+- If someone changed the File while it was being edited, the edit is saved
+  as a new File and the result's `kept_as_new_file` says so. Tell the person
+  both versions are in Files, and edit the new File's `file_id` next.
 
 ## Check the results
 

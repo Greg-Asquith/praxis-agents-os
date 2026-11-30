@@ -2,25 +2,38 @@
 
 """The steps every video generation and editing tool takes around its one provider call.
 
-The call's record is committed before the provider call and again once the
-provider's ID is known, so a resumed tool call finds it and never pays twice.
+The call's record is committed before the provider call, with what the call asked for,
+and again once the provider's ID is known, so a resumed tool call finds it and never pays
+twice, and the sweep that settles a call whose worker stopped saves the same File.
 """
 
 from collections.abc import Awaitable, Callable
-from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
+from uuid import UUID
 
+from pydantic import BaseModel, ConfigDict
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.exceptions import ToolFailed
 
+from core.exceptions.auth import AuthorizationError
+from core.exceptions.general import AppValidationError, ConflictError, NotFoundError
 from core.settings import settings
+from models.agent_run import AgentRun
+from models.files import File, FileRevision
 from models.media_generation import MediaGeneration
 from services.agents.runtime.context import RuntimeDeps
-from services.agents.runtime.tools.video.utils import usage_event
-from services.ai_usage.domain import PURPOSE_VIDEO_GENERATION
+from services.ai_usage.domain import PURPOSE_VIDEO_GENERATION, AIUsageEventData
 from services.ai_usage.pricing import find_price
 from services.ai_usage.record_durable import record_ai_usage_durable
+from services.documents.outputs import (
+    EditTarget,
+    OutputFolderResolver,
+    StoredOutput,
+    save_file_edit,
+    save_new_file,
+)
+from services.files.domain import GenerationProvenance
 from services.media.catalogue import (
     MediaModel,
     MediaModelRoute,
@@ -31,7 +44,11 @@ from services.media.catalogue import (
     media_catalogue,
 )
 from services.media.generation import GeneratedVideo, VideoGenerationError, video_backend
-from services.media.media_generations import find_media_generation, settle_media_generation
+from services.media.media_generations import (
+    find_media_generation,
+    lock_media_generation,
+    settle_media_generation,
+)
 from utils.validation import normalize_optional_text
 
 # A 4 second 4K clip took about two minutes, so a 15 second one can take several.
@@ -48,6 +65,50 @@ HOW_TO_CHECK = (
     "Generated clips can miss parts of the prompt. Check this one with ask_video before "
     "reporting it as done, and say what you checked."
 )
+KEPT_AS_NEW_FILE = (
+    "The video changed while it was being edited, so the edit was saved as a new File "
+    "and the original was left as it was."
+)
+
+
+class ClipRequest(BaseModel):
+    """What a paid call asked for, kept on its record so whoever finishes it saves the same
+    File: a generation's new File, or an edit's next revision of ``file_id``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    # The prompt, or an edit's instruction, as a digest; the text itself isn't kept.
+    prompt_digest: str
+    name: str | None = None
+    folder: str | None = None
+    aspect_ratio: str | None = None
+    resolution: str | None = None
+    duration_seconds: int | None = None
+    reference_revision_ids: tuple[UUID, ...] | None = None
+    file_id: UUID | None = None
+    source_revision_id: UUID | None = None
+    # What the approval card estimated, shown when a stopped call's charge is in doubt.
+    estimated_cost_usd: str | None = None
+
+
+def clip_provenance(record: MediaGeneration, request: ClipRequest) -> GenerationProvenance:
+    return GenerationProvenance(
+        route=record.route,
+        media_model=record.media_model,
+        provider_model=record.provider_model,
+        external_id=record.external_id,
+        task=record.task,
+        **request.model_dump(
+            include={
+                "prompt_digest",
+                "source_revision_id",
+                "reference_revision_ids",
+                "aspect_ratio",
+                "resolution",
+                "duration_seconds",
+            }
+        ),
+    )
 
 
 def resolve_media_model(model: str | None, task: MediaTask) -> tuple[MediaModel, MediaModelRoute]:
@@ -87,6 +148,7 @@ async def start_generation(
     task: MediaTask,
     entry: MediaModel,
     route: MediaModelRoute,
+    request: ClipRequest,
     send: Callable[[], Awaitable[str]],
 ) -> MediaGeneration:
     """Commits the record, sends the one paid request, then commits the provider's ID."""
@@ -100,6 +162,7 @@ async def start_generation(
         route=route.route,
         provider_model=route.provider_model(task),
         status="requested",
+        request=request.model_dump(mode="json", exclude_none=True),
     )
     db.add(record)
     await db.commit()
@@ -129,22 +192,26 @@ async def wait_for_clip(ctx: RunContext[RuntimeDeps], record: MediaGeneration) -
         )
     except VideoGenerationError as exc:
         await settle_media_generation(ctx.deps.db, record, "failed", error=exc.message)
-        await _record_usage(ctx, record, None)
+        await meter_clip(ctx.deps.run, record, None)
         raise agent_error(exc) from exc
-    await _record_usage(ctx, record, video)
+    await meter_clip(ctx.deps.run, record, video)
     return video
 
 
-async def _record_usage(
-    ctx: RunContext[RuntimeDeps], record: MediaGeneration, video: GeneratedVideo | None
-) -> None:
-    """Meters the call; a failed clip may still be billed, so its tokens are unknown."""
-    event = usage_event(
-        ctx, provider=record.route, model=record.provider_model, purpose=PURPOSE_VIDEO_GENERATION
-    )
+async def meter_clip(run: AgentRun, record: MediaGeneration, video: GeneratedVideo | None) -> None:
+    """Meters the call once, keyed on its record, so a resumed call or the sweep can't add a
+    second; a failed clip may still be billed, so its tokens are unknown."""
     await record_ai_usage_durable(
-        replace(
-            event,
+        AIUsageEventData(
+            event_id=record.id,
+            workspace_id=run.workspace_id,
+            provider=record.route,
+            model=record.provider_model,
+            purpose=PURPOSE_VIDEO_GENERATION,
+            agent_id=run.agent_id,
+            user_id=run.user_id,
+            run_id=run.id,
+            conversation_id=run.conversation_id,
             details={"media_model": record.media_model, "media_generation_id": str(record.id)},
             requests=1,
             unmeasured_requests=1 if video is None else 0,
@@ -152,6 +219,94 @@ async def _record_usage(
             output_tokens=video.output_tokens if video else 0,
         )
     )
+
+
+async def save_clip(
+    deps: RuntimeDeps, record: MediaGeneration, video: GeneratedVideo, *, recovered: bool = False
+) -> tuple[File, FileRevision]:
+    """Saves the clip as the record's request says, once, whether the tool call or the sweep
+    has it. An edit whose File changed meanwhile is kept as a new File, since it was paid for.
+    """
+    await lock_media_generation(deps.db, record)
+    if record.status == "saved":
+        return await saved_clip(deps, record)
+    if record.status == "failed":
+        raise ToolFailed(record.error or "The video couldn't be saved.")
+    request = ClipRequest.model_validate(record.request or {})
+    try:
+        async with deps.db.begin_nested():
+            stored = await _store(deps, record, request, video, recovered=recovered)
+    except (AppValidationError, AuthorizationError, ConflictError, NotFoundError) as exc:
+        message = f"The clip was made but couldn't be saved: {exc.message}"
+        await settle_media_generation(deps.db, record, "failed", error=message)
+        raise ToolFailed(message) from exc
+    revision = await deps.db.get_one(FileRevision, stored.revision_id)
+    revision.generation = clip_provenance(record, request).model_dump(
+        mode="json", exclude_none=True
+    )
+    await settle_media_generation(deps.db, record, "saved", revision=revision)
+    return await deps.db.get_one(File, revision.file_id), revision
+
+
+async def _store(
+    deps: RuntimeDeps,
+    record: MediaGeneration,
+    request: ClipRequest,
+    video: GeneratedVideo,
+    *,
+    recovered: bool,
+) -> StoredOutput:
+    details: dict[str, object] = {"media_generation_id": str(record.id)}
+    if recovered:
+        # The audit shows the File came from the sweep, after the tool call had stopped.
+        details["recovered_after_stop"] = True
+    if request.file_id is None or request.source_revision_id is None:
+        return await save_new_file(
+            deps,
+            name=request.name or "generated-video.mp4",
+            content=video.content,
+            media_type=video.media_type,
+            folder=OutputFolderResolver(request.folder),
+            details={**details, "source": "video_generation"},
+        )
+    file = await deps.db.get(File, request.file_id)
+    if file is None or file.workspace_id != deps.workspace.id:
+        raise NotFoundError("File not found")
+    target = EditTarget(
+        file_id=file.id,
+        revision_id=request.source_revision_id,
+        name=file.name,
+        media_type=video.media_type,
+    )
+    edit = {**details, "source": "video_edit", "base_revision_id": str(target.revision_id)}
+    try:
+        async with deps.db.begin_nested():
+            return await save_file_edit(deps, target=target, content=video.content, details=edit)
+    except ConflictError:
+        stem = file.name.rsplit(".", 1)[0] if "." in file.name else file.name
+        return await save_new_file(
+            deps,
+            name=f"{stem}-edited.mp4",
+            content=video.content,
+            media_type=video.media_type,
+            folder=OutputFolderResolver(None),
+            details=edit,
+        )
+
+
+async def saved_clip(deps: RuntimeDeps, record: MediaGeneration) -> tuple[File, FileRevision]:
+    """Returns the File and revision the call already saved, without asking the provider."""
+    revision = await deps.db.get(FileRevision, record.revision_id) if record.revision_id else None
+    file = await deps.db.get(File, record.file_id) if record.file_id else None
+    if revision is None or file is None or file.deleted or revision.generation is None:
+        raise ToolFailed("This call's video was saved, then deleted.")
+    return file, revision
+
+
+def kept_as_new_file(record: MediaGeneration) -> bool:
+    """Whether an edit was saved as a new File because its own File changed meanwhile."""
+    edited = (record.request or {}).get("file_id")
+    return edited is not None and str(record.file_id) != edited
 
 
 def agent_error(exc: VideoGenerationError) -> Exception:

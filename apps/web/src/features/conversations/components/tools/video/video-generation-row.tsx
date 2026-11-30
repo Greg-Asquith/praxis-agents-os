@@ -76,7 +76,10 @@ export function EditVideoRow({
       ariaLabel={`Edited ${result.video.name ?? "video"}`}
       defaultOpen={defaultOpen}
       details={[
-        { label: "Saved As", value: `Version ${String(result.revisionNumber)}` },
+        {
+          label: "Saved As",
+          value: result.keptAsNewFile ? "New File" : `Version ${String(result.revisionNumber)}`,
+        },
         ...(result.costUsd ? [{ label: "Cost", value: `$${result.costUsd}` }] : []),
       ]}
       heading={<ToolHeading icon={WandSparklesIcon}>Edit Video</ToolHeading>}
@@ -88,6 +91,9 @@ export function EditVideoRow({
       }
     >
       <div className="grid min-w-0 gap-3">
+        {result.keptAsNewFile ? (
+          <p className="text-muted-foreground text-sm">{result.keptAsNewFile}</p>
+        ) : null}
         <VideoFileCard video={result.video} />
         <ArgText label="Instruction" text={argText(activity, "instruction")} />
       </div>

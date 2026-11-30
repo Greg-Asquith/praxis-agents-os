@@ -32,7 +32,12 @@ export function RunOutcomeAlert({ outcome }: { outcome: RunInterruptionOutcome }
               <p className="font-medium">Actions with an uncertain result</p>
               <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-5">
                 {outcome.uncertainActions.map((action) => (
-                  <li key={action.id}>{toolLabel(action.toolName)}</li>
+                  <li key={action.id}>
+                    {toolLabel(action.toolName)}
+                    {action.possibleChargeUsd
+                      ? ` · may be charged about $${action.possibleChargeUsd}`
+                      : null}
+                  </li>
                 ))}
               </ul>
             </div>

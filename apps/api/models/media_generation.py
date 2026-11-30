@@ -9,8 +9,9 @@ from sqlalchemy import (
     Index,
     String,
     UniqueConstraint,
+    text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from models.base import Base, TimestampMixin, UUIDMixin
 
@@ -20,6 +21,8 @@ class MediaGeneration(Base, UUIDMixin, TimestampMixin):
 
     ``requested`` is committed before the provider call, ``running`` once the
     provider's ID is known, so a stopped worker leaves a charge someone can find.
+    ``request`` holds what the call asked for, so the sweep that settles a call
+    whose worker stopped saves the same File the call would have.
     """
 
     __tablename__ = "media_generations"
@@ -42,6 +45,7 @@ class MediaGeneration(Base, UUIDMixin, TimestampMixin):
     revision_id = Column(
         UUID(as_uuid=True), ForeignKey("file_revisions.id", ondelete="SET NULL"), nullable=True
     )
+    request = Column(JSONB, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("run_id", "tool_call_id", name="uq_media_generations_run_tool_call"),
@@ -56,4 +60,9 @@ class MediaGeneration(Base, UUIDMixin, TimestampMixin):
         Index("ix_media_generations_workspace_created", "workspace_id", "created_at"),
         Index("ix_media_generations_file_id", "file_id"),
         Index("ix_media_generations_revision_id", "revision_id"),
+        Index(
+            "ix_media_generations_open_updated",
+            "updated_at",
+            postgresql_where=text("status IN ('requested', 'running')"),
+        ),
     )

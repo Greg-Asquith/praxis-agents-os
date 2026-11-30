@@ -5,6 +5,7 @@
 A generation or edit runs in two steps so the caller can record the provider's ID
 between them: ``start`` or ``start_edit`` sends the one paid request and returns that
 ID, and ``wait`` polls until the clip is ready. Neither step retries the paid request.
+``fetch`` reads a call once, for the sweep that settles a call whose worker stopped.
 """
 
 from dataclasses import dataclass
@@ -88,6 +89,15 @@ class VideoBackend(Protocol):
         max_bytes: int,
     ) -> GeneratedVideo:
         """Polls until the clip is ready and returns it, at most ``max_bytes`` long."""
+        ...
+
+    async def fetch(
+        self, provider_model: str, external_id: str, *, max_bytes: int
+    ) -> GeneratedVideo | None:
+        """Reads the call once: its clip, or None while it runs or can't be read.
+
+        Raises ``VideoGenerationError`` when the call failed.
+        """
         ...
 
 

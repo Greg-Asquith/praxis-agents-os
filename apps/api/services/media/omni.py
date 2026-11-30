@@ -123,6 +123,21 @@ class OmniBackend:
                 raise
         return generated_video(interaction, max_bytes=max_bytes)
 
+    async def fetch(
+        self, provider_model: str, external_id: str, *, max_bytes: int
+    ) -> GeneratedVideo | None:
+        from google.genai._interactions import APIError
+
+        async with _client(provider_model) as client:
+            try:
+                interaction = await client.interactions.get(id=external_id)
+            except APIError:
+                # Reads are free, so a later sweep asks again.
+                return None
+        if interaction.status == "in_progress":
+            return None
+        return generated_video(interaction, max_bytes=max_bytes)
+
 
 def _reference_part(reference: VideoReference) -> dict[str, str]:
     return {

@@ -13,8 +13,12 @@ import type {
 import type { StreamEvent, StreamRunStatus } from "@/features/conversations/stream/protocol"
 import { documentToolResult } from "@/features/conversations/native-tools/document-tools"
 import {
+  CUT_VIDEO_CLIPS_TOOL_NAME,
   EDIT_VIDEO_TOOL_NAME,
+  GENERATE_VIDEO_TOOL_NAME,
+  cutVideoClipsResult,
   editVideoResult,
+  generateVideoResult,
 } from "@/features/conversations/native-tools/video-tools"
 import { filesQueryKeys } from "@/features/files/api/list-files"
 
@@ -144,9 +148,27 @@ export function collectStreamSavedFiles(saved: StreamSavedFiles, streamEvent: St
   const name = streamEvent.data.name ?? saved.callNames.get(streamEvent.data.tool_call_id)
   const result = name ? documentToolResult(name, streamEvent.data.result) : null
   if (result?.kind === "edit" || result?.kind === "create") saved.fileIds.add(result.file.fileId)
-  // An edited video is a new revision of the same File, so its cached preview is the old clip.
-  const edited = name === EDIT_VIDEO_TOOL_NAME ? editVideoResult(streamEvent.data.result) : null
-  if (edited) saved.fileIds.add(edited.video.fileId)
+  for (const fileId of savedVideoFileIds(name, streamEvent.data.result)) saved.fileIds.add(fileId)
+}
+
+// An edited video is a new revision of the same File, so its cached preview is the old clip;
+// generated and cut clips are new Files the Files list hasn't seen.
+function savedVideoFileIds(name: string | undefined, result: unknown): string[] {
+  if (name === EDIT_VIDEO_TOOL_NAME) {
+    const edited = editVideoResult(result)
+    return edited ? [edited.video.fileId] : []
+  }
+  if (name === GENERATE_VIDEO_TOOL_NAME) {
+    const generated = generateVideoResult(result)
+    return generated ? [generated.video.fileId] : []
+  }
+  if (name === CUT_VIDEO_CLIPS_TOOL_NAME) {
+    const cut = cutVideoClipsResult(result)
+    return (cut?.clips ?? []).flatMap((clip) =>
+      clip.shapes.flatMap((shape) => (shape.video ? [shape.video.fileId] : []))
+    )
+  }
+  return []
 }
 
 export async function invalidateStreamQueries(
@@ -167,7 +189,7 @@ export async function invalidateStreamQueries(
     queryClient.invalidateQueries({ queryKey: conversationsQueryKeys.lists() }),
   ]
 
-  // Document and video edits save new revisions, so refresh Files once the stream ends.
+  // Document and video tools save new Files and revisions, so refresh Files once the stream ends.
   if (savedFileIds.size > 0) {
     invalidations.push(queryClient.invalidateQueries({ queryKey: filesQueryKeys.lists() }))
     for (const fileId of savedFileIds) {

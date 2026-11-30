@@ -10,6 +10,9 @@ const APPROVAL_EXPIRED = "approval_expired"
 const CODE_MODE_RECOVERY = "code_mode_resume_requires_recovery"
 const MAX_COMPLETED_ACTIONS = 25
 
+// A paid call still open when the run stopped carries the estimate its approver saw.
+type UncertainAction = { id: string; toolName: string; possibleChargeUsd?: string }
+
 export type RunInterruptionOutcome = {
   kind:
     "approval_expired" | "code_mode_recovery" | "run_recovery" | "budget_exhausted" | "run_failed"
@@ -17,7 +20,7 @@ export type RunInterruptionOutcome = {
   message: string
   completedActions: { id: string; toolName: string }[]
   actionsTruncated: boolean
-  uncertainActions?: { id: string; toolName: string }[]
+  uncertainActions?: UncertainAction[]
   childConversations?: string[]
   reviewReason?: string
 }
@@ -192,7 +195,7 @@ function recoveryEvidence(
   "completedActions" | "uncertainActions" | "childConversations" | "actionsTruncated"
 > {
   const completed: { id: string; toolName: string }[] = []
-  const uncertain: { id: string; toolName: string }[] = []
+  const uncertain: UncertainAction[] = []
   const children: string[] = []
   if (!isRecord(raw)) {
     return {
@@ -217,7 +220,9 @@ function recoveryEvidence(
       continue
     const action = { id: `${owner}:${call}`, toolName: tool }
     if (item["status"] === "completed") completed.push(action)
-    if (item["status"] === "uncertain") uncertain.push(action)
+    const charge = item["possible_charge_usd"]
+    if (item["status"] === "uncertain")
+      uncertain.push(typeof charge === "string" ? { ...action, possibleChargeUsd: charge } : action)
   }
   const references: unknown[] = Array.isArray(raw["children"]) ? raw["children"] : []
   for (const item of references.slice(0, 1024)) {

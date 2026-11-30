@@ -17,8 +17,6 @@ from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.exceptions import ToolFailed
 from sqlalchemy import select
 
-from core.exceptions.auth import AuthorizationError
-from core.exceptions.general import AppValidationError, ConflictError, NotFoundError
 from core.settings import settings
 from models.files import File, FileRevision
 from models.media_generation import MediaGeneration
@@ -36,17 +34,21 @@ from services.agents.runtime.tools.media_inputs import record_media_read_audit
 from services.agents.runtime.tools.registry import runtime_tool
 from services.agents.runtime.tools.video.generation import (
     HOW_TO_CHECK,
+    KEPT_AS_NEW_FILE,
     MAX_PROMPT_CHARS,
     TOOL_TIMEOUT_SECONDS,
+    ClipRequest,
     clip_cost,
+    kept_as_new_file,
     own_record,
     resolve_media_model,
+    save_clip,
+    saved_clip,
     start_generation,
     wait_for_clip,
 )
 from services.agents.runtime.tools.video.utils import probed_video, progress, workspace_video
 from services.agents.runtime.untrusted import UntrustedContent, UntrustedNode
-from services.documents.outputs import EditTarget, save_file_edit
 from services.files.domain import GenerationProvenance, VideoMetadata
 from services.files.utils import file_revision_ref, revision_video_metadata
 from services.media.catalogue import (
@@ -59,12 +61,10 @@ from services.media.catalogue import (
 )
 from services.media.generation import (
     ChainExpiredError,
-    GeneratedVideo,
     VideoEditRequest,
     VideoGenerationError,
     video_backend,
 )
-from services.media.media_generations import settle_media_generation
 from services.storage.factory import get_storage_provider
 
 TASK = "edit_video"
@@ -140,6 +140,8 @@ class EditVideoOutput(BaseModel):
     model: str
     cost_usd: str | None
     model_notes: UntrustedNode | None
+    # Set when the File changed during the edit, so the paid clip was saved as a new File.
+    kept_as_new_file: str | None = None
     how_to_check: str
 
 
@@ -227,7 +229,12 @@ async def edit_video(
 
     record = await own_record(ctx, TOOL_NAME)
     if record is not None and record.status == "saved":
-        return await _saved_output(ctx, record, base_revision_id)
+        saved, revision = await saved_clip(ctx.deps, record)
+        return {
+            **_output(saved, revision, record, base_revision_id),
+            "cost_usd": None,
+            "model_notes": None,
+        }
     if record is not None and record.status == "failed":
         raise ToolFailed(record.error or "The video couldn't be edited.")
     if record is None:
@@ -242,7 +249,20 @@ async def edit_video(
 
     await progress(ctx)("Editing Video")
     video = await wait_for_clip(ctx, record)
-    return await _save(ctx, record, file, base_revision_id, instruction, video)
+    await progress(ctx)("Saving Video")
+    saved, revision = await save_clip(ctx.deps, record, video)
+    notes = video.thought_summary
+    return {
+        **_output(saved, revision, record, base_revision_id),
+        "cost_usd": clip_cost(record, video),
+        "model_notes": UntrustedContent(
+            source_kind="video_generation_notes",
+            source_ref=revision_source_ref(saved, revision),
+            content=notes,
+        )
+        if notes
+        else None,
+    }
 
 
 async def _start(
@@ -257,6 +277,15 @@ async def _start(
     provider_model = route.provider_model(TASK)
     metadata = revision_video_metadata(revision)
     resolution = _resolution(metadata) if metadata else None
+    seconds = Decimal(metadata.duration_ms) / 1000 if metadata else None
+    request = ClipRequest(
+        prompt_digest=f"sha256:{hashlib.sha256(instruction.encode()).hexdigest()}",
+        file_id=file.id,
+        source_revision_id=revision.id,
+        estimated_cost_usd=f"{route.clip_estimate(resolution, seconds, input_seconds=seconds):.2f}"
+        if resolution and seconds
+        else None,
+    )
     chain_id = _chain_id(revision, route)
     # An upload is checked before the paid record, so a long clip costs nothing.
     upload = None if chain_id else await _upload(ctx, file, revision, entry)
@@ -286,7 +315,9 @@ async def _start(
             VideoEditRequest(provider_model, instruction, video=upload, resolution=resolution)
         )
 
-    return await start_generation(ctx, task=TASK, entry=entry, route=route, send=send)
+    return await start_generation(
+        ctx, task=TASK, entry=entry, route=route, request=request, send=send
+    )
 
 
 def _chain_id(revision: FileRevision, route: MediaModelRoute) -> str | None:
@@ -325,85 +356,6 @@ async def _upload(
     return await get_storage_provider().get_object(file_revision_ref(revision))
 
 
-async def _save(
-    ctx: RunContext[RuntimeDeps],
-    record: MediaGeneration,
-    file: File,
-    base_revision_id: UUID,
-    instruction: str,
-    video: GeneratedVideo,
-) -> dict[str, object]:
-    deps = ctx.deps
-    await progress(ctx)("Saving Video")
-    target = EditTarget(
-        file_id=file.id, revision_id=base_revision_id, name=file.name, media_type=video.media_type
-    )
-    try:
-        async with deps.db.begin_nested():
-            stored = await save_file_edit(
-                deps,
-                target=target,
-                content=video.content,
-                details={
-                    "source": "video_edit",
-                    "media_generation_id": str(record.id),
-                    "base_revision_id": str(base_revision_id),
-                },
-            )
-    except (AppValidationError, AuthorizationError, ConflictError, NotFoundError) as exc:
-        message = (
-            "The video changed while it was being edited, so the edit wasn't saved."
-            if isinstance(exc, ConflictError)
-            else f"The clip was edited but couldn't be saved: {exc.message}"
-        )
-        await settle_media_generation(deps.db, record, "failed", error=message)
-        raise ToolFailed(message) from exc
-    revision = await deps.db.get(FileRevision, stored.revision_id)
-    if revision is None:
-        raise RuntimeError("The saved revision is missing")
-    provenance = GenerationProvenance(
-        route=record.route,
-        media_model=record.media_model,
-        provider_model=record.provider_model,
-        external_id=record.external_id,
-        task=TASK,
-        prompt_digest=f"sha256:{hashlib.sha256(instruction.encode()).hexdigest()}",
-        source_revision_id=base_revision_id,
-    )
-    revision.generation = provenance.model_dump(mode="json", exclude_none=True)
-    await settle_media_generation(deps.db, record, "saved", revision=revision)
-    edited = await deps.db.get(File, revision.file_id)
-    if edited is None:
-        raise RuntimeError("The edited File is missing")
-    notes = video.thought_summary
-    return {
-        **_output(edited, revision, record, base_revision_id),
-        "cost_usd": clip_cost(record, video),
-        "model_notes": UntrustedContent(
-            source_kind="video_generation_notes",
-            source_ref=revision_source_ref(edited, revision),
-            content=notes,
-        )
-        if notes
-        else None,
-    }
-
-
-async def _saved_output(
-    ctx: RunContext[RuntimeDeps], record: MediaGeneration, base_revision_id: UUID
-) -> dict[str, object]:
-    """Returns the revision this call already saved, without asking the provider again."""
-    revision = await ctx.deps.db.get(FileRevision, record.revision_id)
-    file = await ctx.deps.db.get(File, record.file_id) if record.file_id else None
-    if revision is None or file is None or file.deleted:
-        raise ToolFailed("This call's edit was saved, then deleted.")
-    return {
-        **_output(file, revision, record, base_revision_id),
-        "cost_usd": None,
-        "model_notes": None,
-    }
-
-
 def _output(
     file: File, revision: FileRevision, record: MediaGeneration, base_revision_id: UUID
 ) -> dict[str, object]:
@@ -421,6 +373,7 @@ def _output(
         "media_type": revision.content_type,
         "size_bytes": revision.size_bytes,
         "model": record.media_model,
+        "kept_as_new_file": KEPT_AS_NEW_FILE if kept_as_new_file(record) else None,
         "how_to_check": HOW_TO_CHECK,
     }
 

@@ -701,19 +701,52 @@ the paid request (`runtime/tools/video/generation.py`). A call runs in two
 steps, so the provider's ID is recorded between them:
 
 1. The tool commits a `media_generations` row (`requested`) keyed by run and
-   tool call, then `start` (or `start_edit`) sends the one paid request.
+   tool call, with `request`: what the call asked for (`ClipRequest`: the
+   File name and folder, or the File and revision an edit changes; the
+   prompt digest, shape, resolution, length, and references; and the
+   approval card's estimate). Then `start` (or `start_edit`) sends the one
+   paid request.
 2. The tool commits the provider's ID on the row (`running`), then `wait`
    polls until the clip is ready, for up to 900 seconds.
-3. The clip is saved as a File in the conversation's folder (or the named
-   one), the row becomes `saved` with the revision, and usage is metered.
+3. Usage is metered, then `save_clip` locks the row, saves the clip as the
+   row's `request` says (a File in the conversation's folder or the named
+   one, or an edit's next revision), and marks the row `saved` with the
+   revision.
 
 A call that finds its own row `saved` returns that File, and one that finds
 it `running` waits on the same provider ID, so a paid request is never sent
 twice for one tool call. A row left at `requested` means the worker stopped
 before Google answered; the call fails rather than pay again. A failed or
 timed-out wait marks the row `failed` and meters one request with unknown
-tokens, because Google may bill it. The table has forced row-level security
-by workspace.
+tokens, because Google may bill it. The usage event's ID is the row's ID, and
+`record_ai_usage_durable` records an event with a fixed ID once, so a resumed
+call or the sweep never meters a call twice. The table has forced row-level
+security by workspace.
+
+**A call its run left open is settled by a sweep.** A deploy, a crash, or a
+cancel during the minutes a clip takes can stop the tool call after its row
+is committed. While the run is open the sweep leaves the row alone, because
+a resumed call may be waiting on the same clip. Once the run has finished
+(`completed`, `failed`, or `cancelled`) and the row hasn't changed for the
+tool's timeout (1,020 s), the worker's `media_generations.sweep_open` job
+(every 5 minutes, as maintenance) enqueues one `media_generations.settle`
+job per row, which runs in the workspace's tenant context
+(`runtime/tools/video/settle_open_generations.py`):
+
+- A `running` row is read from Google once (`VideoBackend.fetch`). A
+  finished clip is metered and saved as the File the call would have made,
+  through the same `save_clip`, in the run's own context; the run's user
+  must still be an active member, or the row fails with nothing saved.
+- A clip Google failed marks the row `failed` and meters one request with
+  unknown tokens. A clip still in progress, or a read that fails, waits for
+  the next sweep, and after a day the row fails as never returned.
+- A `requested` row fails with "Google may have been asked", because
+  whether the request reached Google is unknown.
+
+Run recovery evidence lists each row still open when the run stopped as an
+uncertain `generate_video` or `edit_video` action with
+`possible_charge_usd`, the estimate the approver saw, and the run's alert
+says "may be charged about $0.56" beside it.
 
 The saved revision carries its provenance in `file_revisions.generation`
 (`GenerationProvenance`: route, catalogue and provider model, the provider's
@@ -772,12 +805,16 @@ the short side, because Google otherwise returns 720p even from a 1080p
 clip.
 
 The save appends a revision with `expected_current_revision_id` set to the
-base, so a File changed during the edit saves nothing and the record is
-marked `failed`, as does a File deleted during the edit. A call that finds
-its own record `saved` returns that revision. The result has the revision ID and number, the base, the cost,
-the model's notes as untrusted content, and the reminder to check with
-`ask_video`. The row plays the clip, says **Saved As Version N**, and shows
-the instruction; while it runs it's a collapsed loading card.
+base. When the File changed during the edit, the paid clip is kept as a new
+File (`NAME-edited.mp4` in the conversation's folder) and the original is
+left as it was; the result's `kept_as_new_file` says so, and the row says
+**Saved As New File** with that sentence. A File deleted during the edit
+saves nothing and the record is marked `failed`. A call that finds its own
+record `saved` returns that revision. The result has the revision ID and
+number, the base, the cost, the model's notes as untrusted content, and the
+reminder to check with `ask_video`. The row plays the clip, says **Saved As
+Version N**, and shows the instruction; while it runs it's a collapsed
+loading card.
 
 #### Omni
 
@@ -884,7 +921,10 @@ video row, unless a more specific presenter claims it first
 its duration, upright dimensions, details, and download. The row reads the
 File itself, so it shows "Preparing video" during the probe and the
 processing error if it fails. The player keeps its first signed URL, which
-lasts 10 minutes, because a refetch would restart playback.
+lasts 10 minutes, because a refetch would restart playback. When the stream
+ends, Files refreshes for every `generate_video`, `edit_video`, and
+`cut_video_clips` result (`collectStreamSavedFiles`), so a new clip is in the
+Files list and an edited one plays its new version without a reload.
 
 The tool rows add the following:
 

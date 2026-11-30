@@ -92,6 +92,26 @@ def test_a_failed_interaction_for_safety_is_a_refusal_the_agent_can_revise() -> 
     assert raised.value.refused
 
 
+async def test_a_sweep_read_waits_on_a_running_call_and_returns_a_finished_clip(
+    monkeypatch,
+) -> None:
+    states = iter([_recorded(status="in_progress", output_video=None), _recorded()])
+
+    async def get(**_kwargs):
+        return next(states)
+
+    @asynccontextmanager
+    async def client(_model):
+        yield SimpleNamespace(interactions=SimpleNamespace(get=get))
+
+    monkeypatch.setattr(omni, "_client", client)
+    backend = omni.OmniBackend()
+
+    assert await backend.fetch("gemini-omni-1.2-flash", "interaction-1", max_bytes=1024) is None
+    video = await backend.fetch("gemini-omni-1.2-flash", "interaction-1", max_bytes=1024)
+    assert video is not None and video.content == CLIP
+
+
 async def test_start_sends_one_background_stored_generation(monkeypatch) -> None:
     sent: list[dict] = []
 

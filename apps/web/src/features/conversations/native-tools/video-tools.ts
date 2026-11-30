@@ -272,6 +272,8 @@ export const EDIT_VIDEO_TOOL_NAME = "edit_video"
 export type EditVideoResult = {
   video: VideoFileReference
   revisionNumber: number
+  // Why the edit was saved as a new File: its own File changed while Google worked.
+  keptAsNewFile: string | null
   model: string
   // US dollars from the tokens Google reported, or null when unknown.
   costUsd: string | null
@@ -304,6 +306,7 @@ export function editVideoResult(value: unknown): EditVideoResult | null {
   return {
     video,
     revisionNumber,
+    keptAsNewFile: typeof value["kept_as_new_file"] === "string" ? value["kept_as_new_file"] : null,
     model,
     costUsd: typeof value["cost_usd"] === "string" ? value["cost_usd"] : null,
   }

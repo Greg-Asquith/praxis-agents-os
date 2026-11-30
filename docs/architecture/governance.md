@@ -174,7 +174,10 @@ default. _(enforced)_ The following rules define the defaults:
   the card. Unlike ad spend, which is approval-only, an owner can set them
   to `auto` per workspace or agent. Each call writes a `media_generations`
   record before the provider call and records the provider's ID before
-  waiting, so one tool call never pays twice. _(enforced)_
+  waiting, so one tool call never pays twice. A call its run left open is
+  settled by a sweep once the run has finished: a clip Google finished is
+  saved and metered once, anything else is marked failed, and the run's
+  recovery evidence lists the possible charge. _(enforced)_
 - Omni video generation runs on Google's `global` endpoint, which may
   process data outside the EU, and keeps each interaction on Google's side
   (`store: true`) so a later edit can chain from it. Google's retention

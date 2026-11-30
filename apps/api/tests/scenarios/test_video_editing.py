@@ -12,7 +12,10 @@ from core.database import set_session_tenant_context
 from core.settings import settings
 from models.files import File, FileRevision
 from models.media_generation import MediaGeneration
+from models.workspace import Workspace
 from services.agents.runtime.tools.video import edit_video
+from services.files.append_file_revision import append_file_revision
+from services.files.revision_actor import FileRevisionActor
 from tests.support.media import file_tool_turn, persist_analysed_video
 from tests.support.scenario import build_scenario_agent, run_scenario, scripted_model
 from tests.support.storage import reset_storage_provider_cache
@@ -131,6 +134,51 @@ async def test_a_generated_clip_is_edited_by_chaining_once_and_saved_as_its_next
             "saved",
             edited.id,
         )
+
+
+async def test_an_edit_whose_file_changed_meanwhile_is_kept_as_a_new_file(
+    db_session_factory, backend: FakeVideoBackend
+) -> None:
+    context = await _context(db_session_factory)
+    file, base = await _video(db_session_factory, context, duration_ms=5_000, generation=GENERATION)
+
+    async def person_saves_a_new_version() -> None:
+        async with db_session_factory() as db:
+            await set_session_tenant_context(
+                db, workspace_id=context.workspace_id, user_id=context.user_id
+            )
+            await append_file_revision(
+                db,
+                workspace=await db.get_one(Workspace, context.workspace_id),
+                file_id=file.id,
+                content=b"their own cut",
+                actor=FileRevisionActor(user_id=context.user_id),
+            )
+            await db.commit()
+
+    backend.during_wait = person_saves_a_new_version
+
+    result = await run_scenario(
+        db_session_factory, context, model=scripted_model(turns=[_edit(file, base), "Done."])
+    )
+
+    assert result.run.status == "completed"
+    [output] = result.tool_returns("edit_video")
+    assert output["content"]["file_id"] != str(file.id)
+    assert "saved as a new File" in output["content"]["kept_as_new_file"]
+    # The person's version stays current, and the paid edit is a File of its own.
+    assert [item.size_bytes for item in await _revisions(db_session_factory, context, file)] == [
+        len(b"cup.mp4"),
+        len(b"their own cut"),
+    ]
+    async with db_session_factory() as db:
+        await set_session_tenant_context(
+            db, workspace_id=context.workspace_id, user_id=context.user_id
+        )
+        kept = await db.get_one(File, UUID(output["content"]["file_id"]))
+        assert kept.name == "cup-edited.mp4"
+        [record] = (await db.scalars(select(MediaGeneration))).all()
+        assert (record.status, record.file_id) == ("saved", kept.id)
 
 
 async def test_an_expired_chain_uploads_the_clip_instead(

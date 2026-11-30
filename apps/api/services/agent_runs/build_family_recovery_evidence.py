@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.exceptions.general import ConflictError
 from models.agent_run import AgentRun
 from models.audit_event import AuditEvent
+from models.media_generation import MediaGeneration
 from services.agent_runs.continuation_state import denied_approval_calls
 from services.agents.runtime.approval_state import load_suspended_run_state
 from services.agents.runtime.code_mode.approval import code_mode_nested_call
@@ -149,6 +150,18 @@ async def build_family_recovery_evidence(
                 "status": "uncertain",
             },
         )
+    for key, name, charge in await _open_paid_calls(db, root=root, family=family):
+        action = actions.setdefault(
+            key,
+            {
+                "owner_run_id": key[0],
+                "tool_call_id": key[1],
+                "tool_name": name,
+                "status": "uncertain",
+            },
+        )
+        if charge:
+            action["possible_charge_usd"] = charge
     rows = await db.execute(
         select(
             AuditEvent.details["run_id"].astext,
@@ -213,6 +226,38 @@ async def build_family_recovery_evidence(
             ),
         },
     }
+
+
+async def _open_paid_calls(
+    db: AsyncSession, *, root: AgentRun, family: list[AgentRun]
+) -> list[tuple[tuple[str, str], str, str | None]]:
+    """Returns paid media calls still open, with the estimate the approver saw.
+
+    Google may still finish or bill one; a sweep settles it once the run has stopped.
+    """
+    rows = await db.execute(
+        select(
+            MediaGeneration.run_id,
+            MediaGeneration.tool_call_id,
+            MediaGeneration.task,
+            MediaGeneration.request["estimated_cost_usd"].astext,
+        )
+        .where(
+            MediaGeneration.workspace_id == root.workspace_id,
+            MediaGeneration.run_id.in_([run.id for run in family]),
+            MediaGeneration.status.in_(["requested", "running"]),
+        )
+        .order_by(MediaGeneration.created_at)
+        .limit(MAX_RECOVERY_ACTIONS)
+    )
+    return [
+        (
+            (str(run_id), call_id[:256]),
+            "edit_video" if task == "edit_video" else "generate_video",
+            charge,
+        )
+        for run_id, call_id, task, charge in rows
+    ]
 
 
 async def _checkpoint_evidence(

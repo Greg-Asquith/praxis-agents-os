@@ -18,11 +18,8 @@ from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.exceptions import ToolFailed
 from sqlalchemy import select
 
-from core.exceptions.auth import AuthorizationError
-from core.exceptions.general import AppValidationError, ConflictError
 from core.settings import settings
 from models.files import File, FileRevision
-from models.media_generation import MediaGeneration
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import FileReference, internal_entity_id
 from services.agents.runtime.tools.contract import (
@@ -40,9 +37,12 @@ from services.agents.runtime.tools.video.generation import (
     HOW_TO_CHECK,
     MAX_PROMPT_CHARS,
     TOOL_TIMEOUT_SECONDS,
+    ClipRequest,
     clip_cost,
     own_record,
     resolve_media_model,
+    save_clip,
+    saved_clip,
     start_generation,
     wait_for_clip,
 )
@@ -53,25 +53,23 @@ from services.agents.runtime.tools.video.utils import (
     workspace_video,
 )
 from services.agents.runtime.untrusted import UntrustedContent, UntrustedNode
-from services.documents.outputs import OutputFolderResolver, save_new_file
 from services.files.contract import FileCategory
 from services.files.domain import GenerationProvenance
 from services.files.utils import file_revision_ref, revision_video_metadata
 from services.media.catalogue import (
     PROCESSED_IN,
     MediaModel,
+    MediaModelRoute,
     MediaTask,
     available_media_models,
     available_route,
     default_media_model,
 )
 from services.media.generation import (
-    GeneratedVideo,
     VideoGenerationRequest,
     VideoReference,
     video_backend,
 )
-from services.media.media_generations import settle_media_generation
 from services.storage.factory import get_storage_provider
 from utils.validation import normalize_optional_text
 
@@ -345,35 +343,64 @@ async def generate_video(
 
     record = await own_record(ctx, TOOL_NAME)
     if record is not None and record.status == "saved":
-        return await _saved_output(ctx, record)
+        file, revision = await saved_clip(ctx.deps, record)
+        return {**_output(file, revision), "cost_usd": None, "model_notes": None}
     if record is not None and record.status == "failed":
         raise ToolFailed(record.error or "The video couldn't be generated.")
-    references = [
-        *await _reference_images(ctx, entry, image_file_ids or []),
-        *await _reference_clips(ctx, entry, reference_video_file_ids or [], request),
-    ]
     if record is None:
+        images = await _reference_images(ctx, entry, image_file_ids or [])
+        clips = await _reference_clips(ctx, entry, reference_video_file_ids or [], request)
+        references = [*images, *clips]
         request = replace(request, references=await _read_references(ctx, entry, references))
         record = await start_generation(
             ctx,
             task=task,
             entry=entry,
             route=route,
+            request=ClipRequest(
+                prompt_digest=f"sha256:{hashlib.sha256(prompt.encode()).hexdigest()}",
+                name=_file_name(normalize_optional_text(name) or prompt),
+                folder=normalize_optional_text(folder),
+                aspect_ratio=request.aspect_ratio,
+                resolution=request.resolution,
+                duration_seconds=request.duration_seconds,
+                reference_revision_ids=tuple(revision.id for _, revision in references) or None,
+                estimated_cost_usd=_estimate(route, request, clips),
+            ),
             send=lambda: video_backend(route.route).start(request),
         )
 
     await progress(ctx)("Generating Video")
     video = await wait_for_clip(ctx, record)
-    return await _save(
-        ctx,
-        record,
-        entry,
-        request,
-        video,
-        references=references,
-        name=normalize_optional_text(name),
-        folder=normalize_optional_text(folder),
+    await progress(ctx)("Saving Video")
+    file, revision = await save_clip(ctx.deps, record, video)
+    notes = video.thought_summary
+    return {
+        **_output(file, revision),
+        "cost_usd": clip_cost(record, video),
+        "model_notes": UntrustedContent(
+            source_kind="video_generation_notes",
+            source_ref=revision_source_ref(file, revision),
+            content=notes,
+        )
+        if notes
+        else None,
+    }
+
+
+def _estimate(
+    route: MediaModelRoute,
+    request: VideoGenerationRequest,
+    clips: list[tuple[File, FileRevision]],
+) -> str:
+    """The approval card's estimate: the clip, plus the reference clips billed as input."""
+    seconds = sum(
+        (Decimal(probed_video(revision).duration_ms) / 1000 for _, revision in clips), Decimal(0)
     )
+    estimate = route.clip_estimate(
+        request.resolution, Decimal(request.duration_seconds), input_seconds=seconds
+    )
+    return f"{estimate:.2f}"
 
 
 def _check_limits(entry: MediaModel, request: VideoGenerationRequest) -> None:
@@ -475,79 +502,8 @@ async def _read_references(
     return tuple(loaded)
 
 
-async def _save(
-    ctx: RunContext[RuntimeDeps],
-    record: MediaGeneration,
-    entry: MediaModel,
-    request: VideoGenerationRequest,
-    video: GeneratedVideo,
-    *,
-    references: list[tuple[File, FileRevision]],
-    name: str | None,
-    folder: str | None,
-) -> dict[str, object]:
-    deps = ctx.deps
-    await progress(ctx)("Saving Video")
-    provenance = GenerationProvenance(
-        route=record.route,
-        media_model=entry.id,
-        provider_model=record.provider_model,
-        external_id=record.external_id,
-        task=record.task,
-        prompt_digest=f"sha256:{hashlib.sha256(request.prompt.encode()).hexdigest()}",
-        reference_revision_ids=tuple(revision.id for _, revision in references) or None,
-        aspect_ratio=request.aspect_ratio,
-        resolution=request.resolution,
-        duration_seconds=request.duration_seconds,
-    )
-    try:
-        async with deps.db.begin_nested():
-            stored = await save_new_file(
-                deps,
-                name=_file_name(name or request.prompt),
-                content=video.content,
-                media_type=video.media_type,
-                folder=OutputFolderResolver(folder),
-                details={"source": "video_generation", "media_generation_id": str(record.id)},
-            )
-    except (AppValidationError, AuthorizationError, ConflictError) as exc:
-        await settle_media_generation(deps.db, record, "failed", error=exc.message)
-        raise ToolFailed(f"The clip was generated but couldn't be saved: {exc.message}") from exc
-    revision = await deps.db.get(FileRevision, stored.revision_id)
-    if revision is None:
-        raise RuntimeError("The saved revision is missing")
-    revision.generation = provenance.model_dump(mode="json", exclude_none=True)
-    await settle_media_generation(deps.db, record, "saved", revision=revision)
-    file = await deps.db.get(File, revision.file_id)
-    if file is None:
-        raise RuntimeError("The saved File is missing")
-    notes = video.thought_summary
-    return {
-        **_output(file, revision, provenance),
-        "cost_usd": clip_cost(record, video),
-        "model_notes": UntrustedContent(
-            source_kind="video_generation_notes",
-            source_ref=revision_source_ref(file, revision),
-            content=notes,
-        )
-        if notes
-        else None,
-    }
-
-
-async def _saved_output(ctx: RunContext[RuntimeDeps], record: MediaGeneration) -> dict[str, object]:
-    """Returns the File this call already saved, without asking the provider again."""
-    revision = await ctx.deps.db.get(FileRevision, record.revision_id)
-    file = await ctx.deps.db.get(File, record.file_id) if record.file_id else None
-    if revision is None or file is None or file.deleted or revision.generation is None:
-        raise ToolFailed("This call's video was saved, then deleted.")
+def _output(file: File, revision: FileRevision) -> dict[str, object]:
     provenance = GenerationProvenance.model_validate(revision.generation)
-    return {**_output(file, revision, provenance), "cost_usd": None, "model_notes": None}
-
-
-def _output(
-    file: File, revision: FileRevision, provenance: GenerationProvenance
-) -> dict[str, object]:
     return {
         "name": file.name,
         "file_id": str(file.id),

@@ -103,3 +103,51 @@ it("refreshes Files saved by a nested document edit or a video edit once the str
   // The edited video's cached preview is the previous version's clip.
   expect(invalidated(filesQueryKeys.preview("file-3"))).toBe(true)
 })
+
+it("refreshes the Files list for generated and cut clips, which are new Files", async () => {
+  const client = new QueryClient()
+  const saved: StreamSavedFiles = { callNames: new Map(), fileIds: new Set() }
+  const clip = { media_type: "video/mp4", name: "cup.mp4" }
+  collectStreamSavedFiles(saved, {
+    event: "tool.result",
+    data: {
+      ...envelope,
+      tool_call_id: "generate-1",
+      name: "generate_video",
+      result: {
+        ...clip,
+        file_id: "file-4",
+        model: "omni-1.2-flash",
+        aspect_ratio: "9:16",
+        resolution: "720p",
+        duration_seconds: 8,
+      },
+    },
+  })
+  collectStreamSavedFiles(saved, {
+    event: "tool.result",
+    data: {
+      ...envelope,
+      tool_call_id: "cut-1",
+      name: "cut_video_clips",
+      result: {
+        saved: 1,
+        clips: [
+          { ...clip, file_id: "file-5", index: 0, status: "saved", segments: [] },
+          { index: 1, name: "failed.mp4", status: "failed", segments: [] },
+        ],
+      },
+    },
+  })
+  client.setQueryData(filesQueryKeys.list({}), { stale: true })
+
+  await invalidateStreamQueries(client, {
+    conversationCreated: false,
+    conversationId: "conversation-1",
+    savedFileIds: saved.fileIds,
+    status: "completed",
+  })
+
+  expect([...saved.fileIds]).toEqual(["file-4", "file-5"])
+  expect(client.getQueryState(filesQueryKeys.list({}))?.isInvalidated).toBe(true)
+})

@@ -44,3 +44,8 @@ async def settle_media_generation(
     if error is not None:
         record.error = error[:500]
     await db.commit()
+
+
+async def lock_media_generation(db: AsyncSession, record: MediaGeneration) -> None:
+    """Locks the record and reloads it, so the tool and the sweep never both save its clip."""
+    await db.refresh(record, with_for_update=True)

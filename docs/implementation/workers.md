@@ -58,6 +58,12 @@ The job and lazy conversation recovery call the same root-first family service.
 Local execution deadlines also stop healthy-heartbeat runs without a reader
 or recovery job.
 
+Paid video calls a finished run left open use the recurring system job
+`media_generations.sweep_open`, which queues its successor after 5 minutes.
+Each pass queues a workspace-owned `media_generations.settle` job per open
+record, which saves or fails it under the workspace's tenant context; see
+[video tools](video-tools.md#generation).
+
 Agent execution owns its heartbeat through bounded finalisation. A committed
 completion or approval suspension does not interrupt its own finaliser.
 Shutdown failures remain distinct from human cancellation, and scheduled-run
