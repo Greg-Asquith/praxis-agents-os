@@ -69,6 +69,7 @@ async def persist_analysed_video(
     duration_ms: int,
     speech: Sequence[tuple[str, int, int]] | None,
     shot_cuts_ms: Sequence[int] = (),
+    fps: float = 30.0,
 ) -> File:
     """Stores a probed 1920x1080 video with its shot cuts and, unless speech is None, transcript."""
     async with db_session_factory() as db:
@@ -93,7 +94,7 @@ async def persist_analysed_video(
             "duration_ms": duration_ms,
             "width": 1920,
             "height": 1080,
-            "fps": 30.0,
+            "fps": fps,
             "video_codec": "h264",
             "has_audio": True,
             "audio_codec": "aac",

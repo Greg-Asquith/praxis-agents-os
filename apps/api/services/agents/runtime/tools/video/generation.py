@@ -23,6 +23,7 @@ from models.agent_run import AgentRun
 from models.files import File, FileRevision
 from models.media_generation import MediaGeneration
 from services.agents.runtime.context import RuntimeDeps
+from services.agents.runtime.tools.media_inputs import record_media_read_audit
 from services.ai_usage.domain import PURPOSE_VIDEO_GENERATION, AIUsageEventData
 from services.ai_usage.pricing import find_price
 from services.ai_usage.record_durable import record_ai_usage_durable
@@ -33,7 +34,9 @@ from services.documents.outputs import (
     save_file_edit,
     save_new_file,
 )
+from services.files.contract import FileCategory
 from services.files.domain import GenerationProvenance
+from services.files.utils import file_revision_ref
 from services.media.catalogue import (
     MediaModel,
     MediaModelRoute,
@@ -43,12 +46,18 @@ from services.media.catalogue import (
     default_media_model,
     media_catalogue,
 )
-from services.media.generation import GeneratedVideo, VideoGenerationError, video_backend
+from services.media.generation import (
+    GeneratedVideo,
+    VideoGenerationError,
+    VideoReference,
+    video_backend,
+)
 from services.media.media_generations import (
     find_media_generation,
     lock_media_generation,
     settle_media_generation,
 )
+from services.storage.factory import get_storage_provider
 from utils.validation import normalize_optional_text
 
 # A 4 second 4K clip took about two minutes, so a 15 second one can take several.
@@ -56,6 +65,7 @@ GENERATION_WAIT_SECONDS = 900
 TOOL_TIMEOUT_SECONDS = GENERATION_WAIT_SECONDS + 120
 # Room for a detailed or JSON brief; models that take less set limits.max_prompt_chars.
 MAX_PROMPT_CHARS = 20_000
+REFERENCE_IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 _ACTIONS = {
     "text_to_video": "generate video",
     "image_to_video": "generate video from images",
@@ -129,6 +139,38 @@ def resolve_media_model(model: str | None, task: MediaTask) -> tuple[MediaModel,
             f"{entry.label} isn't set up on this deployment. Choose one of: {choices}."
         )
     return entry, route
+
+
+async def read_references(
+    ctx: RunContext[RuntimeDeps],
+    entry: MediaModel,
+    references: list[tuple[File, FileRevision]],
+    *,
+    tool_name: str,
+    operation: str,
+) -> tuple[VideoReference, ...]:
+    """Reads and audits each image or clip to send, refusing a set too large for one request."""
+    if sum(revision.size_bytes for _, revision in references) > settings.MAX_FILE_SIZE_VIDEO:
+        raise ModelRetry("These references are too large to send together. Pass fewer or smaller.")
+    storage = get_storage_provider()
+    loaded = []
+    for file, revision in references:
+        await record_media_read_audit(
+            ctx,
+            file.id,
+            revision.id,
+            operation=operation,
+            tool_name=tool_name,
+            details={"media_model": entry.id},
+        )
+        loaded.append(
+            VideoReference(
+                kind="image" if file.category == FileCategory.IMAGE.value else "video",
+                content=await storage.get_object(file_revision_ref(revision)),
+                media_type=revision.content_type.split(";", 1)[0].strip().lower(),
+            )
+        )
+    return tuple(loaded)
 
 
 async def own_record(ctx: RunContext[RuntimeDeps], tool_name: str) -> MediaGeneration | None:

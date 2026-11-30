@@ -25,6 +25,14 @@ class VideoReference:
 
 
 @dataclass(frozen=True)
+class VideoGuide:
+    """An image of how an edited clip looks ``seconds`` from its start."""
+
+    image: VideoReference
+    seconds: float
+
+
+@dataclass(frozen=True)
 class VideoGenerationRequest:
     provider_model: str
     prompt: str
@@ -44,6 +52,7 @@ class VideoEditRequest:
     video: bytes | None = None
     # The source clip's resolution, so the edit keeps it; None leaves it to the provider.
     resolution: str | None = None
+    guides: tuple[VideoGuide, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -178,10 +178,10 @@ usd_per_input_second = "0.0087"
 [[models]]
 id = "kling-4"
 label = "Kling 4"
-tasks = ["text_to_video", "image_to_video"]
+tasks = ["text_to_video", "image_to_video", "edit_video"]
 lab = "Kuaishou"
 processing = "global"
-strengths = "lifelike people and motion with native sound at a lower price, keeps a product or person from up to 6 images"
+strengths = "lifelike people and motion with native sound at a lower price, keeps a product or person from up to 6 images, and low-cost edits of filmed clips up to 20 seconds that keep their framing, 60 fps phone clips included"
 indemnified = false
 
 [models.limits]
@@ -190,6 +190,11 @@ durations_seconds = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 resolutions = ["720p", "1080p"]
 max_input_images = 6
 native_audio = true
+# Edits take 3 to 21 seconds at 24 to 60 fps, at least 700 pixels a side; Runway trims
+# a clip over 20 seconds, so longer ones are refused. https://docs.dev.runwayml.com/assets/inputs/
+min_input_seconds = 3
+max_input_seconds = 20
+max_input_fps = 60
 
 [[models.routes]]
 route = "runway"
@@ -197,15 +202,18 @@ model = "kling_4"
 # List price from 2026-12-01: 15.7 credits a second at 720p and 23.5 at 1080p, with sound.
 usd_per_second = "0.157"
 usd_per_second_by_resolution = { "720p" = "0.157", "1080p" = "0.235" }
+# An edit keeps the clip's length and is billed 9.4 credits a second of output and 9.4 of
+# input at 720p, 14.1 and 14.1 at 1080p (list price from 2026-12-01).
+usd_per_edit_second_by_resolution = { "720p" = "0.188", "1080p" = "0.282" }
 ratios_by_resolution = { "720p" = { "9:16" = "720:1280", "16:9" = "1280:720" }, "1080p" = { "9:16" = "1080:1920", "16:9" = "1920:1080" } }
 
 [[models]]
 id = "seedance-2.5"
 label = "Seedance 2.5"
-tasks = ["text_to_video", "image_to_video", "reference_to_video"]
+tasks = ["text_to_video", "image_to_video", "reference_to_video", "edit_video"]
 lab = "ByteDance"
 processing = "global"
-strengths = "top-ranked cinematic quality with native sound, follows reference images and clips closely, up to 4K"
+strengths = "top-ranked cinematic quality with native sound, follows reference images and clips closely, up to 4K, and the most capable edits that rework a whole clip of up to 30 seconds at a higher price"
 indemnified = false
 
 [models.limits]
@@ -217,6 +225,8 @@ max_input_images = 6
 reference_clips_by_length = { "15" = 3 }
 max_reference_seconds = 10
 native_audio = true
+# An edited clip; at least 480p (https://docs.dev.runwayml.com/assets/inputs/).
+max_input_seconds = 30
 # Runway refuses a longer prompt.
 max_prompt_chars = 15000
 
@@ -228,7 +238,35 @@ usd_per_second = "0.30"
 usd_per_second_by_resolution = { "720p" = "0.30", "1080p" = "0.68", "4k" = "1.10" }
 # Reference clips at 15 credits a second; Runway charges 34 at 1080p and 57 at 4K.
 usd_per_input_second = "0.15"
+# An edit keeps the clip's shape and length, at 1080p for a source above 720p: output plus
+# input at 30 and 15 credits a second at 720p, 68 and 34 at 1080p.
+usd_per_edit_second_by_resolution = { "720p" = "0.45", "1080p" = "1.02" }
 ratios_by_resolution = { "720p" = { "9:16" = "720:1280", "16:9" = "1280:720" }, "1080p" = { "9:16" = "1080:1920", "16:9" = "1920:1080" }, "4k" = { "9:16" = "2160:3840", "16:9" = "3840:2160" } }
+
+[[models]]
+id = "aleph-2.0"
+label = "Aleph 2.0"
+tasks = ["edit_video"]
+lab = "Runway"
+processing = "global"
+strengths = "best for precise edits that keep the rest of the shot: product swaps guided by an edited frame, relighting, and removing objects or logos, on clips up to 30 seconds at 30 fps"
+indemnified = false
+
+[models.limits]
+# Runway's input rules: 2 to 30 seconds at 30 frames a second or less, kept at its own
+# resolution up to 1080p. https://docs.dev.runwayml.com/assets/inputs/
+min_input_seconds = 2
+max_input_seconds = 30
+max_input_fps = 30
+max_guide_images = 5
+# Runway refuses a longer prompt.
+max_prompt_chars = 1000
+
+[[models.routes]]
+route = "runway"
+model = "aleph2"
+# 28 credits a second of input, with a 56 credit minimum that a 2 second clip meets.
+usd_per_second = "0.28"
 
 [[models]]
 id = "gen-4.5"

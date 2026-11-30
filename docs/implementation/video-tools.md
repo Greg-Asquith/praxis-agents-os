@@ -776,33 +776,44 @@ by instruction and saves the result as the File's next revision, so the File
 stays in its folder and the person can restore the old version from Files.
 It asks for approval by default; an owner can switch it to automatic. Its
 arguments are the File, the `instruction` (up to 20,000 characters),
-`base_revision_id`, and an optional catalogue `model` (models with the
-`edit_video` task; `DEFAULT_VIDEO_GENERATION_MODEL` when the agent names
-none). The approval card shows the File, the full instruction (editable),
+`base_revision_id`, optional guide images (`image_file_ids`, with
+`image_seconds` for when each applies), and an optional catalogue `model`
+(models with the `edit_video` task; `DEFAULT_VIDEO_GENERATION_MODEL` when
+the agent names none, otherwise the first available). The `model`
+description lists each available model's price a second, the uploaded clip
+lengths it takes, and its guide image limit. The approval card shows the
+File, the full instruction (editable), the guide images and their times,
 and the model. The File isn't editable on the card, because the base
 revision belongs to it. Once the probe has measured the base revision, the
 card shows **Estimated Cost** for the chosen model, such as "About $1.13 ·
-10.0 s at 1080p": the clip's length at its output price (by the short side:
+10.0 s at 1080p": the clip's length at the route's edit price where it has
+one (`usd_per_edit_second_by_resolution`, input included; a source above
+the top resolution is priced at it), otherwise at its output price (by the short side:
 720p up to 720 pixels, 1080p up to 1080, otherwise 4K), plus the clip read
 as input at the route's `usd_per_input_second`, which Google bills for
-chained and uploaded edits alike. A chain is billed for its whole history,
+chained and uploaded edits alike (Aleph bills only the clip's length). A chain is billed for its whole history,
 so an edit of an edited clip reads about twice the clip as input; the
 estimate counts the clip once. The server works these out per model in
 the display arguments (`_estimates`, `_estimate_basis`).
 
-Before any paid request, the tool checks that the File is the workspace's
-own video, that `base_revision_id` is its current revision, and that it's an
-MP4 (a revision keeps the File's type, and Omni returns MP4). Then it picks
-how Google gets the clip:
+Before any paid request, the tool checks that the instruction fits the
+model's `max_prompt_chars` (1,000 for Aleph), that the File is the
+workspace's own video, that `base_revision_id` is its current revision, and
+that it's an MP4 (a revision keeps the File's type, and both routes return
+MP4). Then it picks how the provider gets the clip:
 
-- **Chained:** when the current revision has provenance from the same route,
-  the request names that revision's provider ID as `previous_interaction_id`
-  and sends no video. This is any clip made or edited in Praxis.
-- **Uploaded:** otherwise the tool reads the probe's duration and refuses a
-  clip longer than the model's `max_input_seconds` (10 for Omni) or larger
-  than `MAX_FILE_SIZE_VIDEO`, telling the agent to cut the shot with
-  `cut_video_clips` first. It audits the read (`video_edit`) and sends the
-  clip inline.
+- **Chained:** when the route is Google and the current revision has
+  Google provenance, the request names that revision's provider ID as
+  `previous_interaction_id` and sends no video. This is any clip Omni made
+  or edited in Praxis. Runway keeps nothing to chain from, so its edits
+  always upload.
+- **Uploaded:** otherwise the tool reads the probe and refuses a clip
+  outside the model's `min_input_seconds` and `max_input_seconds` (Omni: up
+  to 10; Aleph: 2 to 30; Kling 4: 3 to 20; Seedance 2.5: up to 30), above its
+  `max_input_fps` (30 for Aleph, 60 for Kling 4), or
+  larger than `MAX_FILE_SIZE_VIDEO`, telling the agent to cut the shot with
+  `cut_video_clips` first or choose another model. It audits the read
+  (`video_edit`) and sends the clip.
 - If Google no longer holds a chained interaction (HTTP 404 "not found", or
   400 "Precondition check failed" for one with no stored output; both
   unbilled), the same tool call uploads the clip instead, under the same
@@ -811,7 +822,18 @@ how Google gets the clip:
 
 Either way the request names the source's resolution, from the probe by
 the short side, because Google otherwise returns 720p even from a 1080p
-clip.
+clip. Aleph keeps the clip's own resolution up to 1080p and takes none.
+
+Guide images are workspace PNG, JPEG, or WebP images of how the edited clip
+looks at a moment, such as a frame taken with `generate_image_from_video`
+and changed with `edit_image` for a product swap. Only a model with
+`max_guide_images` takes them (Aleph: five); for any other model the tool
+asks the agent to leave them out or name one that does. One image with no
+`image_seconds` applies from the start; otherwise each image needs a time
+within the clip. Each is checked as the workspace's own image of the right
+type before the paid record, audited when read (`video_edit_guide`), and
+listed in the provenance's `reference_revision_ids`. The completed row shows
+them under **References**.
 
 The save appends a revision with `expected_current_revision_id` set to the
 base. When the File changed during the edit, the paid clip is kept as a new
@@ -873,7 +895,7 @@ and Google's SynthID watermark.
 #### Runway
 
 `services/media/runway_video.py` serves the catalogue's Runway video models
-(`kling-4`, `seedance-2.5`, `gen-4.5`) through the Runway client described
+(`kling-4`, `seedance-2.5`, `gen-4.5`, and `aleph-2.0`) through the Runway client described
 in [native tools](native-tools.md#runway). `start` submits one
 `/v1/text_to_video` task with `model`, `promptText`, `duration`, and
 `ratio`, the pixel size the route's `ratios_by_resolution` gives for the
@@ -885,6 +907,24 @@ its call goes to `/v1/image_to_video` with the image as `promptImage` at
 Gen-4.5 list no `reference_to_video` task, so a call with reference clips
 is refused before the paid record.
 
+`start_edit` submits one `/v1/video_to_video` task with the clip (a data URI
+up to 5 MB, else an ephemeral upload) and `promptText`, in each model's
+shape: Aleph 2.0 (`aleph2`) takes `videoUri` and, for guide images,
+`keyframes` of `{"uri", "seconds"}`; Kling 4 takes `videoUri` and `ratio:
+"auto_720p"` or `"auto_1080p"`, keeping the source's shape; Seedance 2.5
+takes `promptVideo` with `mode: "edit"` and `duration: "auto"`. Gen-4.5
+doesn't edit. Which model suits which edit is in each entry's `strengths`:
+Aleph for precise changes that keep the rest of the shot, Kling 4 for
+low-cost edits of filmed clips (60 fps included), and Seedance 2.5 for
+reworking a whole clip at a higher price. A Kling 4 edit keeps the clip's
+length, size, and frame rate and makes new sound (live check, 2026-11-30).
+Runway refuses a Seedance edit unless the balance covers what it holds back
+for an `auto` length, well above the edit's price. Aleph takes no reference images (Runway refuses
+`references` on it), and the earlier `gen4_aleph` stopped taking requests on
+2026-07-30. Aleph keeps the clip's length and resolution (up to 1080p),
+takes clips of 2 to 30 seconds at 30 frames a second or less, and costs 28
+credits a second with a 56 credit minimum, which a 2 second clip meets.
+
 `wait` polls every 5 seconds and cancels the task when the 900 second wait
 passes. A tool call that's cancelled, or a worker that stops, leaves the
 task running, so the sweep can still save the clip Runway charged for;
@@ -895,7 +935,7 @@ be an MP4 (`ftyp` box, not QuickTime). Every finished task carries Runway's
 charge, success or failure, as `GeneratedVideo.billed_usd` or
 `VideoGenerationError.billed_usd`, which the tool meters as `billed_usd`
 and returns as the call's cost. Runway returns no notes on the prompt.
-Video editing through Runway (Aleph) is pending.
+Omni 1.2 on the Runway route is pending.
 
 ### Video skill and evals
 

@@ -243,10 +243,16 @@ the File's next version, and the person can restore the old one from Files.
   use the `revision_id` it returned for the next one.
 - Name one change per call and what must stay the same, such as "Remove
   the second handle. Keep the cup, the steam, and the camera move."
-- A clip made with `generate_video` or `edit_video` can be edited at any
-  length. Any other clip must be MP4 and 10 seconds or less: cut the shot
+- A clip Omni made or edited can be edited by Omni at any length. Any
+  other clip must be MP4 and within the model's length, which the `model`
+  list gives with each model's price and best use: cut the shot
   with `cut_video_clips` first, then edit the new clip. Never edit a whole
   video to change one shot.
+- For a product swap or an exact look, show the model the result: take a
+  frame with `generate_image_from_video`, change it with `edit_image`, and
+  pass it to `edit_video` as `image_file_ids` with a model that takes guide
+  images, such as Aleph 2.0. Give `image_seconds` when the frame isn't from
+  the start.
 - Check the result with `ask_video`, as for a generated clip. A first edit
   can miss the defect; a second, more specific instruction often fixes it.
 - If someone changed the File while it was being edited, the edit is saved
@@ -284,11 +290,12 @@ single frame:
   of video watched, and about twice that from 1 January 2027. `detail`
   costs up to five times as much for the range it covers.
 - Cutting has no model cost beyond the first transcript.
-- Generating a clip costs about $0.07 a second at 720p, $0.10 at 1080p,
-  and $0.21 at 4K: an 8 second 720p clip is about $0.56. The result's
-  `cost_usd` is what Google reported for that clip.
-- Editing a clip costs about the same as generating it, plus about $0.01 a
-  second for the clip Google reads.
+- Generating or editing a clip costs by the second, at the price each
+  model lists, more at 1080p and 4K; the approval card shows the estimate.
+  The result's `cost_usd` is what the provider charged or reported.
+- If a call fails because the provider account is out of credits, nothing
+  was made or charged. Tell the person an admin needs to add credits, and
+  don't retry or switch to another paid model until they say so.
 - The first `find_video_moments` or `cut_video_clips` call on a long video
   also transcribes it and measures its shots, so it takes longer. Tell the
   person when a long video may take several minutes.

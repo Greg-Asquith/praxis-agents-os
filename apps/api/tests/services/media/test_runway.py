@@ -18,7 +18,7 @@ from core.settings import settings
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.native import image_generation
 from services.media import runway
-from services.media.generation import VideoGenerationRequest, VideoReference
+from services.media.generation import VideoEditRequest, VideoGenerationRequest, VideoReference
 from services.media.runway_video import RunwayVideoBackend
 from tests.support.openai_images import IMAGE_BYTES
 from tests.support.runway import OUTPUT_URL, TASK_ID, mock_runway, request_body, task
@@ -197,3 +197,33 @@ async def test_gen_4_5_sends_its_image_as_the_opening_frame(
     assert request_body(request)["promptImage"] == [
         {"uri": "data:image/png;base64,Ym90dGxl", "position": "first"}
     ]
+
+
+async def test_kling_and_seedance_edits_send_the_clip_in_each_models_own_shape(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"id": TASK_ID})
+
+    async with mock_runway(monkeypatch, respond) as requests:
+        for model in ("kling_4", "seedance2_5"):
+            await RunwayVideoBackend().start_edit(
+                VideoEditRequest(model, "Make it dusk", video=b"clip", resolution="1080p")
+            )
+
+    kling, seedance = (request_body(request) for request in requests)
+    assert {request.url.path for request in requests} == {"/v1/video_to_video"}
+    # Kling keeps the source's shape; Seedance edits in place only in its edit mode.
+    assert kling == {
+        "model": "kling_4",
+        "videoUri": "data:video/mp4;base64,Y2xpcA==",
+        "promptText": "Make it dusk",
+        "ratio": "auto_1080p",
+    }
+    assert seedance == {
+        "model": "seedance2_5",
+        "promptVideo": "data:video/mp4;base64,Y2xpcA==",
+        "promptText": "Make it dusk",
+        "mode": "edit",
+        "duration": "auto",
+    }

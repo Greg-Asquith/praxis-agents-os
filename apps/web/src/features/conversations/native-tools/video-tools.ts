@@ -179,7 +179,7 @@ export type GenerateVideoResult = {
   aspectRatio: string
   resolution: string
   durationSeconds: number
-  // US dollars from the tokens Google reported, or null when unknown.
+  // US dollars as the provider charged or from its tokens, or null when unknown.
   costUsd: string | null
 }
 
@@ -272,10 +272,10 @@ export const EDIT_VIDEO_TOOL_NAME = "edit_video"
 export type EditVideoResult = {
   video: VideoFileReference
   revisionNumber: number
-  // Why the edit was saved as a new File: its own File changed while Google worked.
+  // Why the edit was saved as a new File: its own File changed while the provider worked.
   keptAsNewFile: string | null
   model: string
-  // US dollars from the tokens Google reported, or null when unknown.
+  // US dollars as the provider charged or from its tokens, or null when unknown.
   costUsd: string | null
 }
 

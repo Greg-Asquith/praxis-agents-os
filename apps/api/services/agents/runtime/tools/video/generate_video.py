@@ -18,7 +18,6 @@ from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.exceptions import ToolFailed
 from sqlalchemy import select
 
-from core.settings import settings
 from models.files import File, FileRevision
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import FileReference, internal_entity_id
@@ -31,15 +30,17 @@ from services.agents.runtime.tools.contract import (
     ToolPresentation,
 )
 from services.agents.runtime.tools.files.utils import revision_source_ref
-from services.agents.runtime.tools.media_inputs import VIDEO_MEDIA_TYPES, record_media_read_audit
+from services.agents.runtime.tools.media_inputs import VIDEO_MEDIA_TYPES
 from services.agents.runtime.tools.registry import runtime_tool
 from services.agents.runtime.tools.video.generation import (
     HOW_TO_CHECK,
     MAX_PROMPT_CHARS,
+    REFERENCE_IMAGE_TYPES,
     TOOL_TIMEOUT_SECONDS,
     ClipRequest,
     clip_cost,
     own_record,
+    read_references,
     resolve_media_model,
     save_clip,
     saved_clip,
@@ -55,7 +56,7 @@ from services.agents.runtime.tools.video.utils import (
 from services.agents.runtime.untrusted import UntrustedContent, UntrustedNode
 from services.files.contract import FileCategory
 from services.files.domain import GenerationProvenance
-from services.files.utils import file_revision_ref, revision_video_metadata
+from services.files.utils import revision_video_metadata
 from services.media.catalogue import (
     PROCESSED_IN,
     MediaModel,
@@ -67,15 +68,12 @@ from services.media.catalogue import (
 )
 from services.media.generation import (
     VideoGenerationRequest,
-    VideoReference,
     video_backend,
 )
-from services.storage.factory import get_storage_provider
 from utils.validation import normalize_optional_text
 
 TASK = "text_to_video"
 TOOL_NAME = "generate_video"
-REFERENCE_IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 DEFAULT_ASPECT_RATIO = "9:16"
 DEFAULT_RESOLUTION = "720p"
 DEFAULT_DURATION_SECONDS = 8
@@ -370,7 +368,12 @@ async def generate_video(
         images = await _reference_images(ctx, entry, image_file_ids or [])
         clips = await _reference_clips(ctx, entry, reference_video_file_ids or [], request)
         references = [*images, *clips]
-        request = replace(request, references=await _read_references(ctx, entry, references))
+        request = replace(
+            request,
+            references=await read_references(
+                ctx, entry, references, tool_name=TOOL_NAME, operation="video_generation_reference"
+            ),
+        )
         record = await start_generation(
             ctx,
             task=task,
@@ -498,33 +501,6 @@ async def _reference_clips(
                 "new clip."
             )
     return clips
-
-
-async def _read_references(
-    ctx: RunContext[RuntimeDeps], entry: MediaModel, references: list[tuple[File, FileRevision]]
-) -> tuple[VideoReference, ...]:
-    """Reads each reference to send inline, refusing a set too large for one request."""
-    if sum(revision.size_bytes for _, revision in references) > settings.MAX_FILE_SIZE_VIDEO:
-        raise ModelRetry("These references are too large to send together. Pass fewer or smaller.")
-    storage = get_storage_provider()
-    loaded = []
-    for file, revision in references:
-        await record_media_read_audit(
-            ctx,
-            file.id,
-            revision.id,
-            operation="video_generation_reference",
-            tool_name=TOOL_NAME,
-            details={"media_model": entry.id},
-        )
-        loaded.append(
-            VideoReference(
-                kind="image" if file.category == FileCategory.IMAGE.value else "video",
-                content=await storage.get_object(file_revision_ref(revision)),
-                media_type=revision.content_type.split(";", 1)[0].strip().lower(),
-            )
-        )
-    return tuple(loaded)
 
 
 def _output(file: File, revision: FileRevision) -> dict[str, object]:

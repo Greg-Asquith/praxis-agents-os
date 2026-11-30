@@ -13,10 +13,11 @@ from core.settings import settings
 from models.files import File, FileRevision
 from models.media_generation import MediaGeneration
 from models.workspace import Workspace
+from services.agents.runtime.entity_references.domain import FileReference
 from services.agents.runtime.tools.video import edit_video
 from services.files.append_file_revision import append_file_revision
 from services.files.revision_actor import FileRevisionActor
-from tests.support.media import file_tool_turn, persist_analysed_video
+from tests.support.media import file_tool_turn, persist_analysed_video, persist_image
 from tests.support.scenario import build_scenario_agent, run_scenario, scripted_model
 from tests.support.storage import reset_storage_provider_cache
 from tests.support.video_generation import CLIP, FakeVideoBackend, use_fake_video_backend
@@ -218,6 +219,35 @@ async def test_an_uploaded_clip_over_ten_seconds_is_refused_before_any_paid_call
             db, workspace_id=context.workspace_id, user_id=context.user_id
         )
         assert (await db.scalars(select(MediaGeneration))).all() == []
+
+
+async def test_guide_images_for_a_model_without_them_are_refused_before_any_paid_call(
+    db_session_factory, backend: FakeVideoBackend
+) -> None:
+    context = await _context(db_session_factory)
+    file, base = await _video(db_session_factory, context, duration_ms=5_000, generation=GENERATION)
+    frame = await persist_image(
+        db_session_factory,
+        workspace_id=context.workspace_id,
+        user_id=context.user_id,
+        name="frame.png",
+    )
+    guide = FileReference(entity_id=frame.id, label=frame.name).model_dump(mode="json")
+    turn = file_tool_turn(
+        "edit_video",
+        file,
+        instruction=INSTRUCTION,
+        base_revision_id=str(base),
+        image_file_ids=[guide],
+    )
+
+    result = await run_scenario(
+        db_session_factory, context, model=scripted_model(turns=[turn, "Done."])
+    )
+
+    assert result.run.status == "completed"
+    assert backend.edits == []
+    assert "doesn't take guide images" in str([message.parts for message in result.messages])
 
 
 async def test_a_stale_base_revision_sends_and_saves_nothing(

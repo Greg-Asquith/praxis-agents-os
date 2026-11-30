@@ -96,12 +96,13 @@ export function EditVideoRow({
         ) : null}
         <VideoFileCard video={result.video} />
         <ArgText label="Instruction" text={argText(activity, "instruction")} />
+        <References activity={activity} />
       </div>
     </ToolResultCard>
   )
 }
 
-// The images and clips the generation drew on, when the agent passed any.
+// The images and clips a generation or edit drew on, when the agent passed any.
 function References({ activity }: { activity: ToolActivity }) {
   const args = isRecord(activity.args) ? activity.args : {}
   const has = (key: string) => Array.isArray(args[key]) && args[key].length > 0

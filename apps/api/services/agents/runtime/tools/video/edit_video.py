@@ -3,8 +3,10 @@
 """Changes a workspace video by instruction with a catalogue video model and saves the result
 as the File's next revision.
 
-A clip generated or edited in Praxis chains from the provider's stored interaction, so
-nothing is uploaded. Any other clip is uploaded, within the model's input length limit.
+A clip generated or edited in Praxis through Google chains from Google's stored
+interaction, so nothing is uploaded. Any other clip is uploaded, within the model's input
+limits. Models that take guide images, such as Aleph 2.0, follow workspace images of how
+the clip looks at given moments.
 """
 
 import hashlib
@@ -36,18 +38,25 @@ from services.agents.runtime.tools.video.generation import (
     HOW_TO_CHECK,
     KEPT_AS_NEW_FILE,
     MAX_PROMPT_CHARS,
+    REFERENCE_IMAGE_TYPES,
     TOOL_TIMEOUT_SECONDS,
     ClipRequest,
     clip_cost,
     kept_as_new_file,
     own_record,
+    read_references,
     resolve_media_model,
     save_clip,
     saved_clip,
     start_generation,
     wait_for_clip,
 )
-from services.agents.runtime.tools.video.utils import probed_video, progress, workspace_video
+from services.agents.runtime.tools.video.utils import (
+    probed_video,
+    progress,
+    workspace_image,
+    workspace_video,
+)
 from services.agents.runtime.untrusted import UntrustedContent, UntrustedNode
 from services.files.domain import GenerationProvenance, VideoMetadata
 from services.files.utils import file_revision_ref, revision_video_metadata
@@ -63,12 +72,15 @@ from services.media.generation import (
     ChainExpiredError,
     VideoEditRequest,
     VideoGenerationError,
+    VideoGuide,
     video_backend,
 )
 from services.storage.factory import get_storage_provider
 
 TASK = "edit_video"
 TOOL_NAME = "edit_video"
+# Only Google keeps a clip that a later edit can chain from; other routes upload it.
+_CHAINING_ROUTES = frozenset({"google"})
 
 
 def _model_labels() -> dict[str, str]:
@@ -79,6 +91,26 @@ def _model_labels() -> dict[str, str]:
 
 
 _MODEL_LABELS = _model_labels()
+
+
+def _model_summary(model: MediaModel) -> str:
+    route = available_route(model, TASK)
+    low, high = route.edit_price_range() if route else (None, None)
+    price = (
+        "unpriced"
+        if low is None
+        else f"${low:.2f} to ${high:.2f} a second"
+        if high != low
+        else f"${low:.2f} a second"
+    )
+    limits = model.limits
+    clips = (
+        f"uploaded clips of {limits.min_input_seconds or 1} to {limits.max_input_seconds} seconds"
+        if limits.max_input_seconds
+        else "uploaded clips of any length"
+    )
+    guides = f", up to {limits.max_guide_images} guide images" if limits.max_guide_images else ""
+    return f"{model.id} ({model.strengths}, {price}, {clips}{guides})"
 
 
 async def _display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dict[str, Any]:
@@ -93,9 +125,9 @@ async def _display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dict[str, An
     if clip is None:
         return display
     seconds, resolution = clip
-    # The provider bills the clip it reads as input and keeps its length in the output.
+    # The edit keeps the clip's length, and most providers bill the clip read as input too.
     display["_estimates"] = {
-        model.id: f"{route.clip_estimate(resolution, seconds, input_seconds=seconds):.2f}"
+        model.id: f"{route.edit_estimate(resolution, seconds):.2f}"
         for model in available_media_models(TASK)
         if (route := available_route(model, TASK))
     }
@@ -154,11 +186,13 @@ class EditVideoOutput(BaseModel):
         'Change a workspace MP4 video by instruction, such as "make it dusk" or "remove the '
         "extra leg in the last shot\", and save the result as the File's next version. Pass the "
         "revision_id you last saw as base_revision_id; if the File changed since, nothing is "
-        "saved. A clip made with generate_video or edit_video can be any length; any other clip "
-        "must be 10 seconds or less, so cut a longer one with cut_video_clips first. Each call "
-        "costs money, about the same as generating the clip. Name one change at a time and say "
-        "what must stay the same. It takes one to several minutes. The UI plays the saved clip; "
-        "don't link to it."
+        "saved. Each model takes uploaded clips up to its own length, listed with the models; "
+        "cut a longer one with cut_video_clips first. A clip Omni made can be edited by Omni at "
+        "any length. Each call costs money by the second of the clip. Name one change at a time "
+        "and say what must stay the same. For a product swap or a precise look, pass an image of "
+        "an edited frame as image_file_ids, such as one made with generate_image_from_video and "
+        "edit_image. It takes one to several minutes. The UI plays the saved clip; don't link "
+        "to it."
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_INTERNAL,
@@ -194,6 +228,16 @@ class EditVideoOutput(BaseModel):
                 placeholder="Describe the change to make",
             ),
             ToolFieldPresentation(
+                key="image_file_ids",
+                label="Guide Images",
+                format="entity_list",
+                secondary=True,
+                entity_kind="file",
+            ),
+            ToolFieldPresentation(
+                key="image_seconds", label="Guide Image Times", format="list", secondary=True
+            ),
+            ToolFieldPresentation(
                 key="model",
                 label="Video Model",
                 editable=True,
@@ -213,9 +257,33 @@ async def edit_video(
     base_revision_id: Annotated[
         UUID, Field(description="The video's revision_id from the result you last saw.")
     ],
+    image_file_ids: Annotated[
+        list[FileReference] | None,
+        Field(
+            max_length=5,
+            description=(
+                "Optional workspace PNG, JPEG, or WebP images of how frames of the edited clip "
+                "should look, such as a frame with the new product in place. Only models that "
+                "list guide images take them."
+            ),
+        ),
+    ] = None,
+    image_seconds: Annotated[
+        list[Annotated[float, Field(ge=0)]] | None,
+        Field(
+            max_length=5,
+            description=(
+                "When each guide image applies, in seconds from the clip's start, one per image "
+                "in order. Omit it for one image that applies from the start."
+            ),
+        ),
+    ] = None,
     model: Annotated[
         Annotated[str, Field(json_schema_extra={"enum": list(_MODEL_LABELS)})] | None,
-        Field(description="Optional video model. Omit it unless the person named one."),
+        Field(
+            description="Optional video model. Omit it unless the person named one. Available: "
+            + ("; ".join(_model_summary(m) for m in available_media_models(TASK)) or "none")
+        ),
     ] = None,
 ) -> dict[str, object]:
     """Edits one clip, or returns the revision this call already paid for."""
@@ -225,6 +293,12 @@ async def edit_video(
     if len(instruction) > MAX_PROMPT_CHARS:
         raise ModelRetry(f"instruction must be at most {MAX_PROMPT_CHARS:,} characters.")
     entry, route = resolve_media_model(model, TASK)
+    prompt_limit = entry.limits.max_prompt_chars
+    if prompt_limit is not None and len(instruction) > prompt_limit:
+        raise ModelRetry(
+            f"{entry.label} takes instructions of up to {prompt_limit:,} characters, and this one "
+            f"is {len(instruction):,}. Shorten it, or choose another model."
+        )
     file, revision = await workspace_video(ctx, file_id, tool_name=TOOL_NAME)
 
     record = await own_record(ctx, TOOL_NAME)
@@ -245,7 +319,8 @@ async def edit_video(
                 "edit_video changes MP4 videos. Make an MP4 copy with cut_video_clips, then edit "
                 "that."
             )
-        record = await _start(ctx, entry, route, file, revision, instruction)
+        guides = await _guide_images(ctx, entry, revision, image_file_ids or [], image_seconds)
+        record = await _start(ctx, entry, route, file, revision, instruction, guides)
 
     await progress(ctx)("Editing Video")
     video = await wait_for_clip(ctx, record)
@@ -272,6 +347,7 @@ async def _start(
     file: File,
     revision: FileRevision,
     instruction: str,
+    guides: list[tuple[File, FileRevision, float]],
 ) -> MediaGeneration:
     """Chains from the clip's stored interaction, or uploads the clip when there is none."""
     provider_model = route.provider_model(TASK)
@@ -282,13 +358,24 @@ async def _start(
         prompt_digest=f"sha256:{hashlib.sha256(instruction.encode()).hexdigest()}",
         file_id=file.id,
         source_revision_id=revision.id,
-        estimated_cost_usd=f"{route.clip_estimate(resolution, seconds, input_seconds=seconds):.2f}"
+        reference_revision_ids=tuple(item.id for _, item, _ in guides) or None,
+        estimated_cost_usd=f"{route.edit_estimate(resolution, seconds):.2f}"
         if resolution and seconds
         else None,
     )
     chain_id = _chain_id(revision, route)
-    # An upload is checked before the paid record, so a long clip costs nothing.
+    # An upload and its guides are checked before the paid record, so a bad clip costs nothing.
     upload = None if chain_id else await _upload(ctx, file, revision, entry)
+    images = await read_references(
+        ctx,
+        entry,
+        [(item, item_revision) for item, item_revision, _ in guides],
+        tool_name=TOOL_NAME,
+        operation="video_edit_guide",
+    )
+    video_guides = tuple(
+        VideoGuide(image, seconds) for image, (_, _, seconds) in zip(images, guides, strict=True)
+    )
 
     async def send() -> str:
         backend = video_backend(route.route)
@@ -312,7 +399,13 @@ async def _start(
                     )
                 )
         return await backend.start_edit(
-            VideoEditRequest(provider_model, instruction, video=upload, resolution=resolution)
+            VideoEditRequest(
+                provider_model,
+                instruction,
+                video=upload,
+                resolution=resolution,
+                guides=video_guides,
+            )
         )
 
     return await start_generation(
@@ -322,7 +415,7 @@ async def _start(
 
 def _chain_id(revision: FileRevision, route: MediaModelRoute) -> str | None:
     """Returns the provider's ID for the call that made this exact revision, on this route."""
-    if revision.generation is None:
+    if revision.generation is None or route.route not in _CHAINING_ROUTES:
         return None
     provenance = GenerationProvenance.model_validate(revision.generation)
     return provenance.external_id if provenance.route == route.route else None
@@ -331,14 +424,25 @@ def _chain_id(revision: FileRevision, route: MediaModelRoute) -> str | None:
 async def _upload(
     ctx: RunContext[RuntimeDeps], file: File, revision: FileRevision, entry: MediaModel
 ) -> bytes:
-    """Reads the clip to upload, refusing one longer than the model takes."""
+    """Reads the clip to upload, refusing one the model doesn't take."""
     metadata = probed_video(revision)
-    limit = entry.limits.max_input_seconds
-    if limit is not None and metadata.duration_ms > limit * 1000:
+    limits = entry.limits
+    seconds = metadata.duration_ms / 1000
+    if limits.max_input_seconds is not None and seconds > limits.max_input_seconds:
         raise ModelRetry(
-            f"{entry.label} edits uploaded clips of up to {limit} seconds, and this one is "
-            f"{metadata.duration_ms / 1000:.1f}. Cut the shot to {limit} seconds or less with "
-            "cut_video_clips, then edit the new clip."
+            f"{entry.label} edits uploaded clips of up to {limits.max_input_seconds} seconds, and "
+            f"this one is {seconds:.1f}. Cut the shot to {limits.max_input_seconds} seconds or "
+            "less with cut_video_clips, then edit the new clip."
+        )
+    if limits.min_input_seconds is not None and seconds < limits.min_input_seconds:
+        raise ModelRetry(
+            f"{entry.label} edits clips of {limits.min_input_seconds} seconds or more, and this "
+            f"one is {seconds:.1f}. Edit a longer clip, or choose another model."
+        )
+    if limits.max_input_fps is not None and (metadata.fps or 0) > limits.max_input_fps + 0.5:
+        raise ModelRetry(
+            f"{entry.label} edits clips of up to {limits.max_input_fps} frames a second, and this "
+            f"one is {metadata.fps:.0f}. Choose another model."
         )
     if revision.size_bytes > settings.MAX_FILE_SIZE_VIDEO:
         raise ModelRetry(
@@ -354,6 +458,46 @@ async def _upload(
         details={"media_model": entry.id},
     )
     return await get_storage_provider().get_object(file_revision_ref(revision))
+
+
+async def _guide_images(
+    ctx: RunContext[RuntimeDeps],
+    entry: MediaModel,
+    revision: FileRevision,
+    references: list[FileReference],
+    seconds: list[float] | None,
+) -> list[tuple[File, FileRevision, float]]:
+    """Returns the workspace's own guide images with when each applies, within the model's
+    limits and the clip's length."""
+    if not references:
+        return []
+    limit = entry.limits.max_guide_images
+    if limit is None:
+        takes = [
+            model.id for model in available_media_models(TASK) if model.limits.max_guide_images
+        ]
+        raise ModelRetry(
+            f"{entry.label} doesn't take guide images. Leave image_file_ids out"
+            + (f", or choose {' or '.join(takes)}." if takes else ".")
+        )
+    if len(references) > limit:
+        raise ModelRetry(f"{entry.label} takes up to {limit} guide images.")
+    times = seconds or ([0.0] if len(references) == 1 else [])
+    if len(times) != len(references):
+        raise ModelRetry("Give image_seconds one time for each guide image, in the same order.")
+    length = probed_video(revision).duration_ms / 1000
+    if any(time > length for time in times):
+        raise ModelRetry(f"Each image_seconds must be within the clip's {length:.1f} seconds.")
+    guides = []
+    for item, time in zip(references, times, strict=True):
+        image, image_revision = await workspace_image(ctx, item, tool_name=TOOL_NAME)
+        if (
+            image_revision.content_type.split(";", 1)[0].strip().lower()
+            not in REFERENCE_IMAGE_TYPES
+        ):
+            raise ModelRetry(f"{image.name} isn't a PNG, JPEG, or WebP image. Use one that is.")
+        guides.append((image, image_revision, time))
+    return guides
 
 
 def _output(

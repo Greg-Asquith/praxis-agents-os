@@ -1,8 +1,9 @@
 # apps/api/services/media/runway_video.py
 
-"""Video generation through Runway's tasks, for the catalogue's models on the Runway route.
+"""Video generation and editing through Runway's tasks, for the catalogue's models on the
+Runway route.
 
-``start`` sends one task and returns its ID, which the tool commits before ``wait`` polls.
+``start`` or ``start_edit`` sends one task and returns its ID, which the tool commits before ``wait`` polls.
 A wait the tool call abandons leaves the task running, so the open-record sweep can still
 save the clip it paid for; only a task past the deadline is cancelled. Clips come back as
 signed links, copied at once, and each call reports what Runway charged.
@@ -26,10 +27,17 @@ from services.media.runway import (
 
 # Models that read an image only as the clip's opening frame, through image-to-video.
 _FIRST_FRAME_MODELS = frozenset({"gen4.5"})
+# What each model needs to edit its input in place, beside the instruction and clip:
+# Seedance edits only in its edit mode, and Kling sizes the output from the source.
+_EDIT_FIELDS: dict[str, tuple[str, dict[str, str]]] = {
+    "aleph2": ("videoUri", {}),
+    "kling_4": ("videoUri", {}),
+    "seedance2_5": ("promptVideo", {"mode": "edit", "duration": "auto"}),
+}
 
 
 class RunwayVideoBackend:
-    """Generates clips with a Runway-served model; editing waits for Aleph (353 C)."""
+    """Generates clips with a Runway-served model, and edits uploaded clips."""
 
     async def start(self, request: VideoGenerationRequest) -> str:
         route = _runway_route(request.provider_model)
@@ -61,7 +69,33 @@ class RunwayVideoBackend:
             raise VideoGenerationError(exc.message, refused=exc.refused) from exc
 
     async def start_edit(self, request: VideoEditRequest) -> str:
-        raise VideoGenerationError("Video editing through Runway isn't available yet.")
+        # Runway keeps no clip to chain from, so every edit uploads its source.
+        if request.video is None:
+            raise ValueError("A Runway edit needs the clip.")
+        route = _runway_route(request.provider_model)
+        if route.model not in _EDIT_FIELDS:
+            raise VideoGenerationError(f"{request.provider_model} doesn't edit video on Runway.")
+        video_field, fixed = _EDIT_FIELDS[route.model]
+        try:
+            async with RunwayClient() as client:
+                body: dict[str, object] = {
+                    **route.parameters,
+                    **fixed,
+                    "model": route.model,
+                    video_field: await client.input_uri(request.video, "video/mp4"),
+                    "promptText": request.instruction,
+                }
+                if route.model == "kling_4":
+                    # The source's shape at the nearest resolution Kling makes.
+                    body["ratio"] = "auto_720p" if request.resolution == "720p" else "auto_1080p"
+                if request.guides:
+                    body["keyframes"] = [
+                        {"uri": await _uri(client, guide.image), "seconds": guide.seconds}
+                        for guide in request.guides
+                    ]
+                return await client.submit("/v1/video_to_video", body)
+        except RunwayError as exc:
+            raise VideoGenerationError(exc.message, refused=exc.refused) from exc
 
     async def wait(
         self,
@@ -138,6 +172,6 @@ def _runway_route(provider_model: str) -> MediaModelRoute:
         ),
         None,
     )
-    if route is None or not route.ratios_by_resolution:
+    if route is None:
         raise VideoGenerationError(f"{provider_model} isn't a Runway video model.")
     return route

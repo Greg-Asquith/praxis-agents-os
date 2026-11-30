@@ -42,6 +42,16 @@ _ERROR_DETAIL_CHARS = 300
 _UPLOAD_EXTENSIONS = {"image/jpeg": "jpg", "video/quicktime": "mov"}
 
 
+INSUFFICIENT_CREDITS = (
+    "Runway refused this request because this deployment's Runway account doesn't have "
+    "enough credits, so nothing was made or charged. Runway sets aside credits for the "
+    "largest result a request could make before it starts, often more than the estimate, so "
+    "this can happen with credit left. Tell the person an admin needs to add credits to the "
+    "Runway account, then try again. Don't retry before that, and choose another model "
+    "only if the person agrees."
+)
+
+
 class RunwayError(Exception):
     """A Runway failure with a message safe to show an agent.
 
@@ -276,6 +286,9 @@ def task_failure(task: RunwayTask) -> RunwayError:
 
 def _status_error(status_code: int, payload: Any) -> RunwayError:
     body = payload if isinstance(payload, dict) else {}
+    # Runway refuses a task the balance can't cover as a 400 (2026-11-30).
+    if "enough credits" in str(body.get("error") or "").lower():
+        return RunwayError(INSUFFICIENT_CREDITS)
     if status_code == 400:
         issues = body.get("issues")
         detail = (

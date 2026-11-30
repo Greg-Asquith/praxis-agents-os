@@ -85,13 +85,16 @@ The following contracts apply in this area:
 optional `model`:
 an ID from the media catalogue, `apps/api/services/media/models.toml`. Each
 entry records the model's tasks, limits (aspect ratios, source images,
-durations, resolutions, and a prompt length where the model takes less than
-the tool), routes, upstream lab,
+durations, resolutions, a prompt length where the model takes less than
+the tool, and for edits the uploaded clip's length and frame rate and the
+guide images it takes), routes, upstream lab,
 processing location, a one-line `strengths`, and whether the vendor
 indemnifies output. Each route names the provider's own model ID, per task
 where it differs, and an estimated price per image or per second, optionally
 by output resolution, plus, for a video model that edits, a price a second
-for the input clip (`usd_per_input_second`). A Runway route also maps each
+for the input clip (`usd_per_input_second`), or an edit's whole price a
+second by resolution where the route prices edits apart from generation
+(`usd_per_edit_second_by_resolution`). A Runway route also maps each
 of the model's aspect ratios to Runway's pixel size (`ratios`; for video,
 `ratios_by_resolution`, since the pixel size also sets the resolution) and
 can fix request settings its price assumes (`parameters`, such as
@@ -112,14 +115,15 @@ that can't do its task fails startup.
 | `gen-4-image` | `runway`: `gen4_image` | $0.05 per 720p image | Globally (pending Runway's answer) |
 | `ideogram-4.5` | `runway`: `ideogram_4_5` | $0.08 per image at medium quality | Globally (pending Runway's answer) |
 | `omni-1.2-flash` | `google`: `gemini-omni-1.2-flash` | $0.07 a second at 720p, $0.10 at 1080p, $0.21 at 4K, and $0.009 a second of input clip for an edit (billed by token) | Globally |
-| `kling-4` | `runway`: `kling_4` | $0.157 a second at 720p, $0.235 at 1080p, with sound | Globally (pending Runway's answer) |
-| `seedance-2.5` | `runway`: `seedance2_5` | $0.30 a second at 720p, $0.68 at 1080p, $1.10 at 4K, plus $0.15 a second of reference clip | Globally (pending Runway's answer) |
+| `kling-4` | `runway`: `kling_4` | $0.157 a second at 720p, $0.235 at 1080p, with sound; edits $0.188 a second at 720p and $0.282 at 1080p, input included | Globally (pending Runway's answer) |
+| `seedance-2.5` | `runway`: `seedance2_5` | $0.30 a second at 720p, $0.68 at 1080p, $1.10 at 4K, plus $0.15 a second of reference clip; edits $0.45 a second at 720p and $1.02 at 1080p, input included | Globally (pending Runway's answer) |
 | `gen-4.5` | `runway`: `gen4.5` | $0.12 a second at 720p, silent | Globally (pending Runway's answer) |
+| `aleph-2.0` | `runway`: `aleph2` | $0.28 a second of the edited clip, edits only | Globally (pending Runway's answer) |
 
 A model is available when one of its routes is configured: Google and OpenAI
 by their provider credentials, with Google on Vertex also needing a supported
-location, and Runway by `RUNWAY_API_KEY`. Runway serves images and video
-generation; video editing through Runway (Aleph) is pending. Replicate routes are never available until its
+location, and Runway by `RUNWAY_API_KEY`. Runway serves images, video
+generation, and video editing with Aleph. Replicate routes are never available until its
 backend lands. When two configured routes serve one model, the
 cheaper one is used, and equal prices go to the earlier route in
 `MEDIA_ROUTE_PREFERENCE` (Google, OpenAI, Runway, Replicate). The tool schema
@@ -205,7 +209,13 @@ documents (`dnznrvs05pmza.cloudfront.net`), without the API key, and stops
 at `MAX_FILE_SIZE_IMAGE` while streaming. A moderation failure
 (`SAFETY.*`, `INPUT_PREPROCESSING.SAFETY.*`) or Runway rejecting its own
 output (`INTERNAL.BAD_OUTPUT.*`) asks the agent to revise the prompt; other
-failures are safe tool failures. Runway still charges some refusals, so the
+failures are safe tool failures. When the account's balance can't cover a
+task, Runway answers the submit with a 400 whose `error` says "not enough
+credits", even with credit left, because it sets aside credits for the
+largest possible result first. Nothing runs or is charged. The tool fails
+with `INSUFFICIENT_CREDITS`, which tells the agent to ask the person for an
+admin to add credits, and not to retry or switch paid models without their
+agreement. The video skill says the same. Runway still charges some refusals, so the
 usage row takes whatever cost the task reports. The task ID is in the usage
 row and the generated File's audit details as `provider_task_id`. Runway's
 Model Router isn't used. A wait rides out up to five failed polls in a row,

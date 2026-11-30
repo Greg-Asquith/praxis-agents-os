@@ -60,7 +60,12 @@ class MediaLimits(_Record):
     max_input_images: int | None = Field(default=None, ge=1)
     durations_seconds: tuple[int, ...] = ()
     resolutions: tuple[str, ...] = ()
+    # Uploaded clips an edit takes, by length and frame rate.
+    min_input_seconds: int | None = Field(default=None, ge=1)
     max_input_seconds: int | None = Field(default=None, ge=1)
+    max_input_fps: int | None = Field(default=None, ge=1)
+    # Images that show how the edited clip looks at a moment, such as a frame with a product swapped.
+    max_guide_images: int | None = Field(default=None, ge=1)
     # Reference clips a generation takes, by the longest output length each count allows.
     reference_clips_by_length: dict[int, int] = Field(default_factory=dict)
     max_reference_seconds: int | None = Field(default=None, ge=1)
@@ -80,6 +85,9 @@ class MediaModelRoute(_Record):
     usd_per_second_by_resolution: dict[str, Decimal] = Field(default_factory=dict)
     # Input video a video edit sends or chains from, which some providers bill.
     usd_per_input_second: Decimal | None = Field(default=None, gt=0)
+    # An edit's whole price a second of the clip by output resolution, input included, for
+    # routes that price edits apart from generation.
+    usd_per_edit_second_by_resolution: dict[str, Decimal] = Field(default_factory=dict)
     # The provider's own value for each catalogue aspect ratio, for routes that take pixel sizes.
     ratios: dict[str, str] = Field(default_factory=dict)
     # The same for video, by output resolution, since Runway's pixel size sets the resolution.
@@ -108,6 +116,22 @@ class MediaModelRoute(_Record):
         """Return a clip's estimated price: its output, plus any input video it's billed for."""
         input_price = self.usd_per_input_second or Decimal(0)
         return seconds * self.price_per_second(resolution) + input_seconds * input_price
+
+    def edit_estimate(self, resolution: str, seconds: Decimal) -> Decimal:
+        """Return an edit's estimated price, for a clip that keeps its length."""
+        by_resolution = self.usd_per_edit_second_by_resolution
+        if not by_resolution:
+            return self.clip_estimate(resolution, seconds, input_seconds=seconds)
+        # A source above the route's top resolution comes back at that resolution.
+        return seconds * by_resolution.get(resolution, max(by_resolution.values()))
+
+    def edit_price_range(self) -> tuple[Decimal, Decimal]:
+        """Return the lowest and highest price a second of an edit, input included."""
+        prices = list(self.usd_per_edit_second_by_resolution.values()) or [
+            price + (self.usd_per_input_second or Decimal(0))
+            for price in (self.usd_per_second_by_resolution.values() or [self.price("edit_video")])
+        ]
+        return min(prices), max(prices)
 
 
 class MediaModel(_Record):
