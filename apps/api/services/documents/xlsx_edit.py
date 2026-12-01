@@ -18,21 +18,34 @@ import zipfile
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from copy import copy
-from typing import Any
+from dataclasses import replace
+from functools import partial
+from typing import Any, Literal, NamedTuple
 
 from services.documents.editing import EditLog, OperationError, run_operations
 from services.documents.packages import open_archive, open_workbook_view, save_package
 from services.documents.precheck import PackageLimits
 from services.documents.reading import DocumentRequestError, name
 from services.documents.xlsx_formulas import (
+    CellMove,
+    UnmovableFormulaError,
     WorkbookNames,
     formula_problems,
+    move_range,
+    move_references,
     referenced_sheets,
     rename_sheet,
 )
 from services.documents.xlsx_model import MAX_COLUMNS, MAX_ROWS, parse_range, sheets_with_drawings
+from services.documents.xlsx_moves import (
+    check_movable,
+    move_layout,
+    move_marker,
+    removed_table_columns,
+)
 from services.documents.xlsx_preservation import (
     DRAWING_PARTS,
+    Marker,
     check_preserved,
     drawing_facts,
     has_drawings,
@@ -80,6 +93,8 @@ _NEW_WORKBOOK = (
 _MAX_RANGE_CELLS = 100_000
 _MAX_STRING_CHARS = 32_767
 _MAX_LISTED = 20
+# Formulas a row or column move rewrote that its change entry reads back.
+_MAX_MOVED_FORMULAS = 20
 _INVALID_SHEET_CHARACTERS = re.compile(r"[\[\]:*?/\\]")
 _DEFINED_NAME = re.compile(r"^[A-Za-z_\\][A-Za-z0-9_.\\]*$")
 _CELL_LIKE_NAME = re.compile(r"^([A-Za-z]{1,3}[0-9]+|[Rr][0-9]*[Cc][0-9]*)$")
@@ -129,14 +144,9 @@ def edit_workbook(
 
 def _check_drawings_kept(data: bytes, output: bytes, editor: "_WorkbookEditor") -> None:
     """Compares charts and pictures before and after the save, with the edit's sheet changes."""
-
-    def renamed(formula: str) -> str:
-        for old, new in editor.renames:
-            formula = rename_sheet(formula, old, new)
-        return formula
-
     with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(io.BytesIO(output)) as saved:
-        check_preserved(drawing_facts(source, renamed), drawing_facts(saved), editor.final_titles())
+        expected = drawing_facts(source, editor.changed_formula, editor.changed_marker)
+        check_preserved(expected, drawing_facts(saved), editor.final_titles())
 
 
 def _check_editable(data: bytes, archive: zipfile.ZipFile, max_cells: int) -> None:
@@ -233,6 +243,20 @@ def _load(data: bytes) -> Any:
     return workbook
 
 
+class _Expression(NamedTuple):
+    """A stored formula a sheet change affects, with the setter that replaces it.
+
+    `sheet` is the sheet it lives on, or None for a workbook-level name;
+    `table` is the table it lives in, if any. The setter takes the formula with its "=".
+    """
+
+    label: str
+    sheet: Any
+    text: str
+    update: Callable[[str], None]
+    table: str | None = None
+
+
 class _WorkbookEditor:
     def __init__(self, workbook: Any) -> None:
         self.workbook = workbook
@@ -245,9 +269,12 @@ class _WorkbookEditor:
         self.rules: list[tuple[int, Any, Any]] = []
         self.charts: list[tuple[int, Any, Any]] = []
         self.deleted: dict[str, int] = {}
-        # Renames in order, and the sheets as loaded, so saved drawings can be checked.
-        self.renames: list[tuple[str, str]] = []
+        # Renames (old title, new title) and moves (sheet, move) in order, and the sheets as
+        # loaded, so saved drawings can be checked.
+        self.changes: list[tuple[str, str] | tuple[Any, CellMove]] = []
         self.loaded = [(sheet.title, sheet) for sheet in workbook.worksheets]
+        # Formulas a delete left with #REF!, which warn instead of failing the check.
+        self.lost: set[str] = set()
 
     def handlers(self) -> dict[str, Any]:
         return {
@@ -258,6 +285,10 @@ class _WorkbookEditor:
             "rename_sheet": self.rename_sheet,
             "delete_sheet": self.delete_sheet,
             "append_rows": self.append_rows,
+            "insert_rows": partial(self.move_cells, axis="row", delete=False),
+            "delete_rows": partial(self.move_cells, axis="row", delete=True),
+            "insert_columns": partial(self.move_cells, axis="column", delete=False),
+            "delete_columns": partial(self.move_cells, axis="column", delete=True),
             "merge_cells": self.merge_cells,
             "set_column_width": self.set_column_width,
             "freeze_panes": self.freeze_panes,
@@ -358,18 +389,18 @@ class _WorkbookEditor:
         sheet = self._sheet(operation["sheet"])
         old = sheet.title
         new = self._new_sheet_name(operation["name"], renaming=sheet)
-        self._check_pivot_sources(sheet, "renamed")
+        self._check_pivot_sources(sheet, "the sheet can't be renamed")
         if new != old and new.casefold() == old.casefold():
             # openpyxl numbers a title that matches any sheet's, this one's included.
             sheet.title = "Sheet"
         sheet.title = new
         new = sheet.title
-        self.renames.append((old, new))
+        self.changes.append((old, new))
         self.deleted.pop(new.casefold(), None)
-        for _, _, text, update in self._stored_formulas():
-            renamed = rename_sheet(text, old, new)
-            if renamed != text:
-                update(renamed)
+        for stored in self._stored_formulas():
+            renamed = rename_sheet(stored.text, old, new)
+            if renamed != stored.text:
+                stored.update(renamed)
         log.change(f"Renamed sheet {name(old)} to {new}.", sheet=new)
 
     def delete_sheet(self, operation: dict[str, Any], log: EditLog) -> None:
@@ -377,11 +408,55 @@ class _WorkbookEditor:
         visible = [item for item in self.workbook.worksheets if item.sheet_state == "visible"]
         if visible == [sheet]:
             raise OperationError("A workbook needs at least one visible sheet.")
-        self._check_pivot_sources(sheet, "deleted")
+        self._check_pivot_sources(sheet, "the sheet can't be deleted", by_table=True, own=False)
         self.workbook.remove(sheet)
         self.deleted[sheet.title.casefold()] = log.index
         self.written = [written for written in self.written if written[0] is not sheet]
         log.change(f"Deleted sheet {_title(sheet)}.", sheet=_title(sheet))
+
+    def move_cells(
+        self,
+        operation: dict[str, Any],
+        log: EditLog,
+        *,
+        axis: Literal["row", "column"],
+        delete: bool,
+    ) -> None:
+        """Inserts or deletes rows or columns, moving every reference to the cells that move."""
+        from openpyxl.utils.cell import column_index_from_string
+
+        sheet = self._sheet(operation["sheet"])
+        at = operation["at"]
+        at = at if axis == "row" else column_index_from_string(at.upper())
+        verb = "deleted" if delete else "inserted"
+        self._check_pivot_sources(sheet, f"{axis}s can't be {verb} in the sheet", by_table=True)
+        move = CellMove(sheet.title, axis, at, operation["count"], delete)
+        move = replace(move, removed_table_columns=removed_table_columns(sheet, move))
+        check_movable(sheet, move)
+        move_layout(sheet, move)
+        moved = self._move_formulas(move, log)
+        self._follow_move(sheet, move)
+        self.changes.append((sheet, move))
+        place = operation["at"] if axis == "row" else operation["at"].upper()
+        where = {
+            ("row", False): f"above row {place}",
+            ("row", True): f"from row {place}",
+            ("column", False): f"left of column {place}",
+            ("column", True): f"from column {place}",
+        }[(axis, delete)]
+        plural = "" if move.count == 1 else "s"
+        summary = f"{verb.capitalize()} {move.count} {axis}{plural} {where} on {_title(sheet)}."
+        if moved:
+            summary += f" Updated {len(moved)} formula{'' if len(moved) == 1 else 's'}."
+        facts: dict[str, Any] = {
+            "formulas": [
+                {"where": label, "formula": log.page.text(text)}
+                for label, text in moved[:_MAX_MOVED_FORMULAS]
+            ]
+        }
+        if len(moved) > _MAX_MOVED_FORMULAS:
+            facts["formulas_omitted"] = len(moved) - _MAX_MOVED_FORMULAS
+        log.change(summary, sheet=_title(sheet), **facts)
 
     def merge_cells(self, operation: dict[str, Any], log: EditLog) -> None:
         from openpyxl.worksheet.cell_range import CellRange
@@ -565,11 +640,11 @@ class _WorkbookEditor:
         """Fails the edit when anything left in the workbook refers to a sheet the edit deleted."""
         if not self.deleted:
             return
-        for label, _, text, _ in self._stored_formulas():
-            hits = referenced_sheets(text) & self.deleted.keys()
+        for stored in self._stored_formulas():
+            hits = referenced_sheets(stored.text) & self.deleted.keys()
             if hits:
                 raise DocumentRequestError(
-                    f"operations[{self.deleted[min(hits)]}] (delete_sheet): {label} still refers "
+                    f"operations[{self.deleted[min(hits)]}] (delete_sheet): {stored.label} still refers "
                     "to the deleted sheet. Nothing was saved."
                 )
 
@@ -597,6 +672,8 @@ class _WorkbookEditor:
         known = self._known()
         for index, label, sheet, text in self._added_formulas():
             problems = formula_problems(text, known, sheet=sheet)
+            if text in self.lost:
+                problems = [problem for problem in problems if "#REF!" not in problem]
             if problems:
                 raise DocumentRequestError(
                     f"operations[{index}]: {label} {problems[0]}. Nothing was saved."
@@ -604,6 +681,28 @@ class _WorkbookEditor:
 
     def has_formulas(self) -> bool:
         return next(self._formula_cells(), None) is not None
+
+    def changed_formula(self, formula: str, sheet: str) -> str:
+        """Returns a chart formula from the loaded file as this edit's renames and moves leave it.
+
+        `sheet` is the title of the sheet holding the chart, as loaded.
+        """
+        for first, second in self.changes:
+            if isinstance(second, CellMove):
+                formula = move_references(formula, second, sheet=sheet).formula
+                continue
+            formula = rename_sheet(formula, first, second)
+            if sheet.casefold() == first.casefold():
+                sheet = second
+        return formula
+
+    def changed_marker(self, sheet: str, marker: Marker) -> Marker:
+        """Returns a drawing anchor corner from the loaded file after this edit's moves."""
+        loaded = next(item for title, item in self.loaded if title == sheet)
+        for owner, change in self.changes:
+            if owner is loaded and isinstance(change, CellMove):
+                marker = move_marker(marker, change)
+        return marker
 
     def final_titles(self) -> dict[str, str | None]:
         """Maps each sheet title as loaded to its title now, or None once deleted."""
@@ -693,11 +792,18 @@ class _WorkbookEditor:
                 raise OperationError(f"The workbook already has a sheet named {title!r}.")
         return title
 
-    def _check_pivot_sources(self, sheet: Any, action: str) -> None:
-        """Refuses changing a sheet a pivot cache reads, since caches aren't rewritten."""
-        tables = {table.casefold() for table in sheet.tables}
+    def _check_pivot_sources(
+        self, sheet: Any, refusal: str, *, by_table: bool = False, own: bool = True
+    ) -> None:
+        """Refuses changing a sheet a pivot cache reads, since caches aren't rewritten.
+
+        `refusal` completes the message, such as "the sheet can't be renamed".
+        `by_table` also refuses sources that name a table on the sheet, and
+        `own=False` skips pivot tables on the sheet itself, which go with it.
+        """
+        tables = {table.casefold() for table in sheet.tables} if by_table else set()
         for owner in self.workbook.worksheets:
-            if action == "deleted" and owner is sheet:
+            if not own and owner is sheet:
                 continue
             for pivot in owner._pivots:
                 cache = getattr(pivot, "cache", None)
@@ -705,12 +811,62 @@ class _WorkbookEditor:
                 if source is None:
                     continue
                 on_sheet = (source.sheet or "").casefold() == sheet.title.casefold()
-                if on_sheet or (action == "deleted" and (source.name or "").casefold() in tables):
+                if on_sheet or (source.name or "").casefold() in tables:
                     raise OperationError(
                         f"Pivot table {name(pivot.name)!r} on {_title(owner)} uses data from "
-                        f"{_title(sheet)}, so the sheet can't be {action} here. Make this change "
-                        "in Excel, which updates the pivot table too."
+                        f"{_title(sheet)}, so {refusal} here. Make this change in Excel, which "
+                        "updates the pivot table too."
                     )
+
+    def _move_formulas(self, move: CellMove, log: EditLog) -> list[tuple[str, str]]:
+        """Rewrites every stored formula for the move and returns (label, formula) for each changed.
+
+        Runs after the cells move, so labels name where each formula now lives.
+        A reference the delete removed becomes #REF! with a warning.
+        """
+        moved = []
+        for label, sheet, text, update, table in self._stored_formulas():
+            try:
+                result = move_references(
+                    text, move, sheet=sheet.title if sheet else None, table=table
+                )
+            except UnmovableFormulaError as exc:
+                raise OperationError(
+                    f"{label} {exc}, so it can't follow the cells. Make this change in Excel "
+                    "instead."
+                ) from None
+            if result.formula == text:
+                continue
+            update(result.formula)
+            moved.append((label, result.formula))
+            if result.lost:
+                self.lost.add(result.formula)
+                lost = ", ".join(repr(reference[:100]) for reference in result.lost[:3])
+                verb = "reads" if len(result.lost) == 1 else "read"
+                log.warn(
+                    f"{label[0].upper()}{label[1:]} used deleted cells: {lost} now {verb} #REF!."
+                )
+        return moved
+
+    def _follow_move(self, sheet: Any, move: CellMove) -> None:
+        """Moves the cells this edit wrote, so checks and the read-back find them."""
+        from openpyxl.utils.cell import range_boundaries
+
+        formulas = {}
+        for (owner, coordinate), index in self.formulas.items():
+            moved = move_range(coordinate, move) if owner is sheet else coordinate
+            if moved is not None:
+                formulas[(owner, moved)] = index
+        self.formulas = formulas
+        written = []
+        for owner, bounds, index in self.written:
+            if owner is sheet:
+                moved = move_range(_range(*bounds), move)
+                if moved is None:
+                    continue
+                bounds = range_boundaries(moved)
+            written.append((owner, bounds, index))
+        self.written = written
 
     def _bounds(self, sheet: Any, cell_range: str) -> tuple[int, int, int, int]:
         """Returns a bounded range. Whole rows and columns stop at the sheet's used area."""
@@ -765,21 +921,22 @@ class _WorkbookEditor:
                 for text in texts:
                     yield index, f"the {kind} on {_title(sheet)}", sheet.title, f"={text}"
 
-    def _stored_formulas(self) -> Iterator[tuple[str, Any, str, Callable[[str], None]]]:
-        """Yields (label, owning sheet, formula, setter) for every expression a sheet change affects.
+    def _stored_formulas(self) -> Iterator[_Expression]:
+        """Yields every expression a sheet change affects.
 
         Covers formula cells, defined names, conditional formats, data validations,
-        table column formulas, and charts. Setters take the formula with its "=".
+        table column formulas, and charts.
         """
         for cell in self._formula_cells():
-            yield (
+            yield _Expression(
                 f"{_title(cell.parent)}!{cell.coordinate}",
                 cell.parent,
                 _formula(cell),
                 lambda text, cell=cell: _set_formula(cell, text),
+                _table_at(cell),
             )
         for sheet, defined in self._defined_names():
-            yield (
+            yield _Expression(
                 f"the name {name(defined.name)}",
                 sheet,
                 f"={defined.attr_text}",
@@ -791,7 +948,7 @@ class _WorkbookEditor:
         for sheet in self.workbook.worksheets:
             for chart in sheet._charts:
                 for holder in _chart_references(chart):
-                    yield (
+                    yield _Expression(
                         f"the chart on {_title(sheet)}",
                         sheet,
                         f"={holder.f}",
@@ -882,12 +1039,12 @@ def _rule_value(value: Any) -> str:
     return repr(value)
 
 
-def _rule_formulas(sheet: Any) -> Iterator[tuple[str, Any, str, Callable[[str], None]]]:
+def _rule_formulas(sheet: Any) -> Iterator[_Expression]:
     """Yields the formulas of a sheet's conditional formats and dropdowns, with setters."""
     for formatting in sheet.conditional_formatting:
         for rule in formatting.rules:
             for position, text in enumerate(rule.formula or []):
-                yield (
+                yield _Expression(
                     f"a conditional format on {_title(sheet)}",
                     sheet,
                     f"={text}",
@@ -898,7 +1055,7 @@ def _rule_formulas(sheet: Any) -> Iterator[tuple[str, Any, str, Callable[[str], 
     for validation in sheet.data_validations.dataValidation:
         for attribute in ("formula1", "formula2"):
             if getattr(validation, attribute):
-                yield (
+                yield _Expression(
                     f"a dropdown on {_title(sheet)}",
                     sheet,
                     f"={getattr(validation, attribute)}",
@@ -906,18 +1063,30 @@ def _rule_formulas(sheet: Any) -> Iterator[tuple[str, Any, str, Callable[[str], 
                 )
 
 
-def _table_formulas(sheet: Any) -> Iterator[tuple[str, Any, str, Callable[[str], None]]]:
+def _table_formulas(sheet: Any) -> Iterator[_Expression]:
     """Yields the calculated column and totals row formulas of a sheet's tables, with setters."""
     for table in sheet.tables.values():
         for column in table.tableColumns:
             for formula in (column.calculatedColumnFormula, column.totalsRowFormula):
                 if formula is not None and formula.attr_text:
-                    yield (
+                    yield _Expression(
                         f"table {name(table.displayName)} on {_title(sheet)}",
                         sheet,
                         f"={formula.attr_text}",
                         lambda new, formula=formula: setattr(formula, "attr_text", new[1:]),
+                        table.displayName,
                     )
+
+
+def _table_at(cell: Any) -> str | None:
+    """Returns the name of the table on the cell's sheet that holds the cell, if any."""
+    from openpyxl.utils.cell import range_boundaries
+
+    for table in cell.parent.tables.values():
+        min_col, min_row, max_col, max_row = range_boundaries(table.ref)
+        if min_row <= cell.row <= max_row and min_col <= cell.column <= max_col:
+            return table.displayName
+    return None
 
 
 def _chart_references(chart: Any) -> Iterator[Any]:

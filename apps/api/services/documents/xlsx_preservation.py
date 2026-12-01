@@ -19,6 +19,7 @@ import zipfile
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import suppress
+from copy import deepcopy
 from typing import Any, NamedTuple
 
 from services.documents.reading import DocumentRequestError, local_name, name
@@ -91,6 +92,9 @@ class _Drawing(NamedTuple):
 
 # A chart or picture's label for messages, and its form for comparison.
 type Fact = tuple[str, Any]
+# (column, column offset, row, row offset) of a drawing anchor's corner, 0-based.
+type Marker = tuple[int, int, int, int]
+_MARKER_FIELDS = ("col", "colOff", "row", "rowOff")
 
 
 def unsupported_features(archive: zipfile.ZipFile) -> set[str]:
@@ -147,20 +151,30 @@ def keep_chart_settings(workbook: Any, archive: zipfile.ZipFile) -> None:
 
 
 def drawing_facts(
-    archive: zipfile.ZipFile, rewrite: Callable[[str], str] | None = None
+    archive: zipfile.ZipFile,
+    rewrite: Callable[[str, str], str] | None = None,
+    place: Callable[[str, Marker], Marker] | None = None,
 ) -> dict[str, Counter[Fact]]:
     """Returns each sheet's charts and pictures in a form that ignores allowed losses.
 
-    `rewrite` maps chart formulas, so a sheet rename can be applied to the facts.
+    `rewrite` maps a chart formula on a sheet, and `place` an anchor corner on a
+    sheet, so an edit's renames and moves can be applied to the facts. Both take
+    the sheet's title in this archive.
     """
     facts: dict[str, Counter[Fact]] = {}
     for drawing in _drawings(archive):
         relationships = _relationships(archive, drawing.part)
-        context = _Context(archive, relationships, rewrite or (lambda text: text))
+        sheet_rewrite = (
+            (lambda text, sheet=drawing.sheet: rewrite(text, sheet)) if rewrite else None
+        )
+        context = _Context(archive, relationships, sheet_rewrite or (lambda text: text))
         for anchor in _xml(archive, drawing.part):
             if anchor.tag not in _ANCHORS:
                 continue
-            node = _canonical(anchor, context)
+            placed = anchor
+            if place is not None and anchor.get("editAs") != "absolute":
+                placed = _placed(anchor, lambda marker, sheet=drawing.sheet: place(sheet, marker))
+            node = _canonical(placed, context)
             label = f"the {_object_kind(anchor)} at {name(drawing.sheet)}!{_anchor_cell(anchor)}"
             facts.setdefault(drawing.sheet, Counter())[(label, node)] += 1
     return facts
@@ -185,6 +199,24 @@ def check_preserved(
                     f"Saving would change or remove {label}. Nothing was saved."
                 )
             saved[node] -= count
+
+
+def _placed(anchor: Any, place: Callable[[Marker], Marker]) -> Any:
+    """Returns a copy of an anchor with its corners moved by `place`."""
+    placed = deepcopy(anchor)
+    for corner in (placed.find(f"{_XDR}from"), placed.find(f"{_XDR}to")):
+        if corner is None:
+            continue
+        fields = [corner.find(f"{_XDR}{field}") for field in _MARKER_FIELDS]
+        if any(field is None for field in fields):
+            continue
+        column, column_offset, row, row_offset = (
+            int((field.text or "0").strip()) for field in fields
+        )
+        moved = place((column, column_offset, row, row_offset))
+        for field, value in zip(fields, moved, strict=True):
+            field.text = str(value)
+    return placed
 
 
 class _Context:

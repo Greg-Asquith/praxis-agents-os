@@ -287,14 +287,15 @@ async def test_edit_saves_one_audited_revision_only_when_every_operation_succeed
     workbook = await _workbook_file(ctx)
     base = (await db_session.get(File, workbook.entity_id)).current_revision_id
     valid = {"op": "set_cells", "sheet": "Sales", "anchor": "C1", "values": [["Checked"]]}
+    moved = {"op": "insert_rows", "sheet": "Sales", "at": 2}
     invalid = {"op": "set_cells", "sheet": "Missing", "anchor": "A1", "values": [[1]]}
 
-    with pytest.raises(ModelRetry, match=r"operations\[1\]"):
+    with pytest.raises(ModelRetry, match=r"operations\[2\]"):
         await edit_workbook(
             ctx,
             file_id=workbook,
             base_revision_id=base,
-            operations=_WORKBOOK_OPERATIONS.validate_python([valid, invalid]),
+            operations=_WORKBOOK_OPERATIONS.validate_python([valid, moved, invalid]),
         )
     assert (await db_session.get(File, workbook.entity_id)).revision_count == 1
 

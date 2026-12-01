@@ -110,8 +110,14 @@ call is enough.
           break
       offset = page["next_offset"]
   ```
-- Use `append_rows` to add rows. Rows and columns can't be inserted or
-  deleted in the middle of a sheet.
+- Use `append_rows` to add rows at the end. Use `insert_rows`,
+  `delete_rows`, `insert_columns`, and `delete_columns` to change the middle
+  of a sheet: formulas, names, tables, formatting rules, dropdowns, and charts
+  follow the cells. To add a row to a total, insert it above the totals row,
+  not directly below the summed range. A delete turns references to deleted
+  cells into `#REF!` and warns; tell the person which formulas it broke.
+  Sheets with pivot tables or their sources, filters, or sorting can't
+  change shape.
 - `edit_workbook` keeps column, bar, line, pie, and area charts and PNG and
   JPEG pictures, including charts it added. It refuses workbooks with shapes,
   other chart types, or other content it can't keep, and very large

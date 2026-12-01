@@ -17,6 +17,11 @@ CellValue = Annotated[
     bool | int | float | Annotated[str, Field(max_length=32_767)] | None,
     Field(description="A string starting with = is a formula. None clears the cell."),
 ]
+RowNumber = Annotated[int, Field(ge=1, le=1_048_576, description="A row number, such as 5.")]
+ColumnLetters = Annotated[
+    str, Field(pattern=r"^[A-Za-z]{1,3}$", description="A column's letters, such as C.")
+]
+Count = Annotated[int, Field(ge=1, le=10_000)]
 Block = Annotated[
     list[Annotated[list[CellValue], Field(max_length=200)]],
     Field(min_length=1, max_length=10_000),
@@ -98,6 +103,47 @@ class AppendRows(Operation):
     op: Literal["append_rows"]
     sheet: SheetName
     rows: Block
+
+
+class InsertRows(Operation):
+    """Inserts empty rows above row `at`.
+
+    Formulas, tables, names, merged cells, formatting rules, dropdowns, and
+    charts move with the cells they refer to. Rows inserted inside a range,
+    such as above a totals row, extend it.
+    """
+
+    op: Literal["insert_rows"]
+    sheet: SheetName
+    at: RowNumber
+    count: Count = 1
+
+
+class DeleteRows(Operation):
+    """Deletes `count` rows from row `at` down. References to deleted cells become #REF!."""
+
+    op: Literal["delete_rows"]
+    sheet: SheetName
+    at: RowNumber
+    count: Count = 1
+
+
+class InsertColumns(Operation):
+    """Inserts empty columns left of column `at`. References move as they do for insert_rows."""
+
+    op: Literal["insert_columns"]
+    sheet: SheetName
+    at: ColumnLetters
+    count: Count = 1
+
+
+class DeleteColumns(Operation):
+    """Deletes `count` columns from column `at` rightwards. References to deleted cells become #REF!."""
+
+    op: Literal["delete_columns"]
+    sheet: SheetName
+    at: ColumnLetters
+    count: Count = 1
 
 
 class MergeCells(Operation):
@@ -223,6 +269,10 @@ WorkbookOperation = Annotated[
     | RenameSheet
     | DeleteSheet
     | AppendRows
+    | InsertRows
+    | DeleteRows
+    | InsertColumns
+    | DeleteColumns
     | MergeCells
     | SetColumnWidth
     | FreezePanes

@@ -186,11 +186,15 @@ class UnmovableFormulaError(Exception):
     """
 
 
-def move_references(formula: str, move: CellMove, *, sheet: str | None) -> MovedFormula:
+def move_references(
+    formula: str, move: CellMove, *, sheet: str | None, table: str | None = None
+) -> MovedFormula:
     """Returns the formula with every reference into the moved cells following them.
 
     `sheet` is the sheet the formula lives on, which unqualified references
-    point at; None for a workbook-level name. A reference wholly inside a
+    point at; None for a workbook-level name. `table` is the table the formula
+    lives in, which a structured reference without a table name, such as
+    [@Amount], points at. A reference wholly inside a
     deleted block becomes #REF!, as Excel does. Raises UnmovableFormulaError for a
     formula that can't be read or a reference this can't rewrite.
     """
@@ -203,7 +207,7 @@ def move_references(formula: str, move: CellMove, *, sheet: str | None) -> Moved
     changed = False
     for token in tokens:
         if token.type == "OPERAND" and token.subtype == "RANGE":
-            value = _move_operand(token.value, move, sheet, lost)
+            value = _move_operand(token.value, move, sheet, lost, table)
         elif token.type == "FUNC" and token.subtype == "OPEN":
             value = _move_function_start(token.value, move, sheet)
         else:
@@ -240,7 +244,9 @@ def move_range(reference: str, move: CellMove) -> str | None:
     return ":".join(texts) if last_text else texts[0]
 
 
-def _move_operand(value: str, move: CellMove, sheet: str | None, lost: list[str]) -> str:
+def _move_operand(
+    value: str, move: CellMove, sheet: str | None, lost: list[str], table: str | None = None
+) -> str:
     if value.startswith(":"):
         return ":" + _move_function_reference(value[1:], move, sheet)
     if value.upper().endswith("#REF!"):
@@ -249,7 +255,7 @@ def _move_operand(value: str, move: CellMove, sheet: str | None, lost: list[str]
     if prefix.lstrip("'").startswith("["):
         return value
     if "[" in value:
-        return _move_table_reference(value, move, lost)
+        return _move_table_reference(value, move, lost, table)
     # A quoted sheet name may hold "!"; anything else with two is a form this doesn't move.
     if "!" in prefix and not (prefix.startswith("'") and prefix.endswith("'")):
         raise UnmovableFormulaError(f"uses the reference {value[:100]!r}, which can't be moved")
@@ -280,10 +286,10 @@ def _move_function_reference(value: str, move: CellMove, sheet: str | None) -> s
     return moved
 
 
-def _move_table_reference(value: str, move: CellMove, lost: list[str]) -> str:
+def _move_table_reference(value: str, move: CellMove, lost: list[str], owner: str | None) -> str:
     if not move.removed_table_columns:
         return value
-    table = value.split("[", 1)[0]
+    table = value.split("[", 1)[0] or owner
     if not table:
         raise UnmovableFormulaError(f"uses {value[:100]!r} without naming its table")
     removed = move.removed_table_columns.get(table.casefold(), frozenset())

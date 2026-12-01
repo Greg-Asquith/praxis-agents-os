@@ -224,6 +224,34 @@ const OPERATION_PHRASES: Record<string, OperationPhrase> = {
     target: "sheet",
     preposition: "to",
   },
+  insert_rows: {
+    verb: "Insert",
+    noun: "row",
+    count: countField,
+    target: "sheet",
+    preposition: "in",
+  },
+  delete_rows: {
+    verb: "Delete",
+    noun: "row",
+    count: countField,
+    target: "sheet",
+    preposition: "from",
+  },
+  insert_columns: {
+    verb: "Insert",
+    noun: "column",
+    count: countField,
+    target: "sheet",
+    preposition: "in",
+  },
+  delete_columns: {
+    verb: "Delete",
+    noun: "column",
+    count: countField,
+    target: "sheet",
+    preposition: "from",
+  },
   set_number_format: { verb: "Format numbers in", noun: "range" },
   set_style: { verb: "Style", noun: "range" },
   add_sheet: { verb: "Add", noun: "sheet" },
@@ -244,7 +272,7 @@ const OPERATION_PHRASES: Record<string, OperationPhrase> = {
   delete_paragraphs: {
     verb: "Delete",
     noun: "paragraph",
-    count: (operation) => (typeof operation["count"] === "number" ? operation["count"] : 1),
+    count: countField,
   },
   insert_table: { verb: "Insert", noun: "table" },
   set_table_cells: {
@@ -550,6 +578,10 @@ function blockCellCount(value: unknown): number {
   return Array.isArray(value)
     ? value.reduce((total: number, row) => total + (Array.isArray(row) ? row.length : 1), 0)
     : 0
+}
+
+function countField(operation: Record<string, unknown>): number {
+  return typeof operation["count"] === "number" ? operation["count"] : 1
 }
 
 function arrayLength(value: unknown): number {

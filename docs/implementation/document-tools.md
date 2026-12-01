@@ -251,6 +251,42 @@ new rows would land below the totals. A write to a table's header row fails
 unless every header stays distinct text; a saved table's headers can't change,
 because Excel names its columns and structured references after them. A
 case-only `rename_sheet`, such as `Sales` to `sales`, keeps the exact name.
+
+`insert_rows`, `delete_rows`, `insert_columns`, and `delete_columns` move a
+sheet's cells, with their styles, comments, and links, and rewrite every
+reference to the cells that move, as Excel does. Formulas on every sheet,
+defined names, table column formulas, conditional format and dropdown
+formulas, and chart titles and series go through `move_references` in
+`xlsx_formulas.py`. `xlsx_moves.py` moves the positions recorded on the sheet:
+row heights and column widths, merged ranges, array formula ranges, tables,
+conditional format and dropdown ranges, the filter, frozen panes, the print
+area and titles, page breaks, and chart and picture anchors, except anchors
+set not to move with cells. A range grows when the insert lands inside it and
+not when it lands directly below, so rows inserted above a totals row join
+the summed range. Frozen rows or columns grow only when the insert lands
+inside them. Columns inserted inside a table become table columns named
+`Column1` onwards, as Excel names them.
+
+A reference wholly inside a deleted block becomes `#REF!`, and the operation
+warns, naming the formula. A structured reference to a deleted table column
+becomes `#REF!` too; one without a table name, such as `[@Amount]`, resolves
+to the table that holds its cell. The change entry reads back up to 20
+rewritten formulas. The operation refuses, saving nothing:
+
+- a sheet that has a pivot table, or that a pivot table reads directly or
+  through one of its tables;
+- a filter with criteria or a sort, a what-if data table or scenario, or an
+  array formula the move would cut through;
+- a delete that would remove a table's header row, totals row, last data
+  row, or all its columns, or shrink a chart or picture to nothing;
+- an insert that would push cells past the edge of the sheet;
+- a formula `move_references` can't rewrite with certainty, such as a 3D
+  reference (`Q1:Q4!B5`) or an unqualified reference in a workbook-level
+  name.
+
+The preservation check applies each move, after any rename before it, to the
+loaded charts' formulas and anchors before it compares them with the saved
+ones. Hyperlink locations inside the workbook stay as written, as in Excel.
 Dropdowns from `add_data_validation` reject typed values outside the list.
 Frozen-pane cells and chart anchors must lie inside the sheet. Saved
 workbooks set full recalculation on open, adding calculation properties when

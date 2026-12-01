@@ -580,6 +580,142 @@ async def test_table_column_formulas_follow_a_rename(pool: DocumentWorkerPool) -
     assert table.tableColumns[1].calculatedColumnFormula.attr_text == "Prices!$A$1*2"
 
 
+async def test_rows_inserted_above_a_total_move_its_formula_name_table_and_charts(
+    pool: DocumentWorkerPool,
+) -> None:
+    from openpyxl import load_workbook
+
+    result, output = await _edit(
+        pool, "xlsx", report_workbook(), [{"op": "insert_rows", "sheet": "Data", "at": 3}]
+    )
+
+    sheet = load_workbook(io.BytesIO(output))["Data"]
+    assert sheet["B5"].value == "=SUM(B2:B4)"
+    assert sheet.tables["Months"].ref == "A1:B4"
+    assert sheet.defined_names["Total"].attr_text == "Data!$B$5"
+    # Both charts read Data, and the saved drawings passed the preservation check.
+    for chart in _xml_parts(output, "xl/charts/chart"):
+        assert [f.text for f in chart.iter(f"{_C}f")] == [
+            "'Data'!B1",
+            "'Data'!$A$2:$A$4",
+            "'Data'!$B$2:$B$4",
+        ]
+    [drawing, _] = _xml_parts(output, "xl/drawings/drawing")
+    picture = drawing.find(f"{_XDR}oneCellAnchor/{_XDR}pic/../{_XDR}from")
+    assert picture.findtext(f"{_XDR}row") == "6"
+    assert result["changes"][0]["formulas"][0]["where"] == "Data!B5"
+
+
+async def test_positions_on_the_sheet_follow_inserted_rows(pool: DocumentWorkerPool) -> None:
+    from openpyxl import load_workbook
+    from openpyxl.formatting.rule import FormulaRule
+    from openpyxl.styles import PatternFill
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    def build(workbook: Any) -> None:
+        sheet = workbook.active
+        sheet.title = "Data"
+        sheet.append(["Amount", "Target"])
+        sheet.append([5, 4])
+        sheet.merge_cells("C2:D3")
+        sheet["A4"].hyperlink = "https://example.com/"
+        sheet.row_dimensions[4].height = 30
+        rule = FormulaRule(formula=["A2>B2"], fill=PatternFill("solid", start_color="FF0000"))
+        sheet.conditional_formatting.add("A2:A3", rule)
+        dropdown = DataValidation(type="list", formula1="$B$2:$B$3")
+        dropdown.add("E2:E3")
+        sheet.add_data_validation(dropdown)
+        sheet.freeze_panes = "A2"
+        sheet.print_area = "A1:E4"
+
+    _, output = await _edit(
+        pool, "xlsx", _workbook(build), [{"op": "insert_rows", "sheet": "Data", "at": 2}]
+    )
+
+    sheet = load_workbook(io.BytesIO(output))["Data"]
+    assert {str(merged) for merged in sheet.merged_cells.ranges} == {"C3:D4"}
+    assert sheet["A5"].hyperlink.ref == "A5"
+    assert sheet.row_dimensions[5].height == 30
+    [formatting] = sheet.conditional_formatting
+    assert (str(formatting.sqref), formatting.rules[0].formula) == ("A3:A4", ["A3>B3"])
+    [dropdown] = sheet.data_validations.dataValidation
+    assert (str(dropdown.sqref), dropdown.formula1) == ("E3:E4", "$B$3:$B$4")
+    # The header stays the only frozen row.
+    assert sheet.freeze_panes == "A2"
+    assert sheet.print_area == "'Data'!$A$1:$E$5"
+
+
+async def test_deleted_table_column_leaves_ref_errors_with_a_warning(
+    pool: DocumentWorkerPool,
+) -> None:
+    from openpyxl import load_workbook
+    from openpyxl.worksheet.table import Table
+
+    def build(workbook: Any) -> None:
+        sheet = workbook.active
+        sheet.title = "Data"
+        for row in (["Region", "Amount", "Tax"], ["North", 5, "=[@Amount]*0.2"]):
+            sheet.append(row)
+        sheet.add_table(Table(displayName="Sales", ref="A1:C2"))
+        sheet["E1"] = "=SUM(Sales[Tax])"
+
+    result, output = await _edit(
+        pool, "xlsx", _workbook(build), [{"op": "delete_columns", "sheet": "Data", "at": "B"}]
+    )
+
+    sheet = load_workbook(io.BytesIO(output))["Data"]
+    assert (sheet["B2"].value, sheet["D1"].value) == ("=#REF!*0.2", "=SUM(Sales[Tax])")
+    table = sheet.tables["Sales"]
+    assert (table.ref, [column.name for column in table.tableColumns]) == (
+        "A1:B2",
+        ["Region", "Tax"],
+    )
+    assert "Data!B2 used deleted cells: '[@Amount]' now reads #REF!." in result["warnings"]
+
+
+async def test_pivot_sources_refuse_row_moves_renames_and_deletes(
+    pool: DocumentWorkerPool,
+) -> None:
+    from openpyxl.pivot.cache import (
+        CacheDefinition,
+        CacheField,
+        CacheSource,
+        SharedItems,
+        WorksheetSource,
+    )
+    from openpyxl.pivot.table import Location, PivotField, TableDefinition
+
+    def build(workbook: Any) -> None:
+        workbook.active.title = "Data"
+        for row in (["Month", "Sales"], ["Jan", 1], ["Feb", 2]):
+            workbook.active.append(row)
+        pivot = TableDefinition(
+            name="Monthly",
+            cacheId=1,
+            dataCaption="Values",
+            location=Location(ref="A1:B3", firstHeaderRow=1, firstDataRow=1, firstDataCol=1),
+            pivotFields=[PivotField(), PivotField(dataField=True)],
+        )
+        pivot.cache = CacheDefinition(
+            cacheSource=CacheSource(
+                type="worksheet", worksheetSource=WorksheetSource(ref="A1:B3", sheet="Data")
+            ),
+            cacheFields=[
+                CacheField(name=field, sharedItems=SharedItems()) for field in ("Month", "Sales")
+            ],
+        )
+        workbook.create_sheet("Summary")._pivots.append(pivot)
+
+    data = _workbook(build)
+    for operation, refusal in (
+        ({"op": "delete_rows", "sheet": "Data", "at": 3}, "rows can't be deleted"),
+        ({"op": "rename_sheet", "sheet": "Data", "name": "Q1"}, "the sheet can't be renamed"),
+        ({"op": "delete_sheet", "sheet": "Data"}, "the sheet can't be deleted"),
+    ):
+        with pytest.raises(DocumentRequestError, match=rf"'Monthly' .*{refusal}"):
+            await _edit(pool, "xlsx", data, [operation])
+
+
 async def test_workbook_readback_reports_cleared_cells(pool: DocumentWorkerPool) -> None:
     result, _ = await _edit(
         pool,
