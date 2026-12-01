@@ -25,6 +25,7 @@ from services.kb.annotation import annotate_chunks
 from services.kb.chunking import build_kb_chunks
 from services.kb.domain import (
     KB_REFRESHABLE_SOURCE_TYPES,
+    KB_SOURCE_CONTENT_TAG_MAX_CHARS,
     KB_SOURCE_INTEGRATION,
     KB_SOURCE_MANUAL,
     KB_SOURCE_UPLOAD,
@@ -100,14 +101,14 @@ async def ingest_kb_document(
             error_code=exc.error_code,
             message="This page is no longer available at its URL.",
         )
-    except KnowledgeSourceAccessLostError:
+    except KnowledgeSourceAccessLostError as exc:
         await _record_definitive_source_failure(
             db,
             document_id=document_id,
             workspace_id=workspace_id,
             source_version=source_version,
             sync_status=KB_SYNC_UNAVAILABLE,
-            error_code="access_lost",
+            error_code=exc.error_code or "access_lost",
             message="This source is no longer accessible through its connected account.",
         )
     except KnowledgeSourceDisconnectedError:
@@ -145,7 +146,7 @@ async def _ingest_live_document(
     if loaded.not_modified:
         if not document.content_md or document.chunk_count <= 0:
             raise AppValidationError(
-                "Knowledge-base URL returned not modified without stored content"
+                "Knowledge-base source returned not modified without stored content"
             )
         await _complete_source_success(db, document, loaded, content_changed=False)
         return
@@ -307,7 +308,13 @@ def _source_meta_with_error(
     keys = (
         ("etag", "last_modified")
         if document.source_type == KB_SOURCE_URL
-        else ("provider_key", "source_title", "last_source_updated_at")
+        else (
+            "provider_key",
+            "source_title",
+            "last_source_updated_at",
+            "content_tag",
+            "content_type",
+        )
     )
     meta = {key: document.meta[key] for key in keys if key in document.meta}
     meta["last_error_code"] = error_code
@@ -395,6 +402,15 @@ async def _load_markdown(db: AsyncSession, document: KBDocument) -> "_LoadedMark
         markdown = await get_revision_markdown(db, document.file_revision_id)
     elif document.source_type == KB_SOURCE_INTEGRATION:
         source_document = await fetch_integration_source(document)
+        if source_document.not_modified:
+            return _LoadedMarkdown(
+                markdown=None,
+                source_document=source_document,
+                not_modified=True,
+                etag=None,
+                last_modified=None,
+                source_updated_at=None,
+            )
         markdown = source_document.markdown
     else:
         raise AppValidationError("Knowledge-base source producer is not available")
@@ -460,7 +476,7 @@ def _apply_source_success(
     document.source_updated_at = source_document.source_updated_at
     document.source_sync_status = KB_SYNC_READY
     document.source_synced_at = synced_at
-    document.meta = {
+    meta: dict[str, object] = {
         "provider_key": document.meta.get("provider_key"),
         "source_title": source_document.title[:500],
         "last_source_updated_at": (
@@ -469,6 +485,12 @@ def _apply_source_success(
             else None
         ),
     }
+    content_tag = source_document.content_tag
+    if content_tag and len(content_tag) <= KB_SOURCE_CONTENT_TAG_MAX_CHARS:
+        meta["content_tag"] = content_tag
+    if source_document.content_type:
+        meta["content_type"] = source_document.content_type[:255]
+    document.meta = meta
 
 
 def _string_meta_value(document: KBDocument, key: str) -> str | None:

@@ -25,6 +25,7 @@ const provider: IntegrationProvider = {
   display_name: "Notion",
   knowledge_source_supported: true,
   knowledge_source_resource_types: ["notion_workspace"],
+  knowledge_source_browse_supported: false,
   oauth_scopes: [],
   oauth_account_name: "Google",
   owner_scope: "user",

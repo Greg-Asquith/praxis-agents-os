@@ -33,6 +33,10 @@ async def fetch_integration_source(document: KBDocument) -> KnowledgeSourceDocum
     external_id = document.external_id
     if creator_id is None or resource_id is None or not external_id:
         raise _disconnected()
+    # Without stored content an unchanged tag has nothing to keep, so the adapter must download.
+    stored_tag = document.meta.get("content_tag")
+    has_content = bool(document.content_md) and document.chunk_count > 0
+    content_tag = stored_tag if has_content and isinstance(stored_tag, str) else None
 
     session_factory = get_async_db_session_factory()
     async with session_factory() as fetch_db:
@@ -55,6 +59,7 @@ async def fetch_integration_source(document: KBDocument) -> KnowledgeSourceDocum
                 authorized.connection,
                 authorized.resource,
                 external_id,
+                content_tag=content_tag,
             )
         except IntegrationAuthError as exc:
             raise map_knowledge_source_auth_error(exc) from exc

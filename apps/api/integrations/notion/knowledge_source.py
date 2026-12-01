@@ -29,6 +29,7 @@ from services.integrations.plugin import (
     KnowledgeSourceAccessLostError,
     KnowledgeSourceDocument,
     KnowledgeSourcePreview,
+    KnowledgeSourceSearchPage,
     KnowledgeSourceSearchResult,
 )
 
@@ -66,7 +67,7 @@ async def search_sources(
     resource: IntegrationResource,
     query: str | None,
     limit: int,
-) -> tuple[KnowledgeSourceSearchResult, ...]:
+) -> KnowledgeSourceSearchPage:
     """Returns bounded Notion page title matches for one connection resource."""
     client = notion_client_for_connection(db, connection)
     result = await search(
@@ -99,7 +100,7 @@ async def search_sources(
                 source_updated_at=_source_updated_at(item["last_edited_time"]),
             )
         )
-    return tuple(items)
+    return KnowledgeSourceSearchPage(items=tuple(items))
 
 
 async def preview_source(
@@ -141,8 +142,12 @@ async def fetch_source(
     connection: IntegrationConnection,
     resource: IntegrationResource,
     external_id: str,
+    *,
+    content_tag: str | None,
 ) -> KnowledgeSourceDocument:
     """Returns one complete Notion page for Knowledge Base ingestion."""
+    # Notion has no content-only version, so every refresh reads the page.
+    del content_tag
     normalized_id = _normalized_page_id(external_id)
     client = notion_client_for_connection(db, connection)
     metadata, markdown = await _read_page(

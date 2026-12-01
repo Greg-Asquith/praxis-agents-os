@@ -4,6 +4,7 @@
 
 from fastapi import APIRouter
 
+from routes.kb.browse_integration_sources import router as browse_integration_sources_router
 from routes.kb.create_document import router as create_document_router
 from routes.kb.create_document_from_file import router as create_document_from_file_router
 from routes.kb.create_document_from_integration import (
@@ -30,6 +31,7 @@ router.include_router(create_document_from_url_router)
 router.include_router(create_document_from_file_router)
 router.include_router(create_document_from_integration_router)
 router.include_router(search_integration_sources_router)
+router.include_router(browse_integration_sources_router)
 router.include_router(preview_integration_source_router)
 router.include_router(update_document_router)
 router.include_router(delete_document_router)

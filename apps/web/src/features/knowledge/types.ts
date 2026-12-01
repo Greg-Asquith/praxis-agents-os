@@ -98,14 +98,24 @@ export type KbFileDocumentCreateRequest = {
 
 export type KbIntegrationSourceReference = Record<string, unknown>
 
-export type KbIntegrationSourceSearchResult = {
+type KbIntegrationSourceSummary = {
   reference: KbIntegrationSourceReference
   title: string
   url: string
   source_updated_at: string | null
 }
 
-export type KbIntegrationSourcePreview = KbIntegrationSourceSearchResult & {
+export type KbIntegrationSourceSearchResult = KbIntegrationSourceSummary & {
+  kind: "document" | "container"
+  subtitle: string | null
+}
+
+export type KbIntegrationSourceSearchPage = {
+  items: KbIntegrationSourceSearchResult[]
+  next_cursor: string | null
+}
+
+export type KbIntegrationSourcePreview = KbIntegrationSourceSummary & {
   external_id: string
   markdown_excerpt: string
 }

@@ -19,7 +19,11 @@ from integrations.notion.client import NotionClient
 from integrations.notion.knowledge_source import KNOWLEDGE_SOURCE
 from models.audit_event import AuditEvent
 from models.workspace import WorkspaceRole
-from services.integrations.plugin import KnowledgeSourcePreview, KnowledgeSourceSearchResult
+from services.integrations.plugin import (
+    KnowledgeSourcePreview,
+    KnowledgeSourceSearchPage,
+    KnowledgeSourceSearchResult,
+)
 from services.kb.schemas import KBDocumentRead
 from tests.factories import (
     build_kb_document,
@@ -143,14 +147,20 @@ async def test_member_can_search_preview_and_import_an_integration_source(
 
     async def fake_search(db, **kwargs):
         captured["search"] = kwargs
-        return (
-            KnowledgeSourceSearchResult(
-                reference={"page_id": page_id},
-                title="Team handbook",
-                url=f"https://www.notion.so/{page_id.replace('-', '')}",
-                source_updated_at=now,
-            ),
+        return KnowledgeSourceSearchPage(
+            items=(
+                KnowledgeSourceSearchResult(
+                    reference={"page_id": page_id},
+                    title="Team handbook",
+                    url=f"https://www.notion.so/{page_id.replace('-', '')}",
+                    source_updated_at=now,
+                ),
+            )
         )
+
+    async def fake_browse(db, **kwargs):
+        captured["browse"] = kwargs
+        return KnowledgeSourceSearchPage(items=(), next_cursor="next-page")
 
     async def fake_preview(db, **kwargs):
         captured["preview"] = kwargs
@@ -195,6 +205,10 @@ async def test_member_can_search_preview_and_import_an_integration_source(
         fake_search,
     )
     monkeypatch.setattr(
+        "routes.kb.browse_integration_sources.browse_integration_knowledge_sources",
+        fake_browse,
+    )
+    monkeypatch.setattr(
         "routes.kb.preview_integration_source.preview_integration_knowledge_source",
         fake_preview,
     )
@@ -213,9 +227,20 @@ async def test_member_can_search_preview_and_import_an_integration_source(
         },
     )
     assert searched.status_code == 200
-    assert searched.json()[0]["reference"] == {"page_id": page_id}
+    assert searched.json()["items"][0]["reference"] == {"page_id": page_id}
+    assert searched.json()["next_cursor"] is None
     assert captured["search"]["workspace"].id == workspace.id
     assert captured["search"]["actor"].id == user.id
+
+    browsed = await db_async_client.post(
+        "/api/v1/kb/integration-sources/browse",
+        headers=headers,
+        json={"integration_resource_id": str(resource_id), "cursor": "page-2"},
+    )
+    assert browsed.status_code == 200
+    assert browsed.json() == {"items": [], "next_cursor": "next-page"}
+    assert captured["browse"]["parent"] is None
+    assert captured["browse"]["limit"] == 50
 
     previewed = await db_async_client.post(
         "/api/v1/kb/integration-sources/preview",

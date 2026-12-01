@@ -28,6 +28,7 @@ export type IntegrationProvider = {
   table_scopes_supported: boolean
   knowledge_source_supported: boolean
   knowledge_source_resource_types: string[]
+  knowledge_source_browse_supported: boolean
   configured: boolean
   configured_auth_modes: Record<string, boolean>
 }

@@ -137,8 +137,25 @@ A provider-neutral Knowledge Base source contribution and the
 Notion page adapter provide bounded search, preview, and canonical Markdown
 fetch operations through `IntegrationKnowledgeSourceDefinition`. Loader
 validation requires declared resource types. `ProviderRead` exposes
-`knowledge_source_supported` and `knowledge_source_resource_types` without a
-provider-name branch. Integration documents bind through nullable
+`knowledge_source_supported`, `knowledge_source_resource_types`, and
+`knowledge_source_browse_supported` without a provider-name branch.
+
+Search and the optional `browse` operation return a
+`KnowledgeSourceSearchPage` of items and an opaque `next_cursor`. Each item
+has a `kind`: a `document` can be previewed and imported, and a `container`
+can only be browsed into. A provider without `browse` returns `404` from the
+browse route.
+
+Fetch receives the stored `meta.content_tag` as `content_tag`, but only when
+the document has stored content and chunks. An adapter whose provider
+reports a content-only version (such as a SharePoint `cTag`) returns
+`not_modified=True` when the tag matches, and ingestion keeps the content and
+chunk IDs, as it does for a URL `304`. A `not_modified` result with no stored
+content is a transient error. Successful fetches store `content_tag` (up to
+256 characters; longer tags are dropped) and `content_type` in `meta`, and
+failure records keep both. `KnowledgeSourceAccessLostError.error_code`
+defaults to `access_lost`; ingestion records the adapter's code in
+`meta.last_error_code`. Integration documents bind through nullable
 `integration_resource_id`, retain provider identity in `external_id` and
 `external_url`, and track access with `source_sync_status` and
 `source_synced_at`. URL and integration documents are the refreshable source
@@ -168,9 +185,12 @@ edit ingests the new content. Platform documents keep their own
 
 ### Management and reconciliation
 
-`GET /kb/integration-sources/search`, `POST /kb/integration-sources/preview`,
-and `POST /kb/documents/from-integration` are editor-gated provider-neutral
-management routes. Manual refresh uses
+`GET /kb/integration-sources/search`, `POST /kb/integration-sources/browse`,
+`POST /kb/integration-sources/preview`, and
+`POST /kb/documents/from-integration` are editor-gated provider-neutral
+management routes. Browse takes `integration_resource_id`, a `parent`
+container reference (null for the root), a `cursor` of up to 2,000
+characters, and a `limit` from 1 to 200 (default 50). Manual refresh uses
 `POST /kb/documents/{document_id}/reprocess`. An ownerless, bounded
 `kb.reconcile_sources` maintenance job uses `services/kb/reconcile_sources.py`
 and `services/kb/ensure_reconcile_job.py` to select due URL and integration

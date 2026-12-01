@@ -195,8 +195,10 @@ agent consults via retrieval.
   load markdown → hash + duplicate lock → write policy (secret scanning,
   backend-minted provenance) → chunk → annotate → `embed_kb_chunks` job.
 - **Integration sources.** Providers contribute bounded source parsing,
-  search, preview, and canonical Markdown fetch operations through
-  `IntegrationKnowledgeSourceDefinition`. Import proves that the resource and
+  paged search, optional paged browse, preview, and canonical Markdown fetch
+  operations through `IntegrationKnowledgeSourceDefinition`. Fetch can report
+  that content is unchanged against a stored content tag, so a refresh keeps
+  existing chunks without a download. Import proves that the resource and
   personal connection belong to the actor, creates a private document by
   default, and queues the ordinary workspace-owned `kb.ingest_document` job.
   Refresh resolves the creator's personal grant on a dedicated runtime session

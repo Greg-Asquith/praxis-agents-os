@@ -223,6 +223,15 @@ class KBIntegrationDocumentCreateRequest(BaseModel):
     is_private: bool = True
 
 
+class KBIntegrationSourceBrowseRequest(BaseModel):
+    """One page of a provider container's children; a null parent browses the root."""
+
+    integration_resource_id: UUID
+    parent: dict[str, Any] | None = None
+    cursor: str | None = Field(default=None, min_length=1, max_length=2_000)
+    limit: int = Field(default=50, ge=1, le=200)
+
+
 class KBDocumentUpdateRequest(BaseModel):
     """Editable fields for one knowledge document."""
 

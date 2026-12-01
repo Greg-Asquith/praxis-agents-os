@@ -150,12 +150,23 @@ IntegrationPreviewFetchFn = Callable[
 
 @dataclass(frozen=True)
 class KnowledgeSourceSearchResult:
-    """Provider-neutral Knowledge Base source returned by a title search."""
+    """Provider-neutral Knowledge Base source or container returned by search or browse."""
 
     reference: dict[str, Any]
     title: str
     url: str
     source_updated_at: datetime | None
+    # A container is browsed into, never imported.
+    kind: Literal["document", "container"] = "document"
+    subtitle: str | None = None
+
+
+@dataclass(frozen=True)
+class KnowledgeSourceSearchPage:
+    """One bounded page of sources, with an opaque provider cursor for the next page."""
+
+    items: tuple[KnowledgeSourceSearchResult, ...]
+    next_cursor: str | None = None
 
 
 @dataclass(frozen=True)
@@ -179,13 +190,21 @@ class KnowledgeSourceDocument:
     url: str
     source_updated_at: datetime | None
     markdown: str
+    # Changes only when the content changes; sent back to `fetch` on the next refresh.
+    content_tag: str | None = None
+    content_type: str | None = None
+    # Set when `content_tag` still matches, so `markdown` is empty and stored content stands.
+    not_modified: bool = False
 
 
 class KnowledgeSourceAccessLostError(IntegrationError):
-    """Raised when a provider definitively denies or cannot find a source."""
+    """Raised when a provider definitively denies, protects, or cannot find a source."""
 
     _status_override = 409
     _title_override = "Knowledge Source Unavailable"
+
+    def __init__(self, message: str, *, error_code: str = "access_lost", **kwargs: Any) -> None:
+        super().__init__(message, error_code=error_code, **kwargs)
 
 
 class KnowledgeSourceDisconnectedError(IntegrationError):
@@ -204,7 +223,19 @@ SearchKnowledgeSourcesFn = Callable[
         str | None,
         int,
     ],
-    Awaitable[Sequence[KnowledgeSourceSearchResult]],
+    Awaitable[KnowledgeSourceSearchPage],
+]
+# The parent is a container reference from an earlier page, or None for the resource's root.
+BrowseKnowledgeSourcesFn = Callable[
+    [
+        "AsyncSession",
+        "IntegrationConnection",
+        "IntegrationResource",
+        dict[str, Any] | None,
+        str | None,
+        int,
+    ],
+    Awaitable[KnowledgeSourceSearchPage],
 ]
 PreviewKnowledgeSourceFn = Callable[
     [
@@ -215,15 +246,20 @@ PreviewKnowledgeSourceFn = Callable[
     ],
     Awaitable[KnowledgeSourcePreview],
 ]
-FetchKnowledgeSourceFn = Callable[
-    [
-        "AsyncSession",
-        "IntegrationConnection",
-        "IntegrationResource",
-        str,
-    ],
-    Awaitable[KnowledgeSourceDocument],
-]
+
+
+class FetchKnowledgeSourceFn(Protocol):
+    """Returns one complete source, or `not_modified` when `content_tag` still matches."""
+
+    def __call__(
+        self,
+        db: "AsyncSession",
+        connection: "IntegrationConnection",
+        resource: "IntegrationResource",
+        external_id: str,
+        *,
+        content_tag: str | None,
+    ) -> Awaitable[KnowledgeSourceDocument]: ...
 
 
 @dataclass(frozen=True)
@@ -235,6 +271,7 @@ class IntegrationKnowledgeSourceDefinition:
     search: SearchKnowledgeSourcesFn
     preview: PreviewKnowledgeSourceFn
     fetch: FetchKnowledgeSourceFn
+    browse: BrowseKnowledgeSourcesFn | None = None
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
 
 import { knowledgeQueryKeys } from "@/features/knowledge/api/list-documents"
-import type { KbIntegrationSourceSearchResult } from "@/features/knowledge/types"
+import type { KbIntegrationSourceSearchPage } from "@/features/knowledge/types"
 import { apiRequest } from "@/lib/api/client"
 
 export type SearchIntegrationSourcesRequest = {
@@ -23,7 +23,7 @@ export function searchIntegrationSourcesQueryOptions(
   return queryOptions({
     queryKey: knowledgeQueryKeys.integrationSourceSearch(params),
     queryFn: () =>
-      apiRequest<KbIntegrationSourceSearchResult[]>("/kb/integration-sources/search", {
+      apiRequest<KbIntegrationSourceSearchPage>("/kb/integration-sources/search", {
         query: {
           integration_resource_id: params.integrationResourceId,
           limit: params.limit,

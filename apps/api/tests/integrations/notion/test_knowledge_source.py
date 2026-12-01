@@ -137,7 +137,7 @@ async def test_fetch_rejects_incomplete_provider_markdown(
 
         monkeypatch.setattr(source_module, "notion_client_for_connection", client_for_connection)
         with pytest.raises(IntegrationValidationError, match="incomplete page Markdown"):
-            await fetch_source(None, None, _resource(), PAGE_ID)
+            await fetch_source(None, None, _resource(), PAGE_ID, content_tag=None)
 
 
 def test_connection_client_rejects_unusable_connection_before_token_resolution() -> None:

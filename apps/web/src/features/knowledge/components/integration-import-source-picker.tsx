@@ -275,7 +275,7 @@ export function IntegrationImportSourcePicker({
                 <SearchResults
                   isPending={isPending}
                   onSelect={loadPreview}
-                  results={searchQuery.data}
+                  results={searchQuery.data.items}
                 />
               ) : null}
             </TabsContent>

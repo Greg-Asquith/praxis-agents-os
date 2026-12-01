@@ -43,6 +43,8 @@ ANNOTATION_DEFAULTS: dict[str, bool] = {
 
 KB_COLLECTION_DIMS = 1024
 KB_DOCUMENT_TITLE_MAX_CHARS = 500
+# A longer tag is dropped rather than cut, because a cut tag could match a changed source.
+KB_SOURCE_CONTENT_TAG_MAX_CHARS = 256
 
 
 class KBSourceUnavailableError(AppValidationError):

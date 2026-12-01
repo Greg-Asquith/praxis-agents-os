@@ -21,6 +21,7 @@ const provider: IntegrationProvider = {
   table_scopes_supported: false,
   knowledge_source_supported: false,
   knowledge_source_resource_types: [],
+  knowledge_source_browse_supported: false,
 }
 
 function connection(status: IntegrationConnection["status"]): IntegrationConnection {

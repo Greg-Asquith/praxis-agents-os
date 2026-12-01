@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.exceptions.integration import IntegrationAuthError
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
-from services.integrations.plugin import KnowledgeSourceSearchResult
+from services.integrations.plugin import KnowledgeSourceSearchPage
 from services.kb.documents.utils import require_kb_write_access
 from services.kb.integration_sources.authorize import authorize_integration_knowledge_source
 from services.kb.integration_sources.utils import map_knowledge_source_auth_error
@@ -24,7 +24,7 @@ async def search_integration_knowledge_sources(
     membership: WorkspaceMembership,
     query: str | None,
     limit: int,
-) -> tuple[KnowledgeSourceSearchResult, ...]:
+) -> KnowledgeSourceSearchPage:
     """Returns bounded source matches from one actor-owned integration resource."""
     require_kb_write_access(membership)
     authorized = await authorize_integration_knowledge_source(
@@ -35,7 +35,7 @@ async def search_integration_knowledge_sources(
     )
     await db.commit()
     try:
-        results = await authorized.definition.search(
+        return await authorized.definition.search(
             db,
             authorized.connection,
             authorized.resource,
@@ -44,4 +44,3 @@ async def search_integration_knowledge_sources(
         )
     except IntegrationAuthError as exc:
         raise map_knowledge_source_auth_error(exc) from exc
-    return tuple(results)

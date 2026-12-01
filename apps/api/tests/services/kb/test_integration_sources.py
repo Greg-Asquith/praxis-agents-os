@@ -3,7 +3,7 @@
 """Knowledge Base integration import and refresh service tests."""
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -36,6 +36,7 @@ from services.integrations.plugin import (
     KnowledgeSourceAccessLostError,
     KnowledgeSourceDocument,
     KnowledgeSourcePreview,
+    KnowledgeSourceSearchPage,
 )
 from services.jobs.domain import JOB_STATUS_RUNNING, JOB_STATUS_SUCCEEDED
 from services.jobs.finalize_job import finalize_job_success
@@ -43,7 +44,10 @@ from services.jobs.handlers.ingest_kb_document import handle_ingest_kb_document
 from services.kb.documents import reprocess_document
 from services.kb.get_document import get_kb_document
 from services.kb.ingest_document import ingest_kb_document
-from services.kb.integration_sources import import_integration_document
+from services.kb.integration_sources import (
+    browse_integration_knowledge_sources,
+    import_integration_document,
+)
 from services.kb.schemas import KBIntegrationDocumentCreateRequest
 from tests.factories import (
     build_external_credential,
@@ -66,6 +70,9 @@ class SourceState:
     title: str = "Provider guide"
     source_updated_at: datetime = datetime(2026, 8, 27, tzinfo=UTC)
     fetch_error: Exception | None = None
+    content_tag: str | None = None
+    not_modified: bool = False
+    received_content_tags: list[str | None] = field(default_factory=list)
     preview_in_transaction: bool | None = None
     fetch_in_transaction: bool | None = None
     after_preview: Callable[[AsyncSession], Awaitable[None]] | None = None
@@ -134,10 +141,11 @@ async def _scenario(
             markdown_excerpt=state.markdown,
         )
 
-    async def fetch_source(db, connection, resource, external_id):
+    async def fetch_source(db, connection, resource, external_id, *, content_tag):
         del connection, resource
         assert external_id == PAGE_ID
         state.fetch_in_transaction = db.in_transaction()
+        state.received_content_tags.append(content_tag)
         if state.fetch_error is not None:
             raise state.fetch_error
         if state.after_fetch is not None:
@@ -147,7 +155,9 @@ async def _scenario(
             title=state.title,
             url=PAGE_URL,
             source_updated_at=state.source_updated_at,
-            markdown=state.markdown,
+            markdown="" if state.not_modified else state.markdown,
+            content_tag=state.content_tag,
+            not_modified=state.not_modified,
         )
 
     original = PROVIDER_PLUGINS["notion"]
@@ -520,6 +530,147 @@ async def test_duplicate_delivery_preserves_chunks_but_refreshes_source_metadata
         )
         == 1
     )
+
+
+async def _chunk_ids(db: AsyncSession, document_id: UUID) -> tuple[UUID, ...]:
+    return tuple(
+        await db.scalars(
+            select(KBChunk.id)
+            .where(KBChunk.document_id == document_id)
+            .order_by(KBChunk.chunk_index)
+        )
+    )
+
+
+async def test_unchanged_content_tag_keeps_chunks_without_new_content(
+    db_session: AsyncSession,
+    kb_actors: KBActors,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scenario = await _scenario(db_session, kb_actors, monkeypatch)
+    scenario.state.content_tag = "content-v1"
+    imported = await _import(db_session, kb_actors, scenario)
+    await _ingest(db_session, kb_actors, imported.id)
+    first_chunk_ids = await _chunk_ids(db_session, imported.id)
+    document = await db_session.get(KBDocument, imported.id)
+    assert document is not None
+    first_synced_at = document.source_synced_at
+    scenario.state.not_modified = True
+    scenario.state.title = "Renamed provider guide"
+
+    await _ingest(db_session, kb_actors, imported.id)
+
+    await db_session.refresh(document)
+    assert scenario.state.received_content_tags == [None, "content-v1"]
+    assert await _chunk_ids(db_session, imported.id) == first_chunk_ids
+    assert document.status == "ready"
+    assert document.content_md == scenario.state.markdown
+    assert first_synced_at is not None and document.source_synced_at > first_synced_at
+    assert document.meta["content_tag"] == "content-v1"
+    assert document.meta["source_title"] == "Renamed provider guide"
+    assert (
+        await db_session.scalar(
+            select(func.count(Job.id)).where(
+                Job.kind == "kb.embed_chunks",
+                Job.subject_id == imported.id,
+            )
+        )
+        == 1
+    )
+
+
+async def test_not_modified_without_stored_content_is_a_transient_failure(
+    db_session: AsyncSession,
+    kb_actors: KBActors,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scenario = await _scenario(db_session, kb_actors, monkeypatch)
+    scenario.state.not_modified = True
+    imported = await _import(db_session, kb_actors, scenario)
+
+    with pytest.raises(AppValidationError, match="without stored content"):
+        await _ingest(db_session, kb_actors, imported.id)
+
+    document = await db_session.get(KBDocument, imported.id)
+    assert document is not None
+    await db_session.refresh(document)
+    assert scenario.state.received_content_tags == [None]
+    assert document.source_sync_status == "error"
+    assert document.meta["last_error_code"] == "refresh_failed"
+
+
+async def test_access_loss_records_the_provider_error_code(
+    db_session: AsyncSession,
+    kb_actors: KBActors,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scenario = await _scenario(db_session, kb_actors, monkeypatch)
+    imported = await _import(db_session, kb_actors, scenario)
+    await _ingest(db_session, kb_actors, imported.id)
+    scenario.state.fetch_error = KnowledgeSourceAccessLostError(
+        "The file is locked",
+        provider_key="notion",
+        operation="fetch_knowledge_source",
+        error_code="protected",
+    )
+
+    await _ingest(db_session, kb_actors, imported.id)
+
+    document = await db_session.get(KBDocument, imported.id)
+    assert document is not None
+    await db_session.refresh(document)
+    assert document.source_sync_status == "unavailable"
+    assert document.content_md is None
+    assert await _chunk_ids(db_session, imported.id) == ()
+    assert document.meta["last_error_code"] == "protected"
+
+
+async def test_browse_hides_providers_without_browse_and_other_users_resources(
+    db_session: AsyncSession,
+    kb_actors: KBActors,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scenario = await _scenario(db_session, kb_actors, monkeypatch)
+
+    async def browse(db, connection, resource, parent, cursor, limit):
+        del connection, resource, parent, cursor, limit
+        assert db.in_transaction() is False
+        return KnowledgeSourceSearchPage(items=(), next_cursor="next")
+
+    async def browse_as(actor, membership):
+        return await browse_integration_knowledge_sources(
+            db_session,
+            integration_resource_id=scenario.resource.id,
+            actor=actor,
+            workspace=kb_actors.workspace,
+            membership=membership,
+            parent=None,
+            cursor=None,
+            limit=50,
+        )
+
+    with pytest.raises(NotFoundError, match="can't be browsed"):
+        await browse_as(kb_actors.user, scenario.membership)
+
+    plugin = PROVIDER_PLUGINS["notion"]
+    assert plugin.knowledge_source is not None
+    monkeypatch.setitem(
+        PROVIDER_PLUGINS,
+        "notion",
+        replace(plugin, knowledge_source=replace(plugin.knowledge_source, browse=browse)),
+    )
+    assert (await browse_as(kb_actors.user, scenario.membership)).next_cursor == "next"
+
+    other_user = build_user(email=f"kb-browse-{uuid4().hex}@example.com")
+    other_membership = build_workspace_membership(
+        workspace_id=kb_actors.workspace.id,
+        user_id=other_user.id,
+        role=WorkspaceRole.MEMBER,
+    )
+    db_session.add_all([other_user, other_membership])
+    await db_session.flush()
+    with pytest.raises(NotFoundError, match="Integration resource not found"):
+        await browse_as(other_user, other_membership)
 
 
 async def test_manual_refresh_resets_sync_state_and_rejects_concurrent_refresh(

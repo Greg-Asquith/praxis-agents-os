@@ -112,6 +112,7 @@ class ProviderRead(BaseModel):
     table_scopes_supported: bool
     knowledge_source_supported: bool
     knowledge_source_resource_types: tuple[str, ...]
+    knowledge_source_browse_supported: bool
     configured: bool
     configured_auth_modes: dict[str, bool]
 
