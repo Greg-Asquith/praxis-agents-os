@@ -18,6 +18,10 @@ export const knowledgeQueryKeys = {
     limit: number
     query: string
   }) => [...baseKnowledgeQueryKeys.workspace(), "integration-source-search", params] as const,
+  integrationSourceBrowse: (params: {
+    integrationResourceId: string
+    parent: Record<string, unknown> | null
+  }) => [...baseKnowledgeQueryKeys.workspace(), "integration-source-browse", params] as const,
   searches: () => [...baseKnowledgeQueryKeys.workspace(), "search"] as const,
   search: (query: string) => [...baseKnowledgeQueryKeys.workspace(), "search", query] as const,
 }

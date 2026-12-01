@@ -106,7 +106,7 @@ describe("integration Knowledge Base import form", () => {
     ).toEqual([
       {
         fieldId: "knowledge-integration-url",
-        label: "Page URL",
+        label: "URL",
         message: "Enter a valid HTTPS URL.",
       },
     ])
@@ -120,10 +120,18 @@ describe("integration Knowledge Base import form", () => {
     ).toEqual([
       {
         fieldId: "knowledge-integration-url",
-        label: "Page URL",
+        label: "URL",
         message: "Enter a valid HTTPS URL.",
       },
     ])
+    expect(
+      validateIntegrationImportForm({
+        integrationResourceId: "resource-1",
+        isPrivate: true,
+        source: "https://example.sharepoint.com/sites/team/Shared%20Documents/handbook.docx",
+        title: "",
+      })
+    ).toEqual([])
   })
 
   it("gates providers to supported usable personal connections", () => {

@@ -3,11 +3,11 @@
 import type { KbSourceSyncStatus } from "@/features/knowledge/types"
 
 const PRESENTATIONS = {
-  pending: { label: "Sync pending", variant: "secondary" },
+  pending: { label: "Sync Pending", variant: "secondary" },
   ready: { label: "Synced", variant: "success" },
-  error: { label: "Refresh failed", variant: "destructive" },
-  unavailable: { label: "Page unavailable", variant: "warning" },
-  disconnected: { label: "Connection unavailable", variant: "outline" },
+  error: { label: "Refresh Failed", variant: "destructive" },
+  unavailable: { label: "Source Unavailable", variant: "warning" },
+  disconnected: { label: "Connection Unavailable", variant: "outline" },
 } satisfies Record<
   KbSourceSyncStatus,
   { label: string; variant: "destructive" | "outline" | "secondary" | "success" | "warning" }

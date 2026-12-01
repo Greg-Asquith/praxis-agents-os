@@ -6,7 +6,6 @@ import { UploadIcon } from "lucide-react"
 
 import { FormAlerts } from "@/components/forms/form-alerts"
 import { Button } from "@/components/ui/button"
-import { DialogClose, DialogFooter } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { platformFileQueryOptions } from "@/features/files/api/platform-get-file"
@@ -145,18 +144,19 @@ export function DocumentUploadButton({
           onClick={() => {
             inputRef.current?.click()
           }}
+          className="h-16"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           <UploadIcon data-icon="inline-start" />
-          {file?.name ?? "Choose Document"}
+          {file?.name ?? "Choose a Document"}
         </Button>
         <p className="text-muted-foreground text-xs">
           Upload text, PDF, Office, HTML, JSON, or CSV content.
         </p>
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="knowledge-upload-title">Title (optional)</Label>
+        <Label htmlFor="knowledge-upload-title">Title (Optional)</Label>
         <Input autoComplete="off" id="knowledge-upload-title" maxLength={500} name="title" />
       </div>
       {platform ? (
@@ -167,12 +167,11 @@ export function DocumentUploadButton({
       ) : (
         <PrivacyField checked={isPrivate} onCheckedChange={setIsPrivate} />
       )}
-      <DialogFooter>
-        <DialogClose render={<Button disabled={isPending} variant="outline" />}>Cancel</DialogClose>
+      <div className="flex justify-end">
         <Button disabled={isPending} type="submit">
-          {processing ? "Processing…" : isPending ? "Saving…" : "Upload and Add"}
+          {processing ? "Processing…" : isPending ? "Adding…" : "Add Document"}
         </Button>
-      </DialogFooter>
+      </div>
     </form>
   )
 }

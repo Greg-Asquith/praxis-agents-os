@@ -95,8 +95,8 @@ export function validateIntegrationImportForm(
   if (!state.integrationResourceId) {
     entries.push({
       fieldId: "knowledge-integration-resource",
-      label: "Workspace",
-      message: "Choose a connected workspace.",
+      label: "Location",
+      message: "Choose a connected location.",
     })
   }
   const title = state.title.trim()
@@ -117,7 +117,7 @@ export function validateIntegrationImportForm(
     } catch {
       entries.push({
         fieldId: "knowledge-integration-url",
-        label: "Page URL",
+        label: "URL",
         message: "Enter a valid HTTPS URL.",
       })
     }

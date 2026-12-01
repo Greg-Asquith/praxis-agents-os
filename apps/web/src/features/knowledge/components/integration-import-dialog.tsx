@@ -2,16 +2,7 @@
 
 import { useReducer, useState, type SyntheticEvent } from "react"
 
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ProviderMark } from "@/features/integrations/components/provider-mark"
 import type { IntegrationConnection, IntegrationProvider } from "@/features/integrations/types"
 import { useCreateDocumentFromIntegrationMutation } from "@/features/knowledge/api/create-document-from-integration"
@@ -57,7 +48,7 @@ export function IntegrationImportDialog({
     dispatch({ type: "choose-source" })
   }
 
-  async function importPage(event: SyntheticEvent<HTMLFormElement>) {
+  async function importSource(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!workflow.previewSelection) {
       return
@@ -91,13 +82,12 @@ export function IntegrationImportDialog({
         }
       }}
     >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] min-w-0 overflow-x-hidden overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] min-w-0 overflow-x-hidden overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ProviderMark providerKey={provider.provider_key} />
             Import from {provider.display_name}
           </DialogTitle>
-          <DialogDescription>Choose one source to add to the Knowledge Base.</DialogDescription>
         </DialogHeader>
 
         {workflow.previewSelection ? (
@@ -110,34 +100,30 @@ export function IntegrationImportDialog({
             onIsPrivateChange={(isPrivate) => {
               dispatch({ isPrivate, type: "set-private" })
             }}
-            onSubmit={(event) => void importPage(event)}
+            onSubmit={(event) => void importSource(event)}
             onTitleChange={(title) => {
               dispatch({ title, type: "rename" })
             }}
             preview={workflow.previewSelection.preview}
+            providerName={provider.display_name}
             title={workflow.title}
             validationEntries={validationEntries}
           />
-        ) : (
-          <>
-            <IntegrationImportSourcePicker
-              connections={connections}
-              errorTitle={errorTitle}
-              isPrivate={workflow.isPrivate}
-              onPendingChange={setSourcePending}
-              onPreviewLoaded={(selection) => {
-                dispatch({ selection, type: "review" })
-              }}
-              open={open}
-              provider={provider}
-            />
-            <DialogFooter className="mx-0 mb-0 min-w-0 rounded-lg">
-              <DialogClose render={<Button disabled={isPending} variant="outline" />}>
-                Cancel
-              </DialogClose>
-            </DialogFooter>
-          </>
-        )}
+        ) : null}
+        {/* Stays mounted during review so Back returns to the same place. */}
+        <div className={workflow.previewSelection ? "hidden" : "contents"}>
+          <IntegrationImportSourcePicker
+            connections={connections}
+            errorTitle={errorTitle}
+            isPrivate={workflow.isPrivate}
+            onPendingChange={setSourcePending}
+            onPreviewLoaded={(selection) => {
+              dispatch({ selection, type: "review" })
+            }}
+            open={open}
+            provider={provider}
+          />
+        </div>
       </DialogContent>
     </Dialog>
   )

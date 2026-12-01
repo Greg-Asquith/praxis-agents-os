@@ -5,13 +5,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { FileUpIcon, LinkIcon, PlusIcon, RefreshCwIcon, SquarePenIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,19 +30,10 @@ import { UrlDocumentForm } from "@/features/knowledge/components/url-document-fo
 
 type AddMode = "manual" | "url" | "upload"
 
-const DIALOG_COPY: Record<AddMode, { title: string; description: string }> = {
-  manual: {
-    title: "Write a Knowledge Base Document",
-    description: "Add durable Markdown content that agents can search and cite.",
-  },
-  url: {
-    title: "Add to Knowledge Base from a URL",
-    description: "The system will fetch the public page and prepare its readable content.",
-  },
-  upload: {
-    title: "Upload to Knowledge Base",
-    description: "Upload a document through Files, then add it to the Knowledge Base.",
-  },
+const DIALOG_TITLES: Record<AddMode, string> = {
+  manual: "Write a Document",
+  url: "Add from a URL",
+  upload: "Upload a Document",
 }
 
 export function AddDocumentMenu({ platform = false }: { platform?: boolean }) {
@@ -56,7 +41,6 @@ export function AddDocumentMenu({ platform = false }: { platform?: boolean }) {
   const [integrationOption, setIntegrationOption] = useState<KnowledgeSourceProviderOption | null>(
     null
   )
-  const copy = mode ? DIALOG_COPY[mode] : null
 
   return (
     <>
@@ -103,11 +87,10 @@ export function AddDocumentMenu({ platform = false }: { platform?: boolean }) {
           }
         }}
       >
-        <DialogContent className="sm:max-w-2xl">
-          {copy ? (
+        <DialogContent className={mode === "manual" ? "sm:max-w-2xl" : "sm:max-w-xl"}>
+          {mode ? (
             <DialogHeader>
-              <DialogTitle>{copy.title}</DialogTitle>
-              <DialogDescription>{copy.description}</DialogDescription>
+              <DialogTitle>{DIALOG_TITLES[mode]}</DialogTitle>
             </DialogHeader>
           ) : null}
           {mode === "manual" ? (

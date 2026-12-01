@@ -255,10 +255,30 @@ them rescan; keep any new cleanup pattern linear.
 The Knowledge Base import menu offers an integration provider only when the
 provider catalogue declares `knowledge_source_supported` and the current user
 has a usable personal connection. The provider-neutral flow selects one
-available resource, searches pages or accepts a supported page URL, previews
-the bounded source, and reviews the import before submission. New imports
-default to **Private**; clearing that option must explain that everyone in
-the workspace can search the page content. URL and integration documents
+available resource, then finds a source through one field, **Search or paste a
+link**. Text searches the selected resource after a short pause, and a link
+opens its preview: straight away when pasted into the empty field, otherwise
+from the **Open This Link** row or Enter. It previews the bounded source and
+reviews the import before submission. New imports default to **Private**;
+turning that off must explain that everyone in the workspace can search the
+document.
+
+With the field empty, a provider that reports
+`knowledge_source_browse_supported` shows a folder list, and any other provider
+lists its sources through an empty search. The folder list has a breadcrumb
+from the selected resource, opens a `browsable` item, previews an `importable`
+one, and adds an **Import** button to an item that is both. **Load More**
+follows `next_cursor`, and one line reports the `hidden_count` of the loaded
+pages. The breadcrumb and the joined pages live in
+`components/integration-browse-model.ts`. When more than one resource is
+available, a menu beside the first breadcrumb switches between them, grouped by
+account when the user has several connections. The picker stays mounted during
+review, so **Back** returns to the same folder.
+
+The copy names no provider's nouns: it says "source", "document", and
+"location", and the sync badge reads **Source Unavailable** when access is
+lost. The browser checks only that a pasted link is HTTPS; the provider's
+`parse_source` decides which hosts it accepts. URL and integration documents
 show their source synchronisation state and last-refreshed time in list and
 detail views and use the existing reprocess mutation for **Refresh**. Keep
 provider marks behind the integration registry and keep Knowledge Base

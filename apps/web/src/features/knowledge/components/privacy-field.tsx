@@ -2,8 +2,8 @@
 
 import { useId } from "react"
 
-import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 
 export function PrivacyField({
   checked,
@@ -17,19 +17,14 @@ export function PrivacyField({
   const inputId = useId()
 
   return (
-    <div className="flex items-start gap-3 rounded-lg border p-3">
-      <Checkbox
-        aria-label="Private, only visible to you"
-        checked={checked}
-        id={inputId}
-        onCheckedChange={onCheckedChange}
-      />
+    <div className="flex items-center justify-between gap-4">
       <div className="grid gap-0.5">
         <Label htmlFor={inputId}>Private</Label>
         <p className="text-muted-foreground text-xs">
           {checked ? "Only visible to you." : (sharedDescription ?? "Visible to the workspace.")}
         </p>
       </div>
+      <Switch checked={checked} id={inputId} onCheckedChange={onCheckedChange} />
     </div>
   )
 }

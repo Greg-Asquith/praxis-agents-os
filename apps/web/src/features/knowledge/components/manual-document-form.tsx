@@ -4,7 +4,6 @@ import { useState, type SyntheticEvent } from "react"
 
 import { FormAlerts } from "@/components/forms/form-alerts"
 import { Button } from "@/components/ui/button"
-import { DialogClose, DialogFooter } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -94,7 +93,7 @@ export function ManualDocumentForm({
         />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="knowledge-content">Markdown content</Label>
+        <Label htmlFor="knowledge-content">Content</Label>
         <Textarea
           autoComplete="off"
           className="min-h-56 font-mono text-sm"
@@ -111,12 +110,11 @@ export function ManualDocumentForm({
           Save a draft, then review and publish it to every workspace.
         </p>
       ) : null}
-      <DialogFooter>
-        <DialogClose render={<Button disabled={isPending} variant="outline" />}>Cancel</DialogClose>
+      <div className="flex justify-end">
         <Button disabled={isPending} type="submit">
           {isPending ? "Saving…" : document ? "Save Changes" : "Add Document"}
         </Button>
-      </DialogFooter>
+      </div>
     </form>
   )
 }
