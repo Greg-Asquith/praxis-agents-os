@@ -16,7 +16,7 @@ stream-protocol-check: ## Check the agent stream protocol artifacts without writ
 
 .PHONY: api-test
 api-test: test-db ## Run backend tests against the local test database
-	cd $(API_DIR) && TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/praxis_test uv run pytest
+	cd $(API_DIR) && TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/praxis_test uv run pytest -n $(API_TEST_WORKERS) --dist worksteal
 
 .PHONY: api-migrations-check
 api-migrations-check: local-env ## Check Alembic migration drift

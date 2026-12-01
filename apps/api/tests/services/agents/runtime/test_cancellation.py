@@ -31,7 +31,7 @@ async def test_run_task_registry_cancel_cleans_up_task_before_it_starts() -> Non
     assert task.cancelled()
     assert registry.cancel(run_id) is False
     assert worker.cr_frame is None
-    assert await asyncio.wait_for(sink.next_frame(), timeout=1) is None
+    assert await asyncio.wait_for(sink.next_frame(), timeout=30) is None
 
 
 @pytest.mark.parametrize(
@@ -123,9 +123,9 @@ async def test_finalisation_first_wait_is_bounded_and_joins_task(repeat_cancel):
             await asyncio.sleep(0)
             task.cancel("shutdown again")
             with pytest.raises(asyncio.CancelledError):
-                await asyncio.wait_for(task, timeout=0.5)
+                await asyncio.wait_for(task, timeout=30)
         else:
-            assert not await asyncio.wait_for(task, timeout=0.5)
+            assert not await asyncio.wait_for(task, timeout=30)
         assert exited.is_set()
         assert not [
             task for task in asyncio.all_tasks() if task.get_name() == "agent-run-finalisation"

@@ -404,7 +404,7 @@ async def test_create_turn_stream_disconnect_completes_and_persists_with_real_wo
         body_iterator = response.body_iterator
         first_frame = await anext(body_iterator)
         assert "event: run.status" in first_frame
-        await asyncio.wait_for(stream_entered.wait(), timeout=2)
+        await asyncio.wait_for(stream_entered.wait(), timeout=30)
         await body_iterator.aclose()
 
         release_stream.set()
@@ -654,7 +654,7 @@ async def _wait_for_run_status(
     *,
     conversation_id: UUID,
     status: str,
-    timeout_seconds: float = 3,
+    timeout_seconds: float = 30,
 ) -> None:
     deadline = asyncio.get_running_loop().time() + timeout_seconds
     while True:
@@ -674,7 +674,7 @@ async def _wait_for_run_status(
 
 async def _drain_initial_conversation_background_work(
     *,
-    max_wait_seconds: float = 3,
+    max_wait_seconds: float = 30,
 ) -> None:
     from services.agents.runtime.run_manager import run_task_registry
 

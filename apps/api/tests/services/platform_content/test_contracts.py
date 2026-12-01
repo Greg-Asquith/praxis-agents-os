@@ -31,8 +31,18 @@ from tests.factories import (
     "schema,payload,field,value",
     [
         (SkillUpdateRequest, {"description": "Updated guidance"}, "scope", "platform"),
-        (FileMoveRequest, {"file_ids": [str(uuid4())]}, "workspace_id", str(uuid4())),
-        (ArtifactUpdateRequest, {"content": "text"}, "published_version_id", str(uuid4())),
+        (
+            FileMoveRequest,
+            {"file_ids": ["00000000-0000-4000-8000-000000000001"]},
+            "workspace_id",
+            "00000000-0000-4000-8000-000000000001",
+        ),
+        (
+            ArtifactUpdateRequest,
+            {"content": "text"},
+            "published_version_id",
+            "00000000-0000-4000-8000-000000000001",
+        ),
         (KBDocumentUpdateRequest, {"title": "Renamed"}, "can_manage_platform", True),
     ],
 )

@@ -452,7 +452,7 @@ async def test_timed_out_video_call_saves_nothing_and_streams_its_stages(
 ):
     _enable_google(monkeypatch)
     definition = RUNTIME_TOOL_CATALOG["generate_image_from_video"]
-    monkeypatch.setitem(RUNTIME_TOOL_CATALOG, definition.name, replace(definition, timeout=0.05))
+    monkeypatch.setitem(RUNTIME_TOOL_CATALOG, definition.name, replace(definition, timeout=2.0))
 
     async def never_returns(**_kwargs) -> BinaryImage:
         await asyncio.Event().wait()

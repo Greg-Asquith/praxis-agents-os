@@ -287,19 +287,19 @@ async def test_callback_cannot_replace_credential_during_connection_revocation(
     revoke_task = asyncio.create_task(revoke())
     callback_task = None
     try:
-        await asyncio.wait_for(remote_revocation_started.wait(), timeout=5)
+        await asyncio.wait_for(remote_revocation_started.wait(), timeout=30)
         callback_task = asyncio.create_task(callback())
-        await asyncio.wait_for(callback_reached_swap.wait(), timeout=5)
+        await asyncio.wait_for(callback_reached_swap.wait(), timeout=30)
         await asyncio.sleep(0.05)
         assert not callback_task.done()
 
         finish_remote_revocation.set()
-        await asyncio.wait_for(revoke_task, timeout=5)
+        await asyncio.wait_for(revoke_task, timeout=30)
         with pytest.raises(
             IntegrationConnectionError,
             match="changed while authorization was completing",
         ):
-            await asyncio.wait_for(callback_task, timeout=5)
+            await asyncio.wait_for(callback_task, timeout=30)
 
         async with committed_db_session_factory() as verify:
             await set_session_tenant_context(

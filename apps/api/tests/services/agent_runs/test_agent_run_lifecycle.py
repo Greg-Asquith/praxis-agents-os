@@ -284,7 +284,7 @@ async def test_competing_terminal_transitions_preserve_first_outcome(
             )
             stale_run = await db.get(AgentRun, run.id)
             assert stale_run is not None
-            await asyncio.wait_for(barrier.wait(), timeout=5)
+            await asyncio.wait_for(barrier.wait(), timeout=30)
             try:
                 if target == "code_mode_recovery":
                     await fail_agent_run(
@@ -314,7 +314,7 @@ async def test_competing_terminal_transitions_preserve_first_outcome(
                 finish(right_target),
                 return_exceptions=True,
             ),
-            timeout=10,
+            timeout=30,
         )
         assert not [result for result in results if isinstance(result, BaseException)]
         assert results.count("conflict") == 1

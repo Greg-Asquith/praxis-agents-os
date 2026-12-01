@@ -21,6 +21,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from tests.support.database import (
+    cluster_lock_url,
+    ensure_test_database,
     make_async_test_database_url,
     require_test_database_url,
     serialize_test_database,
@@ -352,7 +354,10 @@ def migrated_test_database(test_database_url: str) -> Iterator[str]:
         os.environ["DATABASE_MAINTENANCE_URL"] = test_database_url
         api_root = Path(__file__).resolve().parents[1]
         config = Config(str(api_root / "alembic.ini"))
-        command.upgrade(config, "heads")
+        # Roles are cluster-wide, so xdist workers migrate one at a time.
+        with serialize_test_database(cluster_lock_url(test_database_url)):
+            ensure_test_database(test_database_url)
+            command.upgrade(config, "heads")
         yield test_database_url
 
 

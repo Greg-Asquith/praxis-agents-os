@@ -53,10 +53,13 @@ def configure_test_environment() -> None:
     """Set safe local defaults needed to import the API app in tests."""
     test_database_url = os.getenv("TEST_DATABASE_URL")
     if test_database_url:
+        from tests.support.database import worker_test_database_url
+
         if test_database_url.startswith("postgresql://"):
             test_database_url = test_database_url.replace(
                 "postgresql://", "postgresql+asyncpg://", 1
             )
+        test_database_url = worker_test_database_url(test_database_url)
         os.environ.setdefault("DATABASE_URL", test_database_url)
         os.environ.setdefault("DATABASE_MAINTENANCE_URL", test_database_url)
 

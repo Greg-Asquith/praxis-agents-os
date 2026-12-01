@@ -62,7 +62,7 @@ async def test_entities_never_expand(
 async def test_timeout_kills_worker_and_next_call_gets_a_fresh_one(
     make_pool: Callable[..., DocumentWorkerPool],
 ) -> None:
-    pool = make_pool(timeout_seconds=0.5)
+    pool = make_pool(timeout_seconds=5)
     first_pid = await _pid(pool)
     with pytest.raises(DocumentWorkerError):
         await pool.run("sleep", document_format="docx", data=b"")

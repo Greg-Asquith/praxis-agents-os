@@ -466,7 +466,7 @@ async def test_pacing_holds_four_request_concurrency_per_connection(
             )
             for _ in range(5)
         ]
-        await asyncio.wait_for(four_started.wait(), timeout=1)
+        await asyncio.wait_for(four_started.wait(), timeout=30)
         await asyncio.sleep(0)
         assert maximum == 4
         release.set()

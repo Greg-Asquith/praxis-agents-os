@@ -157,7 +157,7 @@ async def test_request_timeout_kills_and_replaces_worker() -> None:
     async with AsyncMonty(
         min_processes=1,
         max_processes=1,
-        request_timeout=0.05,
+        request_timeout=1.0,
     ) as pool:
         async with pool.checkout() as session:
             original_pid = session.worker_pid
@@ -268,9 +268,9 @@ async def test_string_formatting_is_supported() -> None:
 
 
 async def test_clock_and_zero_sleep_policy() -> None:
-    code = "import asyncio, datetime, time\ntime.sleep(5)\nawait asyncio.sleep(5)\ndatetime.datetime.now().year"
+    code = "import asyncio, datetime, time\ntime.sleep(60)\nawait asyncio.sleep(60)\ndatetime.datetime.now().year"
     async with AsyncMonty() as pool, pool.checkout(os_policy={"sleep": "zero"}) as session:
-        async with asyncio.timeout(2):
+        async with asyncio.timeout(30):
             assert await session.feed_run(code) >= 2026
 
 

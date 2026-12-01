@@ -80,7 +80,7 @@ jobs:
 
           asyncio.run(main())
           PY
-      - run: uv run --locked pytest
+      - run: uv run --locked pytest -n auto --dist worksteal
 
   web:
     runs-on: ubuntu-latest

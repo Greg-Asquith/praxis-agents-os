@@ -48,7 +48,7 @@ async def race_with_first_lock(
 
     tasks = [asyncio.create_task(run(index, op)) for index, op in enumerate(operations)]
     try:
-        return await asyncio.wait_for(asyncio.gather(*tasks), timeout=10)
+        return await asyncio.wait_for(asyncio.gather(*tasks), timeout=30)
     finally:
         for task in tasks:
             if not task.done():

@@ -250,7 +250,7 @@ async def test_stream_cancellation_closes_response_without_retry(configured, mon
 
     with override_allow_model_requests(True):
         task = asyncio.create_task(consume())
-        await asyncio.wait_for(started.wait(), timeout=3)
+        await asyncio.wait_for(started.wait(), timeout=30)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task

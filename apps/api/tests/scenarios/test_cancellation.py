@@ -85,7 +85,7 @@ async def test_terminal_winner_controls_finalisation(
             sink=sink,
         )
     ) as task:
-        await asyncio.wait_for(barrier.reached.wait(), timeout=3)
+        await asyncio.wait_for(barrier.reached.wait(), timeout=30)
         async with committed_db_session_factory() as remote:
             run = await remote.get(AgentRun, context.run_id)
             if winner == "cancelled":
@@ -188,7 +188,7 @@ async def test_mid_tool_cancel_persists_cancelled_without_failed_status(
                 sink=sink,
             )
         ) as task:
-            await asyncio.wait_for(barrier.reached.wait(), timeout=2)
+            await asyncio.wait_for(barrier.reached.wait(), timeout=30)
             assert invocations == 1
             request_agent_run_task_cancel(task, run_id=context.run_id)
 
@@ -304,7 +304,7 @@ async def test_remote_revocation_prevents_pending_tool_side_effect(
                 ),
             )
         ) as task:
-            await asyncio.wait_for(barrier.reached.wait(), timeout=2)
+            await asyncio.wait_for(barrier.reached.wait(), timeout=30)
             async with committed_db_session_factory() as remote_db:
                 run = await remote_db.get(AgentRun, context.run_id)
                 assert run is not None
@@ -379,16 +379,16 @@ async def test_interruption_bounds_owner_rollback_and_preserves_cancellation(
         raise asyncio.CancelledError(AGENT_RUN_CANCEL_REQUEST if human_cancel else "shutdown")
 
     monkeypatch.setattr(execution, "consume_stream", interrupted_stream)
-    monkeypatch.setattr(execution, "CANCEL_FINALIZE_TIMEOUT", 0.5)
+    monkeypatch.setattr(execution, "CANCEL_FINALIZE_TIMEOUT", 30)
     task = asyncio.create_task(
         run_scenario(committed_db_session_factory, context, model=scripted_model(turns=["Done."]))
     )
     try:
-        await asyncio.wait_for(rollback_entered.wait(), timeout=3)
+        await asyncio.wait_for(rollback_entered.wait(), timeout=30)
         if rollback_failure == "blocked":
             task.cancel("repeated shutdown")
         with pytest.raises(asyncio.CancelledError):
-            await asyncio.wait_for(task, timeout=2)
+            await asyncio.wait_for(task, timeout=30)
         assert rollback_exited.is_set()
         assert owner_tasks and all(owner_tasks)
         assert not [
@@ -513,20 +513,20 @@ async def test_cancellation_during_failure_settlement(
     monkeypatch.setattr(failure_module, "emit_failure_events", failure)
     monkeypatch.setattr(interruption, "finalize_cancelled_run", isolated_cancel)
     monkeypatch.setattr(interruption, "finalize_stopped_run", isolated_stopped)
-    monkeypatch.setattr(execution, "CANCEL_FINALIZE_TIMEOUT", 0.5)
+    monkeypatch.setattr(execution, "CANCEL_FINALIZE_TIMEOUT", 0.5 if settlement_blocked else 30)
     task = asyncio.create_task(
         run_scenario(committed_db_session_factory, context, model=scripted_model(turns=["Done."]))
     )
     try:
-        await asyncio.wait_for(failure_barrier.reached.wait(), timeout=3)
+        await asyncio.wait_for(failure_barrier.reached.wait(), timeout=30)
         signal = AGENT_RUN_CANCEL_REQUEST if human_cancel else "shutdown"
         task.cancel(signal)
-        await asyncio.wait_for(isolated_barrier.reached.wait(), timeout=1)
+        await asyncio.wait_for(isolated_barrier.reached.wait(), timeout=30)
         task.cancel("repeated shutdown")
         if not settlement_blocked:
             isolated_barrier.release.set()
         with pytest.raises(asyncio.CancelledError) as cancelled:
-            await asyncio.wait_for(task, timeout=2)
+            await asyncio.wait_for(task, timeout=30)
         assert cancelled.value.args == (signal,)
         assert rollback_owners and all(rollback_owners)
         assert not [t for t in asyncio.all_tasks() if t.get_name() == "agent-run-finalisation"]

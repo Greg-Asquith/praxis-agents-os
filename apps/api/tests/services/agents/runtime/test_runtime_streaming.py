@@ -37,7 +37,7 @@ async def test_run_task_registry_queues_above_limit_then_admits_next() -> None:
     await asyncio.sleep(0)
 
     assert started == [0, 1]
-    queued_frame = await asyncio.wait_for(sinks[2].next_frame(), timeout=1)
+    queued_frame = await asyncio.wait_for(sinks[2].next_frame(), timeout=30)
     assert queued_frame is not None
     assert '"status":"queued"' in queued_frame
 
@@ -63,7 +63,7 @@ async def test_run_task_registry_cancels_queued_turn_without_consuming_slot() ->
     queued = registry.spawn(queued_id, queued_worker(), sink=queued_sink)
     await asyncio.sleep(0)
 
-    queued_frame = await asyncio.wait_for(queued_sink.next_frame(), timeout=1)
+    queued_frame = await asyncio.wait_for(queued_sink.next_frame(), timeout=30)
     assert queued_frame is not None
     assert '"status":"queued"' in queued_frame
 
@@ -71,7 +71,7 @@ async def test_run_task_registry_cancels_queued_turn_without_consuming_slot() ->
     with pytest.raises(asyncio.CancelledError):
         await queued
     assert queued_started is False
-    assert await asyncio.wait_for(queued_sink.next_frame(), timeout=1) is None
+    assert await asyncio.wait_for(queued_sink.next_frame(), timeout=30) is None
 
     release.set()
     await first
@@ -119,7 +119,7 @@ async def test_run_task_registry_renews_lease_while_turn_is_queued(
         ),
     )
 
-    await asyncio.wait_for(heartbeat_started.wait(), timeout=1)
+    await asyncio.wait_for(heartbeat_started.wait(), timeout=30)
     release.set()
     await asyncio.gather(first, queued)
 
@@ -149,7 +149,7 @@ async def test_run_task_registry_bounds_forty_turns_below_ten_connection_slots()
         await release_model_wait.wait()
 
     tasks = [registry.spawn(sink.run_id, tool_turn(), sink=sink) for sink in sinks]
-    await asyncio.wait_for(all_admitted.wait(), timeout=1)
+    await asyncio.wait_for(all_admitted.wait(), timeout=30)
     await asyncio.sleep(0)
 
     assert admitted == 6
@@ -181,13 +181,13 @@ async def test_stream_drain_emits_keepalive_without_dropping_later_events(
     sink = StreamSink(run_id=uuid4(), conversation_id=uuid4())
     stream = _drain_sse_sink(sink)
 
-    keepalive = await asyncio.wait_for(anext(stream), timeout=1)
+    keepalive = await asyncio.wait_for(anext(stream), timeout=30)
     assert keepalive == SSE_KEEPALIVE_FRAME
 
     await sink.emit(DoneEvent(status="completed"))
-    frame = await asyncio.wait_for(anext(stream), timeout=1)
+    frame = await asyncio.wait_for(anext(stream), timeout=30)
     assert "event: done" in frame
 
     await sink.close()
     with pytest.raises(StopAsyncIteration):
-        await asyncio.wait_for(anext(stream), timeout=1)
+        await asyncio.wait_for(anext(stream), timeout=30)

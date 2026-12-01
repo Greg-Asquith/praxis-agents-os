@@ -64,7 +64,7 @@ async def test_committed_own_finalisation_survives_delayed_heartbeat(
         )
     )
     try:
-        await asyncio.wait_for(entered.wait(), timeout=2)
+        await asyncio.wait_for(entered.wait(), timeout=30)
         control.phase = ExecutionPhase.FINALISING
         async with committed_db_session_factory() as db:
             run = await db.get(AgentRun, context.run_id)
@@ -72,7 +72,7 @@ async def test_committed_own_finalisation_survives_delayed_heartbeat(
             run.lease_expires_at = None
             await db.commit()
         release.set()
-        await asyncio.wait_for(ticker, timeout=3)
+        await asyncio.wait_for(ticker, timeout=30)
         assert control.reason is None
         assert not target.done()
     finally:
@@ -98,7 +98,9 @@ async def test_competing_claims_and_delayed_old_heartbeat(committed_db_session_f
                 return False
 
     owners = [str(uuid4()), str(uuid4())]
-    results = await asyncio.wait_for(asyncio.gather(*(claim(owner) for owner in owners)), timeout=5)
+    results = await asyncio.wait_for(
+        asyncio.gather(*(claim(owner) for owner in owners)), timeout=30
+    )
     assert sorted(results) == [False, True]
     winner, loser = owners[results.index(True)], owners[results.index(False)]
     assert not await renew_agent_run_lease_once(
@@ -135,7 +137,7 @@ async def test_periodic_recovery_without_reads_deduplicates_concurrent_startup(
             await db.commit()
             return job.id
 
-    first, second = await asyncio.wait_for(asyncio.gather(ensure(), ensure()), timeout=5)
+    first, second = await asyncio.wait_for(asyncio.gather(ensure(), ensure()), timeout=30)
     assert first == second
     async with committed_db_session_factory() as db:
         job = await db.get(Job, first)
@@ -203,10 +205,10 @@ async def test_parent_failure_races_child_creation(committed_db_session_factory,
     child_task = asyncio.create_task(create_child())
     failure_task = None
     try:
-        await asyncio.wait_for(child_ready.wait(), timeout=3)
+        await asyncio.wait_for(child_ready.wait(), timeout=30)
         failure_task = asyncio.create_task(fail_parent())
         release_child.set()
-        child_id, _ = await asyncio.wait_for(asyncio.gather(child_task, failure_task), timeout=5)
+        child_id, _ = await asyncio.wait_for(asyncio.gather(child_task, failure_task), timeout=30)
     finally:
         release_child.set()
         tasks = [task for task in (child_task, failure_task) if task is not None]

@@ -415,7 +415,7 @@ async def test_concurrent_owner_demotion_and_removal_keep_one_active_owner(
         arrivals += 1
         if arrivals == 2:
             both_ready.set()
-        await asyncio.wait_for(both_ready.wait(), timeout=5)
+        await asyncio.wait_for(both_ready.wait(), timeout=30)
         await original_lock(db, workspace_id=workspace_id)
 
     monkeypatch.setattr(
@@ -479,7 +479,7 @@ async def test_concurrent_owner_demotion_and_removal_keep_one_active_owner(
     try:
         results = await asyncio.wait_for(
             asyncio.gather(demote_first_owner(), remove_second_owner()),
-            timeout=10,
+            timeout=30,
         )
 
         assert sum(isinstance(result, AppValidationError) for result in results) == 1
@@ -738,15 +738,15 @@ async def test_invitation_creation_cannot_race_direct_membership(
     membership_task = asyncio.create_task(add_member())
     invitation_task = None
     try:
-        await asyncio.wait_for(target_user_locked.wait(), timeout=5)
+        await asyncio.wait_for(target_user_locked.wait(), timeout=30)
         invitation_task = asyncio.create_task(invite_member())
         await asyncio.sleep(0.05)
         assert not invitation_task.done()
 
         allow_membership_creation.set()
-        await asyncio.wait_for(membership_task, timeout=5)
+        await asyncio.wait_for(membership_task, timeout=30)
         with pytest.raises(ConflictError, match="already a member"):
-            await asyncio.wait_for(invitation_task, timeout=5)
+            await asyncio.wait_for(invitation_task, timeout=30)
 
         async with committed_db_session_factory() as verify:
             membership = await verify.scalar(

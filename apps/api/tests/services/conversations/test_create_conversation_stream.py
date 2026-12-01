@@ -30,12 +30,12 @@ async def test_title_task_sink_forwards_done_before_waiting_to_close() -> None:
 
     await asyncio.wait_for(
         title_update_sink.emit(DoneEvent(status="completed")),
-        timeout=1,
+        timeout=30,
     )
 
     assert not title_task.done()
     assert not title_task.cancelled()
-    frame = await asyncio.wait_for(stream_sink.next_frame(), timeout=1)
+    frame = await asyncio.wait_for(stream_sink.next_frame(), timeout=30)
     assert "event: done" in frame
 
     await title_update_sink.close()

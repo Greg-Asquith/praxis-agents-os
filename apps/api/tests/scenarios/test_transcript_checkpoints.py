@@ -89,7 +89,7 @@ async def test_completed_steps_are_durable_before_next_model_response(
             model=FunctionModel(stream_function=stream),
         )
     ) as task:
-        await asyncio.wait_for(barrier.reached.wait(), timeout=5)
+        await asyncio.wait_for(barrier.reached.wait(), timeout=30)
         run, rows = await read_rows()
         assert run.status == "running"
         assert [row.role for row in rows] == ["user", "assistant", "tool"]
@@ -181,11 +181,11 @@ async def test_checkpoint_timeout_rolls_back_before_interrupted_settlement(
 
     monkeypatch.setattr(checkpoint_module, "persist_new_messages", blocked_checkpoint)
     # Long enough for the real write before the block, even on a loaded machine.
-    monkeypatch.setattr(stream_module, "CHECKPOINT_TIMEOUT", 0.5)
+    monkeypatch.setattr(stream_module, "CHECKPOINT_TIMEOUT", 2.0)
     context = await build_scenario_agent(
         committed_db_session_factory, tool_names=["test_add_numbers"]
     )
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(30):
         with pytest.raises(HookTimeoutError):
             await run_scenario(
                 committed_db_session_factory,

@@ -33,7 +33,7 @@ async def test_code_mode_deadline_cancels_background_report_without_partial_deli
     db_session_factory, monkeypatch
 ):
     monkeypatch.setattr(settings, "AGENT_RUN_TOTAL_TOKENS_LIMIT", 100_000)
-    monkeypatch.setattr(settings, "AGENT_CODE_MODE_TIMEOUT_SECONDS", 1)
+    monkeypatch.setattr(settings, "AGENT_CODE_MODE_TIMEOUT_SECONDS", 3)
     monkeypatch.setattr(meta_ads_settings, "META_ADS_INSIGHTS_POLL_SECONDS", 10)
     monkeypatch.setattr("integrations.meta_ads.tools.run_insights._EXECUTION_SECONDS", 10)
     monkeypatch.setitem(

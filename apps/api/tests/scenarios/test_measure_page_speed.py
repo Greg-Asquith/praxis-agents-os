@@ -110,7 +110,7 @@ async def test_pages_past_the_call_deadline_return_not_checked(
         return await run(url, **kwargs)
 
     monkeypatch.setattr(page_speed_tools, "run_page_speed_test", slow_or_canned)
-    monkeypatch.setattr(settings, "PAGESPEED_BATCH_DEADLINE_SECONDS", 0.2)
+    monkeypatch.setattr(settings, "PAGESPEED_BATCH_DEADLINE_SECONDS", 1.0)
     context = await build_scenario_agent(db_session_factory, tool_names=["measure_page_speed"])
     urls = ["https://shop.example/p0", "https://shop.example/p1"]
 

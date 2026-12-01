@@ -402,7 +402,7 @@ async def test_concurrent_sharing_transitions_are_serialised(committed_db_sessio
             arrivals += 1
             if arrivals == 2:
                 ready.set()
-            await asyncio.wait_for(ready.wait(), timeout=5)
+            await asyncio.wait_for(ready.wait(), timeout=30)
             try:
                 if operation == "delete":
                     await delete_conversation(

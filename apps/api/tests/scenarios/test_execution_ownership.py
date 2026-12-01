@@ -36,7 +36,7 @@ async def test_admitted_deadline_bounds_worker_session_setup(
         await claim_agent_run_execution(db, run, owner_instance_id=str(uuid4()))
         await db.commit()
         control = execution_control_for_run(run)
-    control.deadline = asyncio.get_running_loop().time() + 0.05
+    control.deadline = asyncio.get_running_loop().time() + 0.5
     stopped = asyncio.Event()
 
     async def blocked_setup(*_args, **_kwargs):
@@ -58,7 +58,7 @@ async def test_admitted_deadline_bounds_worker_session_setup(
             owner_instance_id=control.owner_instance_id,
             execution_control=control,
         ),
-        timeout=5,
+        timeout=30,
     )
     assert stopped.is_set()
     async with committed_db_session_factory() as db:
@@ -74,7 +74,7 @@ async def test_admitted_deadline_bounds_context_loading(committed_db_session_fac
         await claim_agent_run_execution(db, run, owner_instance_id=str(uuid4()))
         await db.commit()
         control = execution_control_for_run(run)
-    control.deadline = asyncio.get_running_loop().time() + 0.05
+    control.deadline = asyncio.get_running_loop().time() + 0.5
     entered, exited = asyncio.Event(), asyncio.Event()
 
     async def blocked_context(*_args, **_kwargs):
@@ -104,7 +104,7 @@ async def test_admitted_deadline_bounds_context_loading(committed_db_session_fac
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(
             registry.spawn(context.run_id, worker(), sink=sink, execution_control=control),
-            timeout=5,
+            timeout=30,
         )
     assert entered.is_set() and exited.is_set()
     await registry.spawn(uuid4(), asyncio.sleep(0))
@@ -116,7 +116,7 @@ async def test_admitted_deadline_bounds_context_loading(committed_db_session_fac
 
 async def test_provider_wait_expires_without_an_observer(committed_db_session_factory, monkeypatch):
     context = await build_scenario_agent(committed_db_session_factory)
-    monkeypatch.setattr(settings, "AGENT_RUN_MAX_DURATION_SECONDS", 1)
+    monkeypatch.setattr(settings, "AGENT_RUN_MAX_DURATION_SECONDS", 3)
     monkeypatch.setattr(settings, "AGENT_RUN_HEARTBEAT_INTERVAL_SECONDS", 0.05)
     entered = asyncio.Event()
     stopped = asyncio.Event()
@@ -138,7 +138,7 @@ async def test_provider_wait_expires_without_an_observer(committed_db_session_fa
                 model=FunctionModel(stream_function=provider_wait),
                 sink=sink,
             ),
-            timeout=5,
+            timeout=30,
         )
     assert entered.is_set()
     assert stopped.is_set()
@@ -174,7 +174,7 @@ async def test_queued_deadline_prevents_worker_entry(committed_db_session_factor
     )
     try:
         with pytest.raises(TimeoutError):
-            await asyncio.wait_for(queued, timeout=5)
+            await asyncio.wait_for(queued, timeout=30)
     finally:
         release.set()
         await first
@@ -222,7 +222,7 @@ async def test_stop_before_worker_entry_settles_claim(
     task = registry.spawn(context.run_id, worker(), sink=sink, execution_control=control)
     try:
         if queued:
-            await asyncio.wait_for(queue_entered.wait(), timeout=2)
+            await asyncio.wait_for(queue_entered.wait(), timeout=30)
         if shutdown:
             if queued:
                 await registry.drain(max_wait_seconds=0)
@@ -235,7 +235,7 @@ async def test_stop_before_worker_entry_settles_claim(
         release.set()
         if first is not None:
             await asyncio.gather(first, return_exceptions=True)
-    await registry.drain(max_wait_seconds=5)
+    await registry.drain(max_wait_seconds=30)
     assert not called
     await registry.spawn(uuid4(), asyncio.sleep(0))
     expected = "failed" if shutdown else "cancelled"

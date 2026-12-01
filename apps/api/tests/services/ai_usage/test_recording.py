@@ -89,7 +89,7 @@ async def test_durable_pool_progresses_while_normal_pool_is_saturated(
 
     async with normal_factory() as held:
         await held.execute(sa.text("SELECT 1"))
-        assert await asyncio.wait_for(record_ai_usage_durable(_event(workspace.id)), timeout=1)
+        assert await asyncio.wait_for(record_ai_usage_durable(_event(workspace.id)), timeout=30)
 
     await normal_engine.dispose()
     async with committed_db_session_factory() as cleanup:

@@ -527,7 +527,7 @@ async def test_parent_timeout_does_not_charge_uncommitted_child_usage_to_parent_
         await db.commit()
     model = _delegation_model(child_ids=[str(child.id)], write_tool=effects.name)
     monkeypatch.setattr("services.agents.runtime.loop.build_model", lambda _resolved: model)
-    monkeypatch.setattr(execution, "CANCEL_FINALIZE_TIMEOUT", 0.25)
+    monkeypatch.setattr(execution, "CANCEL_FINALIZE_TIMEOUT", 1.0)
     barrier = ScenarioBarrier()
     captured = []
 
@@ -564,10 +564,10 @@ async def test_parent_timeout_does_not_charge_uncommitted_child_usage_to_parent_
             await run_scenario(committed_db_session_factory, context, model=model)
 
     async with barrier.running(timed_parent()) as task:
-        await asyncio.wait_for(barrier.reached.wait(), timeout=3)
+        await asyncio.wait_for(barrier.reached.wait(), timeout=30)
         timeout_scope.reschedule(asyncio.get_running_loop().time())
         with pytest.raises(TimeoutError):
-            await asyncio.wait_for(task, timeout=2)
+            await asyncio.wait_for(task, timeout=30)
         assert captured
         assert all(event == captured[0] for event in captured)
         incomplete = [

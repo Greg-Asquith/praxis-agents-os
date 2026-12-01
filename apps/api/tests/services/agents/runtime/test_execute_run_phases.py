@@ -301,7 +301,7 @@ async def _wait_for_status_event(
     sink: ClosingCollectingSink,
     status: str,
     *,
-    max_wait_seconds: float = 2.0,
+    max_wait_seconds: float = 30.0,
 ) -> None:
     def observed() -> bool:
         return any(

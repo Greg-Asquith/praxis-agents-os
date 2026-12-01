@@ -4,7 +4,6 @@
 
 from importlib import import_module
 from unittest.mock import AsyncMock
-from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -35,7 +34,7 @@ def platform_app():
 
 @pytest.mark.parametrize(
     "field,value",
-    [("workspace_id", str(uuid4())), ("is_published", True)],
+    [("workspace_id", "00000000-0000-4000-8000-000000000001"), ("is_published", True)],
 )
 async def test_platform_knowledge_create_refuses_ownership_and_publication_input(
     platform_app, monkeypatch, field, value

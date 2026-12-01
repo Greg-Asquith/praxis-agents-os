@@ -72,10 +72,10 @@ Prioritize high-risk, security-sensitive, externally observable, and regression-
 prone behavior. Database-backed tests must use PostgreSQL through
 `TEST_DATABASE_URL`; do not use SQLite as a behavioral substitute for this API.
 
-Run the test suite:
+Run the test suite on 4 parallel workers:
 
 ```bash
-uv run pytest
+uv run pytest -n 4
 ```
 
 ## Manage database migrations

@@ -79,7 +79,7 @@ def test_interrupted_replacement_preserves_file_and_cleans_temporary_data(
     assert process.stdin is not None
     process.stdin.write("new-secret\n")
     process.stdin.close()
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 30
     while not marker.exists() and time.monotonic() < deadline:
         time.sleep(0.01)
     assert marker.exists()
@@ -88,7 +88,7 @@ def test_interrupted_replacement_preserves_file_and_cleans_temporary_data(
     assert stat.S_IMODE(temporary_files[0].stat().st_mode) == 0o600
 
     os.killpg(process.pid, signal.SIGTERM)
-    assert process.wait(timeout=5) != 0
+    assert process.wait(timeout=30) != 0
 
     assert env_file.read_text() == original
     assert list(tmp_path.glob("local.secrets.env.tmp.*")) == []

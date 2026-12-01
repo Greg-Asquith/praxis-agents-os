@@ -11,7 +11,7 @@ from tests.support.database import serialize_test_database
 def _acquire_database_lock(database_url: str, acquired: Event, release: Event) -> None:
     with serialize_test_database(database_url):
         acquired.set()
-        release.wait(timeout=5)
+        release.wait(timeout=30)
 
 
 def test_database_lock_serializes_pytest_processes() -> None:
@@ -29,12 +29,12 @@ def test_database_lock_serializes_pytest_processes() -> None:
         assert not acquired.wait(timeout=0.25)
 
     try:
-        assert acquired.wait(timeout=3)
+        assert acquired.wait(timeout=30)
     finally:
         release.set()
-        process.join(timeout=3)
+        process.join(timeout=30)
         if process.is_alive():
             process.terminate()
-            process.join(timeout=3)
+            process.join(timeout=30)
 
     assert process.exitcode == 0

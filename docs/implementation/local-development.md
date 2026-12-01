@@ -83,6 +83,11 @@ The following contracts apply in this area:
   instead of hand-rolling setup. The session fixture serialises pytest
   processes that target the same mutable test database; do not bypass that
   fixture for database-backed tests. Live LLM calls are blocked in tests.
+- `make api-test` runs pytest in parallel with pytest-xdist on 4 workers
+  (`make api-test API_TEST_WORKERS=8` to change it); CI uses `-n auto`. Each
+  worker gets its own database, named after the test
+  database with the worker id appended (for example `praxis_test_gw0`), which
+  the session fixture creates and migrates on first use.
 - The shared database fixture runs ordinary test sessions under `praxis_app`.
   Multi-workspace fixtures must switch tenant context explicitly; use a
   maintenance session only when the behaviour under test is intentionally
@@ -124,7 +129,7 @@ the application's `.env` file itself. For direct migration commands, see
 
 From the repository root, `make api-test` provisions Postgres and sets
 `TEST_DATABASE_URL`. Direct `uv run pytest` from `apps/api/` requires that
-variable for database-backed coverage.
+variable for database-backed coverage; add `-n 4` to run it in parallel.
 
 To run opt-in live evaluations from the repository root, supply model and
 embedding credentials and select the model:

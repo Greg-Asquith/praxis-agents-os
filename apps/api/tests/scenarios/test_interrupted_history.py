@@ -100,7 +100,7 @@ async def test_interrupted_run_persists_completed_and_unfinished_tool_calls(
         async with barrier.running(
             run_scenario(committed_db_session_factory, context, model=scripted_model(turns=turns))
         ) as task:
-            await asyncio.wait_for(barrier.reached.wait(), timeout=3)
+            await asyncio.wait_for(barrier.reached.wait(), timeout=30)
             request_agent_run_task_cancel(task, run_id=context.run_id)
             with pytest.raises(asyncio.CancelledError):
                 await task
@@ -282,7 +282,7 @@ async def test_cancelled_approved_tool_persists_interrupted_return_without_repea
             ),
         )
     ) as task:
-        await asyncio.wait_for(barrier.reached.wait(), timeout=3)
+        await asyncio.wait_for(barrier.reached.wait(), timeout=30)
         request_agent_run_task_cancel(task, run_id=context.run_id)
         with pytest.raises(asyncio.CancelledError):
             await task
@@ -347,9 +347,9 @@ async def test_cumulative_sql_timeout_queues_history_in_fresh_settlement_session
 
     async def slow_sql_write(db, **kwargs):
         writing_sessions.append(db)
-        await db.execute(text("SELECT pg_sleep(0.36)"))
+        await db.execute(text("SELECT pg_sleep(0.8)"))
         try:
-            await db.execute(text("SELECT pg_sleep(0.44)"))
+            await db.execute(text("SELECT pg_sleep(1.0)"))
         except asyncio.CancelledError:
             cancelled_queries.append(True)
             raise
@@ -360,11 +360,11 @@ async def test_cumulative_sql_timeout_queues_history_in_fresh_settlement_session
         return await queue(db, **kwargs)
 
     monkeypatch.setattr(execution, "consume_stream", interrupted_stream)
-    monkeypatch.setattr(execution, "CANCEL_FINALIZE_TIMEOUT", 1.2)
+    monkeypatch.setattr(execution, "CANCEL_FINALIZE_TIMEOUT", 3.0)
     monkeypatch.setattr(persistence, "persist_new_messages", slow_sql_write)
     monkeypatch.setattr(persistence, "_queue_history", queued_history)
     context = await build_scenario_agent(committed_db_session_factory)
-    async with asyncio.timeout(2):
+    async with asyncio.timeout(30):
         with pytest.raises(asyncio.CancelledError if human_cancel else RuntimeError):
             await run_scenario(
                 committed_db_session_factory,

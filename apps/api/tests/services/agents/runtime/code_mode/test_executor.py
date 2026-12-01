@@ -11,13 +11,13 @@ from services.agents.runtime.code_mode.executor import MontyExecutor
 
 def _executor(
     *,
-    timeout_seconds: float = 1,
+    timeout_seconds: float = 30,
     output_max_chars: int = 20,
 ) -> MontyExecutor:
     return MontyExecutor(
         pool_size=1,
         timeout_seconds=timeout_seconds,
-        checkout_timeout_seconds=0.2,
+        checkout_timeout_seconds=30,
         request_timeout_seconds=max(timeout_seconds + 0.5, 1),
         output_max_chars=output_max_chars,
         memory_max_bytes=64 * 1024 * 1024,
@@ -44,17 +44,25 @@ async def test_executor_is_one_shot_and_bounds_print_output() -> None:
 
 
 async def test_cancellation_replaces_worker_and_close_stops_pool() -> None:
-    executor = _executor(timeout_seconds=5)
-    task = asyncio.create_task(executor.execute("while True:\n    pass", external_lookup={}))
+    executor = _executor()
+    script_started = asyncio.Event()
+
+    async def started() -> None:
+        script_started.set()
+
+    task = asyncio.create_task(
+        executor.execute(
+            "await started()\nwhile True:\n    pass", external_lookup={"started": started}
+        )
+    )
     try:
-        await asyncio.sleep(0.05)
+        await asyncio.wait_for(script_started.wait(), timeout=30)
         [original_pid] = executor._active_worker_pids
         pool = executor._pool
         assert pool is not None
-        async with pool.checkout() as queued_session:
-            pytest.fail(f"unexpected checkout while script active: {queued_session.worker_pid}")
-    except TimeoutError:
-        pass
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.2), pool.checkout() as queued_session:
+                pytest.fail(f"unexpected checkout while script active: {queued_session.worker_pid}")
     finally:
         task.cancel()
         with suppress(asyncio.CancelledError):
@@ -84,7 +92,7 @@ async def test_wall_clock_timeout_covers_host_dispatch() -> None:
     try:
         with pytest.raises(TimeoutError):
             await executor.execute("await blocked()", external_lookup={"blocked": blocked})
-        recovered = await executor.execute("42", external_lookup={})
+        recovered = await executor.execute("42", external_lookup={}, timeout_seconds=30)
     finally:
         await executor.close()
 

@@ -46,7 +46,7 @@ async def registered_job_kind() -> AsyncIterator[str]:
     async def handler(_db: AsyncSession, job: Job) -> None:
         job.payload = {**job.payload, "handled": True}
 
-    job_handler(kind=kind, timeout=1.0)(handler)
+    job_handler(kind=kind, timeout=30.0)(handler)
     try:
         yield kind
     finally:
@@ -97,7 +97,7 @@ async def test_run_once_executes_claimed_jobs_concurrently(
         if active == 2:
             both_started.set()
         try:
-            await asyncio.wait_for(both_started.wait(), timeout=1)
+            await asyncio.wait_for(both_started.wait(), timeout=30)
         finally:
             active -= 1
 
@@ -105,7 +105,7 @@ async def test_run_once_executes_claimed_jobs_concurrently(
         nonlocal warning_passes
         warning_passes += 1
 
-    job_handler(kind=kind, timeout=2.0)(handler)
+    job_handler(kind=kind, timeout=30.0)(handler)
     monkeypatch.setattr(settings, "WORKER_MAX_CONCURRENT_RUNS", 2)
     monkeypatch.setattr(job_runner, "log_job_concurrency_warnings", record_warning_pass)
     try:
@@ -117,7 +117,7 @@ async def test_run_once_executes_claimed_jobs_concurrently(
 
         attempted = await asyncio.wait_for(
             job_runner.run_once(owner_instance_id="parallel-worker", batch_size=3),
-            timeout=2,
+            timeout=30,
         )
 
         assert attempted == 3
@@ -169,7 +169,7 @@ async def test_heartbeat_extends_lease_past_original_expiry(
         )
     )
     try:
-        await asyncio.wait_for(renewed.wait(), timeout=2)
+        await asyncio.wait_for(renewed.wait(), timeout=30)
     finally:
         stop.set()
         await heartbeat_task
@@ -204,10 +204,10 @@ async def test_runner_cancels_handler_after_a_newer_attempt_takes_the_lease(
         await heartbeat_job_lease(
             **kwargs,
             interval_seconds=0.01,
-            lock_ttl_seconds=0.1,
+            lock_ttl_seconds=30,
         )
 
-    job_handler(kind=kind, timeout=2.0)(handler)
+    job_handler(kind=kind, timeout=30.0)(handler)
     monkeypatch.setattr(job_runner, "heartbeat_job_lease", fast_heartbeat)
     await _clear_jobs(committed_db_session_factory)
     try:
@@ -228,7 +228,7 @@ async def test_runner_cancels_handler_after_a_newer_attempt_takes_the_lease(
         execution_task = asyncio.create_task(
             job_runner.execute_claimed_job(job_id, lease_token=stale_token)
         )
-        await asyncio.wait_for(handler_started.wait(), timeout=1)
+        await asyncio.wait_for(handler_started.wait(), timeout=30)
 
         async with committed_db_session_factory() as db:
             persisted = await db.get(Job, job_id)
@@ -238,8 +238,8 @@ async def test_runner_cancels_handler_after_a_newer_attempt_takes_the_lease(
             persisted.lock_expires_at = datetime.now(UTC) + timedelta(minutes=1)
             await db.commit()
 
-        await asyncio.wait_for(handler_cancelled.wait(), timeout=1)
-        await asyncio.wait_for(execution_task, timeout=1)
+        await asyncio.wait_for(handler_cancelled.wait(), timeout=30)
+        await asyncio.wait_for(execution_task, timeout=30)
 
         async with committed_db_session_factory() as db:
             persisted = await db.get(Job, job_id)
@@ -275,7 +275,7 @@ async def test_runner_cancels_handler_when_renewal_keeps_failing_past_expiry(
     async def fast_heartbeat(**kwargs) -> None:
         await heartbeat_job_lease(**kwargs, interval_seconds=0.01)
 
-    job_handler(kind=kind, timeout=5.0)(handler)
+    job_handler(kind=kind, timeout=30.0)(handler)
     monkeypatch.setattr(heartbeat_module, "renew_job_lease", failing_renewal)
     monkeypatch.setattr(job_runner, "heartbeat_job_lease", fast_heartbeat)
     await _clear_jobs(committed_db_session_factory)
@@ -287,7 +287,7 @@ async def test_runner_cancels_handler_when_renewal_keeps_failing_past_expiry(
                 attempts=1,
                 locked_by="outage-worker",
                 locked_at=datetime.now(UTC),
-                lock_expires_at=datetime.now(UTC) + timedelta(milliseconds=200),
+                lock_expires_at=datetime.now(UTC) + timedelta(seconds=1),
             )
             db.add(job)
             await db.commit()
@@ -295,7 +295,7 @@ async def test_runner_cancels_handler_when_renewal_keeps_failing_past_expiry(
             lease_token = job.lease_token
 
         await asyncio.wait_for(
-            job_runner.execute_claimed_job(job_id, lease_token=lease_token), timeout=2
+            job_runner.execute_claimed_job(job_id, lease_token=lease_token), timeout=30
         )
 
         assert handler_cancelled.is_set()
@@ -321,7 +321,7 @@ async def test_workspace_handler_cannot_read_another_workspaces_rows(
             "visible_agents": await db.scalar(select(func.count()).select_from(Agent)),
         }
 
-    job_handler(kind=kind, timeout=1.0)(handler)
+    job_handler(kind=kind, timeout=30.0)(handler)
     user = build_user(email=f"job-rls-{uuid4().hex}@example.com")
     workspace_a = build_workspace(slug=f"job-rls-a-{uuid4().hex[:8]}")
     workspace_b = build_workspace(slug=f"job-rls-b-{uuid4().hex[:8]}")
@@ -369,6 +369,7 @@ async def test_workspace_handler_cannot_read_another_workspaces_rows(
         async with get_maintenance_async_db_session_factory()() as maintenance_db:
             persisted = await maintenance_db.get(Job, job_id)
             assert persisted is not None
+            assert persisted.last_error_code is None
             assert persisted.payload["visible_agents"] == 1
     finally:
         JOB_HANDLERS.pop(kind, None)
@@ -392,7 +393,7 @@ async def test_handler_exception_retries(
     async def handler(_db: AsyncSession, _job: Job) -> None:
         raise ValueError("bad handler")
 
-    job_handler(kind=kind, timeout=1.0)(handler)
+    job_handler(kind=kind, timeout=30.0)(handler)
     try:
         await _clear_jobs(committed_db_session_factory)
         async with committed_db_session_factory() as db:

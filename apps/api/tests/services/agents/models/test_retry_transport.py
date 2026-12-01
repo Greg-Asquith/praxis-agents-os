@@ -190,7 +190,7 @@ async def test_cancellation_during_backoff_does_not_retry(monkeypatch):
 
     async with _build_retrying_http_client(httpx.MockTransport(respond)) as client:
         task = asyncio.create_task(client.get("https://provider.example/test"))
-        await asyncio.wait_for(sleeping.wait(), timeout=3)
+        await asyncio.wait_for(sleeping.wait(), timeout=30)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task

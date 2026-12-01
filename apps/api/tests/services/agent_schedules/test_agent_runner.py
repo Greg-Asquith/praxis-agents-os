@@ -124,7 +124,7 @@ async def test_schedule_deadline_stops_provider_wait_and_releases_worker(
             return claimed[0].run.id if claimed else None
 
     monkeypatch.setattr(agent_runner, "_claim_one_schedule_run", claim_test_schedule)
-    monkeypatch.setattr(settings, "AGENT_RUN_MAX_DURATION_SECONDS", 1)
+    monkeypatch.setattr(settings, "AGENT_RUN_MAX_DURATION_SECONDS", 3)
     monkeypatch.setattr(settings, "AGENT_RUN_HEARTBEAT_INTERVAL_SECONDS", 0.05)
     stopped = asyncio.Event()
 
@@ -140,7 +140,7 @@ async def test_schedule_deadline_stops_provider_wait_and_releases_worker(
             owner_instance_id="test-worker",
             model=FunctionModel(stream_function=provider_wait),
         ),
-        timeout=5,
+        timeout=30,
     )
     assert stopped.is_set()
     async with committed_db_session_factory() as db:
@@ -425,7 +425,7 @@ async def test_run_once_shutdown_cancel_does_not_mark_schedule_cancelled(
     monkeypatch.setattr(agent_runner, "_execute_prepared", fake_execute_prepared)
 
     run_task = asyncio.create_task(run_once(owner_instance_id="test-worker"))
-    await asyncio.wait_for(execution_started.wait(), timeout=2)
+    await asyncio.wait_for(execution_started.wait(), timeout=30)
     run_task.cancel()
 
     with pytest.raises(asyncio.CancelledError):
@@ -480,9 +480,9 @@ async def test_run_forever_cancels_in_flight_pass_after_shutdown_timeout(
             owner_instance_id="test-worker",
         )
     )
-    await asyncio.wait_for(pass_started.wait(), timeout=1)
+    await asyncio.wait_for(pass_started.wait(), timeout=30)
     shutdown_event.set()
 
-    await asyncio.wait_for(worker_task, timeout=1)
+    await asyncio.wait_for(worker_task, timeout=30)
 
     assert pass_cancelled.is_set()

@@ -700,14 +700,14 @@ async def test_shutdown_of_delegated_continuation_settles_linked_schedule(
                     )
                 task = asyncio.create_task(queued[-1])
                 if round_number == 1:
-                    await asyncio.wait_for(task, timeout=5)
+                    await asyncio.wait_for(task, timeout=30)
                     assert [value for _, value in effects.calls] == ["first"]
                     await close_code_mode_executor()
-            await asyncio.wait_for(entered.wait(), timeout=5)
+            await asyncio.wait_for(entered.wait(), timeout=30)
             assert [value for _, value in effects.calls] == ["first", "second"]
             task.cancel("shutdown")
             with pytest.raises(asyncio.CancelledError):
-                await asyncio.wait_for(task, timeout=10)
+                await asyncio.wait_for(task, timeout=30)
             async with factory() as db:
                 root = await db.get(AgentRun, context.run_id)
                 child = await db.scalar(select(AgentRun).where(AgentRun.parent_run_id == root.id))

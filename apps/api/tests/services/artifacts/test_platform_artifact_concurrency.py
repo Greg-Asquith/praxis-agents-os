@@ -35,7 +35,7 @@ async def bounded_maintenance_pool(
         committed_db_session_factory.kw["bind"].url,
         pool_size=min(save_count, 3),
         max_overflow=max(save_count - 3, 0),
-        pool_timeout=1,
+        pool_timeout=10,
     )
     factory = async_sessionmaker(
         bind=engine,

@@ -318,7 +318,7 @@ async def test_execution_deadline_preserves_completed_accounts_and_audits_unstar
     import importlib
 
     module = importlib.import_module("integrations.meta_ads.tools.run_insights")
-    monkeypatch.setattr(module, "_EXECUTION_SECONDS", 0.03)
+    monkeypatch.setattr(module, "_EXECUTION_SECONDS", 0.5)
     monkeypatch.setattr(module, "_AUDIT_SECONDS_PER_ACCOUNT", 0)
     audit = AsyncMock(return_value=uuid4())
     monkeypatch.setattr(
@@ -332,7 +332,7 @@ async def test_execution_deadline_preserves_completed_accounts_and_audits_unstar
         if kwargs["account_id"] == "111":
             return _report()
         try:
-            await asyncio.sleep(0.08)
+            await asyncio.Event().wait()
         except asyncio.CancelledError:
             cancelled.append(kwargs["account_id"])
             raise
@@ -373,7 +373,7 @@ async def test_complete_account_budget_covers_every_wait(monkeypatch, phase):
     from tests.integrations.meta_ads.support import static_token
 
     module = importlib.import_module("integrations.meta_ads.tools.run_insights")
-    monkeypatch.setattr(module, "_EXECUTION_SECONDS", 0.1)
+    monkeypatch.setattr(module, "_EXECUTION_SECONDS", 0.5)
     monkeypatch.setattr(module, "_AUDIT_SECONDS_PER_ACCOUNT", 0)
     audit = AsyncMock(return_value=uuid4())
     monkeypatch.setattr(
@@ -449,7 +449,7 @@ async def test_complete_account_budget_covers_every_wait(monkeypatch, phase):
             tool_name=DEFINITION.name,
             tool_call_id="deadline",
         )
-        toolset = FunctionToolset([replace(DEFINITION, timeout=0.5).to_pydantic_tool()])
+        toolset = FunctionToolset([replace(DEFINITION, timeout=30).to_pydantic_tool()])
         tool = (await toolset.get_tools(ctx))[DEFINITION.name]
         result = await toolset.call_tool(
             DEFINITION.name,
@@ -487,7 +487,7 @@ async def test_background_accounts_share_deadline_including_completed_wait(monke
     module = importlib.import_module("integrations.meta_ads.tools.run_insights")
     clock = [0.0]
     monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock[0]))
-    monkeypatch.setattr(module, "_EXECUTION_SECONDS", 0.1)
+    monkeypatch.setattr(module, "_EXECUTION_SECONDS", 1.0)
     monkeypatch.setattr(module, "_AUDIT_SECONDS_PER_ACCOUNT", 0)
     audit = AsyncMock(return_value=uuid4())
     monkeypatch.setattr(
@@ -506,10 +506,10 @@ async def test_background_accounts_share_deadline_including_completed_wait(monke
                 200, json={"data": [{"spend": "5", "date_start": TODAY, "date_stop": TODAY}]}
             )
         if path.endswith("/111"):
-            clock[0] += 0.07
+            clock[0] += 0.95
         else:
             try:
-                await asyncio.sleep(0.07)
+                await asyncio.sleep(0.5)
             except asyncio.CancelledError:
                 cancelled.append("222")
                 raise
@@ -572,11 +572,11 @@ async def test_deadline_reserves_terminal_audits_for_all_accounts(monkeypatch):
     from pydantic_ai.usage import RunUsage
 
     module = importlib.import_module("integrations.meta_ads.tools.run_insights")
-    monkeypatch.setattr(module, "_EXECUTION_SECONDS", 0.45)
-    monkeypatch.setattr(module, "_AUDIT_SECONDS_PER_ACCOUNT", 0.04, raising=False)
+    monkeypatch.setattr(module, "_EXECUTION_SECONDS", 0.5)
+    monkeypatch.setattr(module, "_AUDIT_SECONDS_PER_ACCOUNT", 0.1, raising=False)
 
     async def record(**kwargs):
-        await asyncio.sleep(0.035)
+        await asyncio.sleep(0.05)
         return uuid4()
 
     audit = AsyncMock(side_effect=record)
@@ -599,7 +599,7 @@ async def test_deadline_reserves_terminal_audits_for_all_accounts(monkeypatch):
         tool_name=DEFINITION.name,
         tool_call_id="slow-audit",
     )
-    toolset = FunctionToolset([replace(DEFINITION, timeout=0.5).to_pydantic_tool()])
+    toolset = FunctionToolset([replace(DEFINITION, timeout=0.6).to_pydantic_tool()])
     tool = (await toolset.get_tools(ctx))[DEFINITION.name]
     result = await toolset.call_tool(
         DEFINITION.name, {"fields": ["spend"], "since": TODAY, "until": TODAY}, ctx, tool

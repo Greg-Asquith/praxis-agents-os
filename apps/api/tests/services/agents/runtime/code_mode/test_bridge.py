@@ -64,9 +64,9 @@ from services.agents.runtime.untrusted import (
 def executor() -> MontyExecutor:
     return MontyExecutor(
         pool_size=1,
-        timeout_seconds=1,
-        checkout_timeout_seconds=0.2,
-        request_timeout_seconds=2,
+        timeout_seconds=30,
+        checkout_timeout_seconds=30,
+        request_timeout_seconds=31,
         output_max_chars=100,
         memory_max_bytes=64 * 1024 * 1024,
         max_recursion_depth=100,

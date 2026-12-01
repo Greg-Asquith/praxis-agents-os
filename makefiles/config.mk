@@ -9,5 +9,7 @@ export PRAXIS_UID ?= $(shell id -u)
 export PRAXIS_GID ?= $(shell id -g)
 DEV_COMPOSE := $(COMPOSE) -f docker-compose.yml -f docker-compose.dev.yml
 API_ENV := set -a; . ./.env; set +a;
+# Parallel API test workers; raise or lower with `make api-test API_TEST_WORKERS=n`.
+API_TEST_WORKERS ?= 4
 API_PORT := 8000
 WEB_PORT := 3000

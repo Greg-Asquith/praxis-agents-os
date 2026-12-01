@@ -172,7 +172,7 @@ async def test_cancelled_stream_records_usage_after_last_checkpoint(
             usage=restored_run_usage(suspended.run),
         )
     ) as task:
-        await asyncio.wait_for(barrier.reached.wait(), timeout=3)
+        await asyncio.wait_for(barrier.reached.wait(), timeout=30)
         request_agent_run_task_cancel(task, run_id=context.run_id)
         with pytest.raises(asyncio.CancelledError):
             await task

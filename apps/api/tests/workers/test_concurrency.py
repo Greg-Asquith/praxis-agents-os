@@ -35,7 +35,7 @@ async def test_parallel_batches_share_one_process_limit(
     monkeypatch.setattr(settings, "WORKER_MAX_CONCURRENT_RUNS", 3)
     first = asyncio.create_task(run_worker_batch(max_items=3, run_one=run_one))
     second = asyncio.create_task(run_worker_batch(max_items=3, run_one=run_one))
-    await asyncio.wait_for(all_slots_started.wait(), timeout=1)
+    await asyncio.wait_for(all_slots_started.wait(), timeout=30)
     await asyncio.sleep(0)
 
     assert peak_active == 3
@@ -64,14 +64,14 @@ async def test_batch_waits_for_siblings_before_raising(
 
     monkeypatch.setattr(settings, "WORKER_MAX_CONCURRENT_RUNS", 2)
     batch = asyncio.create_task(run_worker_batch(max_items=2, run_one=run_one))
-    await asyncio.wait_for(sibling_started.wait(), timeout=1)
+    await asyncio.wait_for(sibling_started.wait(), timeout=30)
     await asyncio.sleep(0)
 
     assert batch.done() is False
 
     release_sibling.set()
     with pytest.raises(ExceptionGroup, match="Worker batch execution failed"):
-        await asyncio.wait_for(batch, timeout=1)
+        await asyncio.wait_for(batch, timeout=30)
 
 
 async def test_shutdown_stops_waiting_items_before_admission(
@@ -97,9 +97,9 @@ async def test_shutdown_stops_waiting_items_before_admission(
             shutdown_event=shutdown_event,
         )
     )
-    await asyncio.wait_for(started.wait(), timeout=1)
+    await asyncio.wait_for(started.wait(), timeout=30)
     shutdown_event.set()
     release.set()
 
-    assert await asyncio.wait_for(batch, timeout=1) == 1
+    assert await asyncio.wait_for(batch, timeout=30) == 1
     assert calls == 1

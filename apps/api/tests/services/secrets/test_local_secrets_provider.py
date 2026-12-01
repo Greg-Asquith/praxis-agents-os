@@ -121,7 +121,7 @@ async def test_independent_processes_do_not_lose_versions(tmp_path) -> None:
     for process in processes:
         process.start()
     for process in processes:
-        process.join(timeout=20)
+        process.join(timeout=30)
         assert process.exitcode == 0
 
     provider = LocalSecretsProvider(store_path=store_path)

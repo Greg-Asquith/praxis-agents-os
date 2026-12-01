@@ -87,7 +87,7 @@ async def test_stream_captures_completed_return_before_later_tool_stops(cancel) 
                 await _consume(stream, messages)
 
     task = asyncio.create_task(run())
-    await asyncio.wait_for(second_started.wait(), timeout=3)
+    await asyncio.wait_for(second_started.wait(), timeout=30)
     if cancel:
         task.cancel("operator stop")
     with pytest.raises(asyncio.CancelledError if cancel else RuntimeError):

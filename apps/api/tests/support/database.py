@@ -2,6 +2,7 @@
 
 """Database helpers for API tests."""
 
+import asyncio
 import fcntl
 import hashlib
 import os
@@ -10,6 +11,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+import asyncpg
 import pytest
 from sqlalchemy.engine import make_url
 
@@ -53,7 +55,45 @@ def require_test_database_url() -> str:
     if url.get_backend_name() != "postgresql":
         pytest.fail("API database tests must use PostgreSQL, not SQLite")
 
-    return database_url
+    return worker_test_database_url(database_url)
+
+
+def worker_test_database_url(database_url: str) -> str:
+    """Give each pytest-xdist worker its own database so workers never share rows."""
+    worker = os.getenv("PYTEST_XDIST_WORKER")
+    if not worker:
+        return database_url
+    url = make_url(database_url)
+    return url.set(database=f"{url.database}_{worker}").render_as_string(hide_password=False)
+
+
+def cluster_lock_url(database_url: str) -> str:
+    """Return a lock key shared by every test database on one Postgres server."""
+    return make_url(database_url).set(database="postgres").render_as_string(hide_password=False)
+
+
+def ensure_test_database(database_url: str) -> None:
+    """Create the test database when it doesn't exist yet."""
+    url = make_url(database_url)
+
+    async def create() -> None:
+        connection = await asyncpg.connect(
+            user=url.username,
+            password=url.password,
+            host=url.host,
+            port=url.port,
+            database="postgres",
+        )
+        try:
+            exists = await connection.fetchval(
+                "SELECT 1 FROM pg_database WHERE datname = $1", url.database
+            )
+            if not exists:
+                await connection.execute(f'CREATE DATABASE "{url.database}"')
+        finally:
+            await connection.close()
+
+    asyncio.run(create())
 
 
 def make_async_test_database_url(database_url: str) -> str:

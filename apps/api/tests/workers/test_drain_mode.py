@@ -38,7 +38,7 @@ async def drain_job_kind() -> AsyncIterator[tuple[str, dict[str, int]]]:
         job_id = str(job.id)
         executions[job_id] = executions.get(job_id, 0) + 1
 
-    job_handler(kind=kind, timeout=1.0)(handler)
+    job_handler(kind=kind, timeout=30.0)(handler)
     try:
         yield kind, executions
     finally:
@@ -145,7 +145,7 @@ async def test_drain_mode_rechecks_both_queues_after_either_does_work(
     monkeypatch.setattr(worker_main.agent_runner, "run_drain", drain_agent)
     monkeypatch.setattr(worker_main.job_runner, "run_drain", drain_jobs)
 
-    assert await asyncio.wait_for(worker_main._run_drain_mode(asyncio.Event()), timeout=1) == 0
+    assert await asyncio.wait_for(worker_main._run_drain_mode(asyncio.Event()), timeout=30) == 0
     assert follow_on_job_processed is True
     assert calls == {"agent": 3, "job": 3}
 
@@ -170,7 +170,7 @@ async def test_drain_budget_finishes_in_flight_pass_and_exits_zero(
     monkeypatch.setattr(worker_main.agent_runner, "run_drain", drain_agent)
     monkeypatch.setattr(worker_main.job_runner, "run_drain", drain_jobs)
 
-    result = await asyncio.wait_for(worker_main._run_drain_mode(asyncio.Event()), timeout=1)
+    result = await asyncio.wait_for(worker_main._run_drain_mode(asyncio.Event()), timeout=30)
 
     assert result == 0
     assert in_flight_started.is_set()
@@ -190,7 +190,7 @@ async def test_drain_runner_exception_returns_nonzero(
     monkeypatch.setattr(worker_main.agent_runner, "run_drain", drain_agent)
     monkeypatch.setattr(worker_main.job_runner, "run_drain", drain_jobs)
 
-    assert await asyncio.wait_for(worker_main._run_drain_mode(asyncio.Event()), timeout=1) == 1
+    assert await asyncio.wait_for(worker_main._run_drain_mode(asyncio.Event()), timeout=30) == 1
 
 
 async def test_queued_job_and_due_schedule_are_processed_before_drain_exits(
@@ -262,14 +262,14 @@ async def test_schedule_drain_allows_admitted_run_to_finish_after_stop(
             owner_instance_id="finish-agent-worker",
         )
     )
-    await asyncio.wait_for(started.wait(), timeout=1)
+    await asyncio.wait_for(started.wait(), timeout=30)
     shutdown_event.set()
     await asyncio.sleep(0.05)
 
     assert drain_task.done() is False
 
     release.set()
-    assert await asyncio.wait_for(drain_task, timeout=1) == 1
+    assert await asyncio.wait_for(drain_task, timeout=30) == 1
 
 
 async def test_shutdown_mid_queue_leaves_unclaimed_jobs_pending(
@@ -284,7 +284,7 @@ async def test_shutdown_mid_queue_leaves_unclaimed_jobs_pending(
         started.set()
         await release.wait()
 
-    job_handler(kind=kind, timeout=1.0)(handler)
+    job_handler(kind=kind, timeout=30.0)(handler)
     _disable_periodic_enqueuers(monkeypatch)
     monkeypatch.setattr(settings, "JOBS_WORKER_BATCH_SIZE", 3)
     monkeypatch.setattr(settings, "WORKER_MAX_CONCURRENT_RUNS", 1)
@@ -304,10 +304,10 @@ async def test_shutdown_mid_queue_leaves_unclaimed_jobs_pending(
                 owner_instance_id="budget-drain-worker",
             )
         )
-        await asyncio.wait_for(started.wait(), timeout=1)
+        await asyncio.wait_for(started.wait(), timeout=30)
         shutdown_event.set()
         release.set()
-        await asyncio.wait_for(drain_task, timeout=1)
+        await asyncio.wait_for(drain_task, timeout=30)
 
         async with committed_db_session_factory() as db:
             persisted = (await db.scalars(select(Job).where(Job.id.in_(job_ids)))).all()

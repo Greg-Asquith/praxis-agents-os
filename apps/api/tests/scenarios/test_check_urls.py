@@ -98,7 +98,7 @@ async def test_urls_past_the_call_deadline_return_not_checked(
         return await web(url, **kwargs)
 
     monkeypatch.setattr(check_urls_tools, "fetch_public_url", fetch)
-    monkeypatch.setattr(settings, "WEB_FETCH_BATCH_DEADLINE_SECONDS", 0.05)
+    monkeypatch.setattr(settings, "WEB_FETCH_BATCH_DEADLINE_SECONDS", 0.5)
     context = await build_scenario_agent(db_session_factory, tool_names=["check_urls"])
     urls = ["https://fast.example/", "https://slow.example/"]
 
