@@ -6,7 +6,7 @@ from contextlib import suppress
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.general import ConflictError
@@ -24,7 +24,7 @@ RecoveryReason = Literal["execution_interrupted", "child_unavailable", "workflow
 MAX_RECOVERY_ACTIONS = 25
 MAX_RECOVERY_CHILDREN = 128
 MAX_RECOVERY_CHECKPOINTS = 25
-MAX_RECOVERY_CHECKPOINT_ROWS = 100
+MAX_RECOVERY_WRITE_ROWS = 100
 # Failure codes that stop execution before the model can observe approved results.
 INTERRUPTION_ERROR_CODES = frozenset(
     {
@@ -137,8 +137,8 @@ async def build_family_recovery_evidence(
                     "status": "uncertain",
                 },
             )
-    checkpoints, open_operations, checkpoints_truncated = await _checkpoint_evidence(
-        db, root=root, family=family
+    checkpoints, open_operations, checkpoints_truncated = await _external_write_evidence(
+        db, root=root, runs=family
     )
     for key, name in open_operations.items():
         actions.setdefault(
@@ -260,18 +260,33 @@ async def _open_paid_calls(
     ]
 
 
-async def _checkpoint_evidence(
-    db: AsyncSession, *, root: AgentRun, family: list[AgentRun]
+async def has_open_external_write(
+    db: AsyncSession, *, root: AgentRun, runs: list[AgentRun]
+) -> bool:
+    """Reports whether these runs may have stopped inside an external integration write.
+
+    A bounded window that fills up counts as open, because an older write may be unsettled.
+    """
+    _checkpoints, open_operations, truncated = await _external_write_evidence(
+        db, root=root, runs=runs
+    )
+    return bool(open_operations) or truncated
+
+
+async def _external_write_evidence(
+    db: AsyncSession, *, root: AgentRun, runs: list[AgentRun]
 ) -> tuple[dict[tuple[str, str], list[dict[str, Any]]], dict[tuple[str, str], str], bool]:
     """Returns the latest external IDs per item, and calls whose writes never settled.
 
-    Checkpoint rows stay pending; the terminal row of the same write repeats them,
-    so a write with only pending rows stopped mid-way and its effect is in doubt.
+    An external write commits a pending row before it calls the provider; checkpoints
+    and the terminal row point back to it through ``related_event_id``. A write whose
+    rows are all pending stopped mid-way, so its effect is in doubt.
     """
     rows = await db.execute(
         select(
-            AuditEvent.details["run_id"].astext,
-            AuditEvent.details["tool_call_id"].astext,
+            AuditEvent.id,
+            AuditEvent.audit_rollup_run_id,
+            AuditEvent.audit_rollup_tool_call_id,
             AuditEvent.details["related_event_id"].astext,
             AuditEvent.tool_name,
             AuditEvent.status,
@@ -279,29 +294,34 @@ async def _checkpoint_evidence(
         )
         .where(
             AuditEvent.workspace_id == root.workspace_id,
+            AuditEvent.audit_rollup_run_id.in_([str(run.id) for run in runs]),
+            AuditEvent.audit_rollup_tool_call_id.is_not(None),
             AuditEvent.requested_by_user_id == root.user_id,
             AuditEvent.resource_type == AuditResourceType.INTEGRATION_RESOURCE,
-            AuditEvent.details["run_id"].astext.in_([str(run.id) for run in family]),
-            AuditEvent.details.has_key("checkpoints"),
+            or_(
+                AuditEvent.status == AuditStatus.PENDING,
+                AuditEvent.details["related_event_id"].astext.is_not(None),
+            ),
         )
         .order_by(AuditEvent.occurred_at.desc(), AuditEvent.id.desc())
-        .limit(MAX_RECOVERY_CHECKPOINT_ROWS + 1)
+        .limit(MAX_RECOVERY_WRITE_ROWS + 1)
     )
     audit_rows = list(rows)
     latest: dict[tuple[str, str], dict[tuple[str, str, int], dict[str, Any]]] = {}
     writes: dict[str, tuple[tuple[str, str], str]] = {}
     settled: set[str] = set()
     # Oldest first, so a later checkpoint for the same item replaces an earlier one.
-    for owner, call_id, write_id, name, status, saved in reversed(
-        audit_rows[:MAX_RECOVERY_CHECKPOINT_ROWS]
+    for row_id, owner, call_id, related_id, name, status, saved in reversed(
+        audit_rows[:MAX_RECOVERY_WRITE_ROWS]
     ):
-        if not owner or not call_id or not name or not write_id or not isinstance(saved, list):
+        if not name:
             continue
+        write_id = related_id or str(row_id)
         key = (owner, call_id[:256])
-        writes[write_id] = (key, name[:100])
+        writes.setdefault(write_id, (key, name[:100]))
         if status != AuditStatus.PENDING:
             settled.add(write_id)
-        for item in saved:
+        for item in saved if isinstance(saved, list) else []:
             item_key = (write_id, item["group_key"], item["intent_index"])
             latest.setdefault(key, {})[item_key] = item
     open_operations = {
@@ -310,5 +330,5 @@ async def _checkpoint_evidence(
     return (
         {key: list(items.values()) for key, items in latest.items()},
         open_operations,
-        len(audit_rows) > MAX_RECOVERY_CHECKPOINT_ROWS,
+        len(audit_rows) > MAX_RECOVERY_WRITE_ROWS,
     )

@@ -238,8 +238,11 @@ An external integration write records its requested intent before the first
 provider request. When a multi-step write learns an external identity, such
 as the video ID of an upload session, it records that ID as a checkpoint
 before sending the request that depends on it, and stops if the checkpoint
-can't be recorded. A write with checkpoints but no terminal record stopped
-mid-way, so recovery lists it as uncertain with the IDs it learned. Operators
+can't be recorded. Any external write with no terminal record stopped
+mid-way, so recovery lists it as uncertain, with the IDs it learned when it
+recorded checkpoints. This holds whether or not an approval named the write:
+when a run stops with such a write open, settlement builds recovery evidence
+even if the run never asked for approval. Operators
 reconcile from those IDs in the provider's own tools; nothing resumes or
 resends the write. _(enforced: `services/integrations/operations.py`)_
 

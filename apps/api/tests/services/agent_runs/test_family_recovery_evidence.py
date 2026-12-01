@@ -14,6 +14,7 @@ from models.agent_run import AgentRun
 from models.audit_event import AuditEvent
 from models.conversation import Conversation
 from services.agent_runs.build_family_recovery_evidence import (
+    MAX_RECOVERY_WRITE_ROWS,
     build_family_recovery_evidence,
     recovery_required,
 )
@@ -27,6 +28,7 @@ from services.agents.runtime.code_mode.approval import (
     build_code_mode_approval_metadata,
     build_code_mode_decision_metadata,
 )
+from tests.factories import build_user
 from tests.support.scenario import build_scenario_agent
 
 pytestmark = pytest.mark.asyncio
@@ -252,9 +254,27 @@ async def test_interruption_after_confirmed_effects_still_requires_recovery(reco
 
 
 def _integration_row(
-    run: AgentRun, write_id: str, status: str, references: dict, minute: int
+    run: AgentRun,
+    call_id: str,
+    status: str,
+    minute: int,
+    *,
+    opener: AuditEvent | None = None,
+    references: dict | None = None,
+    user_id=None,
 ) -> AuditEvent:
+    """Builds an integration audit row as production writes it: openers carry no related ID."""
+    details = {
+        "run_id": str(run.id),
+        "tool_call_id": f"upload-{call_id}",
+        "related_event_id": str(opener.id) if opener else None,
+    }
+    if references is not None:
+        details["checkpoints"] = [
+            {"group_key": "media:upload", "intent_index": 0, "references": references}
+        ]
     return AuditEvent(
+        id=uuid4(),
         workspace_id=run.workspace_id,
         occurred_at=datetime(2026, 10, 14, tzinfo=UTC) + timedelta(minutes=minute),
         action="execute",
@@ -266,26 +286,51 @@ def _integration_row(
         tool_provider="meta_ads",
         actor_type="agent",
         actor_id=str(run.agent_id),
-        requested_by_user_id=run.user_id,
-        details={
-            "run_id": str(run.id),
-            "tool_call_id": f"upload-{write_id}",
-            "related_event_id": write_id,
-            "checkpoints": [
-                {"group_key": "media:upload", "intent_index": 0, "references": references}
-            ],
-        },
+        requested_by_user_id=user_id or run.user_id,
+        details=details,
     )
 
 
-async def test_recovery_names_checkpointed_ids_and_flags_unsettled_writes(recovery_family):
+def _write(run: AgentRun, call_id: str, *statuses: str, references=None, user_id=None):
+    """Returns an opener and its later rows, one minute apart."""
+    opener = _integration_row(run, call_id, "pending", 0, user_id=user_id)
+    return [
+        opener,
+        *(
+            _integration_row(
+                run,
+                call_id,
+                status,
+                minute,
+                opener=opener,
+                references=references and references[minute - 1],
+                user_id=user_id,
+            )
+            for minute, status in enumerate(statuses, start=1)
+        ),
+    ]
+
+
+async def test_recovery_lists_every_unsettled_external_write(recovery_family):
     db, root, child = recovery_family
+    other_user = build_user(email=f"other-{uuid4().hex}@example.com")
+    db.add(other_user)
+    await db.flush()
+    read = _integration_row(root, "read", "success", 0)
     db.add_all(
         [
-            _integration_row(root, "open", "pending", {"video_id": "101"}, 1),
-            _integration_row(root, "open", "pending", {"video_id": "102"}, 2),
-            _integration_row(child, "settled", "pending", {"video_id": "201"}, 1),
-            _integration_row(child, "settled", "failure", {"video_id": "201"}, 2),
+            *_write(
+                root,
+                "checkpointed",
+                "pending",
+                "pending",
+                references=[{"video_id": "101"}, {"video_id": "102"}],
+            ),
+            *_write(root, "bare"),
+            *_write(root, "done", "success"),
+            *_write(child, "failed", "pending", "failure", references=[{"video_id": "201"}] * 2),
+            *_write(root, "another-user", user_id=other_user.id),
+            read,
         ]
     )
     await db.flush()
@@ -297,8 +342,47 @@ async def test_recovery_names_checkpointed_ids_and_flags_unsettled_writes(recove
         for action in evidence["recovery"]["actions"]
         if action["tool_call_id"].startswith("upload-")
     }
-    assert set(uploads) == {"upload-open"}
-    assert uploads["upload-open"]["status"] == "uncertain"
-    assert uploads["upload-open"]["checkpoints"] == [
+    assert set(uploads) == {"upload-checkpointed", "upload-bare"}
+    assert uploads["upload-bare"]["status"] == "uncertain"
+    assert "checkpoints" not in uploads["upload-bare"]
+    assert uploads["upload-checkpointed"]["status"] == "uncertain"
+    assert uploads["upload-checkpointed"]["checkpoints"] == [
         {"group_key": "media:upload", "intent_index": 0, "references": {"video_id": "102"}}
     ]
+    assert evidence["recovery"]["truncated"] is False
+
+
+async def test_recovery_flags_a_full_write_window_as_truncated(recovery_family):
+    db, root, _child = recovery_family
+    db.add_all(
+        [
+            row
+            for index in range(MAX_RECOVERY_WRITE_ROWS // 2 + 1)
+            for row in _write(root, f"{index}", "success")
+        ]
+    )
+    await db.flush()
+
+    evidence = await build_family_recovery_evidence(db, family=[root])
+
+    assert evidence["recovery"]["truncated"] is True
+    assert not any(
+        action["tool_call_id"].startswith("upload-") for action in evidence["recovery"]["actions"]
+    )
+
+
+async def test_cancelling_inside_an_unapproved_write_keeps_its_evidence(recovery_family):
+    db, root, child = recovery_family
+    root.metadata_json = {}
+    child.metadata_json = {}
+    db.add_all(_write(root, "auto"))
+    await db.flush()
+
+    await settle_run_family(db, run_id=root.id, status="cancelled")
+
+    assert root.status == "cancelled"
+    assert root.error_code is None
+    assert [
+        (action["tool_call_id"], action["status"])
+        for action in root.completion_json["recovery"]["actions"]
+    ] == [("upload-auto", "uncertain")]

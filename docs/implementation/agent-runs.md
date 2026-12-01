@@ -570,7 +570,13 @@ This includes at most 25 completed or uncertain actions, a truncation marker,
 and specialist conversation references. It contains no executable snapshots,
 raw arguments, or provider payloads. An action whose integration write
 recorded checkpoints carries the latest provider IDs per item (at most 25),
-and a checkpointed write with no terminal audit row counts as uncertain. Accepted continuations are not replayed
+and any external write with no terminal audit row counts as uncertain.
+Settlement also builds this evidence for a family with no reservation when
+one of the runs it settles has an open external write, or when the bounded
+window of 100 write rows fills up. An auto-approved write left open by an
+abandoned or lease-lost run then becomes `agent_run_resume_requires_recovery`
+and a cancelled run keeps the evidence; with no open write, settlement leaves
+`completion_json` unset as before. Accepted continuations are not replayed
 automatically after a process failure.
 
 The reservation stays on the root until the run settles, so every failure in

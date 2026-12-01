@@ -851,7 +851,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
-
+- A run that stops in the middle of an external write now shows **Actions
+  need review** with that write listed as uncertain, even when the write ran
+  without asking for approval (an Airtable record, a label, a moved Outlook
+  message). Before, the run failed as an ordinary error and the write could
+  go unnoticed.
 - Linking another sign-in provider to an account returns through the same
   redirect address as sign-in, so each provider needs only one registered
   redirect URI.

@@ -67,16 +67,27 @@ async def settle_run_family(
         owner_instance_id is not None and target.owner_instance_id != owner_instance_id
     ):
         return []
-    completion_json = None
-    if (status == RUN_STATUS_FAILED and error_code == "agent_run_resume_requires_recovery") or (
-        (family[0].metadata_json or {}).get("approval_continuation") is not None
-    ):
-        from services.agent_runs.build_family_recovery_evidence import (
-            RECOVERY_ERROR_CODE,
-            build_family_recovery_evidence,
-            recovery_required,
-        )
+    from services.agent_runs.build_family_recovery_evidence import (
+        RECOVERY_ERROR_CODE,
+        build_family_recovery_evidence,
+        has_open_external_write,
+        recovery_required,
+    )
 
+    settling = [
+        run
+        for run in family
+        if (run.id == run_id or run.parent_run_id == run_id) and not is_terminal(run.status)
+    ]
+    if not settling:
+        return []
+    completion_json = None
+    if (
+        (status == RUN_STATUS_FAILED and error_code == RECOVERY_ERROR_CODE)
+        or (family[0].metadata_json or {}).get("approval_continuation") is not None
+        # A hard stop inside an external write leaves only its pending audit row.
+        or await has_open_external_write(db, root=family[0], runs=settling)
+    ):
         completion_json = await build_family_recovery_evidence(db, family=family)
         if (
             status == RUN_STATUS_FAILED
@@ -96,11 +107,7 @@ async def settle_run_family(
             # Confirmed effects stay reviewable without presenting an ordinary failure as uncertain.
             completion_json["error_code"] = error_code or "agent_run_failed"
     changed = []
-    for run in family:
-        if run.id != run_id and run.parent_run_id != run_id:
-            continue
-        if is_terminal(run.status):
-            continue
+    for run in settling:
         await enqueue_staged_approval_content_cleanup(db, run=run)
         await transition_run_status(
             db,

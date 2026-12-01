@@ -84,8 +84,9 @@ The following contracts apply in this area:
   `intent_index`) and up to eight provider IDs. The runner commits a pending
   row linked to the pending event and raises if it can't, so the dependent
   request is never sent. Only external writes can checkpoint. Terminal rows
-  repeat the latest checkpoint per item under `checkpoints`, and run recovery
-  lists a checkpointed write with no terminal row as uncertain, with its IDs.
+  repeat the latest checkpoint per item under `checkpoints`. Run recovery
+  lists any external write with no terminal row as uncertain, with its
+  checkpoint IDs when it has them, whether or not an approval named it.
   Do not add provider-local audit runners, durability booleans, denial
   callbacks, fan-out serialisers, or copied outer result fields. A genuine
   one-request/many-context topology may retain a narrowly named adapter that

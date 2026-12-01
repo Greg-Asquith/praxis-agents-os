@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.agent import Agent
 from models.agent_run import AgentRun
+from models.audit_event import AuditEvent
 from models.conversation import Conversation
 from models.jobs import Job
 from services.agent_runs import create_agent_run, reap_abandoned_runs, start_agent_run
@@ -174,3 +175,69 @@ async def test_reap_abandoned_runs_fails_stale_pending_without_lease(
     assert result.failed_run_ids == [run.id]
     assert run.status == RUN_STATUS_FAILED
     assert "pending" in (run.error_message or "")
+
+
+def _integration_write(run: AgentRun, status: str, *, opener: AuditEvent | None = None):
+    return AuditEvent(
+        id=uuid4(),
+        workspace_id=run.workspace_id,
+        occurred_at=datetime.now(UTC) - timedelta(seconds=10 if opener is None else 5),
+        action="execute",
+        resource_type="integration_resource",
+        resource_id=str(uuid4()),
+        status=status,
+        summary="create_record",
+        tool_name="airtable_create_record",
+        tool_provider="airtable",
+        actor_type="agent",
+        actor_id=str(run.agent_id),
+        requested_by_user_id=run.user_id,
+        details={
+            "run_id": str(run.id),
+            "tool_call_id": "auto-write",
+            "related_event_id": str(opener.id) if opener else None,
+        },
+    )
+
+
+async def test_reaping_inside_an_unapproved_write_requires_recovery(
+    db_session: AsyncSession,
+    run_context: RunContext,
+) -> None:
+    now = datetime.now(UTC)
+    run = await _create_run(db_session, run_context)
+    await start_agent_run(db_session, run)
+    run.lease_expires_at = now - timedelta(seconds=1)
+    db_session.add(_integration_write(run, "pending"))
+    await db_session.flush()
+
+    await reap_abandoned_runs(db_session, run_id=run.id, now=now)
+
+    assert run.error_code == "agent_run_resume_requires_recovery"
+    assert run.outcome == "blocked"
+    assert run.completion_json["recovery"]["actions"] == [
+        {
+            "owner_run_id": str(run.id),
+            "tool_call_id": "auto-write",
+            "tool_name": "airtable_create_record",
+            "status": "uncertain",
+        }
+    ]
+
+
+async def test_reaping_after_settled_writes_stays_abandoned(
+    db_session: AsyncSession,
+    run_context: RunContext,
+) -> None:
+    now = datetime.now(UTC)
+    run = await _create_run(db_session, run_context)
+    await start_agent_run(db_session, run)
+    run.lease_expires_at = now - timedelta(seconds=1)
+    opener = _integration_write(run, "pending")
+    db_session.add_all([opener, _integration_write(run, "success", opener=opener)])
+    await db_session.flush()
+
+    await reap_abandoned_runs(db_session, run_id=run.id, now=now)
+
+    assert run.error_code == RUN_ABANDONED_ERROR_CODE
+    assert run.completion_json == {"error_code": RUN_ABANDONED_ERROR_CODE}
