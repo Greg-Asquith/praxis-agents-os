@@ -1,10 +1,10 @@
 // apps/web/src/features/conversations/routes/conversations-route.tsx
 
-import { Suspense, useMemo } from "react"
+import { Suspense, useMemo, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { MessageSquarePlusIcon, MessageSquareTextIcon } from "lucide-react"
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { FilterMenu } from "@/components/ui/filter-menu"
 import { SharedConversationList } from "@/features/conversations/components/conversation/shared-conversation-list"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { PageHeader } from "@/components/shell/page-header"
@@ -22,6 +22,7 @@ export function ConversationsRoute() {
     [conversationsData.conversations]
   )
   const hasConversations = conversations.length > 0
+  const [view, setView] = useState<"mine" | "shared">("mine")
 
   return (
     <div className="flex flex-col gap-6">
@@ -38,32 +39,32 @@ export function ConversationsRoute() {
         title="Conversations"
       />
 
-      <Tabs defaultValue="mine">
-        {!workspace.is_personal ? (
-          <TabsList>
-            <TabsTrigger value="mine">My Conversations</TabsTrigger>
-            <TabsTrigger value="shared">Shared</TabsTrigger>
-          </TabsList>
-        ) : null}
-        <TabsContent value="mine">
-          {hasConversations ? (
-            <ConversationList
-              className="lg:grid-cols-2"
-              conversations={conversations}
-              selectedConversationId={null}
-            />
-          ) : (
-            <ConversationEmptyState />
-          )}
-        </TabsContent>
-        {!workspace.is_personal ? (
-          <TabsContent value="shared">
-            <Suspense fallback={<p role="status">Loading shared conversations</p>}>
-              <SharedConversationList key={workspace.id} />
-            </Suspense>
-          </TabsContent>
-        ) : null}
-      </Tabs>
+      {!workspace.is_personal ? (
+        <FilterMenu
+          ariaLabel="Which conversations to show"
+          className="self-start"
+          label="Showing"
+          onChange={setView}
+          options={[
+            { value: "mine", label: "My Conversations" },
+            { value: "shared", label: "Shared with This Workspace" },
+          ]}
+          value={view}
+        />
+      ) : null}
+      {view === "shared" && !workspace.is_personal ? (
+        <Suspense fallback={<p role="status">Loading shared conversations</p>}>
+          <SharedConversationList key={workspace.id} />
+        </Suspense>
+      ) : hasConversations ? (
+        <ConversationList
+          className="lg:grid-cols-2"
+          conversations={conversations}
+          selectedConversationId={null}
+        />
+      ) : (
+        <ConversationEmptyState />
+      )}
     </div>
   )
 }

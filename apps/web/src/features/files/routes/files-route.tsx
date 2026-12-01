@@ -6,7 +6,7 @@ import { useSuspenseQueries } from "@tanstack/react-query"
 import { ArrowLeftIcon } from "lucide-react"
 
 import { DebouncedSearchInput } from "@/components/forms/debounced-search-input"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ScopeFilterMenu, type ContentScopeFilter } from "@/components/forms/scope-filter-menu"
 import { currentUserQueryOptions } from "@/features/auth/api/get-current-user"
 import { platformFilesQueryOptions } from "@/features/files/api/platform-list-files"
 import { PageHeader } from "@/components/shell/page-header"
@@ -136,8 +136,7 @@ export function FilesRoute() {
     navigateTo({ ...search, page: Math.floor(nextOffset / PAGE_SIZE) + 1 }, { transition: true })
   }
 
-  function updateScope(value: unknown) {
-    if (value !== "all" && value !== "workspace" && value !== "platform") return
+  function updateScope(value: ContentScopeFilter) {
     navigateTo(
       {
         direction: search.direction,
@@ -204,15 +203,13 @@ export function FilesRoute() {
             value={query}
           />
           {currentFolder ? null : (
-            <Tabs onValueChange={updateScope} value={scope}>
-              <TabsList aria-label="Which files to show">
-                <TabsTrigger value="all">All</TabsTrigger>
-                <TabsTrigger className="max-w-48" value="workspace">
-                  <span className="truncate">{workspace.name}</span>
-                </TabsTrigger>
-                <TabsTrigger value="platform">Shared</TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <ScopeFilterMenu
+              ariaLabel="Which files to show"
+              disabled={isChangingView}
+              onChange={updateScope}
+              value={scope}
+              workspaceName={workspace.name}
+            />
           )}
         </div>
         {canUpload ? (

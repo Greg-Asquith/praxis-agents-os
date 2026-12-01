@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { ActivityIcon } from "lucide-react"
 
+import { FilterMenu } from "@/components/ui/filter-menu"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -31,6 +32,8 @@ import type {
 import { getErrorMessage } from "@/lib/api/errors"
 
 type RangeDays = 7 | 30 | 90
+
+const RANGE_DAYS = { "7": 7, "30": 30, "90": 90 } satisfies Record<string, RangeDays>
 
 const WORKSPACE_DIMENSIONS: { api: UsageDimension; label: string }[] = [
   { api: "agent", label: "Agents" },
@@ -169,18 +172,18 @@ function UsageDashboardView<Dimension extends string>({
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <ModelPricingDialog />
-            <Tabs
-              value={String(days)}
-              onValueChange={(value) => {
-                setDays(Number(value) as RangeDays)
+            <FilterMenu
+              ariaLabel="Period"
+              onChange={(value) => {
+                setDays(RANGE_DAYS[value])
               }}
-            >
-              <TabsList variant="micro">
-                <TabsTrigger value="7">7 days</TabsTrigger>
-                <TabsTrigger value="30">30 days</TabsTrigger>
-                <TabsTrigger value="90">90 days</TabsTrigger>
-              </TabsList>
-            </Tabs>
+              options={[
+                { value: "7", label: "Last 7 Days" },
+                { value: "30", label: "Last 30 Days" },
+                { value: "90", label: "Last 90 Days" },
+              ]}
+              value={String(days) as keyof typeof RANGE_DAYS}
+            />
           </div>
         </div>
       </CardHeader>
@@ -207,20 +210,13 @@ function UsageDashboardView<Dimension extends string>({
                     Compare estimated cost, tokens, and provider requests.
                   </p>
                 </div>
-                <Tabs
+                <FilterMenu
+                  ariaLabel="What to compare usage by"
+                  label="By"
+                  onChange={setDimension}
+                  options={dimensions.map((item) => ({ value: item.api, label: item.label }))}
                   value={dimension}
-                  onValueChange={(value) => {
-                    setDimension(value as Dimension)
-                  }}
-                >
-                  <TabsList variant="micro">
-                    {dimensions.map((item) => (
-                      <TabsTrigger key={item.api} value={item.api}>
-                        {item.label}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
+                />
               </div>
               <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
                 <UsageBreakdownTable rows={rows} />

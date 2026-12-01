@@ -1,20 +1,19 @@
-# apps/api/tests/services/files/test_extraction_failure_notification.py
+# apps/api/tests/services/files/test_extraction_final_failure.py
 
-"""Tests for extraction failure notifications through the job harness."""
+"""Tests for extraction failure through the job harness."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import workers.job_runner as job_runner
 from core.settings import settings
 from models.files import File, FileRevision
 from models.jobs import Job
-from models.notification import Notification
 from services.files.utils import private_ref_from_key, revision_object_key
 from services.jobs.domain import JOB_STATUS_FAILED, JOB_STATUS_PENDING, JOB_STATUS_RUNNING
 from services.jobs.enqueue_job import enqueue_job
@@ -40,7 +39,7 @@ def local_storage_settings(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterato
         reset_storage_provider_cache()
 
 
-async def test_extraction_fails_the_file_and_notifies_only_after_attempts_exhaust(
+async def test_extraction_fails_the_file_only_after_attempts_exhaust(
     committed_db_session_factory: async_sessionmaker[AsyncSession],
     local_storage_settings: None,
     monkeypatch: pytest.MonkeyPatch,
@@ -51,7 +50,7 @@ async def test_extraction_fails_the_file_and_notifies_only_after_attempts_exhaus
         raise DocumentConversionError("permanent extraction failure")
 
     monkeypatch.setattr(extract_module, "convert_document_to_markdown", fail_convert)
-    await _clear_jobs_and_notifications(committed_db_session_factory)
+    await _clear_jobs(committed_db_session_factory)
     async with committed_db_session_factory() as db:
         file, revision, user = await _persist_extractable_file(db)
         job = await enqueue_job(
@@ -73,7 +72,6 @@ async def test_extraction_fails_the_file_and_notifies_only_after_attempts_exhaus
         job = await db.get(Job, job_id)
         assert job is not None
         assert job.status == JOB_STATUS_PENDING
-        assert await db.scalar(select(Notification).where(Notification.source == "jobs")) is None
         unfinished = await db.get(File, file.id)
         assert unfinished is not None
         assert unfinished.processing_status == "processing"
@@ -83,14 +81,11 @@ async def test_extraction_fails_the_file_and_notifies_only_after_attempts_exhaus
         job = await db.get(Job, job_id)
         assert job is not None
         assert job.status == JOB_STATUS_FAILED
-        notes = (await db.scalars(select(Notification).where(Notification.source == "jobs"))).all()
-        assert len(notes) == 1
-        assert notes[0].recipient_user_id == user.id
         file = await db.get(File, file.id)
         assert file is not None
         assert file.processing_status == "error"
 
-    await _clear_jobs_and_notifications(committed_db_session_factory)
+    await _clear_jobs(committed_db_session_factory)
 
 
 async def _attempt(session_factory: async_sessionmaker[AsyncSession], job_id: UUID) -> None:
@@ -146,10 +141,9 @@ async def _persist_extractable_file(db: AsyncSession) -> tuple[File, FileRevisio
     return file, revision, user
 
 
-async def _clear_jobs_and_notifications(
+async def _clear_jobs(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     async with session_factory() as db:
-        await db.execute(delete(Notification))
         await db.execute(delete(Job))
         await db.commit()

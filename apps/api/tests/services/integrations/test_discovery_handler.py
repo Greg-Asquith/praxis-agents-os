@@ -141,12 +141,6 @@ async def test_handler_notifies_only_on_final_attempt(
     )
     assert len(notes) == 1
     assert notes[0].recipient_user_id == connection.connected_by_user_id
-    generic_count = await db_session.scalar(
-        select(func.count())
-        .select_from(Notification)
-        .where(Notification.notification_type == "job_failed")
-    )
-    assert generic_count == 0
 
 
 async def test_terminal_worker_timeout_persists_failure_lifecycle(

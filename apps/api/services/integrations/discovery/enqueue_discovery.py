@@ -40,7 +40,5 @@ async def enqueue_discovery(
         subject_type="integration_connection",
         subject_id=connection.id,
         payload={},
-        # Discovery owns its final-failure notification; an initiator would
-        # also trigger the generic job_failed notification.
         initiated_by_user_id=None,
     )

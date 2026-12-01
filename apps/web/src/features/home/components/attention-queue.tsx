@@ -11,9 +11,9 @@ import {
   ShieldAlertIcon,
 } from "lucide-react"
 
+import { FilterMenu } from "@/components/ui/filter-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAgentsQuery } from "@/features/agents/api/list-agents"
 import { AgentIdentityIcon } from "@/features/agents/components/agent-identity-icon"
 import { usePendingApprovalsQuery } from "@/features/conversations/api/list-pending-approvals"
@@ -26,6 +26,12 @@ import { relativeDateTime } from "@/lib/format"
 const VISIBLE_LIMIT = 8
 
 type AttentionFilter = "all" | AttentionItem["kind"]
+
+const ATTENTION_KIND_LABELS = {
+  approval: "Approvals",
+  schedule: "Schedules",
+  unread: "Unread",
+} satisfies Record<AttentionItem["kind"], string>
 
 export function AttentionQueue({ conversations }: { conversations: Conversation[] }) {
   const { data: approvals } = usePendingApprovalsQuery()
@@ -81,28 +87,22 @@ export function AttentionQueue({ conversations }: { conversations: Conversation[
     <HomeSection
       action={
         availableKinds.length > 1 ? (
-          <Tabs
-            value={effectiveFilter}
-            onValueChange={(value) => {
-              if (isAttentionFilter(value)) {
-                setFilter(value)
-                setExpanded(false)
-              }
+          <FilterMenu
+            ariaLabel="Filter attention items"
+            label="Showing"
+            onChange={(value) => {
+              setFilter(value)
+              setExpanded(false)
             }}
-          >
-            <TabsList aria-label="Filter attention items">
-              <CountTab label="All" count={counts.all} value="all" />
-              {counts.approval > 0 ? (
-                <CountTab label="Approvals" count={counts.approval} value="approval" />
-              ) : null}
-              {counts.schedule > 0 ? (
-                <CountTab label="Schedules" count={counts.schedule} value="schedule" />
-              ) : null}
-              {counts.unread > 0 ? (
-                <CountTab label="Unread" count={counts.unread} value="unread" />
-              ) : null}
-            </TabsList>
-          </Tabs>
+            options={[
+              { value: "all", label: `All (${String(counts.all)})` },
+              ...availableKinds.map((kind) => ({
+                value: kind,
+                label: `${ATTENTION_KIND_LABELS[kind]} (${String(counts[kind])})`,
+              })),
+            ]}
+            value={effectiveFilter}
+          />
         ) : null
       }
       description="Approvals first, then failing schedules, then results you haven't read."
@@ -241,22 +241,6 @@ function AttentionBadge({ item }: { item: AttentionItem }) {
   )
 }
 
-function CountTab({
-  count,
-  label,
-  value,
-}: {
-  count: number
-  label: string
-  value: AttentionFilter
-}) {
-  return (
-    <TabsTrigger value={value}>
-      {label} <span className="tabular-nums">{String(count)}</span>
-    </TabsTrigger>
-  )
-}
-
 function countItems(items: AttentionItem[], approvalTotal: number) {
   const counts = { approval: approvalTotal, schedule: 0, unread: 0 }
   for (const item of items) {
@@ -265,8 +249,4 @@ function countItems(items: AttentionItem[], approvalTotal: number) {
     }
   }
   return { ...counts, all: counts.approval + counts.schedule + counts.unread }
-}
-
-function isAttentionFilter(value: unknown): value is AttentionFilter {
-  return value === "all" || value === "approval" || value === "schedule" || value === "unread"
 }

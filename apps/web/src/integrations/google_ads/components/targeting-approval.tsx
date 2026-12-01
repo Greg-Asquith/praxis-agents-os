@@ -9,7 +9,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { DataColumn } from "@/components/ui/data-table"
 import { Input } from "@/components/ui/input"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AttentionLine } from "@/integrations/ads/components/attention-line"
 import { ChangeBanner } from "@/integrations/ads/components/change-banner"
 import { SegmentedChoice, SwitchField } from "@/integrations/ads/components/controls"
@@ -17,6 +16,7 @@ import { EntitySearch } from "@/integrations/ads/components/entity-search"
 import { ParentTable, type ParentRow } from "@/integrations/ads/components/parent-table"
 import { SettingRow, SettingRows } from "@/integrations/ads/components/setting-rows"
 import type { EntityChoice } from "@/features/tools/types"
+import { EntryModeLinks } from "@/integrations/google_ads/components/entry-mode-links"
 import {
   ScheduleGrid,
   ScheduleWindows,
@@ -1189,66 +1189,61 @@ function AddPanel({
   onDone: () => void
   onRadius: (target: RadiusTarget) => void
 }) {
-  const [tab, setTab] = useState("search")
+  const [mode, setMode] = useState<"search" | "paste" | "radius">("search")
   const [field, setField] = useState<"add_locations" | "exclude_locations">("add_locations")
   return (
     <div className="bg-muted/40 grid min-w-0 gap-3 p-3">
-      <Tabs
-        onValueChange={(value) => {
-          setTab(String(value))
-        }}
-        value={tab}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList>
-            <TabsTrigger value="search">Search</TabsTrigger>
-            <TabsTrigger value="paste">Paste a List</TabsTrigger>
-            <TabsTrigger value="radius">Distance Around a Place</TabsTrigger>
-          </TabsList>
-          {tab === "radius" ? null : (
-            <SegmentedChoice
-              ariaLabel="What to do with this location"
-              disabled={disabled}
-              onChange={setField}
-              options={[
-                { label: "Show Ads", value: "add_locations" },
-                { label: "Don't Show Ads", value: "exclude_locations" },
-              ]}
-              value={field}
-            />
-          )}
-        </div>
-        <TabsContent className="pt-3" value="search">
-          <EntitySearch
-            disabled={disabled}
-            entityKind="google_ads_location"
-            fieldKey="changes"
-            isTaken={(choice) =>
-              lines.some((line) => line.field === field && line.key === choice.value["key"])
-            }
-            label="Search for a location"
-            onChoose={(choice) => {
-              onAdd(field, [choice])
-            }}
-            placeholder="Search cities, regions, or postcodes"
-            searchRequired
-            toolName={TOOL}
-          />
-        </TabsContent>
-        <TabsContent className="pt-3" value="paste">
-          <LocationPaste
-            disabled={disabled}
-            fieldKey="changes"
-            onFound={(choices) => {
-              onAdd(field, choices)
-            }}
-            toolName={TOOL}
-          />
-        </TabsContent>
-        <TabsContent className="pt-3" value="radius">
-          <RadiusForm disabled={disabled} onAdd={onRadius} />
-        </TabsContent>
-      </Tabs>
+      {mode === "radius" ? null : (
+        <SegmentedChoice
+          ariaLabel="What to do with this location"
+          className="justify-self-start"
+          disabled={disabled}
+          onChange={setField}
+          options={[
+            { label: "Show Ads", value: "add_locations" },
+            { label: "Don't Show Ads", value: "exclude_locations" },
+          ]}
+          value={field}
+        />
+      )}
+      {mode === "search" ? (
+        <EntitySearch
+          disabled={disabled}
+          entityKind="google_ads_location"
+          fieldKey="changes"
+          isTaken={(choice) =>
+            lines.some((line) => line.field === field && line.key === choice.value["key"])
+          }
+          label="Search for a location"
+          onChoose={(choice) => {
+            onAdd(field, [choice])
+          }}
+          placeholder="Search cities, regions, or postcodes"
+          searchRequired
+          toolName={TOOL}
+        />
+      ) : mode === "paste" ? (
+        <LocationPaste
+          disabled={disabled}
+          fieldKey="changes"
+          onFound={(choices) => {
+            onAdd(field, choices)
+          }}
+          toolName={TOOL}
+        />
+      ) : (
+        <RadiusForm disabled={disabled} onAdd={onRadius} />
+      )}
+      <EntryModeLinks
+        disabled={disabled}
+        mode={mode}
+        modes={[
+          { value: "search", label: "Search for a Location" },
+          { value: "paste", label: "Paste a List" },
+          { value: "radius", label: "Distance Around a Place" },
+        ]}
+        onChange={setMode}
+      />
       <Button className="w-fit" onClick={onDone} size="sm" type="button" variant="outline">
         Done Adding
       </Button>

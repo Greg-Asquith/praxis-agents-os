@@ -1,11 +1,18 @@
 // apps/web/src/integrations/meta_ads/components/ad-editor.tsx
 
-import { ChevronLeftIcon, ChevronRightIcon, ImageUpIcon, PlusIcon, XIcon } from "lucide-react"
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  EyeIcon,
+  ImageUpIcon,
+  PencilIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 
 import { fieldLabelClass } from "@/components/tool-ui/field-styles"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { AdPreview, PostAdPreview } from "@/integrations/meta_ads/components/ad-preview"
 import { AdSetPicker } from "@/integrations/meta_ads/components/ad-set-picker"
@@ -120,18 +127,22 @@ export function AdEditor({
         ) : null}
         <CheckMark check={row.check} checks={row.checks} />
         {ad.post ? null : (
-          <Tabs
+          <Button
             className="ml-auto"
-            onValueChange={(value) => {
-              setTab(value === "preview" ? "preview" : "edit")
+            onClick={() => {
+              setTab(tab === "edit" ? "preview" : "edit")
             }}
-            value={tab}
+            size="sm"
+            type="button"
+            variant="ghost"
           >
-            <TabsList aria-label={`Edit or preview ${ad.name}`}>
-              <TabsTrigger value="edit">Edit</TabsTrigger>
-              <TabsTrigger value="preview">Preview</TabsTrigger>
-            </TabsList>
-          </Tabs>
+            {tab === "edit" ? (
+              <EyeIcon data-icon="inline-start" />
+            ) : (
+              <PencilIcon data-icon="inline-start" />
+            )}
+            {tab === "edit" ? "Preview" : "Edit"}
+          </Button>
         )}
       </div>
       <p className="text-muted-foreground text-sm wrap-anywhere">

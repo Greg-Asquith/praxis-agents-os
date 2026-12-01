@@ -145,6 +145,23 @@ async def test_browse_hides_unsupported_files_and_keeps_only_the_page_token(monk
     assert requests[0].params["$skiptoken"] == "page-1"
 
 
+async def test_browse_rejects_a_folder_in_a_library_that_isnt_connected(monkeypatch):
+    def handler(request):
+        raise AssertionError(f"Unexpected Graph request: {request.url}")
+
+    with pytest.raises(IntegrationValidationError) as raised:
+        await _call(
+            monkeypatch,
+            handler,
+            browse_sources,
+            {"drive_id": "other-drive", "item_id": "folder"},
+            None,
+            50,
+        )
+
+    assert raised.value.error_code == "library_not_selected"
+
+
 async def test_browse_rejects_a_next_page_link_off_the_graph_path(monkeypatch):
     payload = {
         "value": [],

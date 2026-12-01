@@ -6,10 +6,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models.notification import Notification
 from services.jobs.claim_jobs import claim_jobs
 from services.jobs.domain import JOB_STATUS_FAILED, JOB_STATUS_PENDING, JOB_STATUS_RUNNING
 from services.jobs.finalize_job import (
@@ -50,18 +48,14 @@ async def test_retryable_failure_requeues_with_backoff(
     assert job.last_error_message == "exploded"
 
 
-async def test_retry_behind_a_pending_follow_up_closes_without_notifying(
+async def test_retry_behind_a_pending_follow_up_closes_as_superseded(
     db_session: AsyncSession,
 ) -> None:
-    user = build_user(email=f"superseded-{uuid4().hex}@example.com")
-    db_session.add(user)
-    await db_session.flush()
     running = build_job(
         status=JOB_STATUS_RUNNING,
         attempts=1,
         max_attempts=3,
         payload={"same": True},
-        initiated_by_user_id=user.id,
     )
     follow_up = build_job(payload={"same": True})
     db_session.add_all([running, follow_up])
@@ -75,64 +69,20 @@ async def test_retry_behind_a_pending_follow_up_closes_without_notifying(
     assert running.status == JOB_STATUS_FAILED
     assert running.last_error_code == SUPERSEDED_ERROR_CODE
     assert follow_up.status == JOB_STATUS_PENDING
-    assert (
-        await db_session.scalar(
-            select(Notification).where(Notification.recipient_user_id == user.id)
-        )
-        is None
-    )
 
 
-async def test_final_failure_creates_notification_for_initiator(
-    db_session: AsyncSession,
-) -> None:
-    workspace = build_workspace(slug=f"job-notify-{uuid4().hex[:8]}")
-    user = build_user(email=f"job-notify-{uuid4().hex}@example.com")
-    db_session.add_all([workspace, user])
-    await db_session.flush()
-    job = build_job(
-        workspace_id=workspace.id,
-        initiated_by_user_id=user.id,
-        status=JOB_STATUS_RUNNING,
-        attempts=2,
-        max_attempts=2,
-    )
+async def test_final_failure_marks_the_job_failed(db_session: AsyncSession) -> None:
+    job = build_job(status=JOB_STATUS_RUNNING, attempts=2, max_attempts=2)
     db_session.add(job)
     await db_session.flush()
 
     terminal = await finalize_job_failure(
-        db_session,
-        job,
-        lease_token=job.lease_token,
-        code="final",
-        message="done",
+        db_session, job, lease_token=job.lease_token, code="final", message="done"
     )
 
     assert terminal is True
     assert job.status == JOB_STATUS_FAILED
-    note = await db_session.scalar(select(Notification).where(Notification.source == "jobs"))
-    assert note is not None
-    assert note.recipient_user_id == user.id
-    assert note.workspace_id == workspace.id
-
-
-async def test_final_failure_without_initiator_does_not_notify(db_session: AsyncSession) -> None:
-    job = build_job(status=JOB_STATUS_RUNNING, attempts=1, max_attempts=1)
-    db_session.add(job)
-    await db_session.flush()
-
-    terminal = await finalize_job_failure(
-        db_session,
-        job,
-        lease_token=job.lease_token,
-        code="final",
-        message="done",
-    )
-
-    assert terminal is True
-    assert job.status == JOB_STATUS_FAILED
-    note = await db_session.scalar(select(Notification).where(Notification.source == "jobs"))
-    assert note is None
+    assert job.last_error_code == "final"
 
 
 async def test_success_clears_lock_and_errors(db_session: AsyncSession) -> None:
@@ -235,6 +185,3 @@ async def test_reclaim_stale_jobs_fails_terminal_when_attempts_exhausted(
     await db_session.refresh(exhausted)
     assert exhausted.status == JOB_STATUS_FAILED
     assert exhausted.last_error_code == "lease_expired"
-    note = await db_session.scalar(select(Notification).where(Notification.source == "jobs"))
-    assert note is not None
-    assert note.recipient_user_id == user.id

@@ -32,20 +32,20 @@ async def test_recipient_reads_marks_and_archives_their_inbox(
     other_workspace = await _workspace(db_session)
     recipient = await _actor(db_session, workspace=workspace, role=WorkspaceRole.READ_ONLY)
     await _join(db_session, workspace=other_workspace, user=recipient.user)
-    job_failed = _notification(recipient=recipient.user, workspace_id=workspace.id)
+    in_workspace = _notification(recipient=recipient.user, workspace_id=workspace.id)
     personal = _notification(recipient=recipient.user, workspace_id=None)
     elsewhere = _notification(recipient=recipient.user, workspace_id=other_workspace.id)
-    db_session.add_all([job_failed, personal, elsewhere])
+    db_session.add_all([in_workspace, personal, elsewhere])
     await db_session.commit()
 
     listed = await db_async_client.get(f"{_BASE}/", headers=recipient.headers)
     assert {item["id"] for item in listed.json()["items"]} == {
-        str(job_failed.id),
+        str(in_workspace.id),
         str(personal.id),
     }
     assert await _unread(db_async_client, recipient) == 2
 
-    read = await db_async_client.post(f"{_BASE}/{job_failed.id}/read", headers=recipient.headers)
+    read = await db_async_client.post(f"{_BASE}/{in_workspace.id}/read", headers=recipient.headers)
     assert read.json()["read_at"] is not None
     assert await _unread(db_async_client, recipient) == 1
 
@@ -54,7 +54,7 @@ async def test_recipient_reads_marks_and_archives_their_inbox(
     assert await _unread(db_async_client, recipient) == 0
 
     archived = await db_async_client.post(
-        f"{_BASE}/{job_failed.id}/archive", headers=recipient.headers
+        f"{_BASE}/{in_workspace.id}/archive", headers=recipient.headers
     )
     assert archived.status_code == 200
     listed = await db_async_client.get(f"{_BASE}/", headers=recipient.headers)
@@ -111,8 +111,8 @@ async def _unread(client: AsyncClient, actor: RouteActor) -> int:
 
 def _notification(*, recipient: User, workspace_id: UUID | None) -> Notification:
     return Notification(
-        notification_type="job_failed",
-        title="Background job failed",
+        notification_type="kb_folder_import_finished",
+        title="Folder import stopped",
         body="The file couldn't be read.",
         payload={},
         actions=[],

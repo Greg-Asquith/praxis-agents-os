@@ -152,8 +152,8 @@ returns `404` from the browse route.
 ### SharePoint and OneDrive files
 
 `integrations/sharepoint/knowledge_source.py` binds to `sharepoint_drive`
-resources and uses the plan 199 Graph operations through the connection's
-personal grant. The drive item ID is the `external_id`, and the drive is the
+resources and uses the SharePoint file operations in
+`integrations/sharepoint/operations/` through the connection's personal grant. The drive item ID is the `external_id`, and the drive is the
 bound resource.
 
 - **Source parsing.** A reference is `{"drive_id", "item_id"}`. A pasted
@@ -245,8 +245,7 @@ and the counts `imported`, `already_imported`, `not_supported`, and
 bound. A walk that stops early sets `stop_reason`: `write_access`,
 `access_lost`, or `disconnected`. Documents created before the stop are
 kept. A job that fails for another reason, such as a timeout, sends the same
-notification with `stop_reason` set to `failed`, alongside the generic
-failed-job notification.
+notification with `stop_reason` set to `failed`.
 
 ### Source version
 

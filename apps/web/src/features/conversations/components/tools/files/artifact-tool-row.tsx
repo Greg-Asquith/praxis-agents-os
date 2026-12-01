@@ -21,7 +21,6 @@ import { ToolResultCard } from "@/components/tool-ui/result-card"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { createArtifactViewUrl } from "@/features/artifacts/api/create-view-url"
 import { artifactQueryOptions } from "@/features/artifacts/api/get-artifact"
 import { artifactVersionContentQueryOptions } from "@/features/artifacts/api/get-artifact-version-content"
@@ -150,6 +149,7 @@ function ArtifactSummaryItem({ artifact }: { artifact: ArtifactToolSummary }) {
 }
 
 function ArtifactReadRow({ activity, defaultOpen }: ArtifactToolRowProps) {
+  const [showSource, setShowSource] = useState(false)
   const result = artifactReadToolResult(activity.result)
   if (!result) {
     return null
@@ -185,14 +185,16 @@ function ArtifactReadRow({ activity, defaultOpen }: ArtifactToolRowProps) {
             Showing the first part of this artifact. Open it to view the complete version.
           </p>
         ) : null}
-        <Tabs className="min-w-0 gap-2" defaultValue="rendered">
-          <TabsList aria-label="Artifact content view" className="self-start" variant="micro">
-            <TabsTrigger value="rendered">Rendered</TabsTrigger>
-            <TabsTrigger value="raw">Raw</TabsTrigger>
-          </TabsList>
-          <TabsContent value="rendered">
-            {result.content === null ? (
-              <ArtifactBinaryContent />
+        {result.content === null ? (
+          <ArtifactBinaryContent />
+        ) : (
+          <>
+            {showSource ? (
+              <div className="border-border overflow-hidden rounded-lg border">
+                <pre className="max-h-96 min-w-0 overflow-auto px-3 py-2 font-mono text-xs leading-5 wrap-break-word whitespace-pre-wrap">
+                  {result.content}
+                </pre>
+              </div>
             ) : (
               <ArtifactPreviewFrame
                 artifactType={result.artifact_type}
@@ -206,19 +208,19 @@ function ArtifactReadRow({ activity, defaultOpen }: ArtifactToolRowProps) {
                 versionId={`${result.id}:${String(result.revision_number)}`}
               />
             )}
-          </TabsContent>
-          <TabsContent value="raw">
-            {result.content === null ? (
-              <ArtifactBinaryContent />
-            ) : (
-              <div className="border-border overflow-hidden rounded-lg border">
-                <pre className="max-h-96 min-w-0 overflow-auto px-3 py-2 font-mono text-xs leading-5 wrap-break-word whitespace-pre-wrap">
-                  {result.content}
-                </pre>
-              </div>
-            )}
-          </TabsContent>
-        </Tabs>
+            <Button
+              className="-ml-2 self-start justify-self-start"
+              onClick={() => {
+                setShowSource(!showSource)
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {showSource ? "Show Preview" : "Show Source"}
+            </Button>
+          </>
+        )}
       </div>
     </ToolResultCard>
   )

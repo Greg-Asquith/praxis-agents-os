@@ -11,9 +11,9 @@ import type { AppNotification } from "@/features/notifications/types"
 function notification(overrides: Partial<AppNotification>): AppNotification {
   return {
     id: "notification-1",
-    notification_type: "job_failed",
-    source: "jobs",
-    title: "Background job failed",
+    notification_type: "kb_folder_import_finished",
+    source: "knowledge_base",
+    title: "Folder import finished",
     body: null,
     payload: {},
     actions: [],

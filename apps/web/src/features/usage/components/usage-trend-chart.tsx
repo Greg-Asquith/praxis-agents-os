@@ -11,7 +11,7 @@ import {
   YAxis,
 } from "recharts"
 
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { FilterMenu } from "@/components/ui/filter-menu"
 import type { DailyUsagePoint } from "@/features/usage/types"
 import { formatTokenCount, formatUsd } from "@/features/usage/format"
 
@@ -37,17 +37,16 @@ export function UsageTrendChart({ daily }: { daily: DailyUsagePoint[] }) {
           </h3>
           <p className="text-muted-foreground mt-1 text-xs">Timezone: UTC</p>
         </div>
-        <Tabs
+        <FilterMenu
+          ariaLabel="What the chart measures"
+          label="Showing"
+          onChange={setMetric}
+          options={[
+            { value: "cost", label: "Cost" },
+            { value: "tokens", label: "Tokens" },
+          ]}
           value={metric}
-          onValueChange={(value) => {
-            setMetric(value as Metric)
-          }}
-        >
-          <TabsList variant="micro">
-            <TabsTrigger value="cost">Cost</TabsTrigger>
-            <TabsTrigger value="tokens">Tokens</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        />
       </div>
       <div className="h-64 w-full" data-testid="usage-trend-chart">
         <ResponsiveContainer width="100%" height="100%">

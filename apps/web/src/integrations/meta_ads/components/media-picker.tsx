@@ -19,8 +19,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { FilterMenu } from "@/components/ui/filter-menu"
 import { Input } from "@/components/ui/input"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { MediaFrame } from "@/integrations/meta_ads/components/media-frame"
 import {
   type MediaValue,
@@ -65,6 +65,7 @@ export function MediaPicker({
   triggerLabel?: string
 }) {
   const [open, setOpen] = useState(false)
+  const [source, setSource] = useState<Source>("library")
   const choose = (value: MediaValue) => {
     onChoose(value)
     setOpen(false)
@@ -91,29 +92,27 @@ export function MediaPicker({
           </DialogHeader>
           {open ? (
             images ? (
-              <Tabs className="min-h-0" defaultValue="library">
-                <TabsList aria-label="Where the media comes from" className="w-full">
-                  <TabsTrigger value="library">Ad Account Library</TabsTrigger>
-                  <TabsTrigger value="files">Workspace Files</TabsTrigger>
-                </TabsList>
-                <TabsContent className="min-h-0" value="library">
-                  <ChoiceGrid
-                    accept={accept}
-                    excluded={excluded}
-                    onChoose={choose}
-                    source="library"
-                  />
-                </TabsContent>
-                <TabsContent className="grid min-h-0 gap-3" value="files">
-                  <UploadImage onChoose={choose} />
-                  <ChoiceGrid
-                    accept={accept}
-                    excluded={excluded}
-                    onChoose={choose}
-                    source="files"
-                  />
-                </TabsContent>
-              </Tabs>
+              <div className="grid min-h-0 content-start gap-3">
+                <FilterMenu
+                  ariaLabel="Where the media comes from"
+                  className="justify-self-start"
+                  label="From"
+                  onChange={setSource}
+                  options={[
+                    { value: "library", label: "Ad Account Library" },
+                    { value: "files", label: "Workspace Files" },
+                  ]}
+                  value={source}
+                />
+                {source === "files" ? <UploadImage onChoose={choose} /> : null}
+                <ChoiceGrid
+                  accept={accept}
+                  excluded={excluded}
+                  key={source}
+                  onChoose={choose}
+                  source={source}
+                />
+              </div>
             ) : (
               <ChoiceGrid accept={accept} excluded={excluded} onChoose={choose} source="library" />
             )

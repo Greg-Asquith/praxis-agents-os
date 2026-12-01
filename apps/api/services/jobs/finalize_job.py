@@ -23,7 +23,6 @@ from services.jobs.utils import (
     retry_backoff,
     sanitize_error_message,
 )
-from services.notifications import create_notification
 
 logger = logging.getLogger(__name__)
 
@@ -102,17 +101,6 @@ async def finalize_job_failure(
 
     if terminal:
         await _run_final_failure_hook(db, job)
-        if job.initiated_by_user_id is not None:
-            await create_notification(
-                db,
-                notification_type="job_failed",
-                title="Background job failed",
-                body=error_message,
-                payload={"job_id": str(job.id), "kind": job.kind, "error_code": error_code},
-                recipient_user_id=str(job.initiated_by_user_id),
-                workspace_id=str(job.workspace_id) if job.workspace_id else None,
-                source="jobs",
-            )
         await db.flush()
         return True
     return False

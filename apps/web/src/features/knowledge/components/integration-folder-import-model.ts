@@ -4,7 +4,7 @@ import type { KbRunningContainerImport } from "@/features/knowledge/types"
 import type { AppNotification } from "@/features/notifications/types"
 import { isNonEmptyString, isRecord } from "@/lib/guards"
 
-// Any notification about the job ends the wait, including the generic one for a failed job.
+// Any notification that names the job ends the wait.
 export function finishedContainerImportJobIds(
   running: readonly KbRunningContainerImport[],
   notifications: readonly AppNotification[]

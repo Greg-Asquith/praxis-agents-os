@@ -6,9 +6,9 @@ import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 
 import { DebouncedSearchInput } from "@/components/forms/debounced-search-input"
+import { ScopeFilterMenu } from "@/components/forms/scope-filter-menu"
 import { PageHeader } from "@/components/shell/page-header"
 import { PaginationControls } from "@/components/ui/pagination-controls"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { currentUserQueryOptions } from "@/features/auth/api/get-current-user"
 import { documentsQueryOptions } from "@/features/knowledge/api/list-documents"
 import { platformDocumentsQueryOptions } from "@/features/knowledge/api/platform-list-documents"
@@ -80,10 +80,10 @@ export function KnowledgeRoute() {
             value={query}
           />
         )}
-        <Tabs
-          value={scope}
-          onValueChange={(value: unknown) => {
-            if (value !== "all" && value !== "workspace" && value !== "platform") return
+        <ScopeFilterMenu
+          ariaLabel="Which knowledge to show"
+          disabled={isChangingView}
+          onChange={(value) => {
             startTransition(() => {
               void navigate({
                 to: "/knowledge",
@@ -94,15 +94,9 @@ export function KnowledgeRoute() {
               })
             })
           }}
-        >
-          <TabsList aria-label="Which knowledge to show">
-            <TabsTrigger value="all">All</TabsTrigger>
-            <TabsTrigger className="max-w-48" value="workspace">
-              <span className="truncate">{workspace.name}</span>
-            </TabsTrigger>
-            <TabsTrigger value="platform">Shared</TabsTrigger>
-          </TabsList>
-        </Tabs>
+          value={scope}
+          workspaceName={workspace.name}
+        />
       </div>
       {scope === "platform" ? (
         <p className="text-muted-foreground max-w-xl text-sm">

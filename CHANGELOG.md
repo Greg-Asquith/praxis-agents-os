@@ -12,6 +12,18 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Import SharePoint and OneDrive for work files into the Knowledge Base. In
+  **Import from SharePoint**, browse a connected library's folders, search
+  it, or paste a file link, then preview the text and import. Each document
+  is private by default and stays up to date, and a refresh of an unchanged
+  file downloads nothing. **Import Folder** adds every supported file in a
+  folder as its own document, with **Include Subfolders** as an option, and
+  a notification reports what was added. One import adds up to
+  `KB_FOLDER_IMPORT_MAX_FILES` documents (default 200); importing the folder
+  again adds the rest and skips files that are already there. Notion imports
+  use the same dialog, with one **Search or paste a link** field in place of
+  tabs, and the URL, upload, and written-document dialogs have a simpler
+  layout.
 - Agents read the web on any deployment, with no second AI provider and no
   model cost. `fetch_url` returns a page as Markdown, text, or HTML, and
   reads PDF and Office files; `check_urls` checks the status, redirects, and
@@ -645,6 +657,12 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Boxed, pill-style tabs are gone. List filters on Knowledge Base, Files,
+  Artifacts, Conversations, Home, and AI Usage are one quiet menu that names
+  the current choice, such as **Showing All**. Previews open with a single
+  **Edit**, **Preview**, or **Show Source** button. The Google Ads location
+  pickers show search first, with **Paste a List** and **Distance Around a
+  Place** as links under it. Underlined page tabs are unchanged.
 - **AI Usage** estimates price each request by its prompt size and serving
   region. A request over a model's long-context threshold (100,000 input
   tokens for Claude Haiku 5.5, 272,000 for GPT-5.4 to GPT-6.2 apart from
@@ -787,6 +805,10 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Removed
 
+- The generic **Background job failed** notification. It carried a raw
+  error and didn't say what had failed. A failure is reported where the work
+  shows, such as a File or Knowledge Base document's status, or by a
+  notification that names the work, such as **Folder import stopped**.
 - `MEMORY_CORE_MAX_PER_SCOPE`, `MEMORY_CORE_MAX_CHARS`,
   `MEMORY_CORE_CHAR_BUDGET`, and `MEMORY_CORE_LINE_MAX_CHARS`, with the core
   memory kind. Remove them from deployment env files.
@@ -884,6 +906,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- The web app's development tooling resolves `cross-spawn` 7.1.2 (was
+  7.0.6), which fixes CVE-2026-137199. The package isn't in the production
+  bundle, and the flaw affects Windows only.
 - The media renderer builds ffmpeg 9.0.3 (was 9.0.2), which fixes
   CVE-2026-135709, CVE-2026-135712, CVE-2026-135724, CVE-2026-135735, and
   CVE-2026-135739. None was reachable through the renderer's operations.

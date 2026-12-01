@@ -6,7 +6,6 @@ import type { ToolApprovalDecisionControls } from "@/components/tool-ui/approval
 import type { EditedValue } from "@/components/tool-ui/edited-values"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { EntityChoice } from "@/features/tools/types"
 import { ChangeBanner } from "@/integrations/ads/components/change-banner"
 import {
@@ -22,6 +21,7 @@ import { KeywordPaste } from "@/integrations/ads/components/keyword-paste"
 import { MoneyField } from "@/integrations/ads/components/money-field"
 import { SettingLine, SettingRow, SettingRows } from "@/integrations/ads/components/setting-rows"
 import { StatusChoice } from "@/integrations/ads/components/status-choice"
+import { EntryModeLinks } from "@/integrations/google_ads/components/entry-mode-links"
 import { AssetGroupsEditor } from "@/integrations/google_ads/components/asset-groups-editor"
 import { CheckChanges } from "@/integrations/google_ads/components/check-changes"
 import { LocationPaste } from "@/integrations/google_ads/components/location-paste"
@@ -659,6 +659,7 @@ function LocationFields({
 }) {
   const { campaign } = args
   const [field, setField] = useState<LocationField>("locations")
+  const [mode, setMode] = useState<"search" | "paste">("search")
   const taken = new Set(
     [...campaign.locations, ...campaign.excludedLocations].map((item) => item.key)
   )
@@ -694,24 +695,19 @@ function LocationFields({
           remove("excludedLocations", key)
         }}
       />
-      <Tabs className="min-w-0 rounded-lg border p-3" defaultValue="search">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList>
-            <TabsTrigger value="search">Search</TabsTrigger>
-            <TabsTrigger value="paste">Paste a List</TabsTrigger>
-          </TabsList>
-          <SegmentedChoice
-            ariaLabel="What to do with this location"
-            disabled={disabled}
-            onChange={setField}
-            options={[
-              { label: "Show Ads", value: "locations" },
-              { label: "Don't Show Ads", value: "excludedLocations" },
-            ]}
-            value={field}
-          />
-        </div>
-        <TabsContent className="pt-3" value="search">
+      <div className="grid min-w-0 gap-3 rounded-lg border p-3">
+        <SegmentedChoice
+          ariaLabel="What to do with this location"
+          className="justify-self-start"
+          disabled={disabled}
+          onChange={setField}
+          options={[
+            { label: "Show Ads", value: "locations" },
+            { label: "Don't Show Ads", value: "excludedLocations" },
+          ]}
+          value={field}
+        />
+        {mode === "search" ? (
           <EntitySearch
             disabled={disabled}
             entityKind="google_ads_location"
@@ -725,16 +721,24 @@ function LocationFields({
             searchRequired
             toolName={TOOL_NAME}
           />
-        </TabsContent>
-        <TabsContent className="pt-3" value="paste">
+        ) : (
           <LocationPaste
             disabled={disabled}
             fieldKey="campaign"
             onFound={add}
             toolName={TOOL_NAME}
           />
-        </TabsContent>
-      </Tabs>
+        )}
+        <EntryModeLinks
+          disabled={disabled}
+          mode={mode}
+          modes={[
+            { value: "search", label: "Search for a Location" },
+            { value: "paste", label: "Paste a List" },
+          ]}
+          onChange={setMode}
+        />
+      </div>
       <div className="grid gap-1.5">
         <p className="text-sm font-medium">Who Counts</p>
         <ChoiceCards

@@ -5,8 +5,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
 
 import { DebouncedSearchInput } from "@/components/forms/debounced-search-input"
+import { ScopeFilterMenu, type ContentScopeFilter } from "@/components/forms/scope-filter-menu"
 import { PageHeader } from "@/components/shell/page-header"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { artifactsQueryOptions } from "@/features/artifacts/api/list-artifacts"
 import { platformArtifactsQueryOptions } from "@/features/artifacts/api/platform-list-artifacts"
 import { ArtifactsTable, type ArtifactRow } from "@/features/artifacts/components/artifacts-table"
@@ -81,8 +81,7 @@ export function ArtifactsRoute() {
     })
   }
 
-  function updateScope(value: unknown) {
-    if (value !== "all" && value !== "workspace" && value !== "platform") return
+  function updateScope(value: ContentScopeFilter) {
     navigateTo({ ...search, page: undefined, scope: value === "all" ? undefined : value })
   }
 
@@ -104,15 +103,13 @@ export function ArtifactsRoute() {
             value={query}
           />
         )}
-        <Tabs onValueChange={updateScope} value={scope}>
-          <TabsList aria-label="Which artifacts to show">
-            <TabsTrigger value="all">All</TabsTrigger>
-            <TabsTrigger className="max-w-48" value="workspace">
-              <span className="truncate">{workspace.name}</span>
-            </TabsTrigger>
-            <TabsTrigger value="platform">Shared</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <ScopeFilterMenu
+          ariaLabel="Which artifacts to show"
+          disabled={isChangingView}
+          onChange={updateScope}
+          value={scope}
+          workspaceName={workspace.name}
+        />
       </div>
       {scope === "platform" ? (
         <p className="text-muted-foreground max-w-xl text-sm">
