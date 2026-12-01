@@ -15,7 +15,7 @@ from services.files.create_file_with_revision import create_file_with_revision
 from services.files.revision_actor import FileRevisionActor
 from services.files.utils import file_revision_ref
 from services.storage.factory import get_storage_provider
-from tests.support.office_documents import PNG_PIXEL, sales_workbook
+from tests.support.office_documents import PNG_PIXEL, sales_workbook, titled_workbook
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -68,6 +68,44 @@ if cells["D2"]["value"] != total:
     "formula_calculated": cells["D3"]["calculated"],
     "revision_number": saved["revision_number"],
 }}
+"""
+
+_HEADER_SCRIPT = """
+reference = {reference!r}
+outline = await read_workbook(file_id=reference, sheet="Sales")
+header_row = None
+for row in outline["rows"]:
+    first = row["cells"][0]["value"]
+    if isinstance(first, dict) and first["content"] == "Region":
+        header_row = row["row"]
+        break
+if header_row is None:
+    raise ValueError("No Region header")
+totals = {{}}
+offset = 0
+revision = None
+while True:
+    page = await read_table(
+        file_id=reference, sheet="Sales", header_row=header_row, offset=offset, limit=10
+    )
+    if revision is None:
+        revision = page["revision_id"]
+    if page["revision_id"] != revision:
+        raise ValueError("The workbook changed while paging")
+    for row in page["rows"]:
+        region = row["Region"]["content"].strip().lower()
+        if region == "total":
+            continue
+        amount = row["Amount"]
+        if isinstance(amount, dict):
+            amount = float(amount["content"])
+        month = int(row["Date"][5:7])
+        key = region + "-" + str(month)
+        totals[key] = totals.get(key, 0) + amount
+    if "next_offset" not in page:
+        break
+    offset = page["next_offset"]
+{{"header_row": header_row, "data_start_row": page["data_start_row"], "totals": totals}}
 """
 
 
@@ -244,3 +282,52 @@ total
 
     # The rows hold no text, but the read still marks the script as untrusted.
     assert result.run.status == "awaiting_approval"
+
+
+async def test_script_reads_a_table_below_a_title_from_its_header_row(
+    db_session_factory, local_storage
+):
+    rows = 45
+    context = await build_scenario_agent(db_session_factory)
+    async with db_session_factory() as db:
+        await set_session_tenant_context(
+            db, workspace_id=context.workspace_id, user_id=context.user_id
+        )
+        saved = await create_file_with_revision(
+            db,
+            workspace=await db.get(Workspace, context.workspace_id),
+            name="regional_sales.xlsx",
+            content=titled_workbook(rows=rows),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            extension=".xlsx",
+            actor=FileRevisionActor(user_id=context.user_id),
+        )
+        await db.commit()
+    reference = {"entity_id": str(saved.file.id), "label": saved.file.name}
+    script = _HEADER_SCRIPT.format(reference=reference)
+
+    result = await run_scenario(
+        db_session_factory,
+        context,
+        model=scripted_model(
+            turns=[
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": script}, "totals"),)),
+                "Totals are by region and month.",
+            ]
+        ),
+    )
+
+    # Regions cycle North, South, North; day 31 onwards falls in February.
+    expected: dict[str, float] = {}
+    for index in range(rows):
+        region = "south" if index % 3 == 1 else "north"
+        key = f"{region}-{1 if index < 31 else 2}"
+        expected[key] = expected.get(key, 0) + index + 1
+    assert result.run.status == "completed"
+    [returned] = result.tool_returns(RUN_CODE_TOOL_NAME)
+    assert json.loads(returned["content"]["content"]) == {
+        "header_row": 3,
+        "data_start_row": 4,
+        "totals": expected,
+    }
+    assert len([row for row in result.audit_rows if row.tool_name == "read_table"]) == 5

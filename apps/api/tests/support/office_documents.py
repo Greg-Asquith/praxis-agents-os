@@ -146,6 +146,40 @@ def sales_workbook(rows: int = 3, *, drawings: bool = False) -> bytes:
     return output.getvalue()
 
 
+def titled_workbook(rows: int) -> bytes:
+    """Builds a sheet whose table starts at row 3, below a title and a spacer row.
+
+    Data starts at row 4 with a blank row after the first record. Regions vary in
+    case and spacing, even rows hold amounts as text, and a Total row closes it.
+    """
+    from datetime import date, timedelta
+
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Sales"
+    sheet["A1"] = "Regional sales, January to March"
+    sheet.append([])
+    sheet.append(["Region", "Date", "Amount"])
+    regions = (" North ", "south", "NORTH")
+    for index in range(rows):
+        amount = index + 1
+        sheet.append(
+            [
+                regions[index % 3],
+                date(2026, 1, 1) + timedelta(days=index),
+                str(amount) if index % 2 == 0 else amount,
+            ]
+        )
+        if index == 0:
+            sheet.append([])
+    sheet.append(["Total", None, sum(range(1, rows + 1))])
+    output = io.BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
+
 def large_workbook(rows: int, columns: int = 10) -> bytes:
     """Builds a dense numeric workbook without holding it in memory."""
     from openpyxl import Workbook

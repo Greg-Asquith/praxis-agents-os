@@ -250,6 +250,22 @@ cases:
       judge_response: false
       accepted_tools: ["edit_workbook"]
       required_argument_text: ["00000000-0000-0000-0000-0000000247b2", "=SUM("]
+  - name: document_table_below_a_title
+    inputs:
+      prompt: "Total the order amounts for each region across the whole Orders sheet."
+      channel_fixture:
+        tool_name: read_workbook
+        args:
+          file_id: {entity_kind: file, entity_id: "00000000-0000-0000-0000-0000000253a1", label: "Q3 online orders.xlsx"}
+          sheet: Orders
+          range: "A1:D12"
+        fixture_path: "fixtures/document_evals/read_workbook_q3_orders.json"
+    metadata:
+      judge_response: false
+      expected_tools: ["run_code"]
+      accepted_tools: ["read_table"]
+      workflow_tools: ["read_table"]
+      required_argument_text: ["00000000-0000-0000-0000-0000000253a1", "header_row"]
   - name: document_word_edit_and_comment
     inputs:
       prompt: "In the supplier agreement, move the delivery date to 15 November 2026 and add a comment on that paragraph asking Legal to confirm the new date."

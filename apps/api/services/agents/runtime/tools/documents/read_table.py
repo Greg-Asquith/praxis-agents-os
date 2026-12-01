@@ -41,8 +41,11 @@ _TABLE_EXTENSIONS = {".csv": "csv", ".tsv": "tsv", ".json": "json"}
         "Returns columns, rows as dictionaries, and total_rows. Numbers stay numbers; text "
         "comes back as untrusted-content nodes. A workbook formula Excel never calculated "
         "comes back as None and its cell is listed in uncalculated_cells; don't treat it as "
-        "zero. When next_offset is present, call again with offset set to it. Inside "
-        "run_code, page through every row and compute totals there, never from a preview."
+        "zero. When a sheet's table starts below a title or notes, pass header_row: the "
+        "absolute row number read_workbook showed for the column names. Workbook reads return "
+        "header_row and data_start_row. When next_offset is present, call again with offset "
+        "set to it. Inside run_code, page through every row and compute totals there, never "
+        "from a preview."
     ),
     effect=TOOL_EFFECT_READ,
     takes_ctx=True,
@@ -57,6 +60,7 @@ _TABLE_EXTENSIONS = {".csv": "csv", ".tsv": "tsv", ".json": "json"}
         arg_fields=(
             FILE_ARG_FIELD,
             ToolFieldPresentation(key="sheet", label="Sheet", secondary=True),
+            ToolFieldPresentation(key="header_row", label="Header Row", secondary=True),
             ToolFieldPresentation(key="list_name", label="List", secondary=True),
         ),
     ),
@@ -70,7 +74,21 @@ async def read_table(
     range: Annotated[
         str | None,
         Field(
-            max_length=40, description="Workbook cells in A1 notation; the first row is the header."
+            max_length=40,
+            description=(
+                "Workbook cells in A1 notation. Its first non-empty row is the header unless "
+                "header_row is given."
+            ),
+        ),
+    ] = None,
+    header_row: Annotated[
+        int | None,
+        Field(
+            ge=1,
+            description=(
+                "Workbook only: the absolute row number holding the column names. Rows above "
+                "it are skipped."
+            ),
         ),
     ] = None,
     list_name: Annotated[
@@ -88,7 +106,15 @@ async def read_table(
     file, revision, document_format, data = await load_file(
         ctx, internal_entity_id(file_id), _table_format
     )
-    args = read_args(file, revision, sheet=sheet, range=range, offset=offset, limit=limit)
+    args = read_args(
+        file,
+        revision,
+        sheet=sheet,
+        range=range,
+        header_row=header_row,
+        offset=offset,
+        limit=limit,
+    )
     if document_format == "json":
         args |= {"list_name": list_name, "retained": _is_retained_result(file, revision)}
     result = await run_worker("read_table", document_format=document_format, data=data, args=args)

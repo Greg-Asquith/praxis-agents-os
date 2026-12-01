@@ -10,6 +10,8 @@ tools add:
   default layouts, with one title slide.
 - `read_workbook_regional_sales.json`: a Sales sheet of six regions by
   quarter, with no totals.
+- `read_workbook_q3_orders.json`: rows 1 to 12 of a 380-order sheet whose
+  header sits on row 4, below a title and a source note.
 - `read_word_document_supplier_agreement.json`: a short agreement with a
   delivery date paragraph.
 

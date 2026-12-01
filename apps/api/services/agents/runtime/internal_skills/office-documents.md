@@ -91,6 +91,25 @@ call is enough.
   calculated.
 - `read_table` returns a formula Excel never calculated as `None` and lists it
   in `uncalculated_cells`. Don't treat it as zero.
+- When a table starts below a title or notes, find its header row in
+  `read_workbook` and pass that row number as `header_row` to `read_table`.
+  Text cells come back as nodes, so read their `content`; dates come back as
+  ISO text, such as `2026-07-01T00:00:00`. Skip totals rows yourself:
+
+  ```python
+  offset = 0
+  while True:
+      page = await read_table(file_id=file, sheet="Orders", header_row=4, offset=offset)
+      for row in page["rows"]:
+          region = row["Region"]["content"].strip()
+          if region == "Total":
+              continue
+          month = int(row["Order date"][5:7])
+          ...
+      if "next_offset" not in page:
+          break
+      offset = page["next_offset"]
+  ```
 - Use `append_rows` to add rows. Rows and columns can't be inserted or
   deleted in the middle of a sheet.
 - `edit_workbook` keeps column, bar, line, pie, and area charts and PNG and

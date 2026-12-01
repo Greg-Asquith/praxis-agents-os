@@ -86,8 +86,9 @@ def read_workbook(
 
 
 def read_sheet_table(formulas: Any, values: Any, args: dict[str, Any]) -> dict[str, Any]:
-    """Returns rows of a sheet as dictionaries keyed by its first non-empty row.
+    """Returns rows of a sheet as dictionaries keyed by its header row.
 
+    The header is `header_row` when given, otherwise the first non-empty row.
     Formulas without a saved value come back as None and are listed by cell.
     """
     page = ReadPage(args)
@@ -95,6 +96,7 @@ def read_sheet_table(formulas: Any, values: Any, args: dict[str, Any]) -> dict[s
     min_col, min_row, max_col, max_row = _bounds(
         formulas[sheet_name], values[sheet_name], args.get("range")
     )
+    header = _header_row(args, min_row, max_row)
     offset = int(args.get("offset") or 0)
     limit = min(int(args.get("limit") or DEFAULT_TABLE_ROWS), MAX_TABLE_ROWS)
     columns: list[str] | None = None
@@ -102,19 +104,24 @@ def read_sheet_table(formulas: Any, values: Any, args: dict[str, Any]) -> dict[s
     uncalculated: list[str] = []
     total = 0
     next_offset = None
+    start = header or min_row
     source = zip(
-        _rows(formulas[sheet_name], min_row, min_col, max_row, max_col),
-        _rows(values[sheet_name], min_row, min_col, max_row, max_col),
+        _rows(formulas[sheet_name], start, min_col, max_row, max_col),
+        _rows(values[sheet_name], start, min_col, max_row, max_col),
         strict=True,
     )
-    for number, (formula_row, value_row) in enumerate(source, start=min_row):
+    for number, (formula_row, value_row) in enumerate(source, start=start):
         row_values = [
             _table_value(formula, value)
             for formula, value in zip(formula_row, value_row, strict=True)
         ]
-        if all(value is None and not formula for value, formula in row_values):
+        empty = all(value is None and not formula for value, formula in row_values)
+        if empty:
+            if columns is None and header is not None:
+                raise _empty_header(header)
             continue
         if columns is None:
+            header = number
             columns = column_names(_trim_trailing_empty(value for value, _ in row_values))
             page.reserve(
                 columns, too_large="The sheet has more columns than one read page can hold."
@@ -141,7 +148,36 @@ def read_sheet_table(formulas: Any, values: Any, args: dict[str, Any]) -> dict[s
             for position, (value, formula) in enumerate(row_values)
             if formula and value is None
         )
-    return _table_result(sheet_name, columns or [], rows, total, offset, next_offset, uncalculated)
+    if columns is None and header is not None:
+        raise _empty_header(header)
+    result = _table_result(
+        sheet_name, columns or [], rows, total, offset, next_offset, uncalculated
+    )
+    if columns is not None:
+        result |= {"header_row": header, "data_start_row": header + 1}
+    return result
+
+
+def _header_row(args: dict[str, Any], min_row: int, max_row: int | None) -> int | None:
+    """Returns the requested absolute header row, refusing one outside the read range."""
+    if args.get("header_row") is None:
+        return None
+    header = int(args["header_row"])
+    first, last = (min_row, max_row or MAX_ROWS) if args.get("range") else (1, MAX_ROWS)
+    if not first <= header <= last:
+        where = f"range {name(args['range'])}" if args.get("range") else "the sheet"
+        raise DocumentRequestError(
+            f"Header row {header} is outside {where}. Pass a row from {first} to {last}, "
+            "or widen the range to include it."
+        )
+    return header
+
+
+def _empty_header(header: int) -> DocumentRequestError:
+    return DocumentRequestError(
+        f"Row {header} is empty, so it has no column names. Call read_workbook to find the "
+        "row that holds them and pass its number as header_row."
+    )
 
 
 def _table_value(formula_cell: Any, value_cell: Any) -> tuple[Any, bool]:

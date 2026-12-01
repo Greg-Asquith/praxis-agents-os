@@ -21,7 +21,7 @@ Code Mode script. The tools are as follows:
 | `read_presentation(file_id, slides?)` | Slide size and per slide: id, layout, background images, shapes (id, name, kind, placeholder, position in points, paragraphs, table cells, chart series with x values and bubble sizes where present, image references), and notes. The first page, without `slides`, adds layouts with their placeholders and external links |
 | `read_workbook(file_id, sheet?, range?, cursor?)` | The non-empty cells of one sheet with value, formula, number format, and `calculated`. The first page, without `cursor`, adds the sheet list, external links, and the chosen sheet's outline: dimensions, tables, merged ranges, freeze panes, charts, and image references |
 | `read_word_document(file_id, start?, limit?)` | Body blocks in order: paragraphs (index, style, directly set list level, text, spans, image references), tables, and content controls, each with image references. The first page, without `start`, adds paragraph styles, headers and footers per section and variant, comments, and external links. Every page says whether tracked changes exist in any story |
-| `read_table(file_id, sheet?, range?, list_name?, offset?, limit?)` | Columns, rows as dictionaries, and `total_rows`, from an `.xlsx` sheet, a UTF-8 CSV or TSV file, or a saved tool result. Workbook formulas with no saved value come back as `None` and are named in `uncalculated_cells` |
+| `read_table(file_id, sheet?, range?, header_row?, list_name?, offset?, limit?)` | Columns, rows as dictionaries, and `total_rows`, from an `.xlsx` sheet, a UTF-8 CSV or TSV file, or a saved tool result. Workbook reads also return `header_row` and `data_start_row`. Workbook formulas with no saved value come back as `None` and are named in `uncalculated_cells` |
 | `view_document_image(file_id, image_ref)` | One embedded image as image content, for models that support vision |
 
 `read_document` is the Knowledge Base tool, so the Word reader is
@@ -71,6 +71,14 @@ the styles before streaming, so a string-heavy workbook can reach the worker
 memory limit during a read. That fails closed like any other worker memory
 error. `read_table` keeps counting rows after a page fills, to report
 `total_rows`, and each page starts from the top of the sheet again.
+
+A sheet's header is its first non-empty row unless `header_row` names one.
+`header_row` is an absolute worksheet row, so a script can pass the row number
+`read_workbook` showed, and it must lie inside `range` when both are given.
+Rows above it are skipped, `offset` counts non-empty data rows after it, and
+an empty header row is refused. CSV, TSV, and saved results refuse
+`header_row` rather than ignore it. Totals rows and the end of a table aren't
+inferred; the script skips them.
 Read-only worksheets don't load sheet metadata, so the worker streams the
 chosen sheet part, cuts out `sheetData`, and parses what's left with
 `defusedxml`, along with the relationship, table, and drawing parts.

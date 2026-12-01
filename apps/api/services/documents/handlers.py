@@ -69,6 +69,11 @@ def read_table(
     document_format: str, args: dict[str, Any], data: bytes, limits: PackageLimits
 ) -> HandlerResult:
     """Returns rows of a workbook sheet, delimited text, or a JSON list as dictionaries."""
+    if args.get("header_row") is not None and document_format != "xlsx":
+        raise DocumentRequestError(
+            "header_row works only for .xlsx sheets. A CSV or TSV file's header is always its "
+            "first row, and a saved result's rows are already keyed; omit header_row."
+        )
     if document_format in _DELIMITERS:
         return read_delimited_table(data, delimiter=_DELIMITERS[document_format], args=args), None
     if document_format == "json":

@@ -26,6 +26,7 @@ from tests.support.office_documents import (
     rich_document,
     rich_presentation,
     sales_workbook,
+    titled_workbook,
 )
 
 _MIB = 1024 * 1024
@@ -160,6 +161,61 @@ async def test_workbook_table_pages_by_offset_and_counts_every_row(
     assert [row["Amount"] for row in page["rows"]] == [11, 12, 13, 14, 15]
     assert page["total_rows"] == 30
     assert page["next_offset"] == 15
+    assert (page["header_row"], page["data_start_row"]) == (1, 2)
+
+
+async def test_workbook_table_from_a_header_row_rebuilds_every_row_once_across_pages(
+    pool: DocumentWorkerPool,
+) -> None:
+    data = titled_workbook(rows=25)
+    pages, offset = [], 0
+    while offset is not None:
+        page = (
+            await pool.run(
+                "read_table",
+                document_format="xlsx",
+                data=data,
+                args=_args(header_row=3, offset=offset, limit=7),
+            )
+        ).value
+        pages.append(page)
+        offset = page.get("next_offset")
+
+    rows = [row for page in pages for row in page["rows"]]
+    assert pages[0]["columns"] == ["Region", "Date", "Amount"]
+    assert (pages[0]["header_row"], pages[0]["data_start_row"]) == (3, 4)
+    assert len(pages) == 4
+    assert all(page["total_rows"] == 26 for page in pages)
+    assert [row["Date"] for row in rows[:2]] == ["2026-01-01T00:00:00", "2026-01-02T00:00:00"]
+    amounts = [row["Amount"] for row in rows[:-1]]
+    assert [
+        _content(value) if index % 2 == 0 else value for index, value in enumerate(amounts)
+    ] == [str(number) if number % 2 else number for number in range(1, 26)]
+    assert _content(rows[-1]["Region"]) == "Total"
+    assert rows[-1]["Amount"] == sum(range(1, 26))
+
+
+async def test_workbook_table_refuses_a_header_row_outside_the_range_or_empty(
+    pool: DocumentWorkerPool,
+) -> None:
+    data = titled_workbook(rows=3)
+
+    with pytest.raises(HostRequestError, match="outside range A3:C10"):
+        await pool.run(
+            "read_table",
+            document_format="xlsx",
+            data=data,
+            args=_args(range="A3:C10", header_row=2),
+        )
+    with pytest.raises(HostRequestError, match="Row 2 is empty"):
+        await pool.run("read_table", document_format="xlsx", data=data, args=_args(header_row=2))
+
+
+async def test_header_row_is_refused_for_delimited_text(pool: DocumentWorkerPool) -> None:
+    with pytest.raises(HostRequestError, match=r"only for \.xlsx"):
+        await pool.run(
+            "read_table", document_format="csv", data=b"a\n1\n", args=_args(header_row=1)
+        )
 
 
 async def test_workbook_table_keeps_uncalculated_formula_rows_and_names_their_cells(
