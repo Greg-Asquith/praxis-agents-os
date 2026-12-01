@@ -756,7 +756,7 @@ that the read tool accepts. Conversion, windowing, and matching run inside the
 30-second cancellable worker; only bounded responses leave it. Each call is a
 fresh audited download and conversion. The shared UTF-8 window helper also
 serves native file reads. Bulk conversion retains its separate 2 MiB default
-output cap for the pending Knowledge Base import seam. The shared Graph client
+output cap, which Knowledge Base import overrides with its document limit. The shared Graph client
 excludes signed download URLs from results and HTTP diagnostics. The shared converter supports cancellable process
 execution with a deadline and strict UTF-8 decoding, used by SharePoint.
 Its result entry point supplies actual truncation state and conversion source

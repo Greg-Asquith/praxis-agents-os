@@ -133,18 +133,48 @@ user's private entry or another workspace's metadata.
 
 ## Import and refresh lifecycle
 
-A provider-neutral Knowledge Base source contribution and the
-Notion page adapter provide bounded search, preview, and canonical Markdown
+A provider-neutral Knowledge Base source contribution, the Notion page
+adapter, and the SharePoint file adapter provide bounded search, preview, and canonical Markdown
 fetch operations through `IntegrationKnowledgeSourceDefinition`. Loader
 validation requires declared resource types. `ProviderRead` exposes
 `knowledge_source_supported`, `knowledge_source_resource_types`, and
 `knowledge_source_browse_supported` without a provider-name branch.
 
 Search and the optional `browse` operation return a
-`KnowledgeSourceSearchPage` of items and an opaque `next_cursor`. Each item
-has a `kind`: a `document` can be previewed and imported, and a `container`
-can only be browsed into. A provider without `browse` returns `404` from the
-browse route.
+`KnowledgeSourceSearchPage` of items, an opaque `next_cursor`, and a
+`hidden_count` of items on the page that can't be imported. Each item carries
+the `external_id` that `preview` and `fetch` return, and two flags:
+`importable` items can be previewed and imported, and `browsable` items can be
+browsed into. A folder is browsable only, a file is importable only, and an
+item such as a page with subpages can be both. A provider without `browse`
+returns `404` from the browse route.
+
+### SharePoint and OneDrive files
+
+`integrations/sharepoint/knowledge_source.py` binds to `sharepoint_drive`
+resources and uses the plan 199 Graph operations through the connection's
+personal grant. The drive item ID is the `external_id`, and the drive is the
+bound resource.
+
+- **Source parsing.** A reference is `{"drive_id", "item_id"}`. A pasted
+  SharePoint or OneDrive for work link is validated by host, and preview
+  resolves it. A link to a file in another library fails with
+  `library_not_selected` ("This file is in a library that isn't connected.").
+- **Search and browse.** Search uses the drive search and returns supported
+  files only; with no query it returns the library root's files. Browse
+  returns subfolders and supported files, one page of up to 200. Files whose
+  type the Files contract can't ingest, or that exceed
+  `SHAREPOINT_FILE_MAX_DOWNLOAD_BYTES`, are hidden and counted in
+  `hidden_count`, so an import never creates a document that can't ingest.
+  The browse cursor is only the `$skiptoken` of Graph's next-page link, after
+  the link is checked against the Graph host and the same children path.
+- **Fetch.** Fetch reads item metadata first. When the `cTag` matches the
+  stored `content_tag`, it returns `not_modified` with no download. Otherwise
+  it downloads and converts the file, bounded to `KB_MAX_DOCUMENT_BYTES`, and
+  stores the new `cTag`. A `403` or `404` is access loss, and a `423` is access
+  loss with `error_code="protected"`. An oversized file fails with
+  `too_large`, and an unsupported type with `unsupported_type`. The
+  pre-authenticated download URL is never returned or stored.
 
 Fetch receives the stored `meta.content_tag` as `content_tag`, but only when
 the document has stored content and chunks. An adapter whose provider

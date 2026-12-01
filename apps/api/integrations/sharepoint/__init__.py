@@ -8,6 +8,7 @@ from services.integrations.plugin import IntegrationProviderPlugin, OAuthClientC
 
 from .discover_resources import discover_resources
 from .entity_resolvers import SHAREPOINT_DRIVE_ITEM_RESOLVER
+from .knowledge_source import KNOWLEDGE_SOURCE
 from .settings import sharepoint_settings
 from .tools import TOOL_DEFINITIONS
 
@@ -54,4 +55,5 @@ PROVIDER = IntegrationProviderPlugin(
     tool_definitions=TOOL_DEFINITIONS,
     entity_resolvers=(SHAREPOINT_DRIVE_ITEM_RESOLVER,),
     oauth_config=oauth_config,
+    knowledge_source=KNOWLEDGE_SOURCE,
 )

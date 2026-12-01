@@ -91,6 +91,7 @@ async def search_sources(
                     **reference.model_dump(mode="json"),
                     "page_id": page_id,
                 },
+                external_id=page_id,
                 title=untrusted_content_text(item["title"])[:500] or "(untitled)",
                 url=_validated_page_url(
                     item["url"],

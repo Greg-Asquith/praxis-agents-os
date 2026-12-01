@@ -416,9 +416,9 @@ special meaning for window or search coverage.
 The internal bulk conversion operation `convert_item` returns plain Markdown
 bounded by `SHAREPOINT_FILE_MAX_MARKDOWN_BYTES`: default 2,097,152 bytes, range
 65,536-10,485,760. It reports `limit_reached` and includes the shared marker when
-capped. A caller can supply its own `max_bytes`. This bulk-output cap prepares
-the conversion seam for Knowledge Base import, which remains pending. It does
-not limit whole-document windows or find.
+capped. A caller can supply its own `max_bytes`; Knowledge Base import passes
+`KB_MAX_DOCUMENT_BYTES` (see [Knowledge sources](../knowledge-sources.md)). The
+cap does not limit whole-document windows or find.
 
 Conversion uses the shared document helper, which runs in the document worker
 pool with the `DOCUMENT_TOOLS_TIMEOUT_SECONDS` deadline (60 seconds by default)

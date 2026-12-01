@@ -14,7 +14,8 @@ from services.agents.runtime.untrusted import UntrustedNode
 from ..references import SharePointDriveItemReference
 
 ITEM_SELECT = (
-    "id,name,size,file,folder,package,lastModifiedDateTime,webUrl,parentReference,remoteItem,eTag"
+    "id,name,size,file,folder,package,lastModifiedDateTime,webUrl,parentReference,remoteItem,eTag,"
+    "cTag"
 )
 MAX_CITATION_URL_CHARS = 8192
 MAX_MARKDOWN_BYTES = 64 * 1024
@@ -26,10 +27,10 @@ def file_error(message: str, code: str, *, operation: str) -> IntegrationValidat
     )
 
 
-def search_next_link(value: object, path: str) -> str:
-    """Validates that a continuation stays on the original drive search."""
+def search_next_link(value: object, path: str, *, operation: str = "search_files") -> str:
+    """Validates that a continuation stays on the original Graph path."""
     if not isinstance(value, str):
-        raise invalid_response("search_files")
+        raise invalid_response(operation)
     try:
         url = urlsplit(value)
         transport_path = httpx2.URL(value).raw_path.split(b"?", 1)[0]
@@ -37,14 +38,14 @@ def search_next_link(value: object, path: str) -> str:
             b"?", 1
         )[0]
     except (ValueError, httpx2.InvalidURL):
-        raise invalid_response("search_files") from None
+        raise invalid_response(operation) from None
     if (
         url.scheme != "https"
         or url.netloc != "graph.microsoft.com"
         or url.fragment
         or transport_path != expected_path
     ):
-        raise invalid_response("search_files")
+        raise invalid_response(operation)
     return value
 
 

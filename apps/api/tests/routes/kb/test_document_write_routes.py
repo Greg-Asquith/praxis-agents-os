@@ -151,6 +151,7 @@ async def test_member_can_search_preview_and_import_an_integration_source(
             items=(
                 KnowledgeSourceSearchResult(
                     reference={"page_id": page_id},
+                    external_id=page_id,
                     title="Team handbook",
                     url=f"https://www.notion.so/{page_id.replace('-', '')}",
                     source_updated_at=now,
@@ -238,7 +239,7 @@ async def test_member_can_search_preview_and_import_an_integration_source(
         json={"integration_resource_id": str(resource_id), "cursor": "page-2"},
     )
     assert browsed.status_code == 200
-    assert browsed.json() == {"items": [], "next_cursor": "next-page"}
+    assert browsed.json()["next_cursor"] == "next-page"
     assert captured["browse"]["parent"] is None
     assert captured["browse"]["limit"] == 50
 

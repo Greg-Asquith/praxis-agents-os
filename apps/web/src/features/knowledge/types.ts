@@ -106,13 +106,16 @@ type KbIntegrationSourceSummary = {
 }
 
 export type KbIntegrationSourceSearchResult = KbIntegrationSourceSummary & {
-  kind: "document" | "container"
+  external_id: string
+  importable: boolean
+  browsable: boolean
   subtitle: string | null
 }
 
 export type KbIntegrationSourceSearchPage = {
   items: KbIntegrationSourceSearchResult[]
   next_cursor: string | null
+  hidden_count: number
 }
 
 export type KbIntegrationSourcePreview = KbIntegrationSourceSummary & {

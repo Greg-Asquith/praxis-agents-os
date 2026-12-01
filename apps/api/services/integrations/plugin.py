@@ -153,11 +153,14 @@ class KnowledgeSourceSearchResult:
     """Provider-neutral Knowledge Base source or container returned by search or browse."""
 
     reference: dict[str, Any]
+    # The stable ID `preview` and `fetch` return, so a folder import can skip `preview`.
+    external_id: str
     title: str
     url: str
     source_updated_at: datetime | None
-    # A container is browsed into, never imported.
-    kind: Literal["document", "container"] = "document"
+    # A folder is browsable only, a file importable only, a page with subpages both.
+    importable: bool = True
+    browsable: bool = False
     subtitle: str | None = None
 
 
@@ -167,6 +170,8 @@ class KnowledgeSourceSearchPage:
 
     items: tuple[KnowledgeSourceSearchResult, ...]
     next_cursor: str | None = None
+    # Items on this page that the provider can't import, such as unsupported file types.
+    hidden_count: int = 0
 
 
 @dataclass(frozen=True)
