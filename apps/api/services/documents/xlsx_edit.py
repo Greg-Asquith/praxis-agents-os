@@ -4,8 +4,10 @@
 
 An edit needs a full openpyxl load, which costs about 100 times the file size
 in memory, so workbooks above the cell limit are refused before loading.
-openpyxl drops drawings, chart sheets, and some extensions when it saves, so
-workbooks with them are refused rather than saved without them.
+openpyxl drops shapes, chart sheets, and some extensions when it saves, so
+workbooks with them are refused rather than saved without them. Charts and
+pictures in the qualified set are kept and checked after the save; see
+`xlsx_preservation`.
 """
 
 import io
@@ -29,6 +31,14 @@ from services.documents.xlsx_formulas import (
     rename_sheet,
 )
 from services.documents.xlsx_model import MAX_COLUMNS, MAX_ROWS, parse_range, sheets_with_drawings
+from services.documents.xlsx_preservation import (
+    DRAWING_PARTS,
+    check_preserved,
+    drawing_facts,
+    has_drawings,
+    keep_chart_settings,
+    unsupported_features,
+)
 
 _CELL = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}c"
 _CHUNK_BYTES = 64 * 1024
@@ -90,7 +100,10 @@ def edit_workbook(
     """Applies operations to a workbook and returns the result and the saved bytes."""
     with closing(open_archive(data, limits)) as archive:
         _check_editable(data, archive, int(args["max_cells"]))
-    workbook = _load(data)
+        workbook = _load(data)
+        drawings = has_drawings(archive)
+        if drawings:
+            keep_chart_settings(workbook, archive)
     log = EditLog(args)
     editor = _WorkbookEditor(workbook)
     run_operations(args["operations"], editor.handlers(), log)
@@ -108,7 +121,22 @@ def edit_workbook(
         workbook.calculation = CalcProperties()
     workbook.calculation.fullCalcOnLoad = True
     result = log.result(lambda: editor.readback(log))
-    return result, save_package(workbook, limits)
+    output = save_package(workbook, limits)
+    if drawings:
+        _check_drawings_kept(data, output, editor)
+    return result, output
+
+
+def _check_drawings_kept(data: bytes, output: bytes, editor: "_WorkbookEditor") -> None:
+    """Compares charts and pictures before and after the save, with the edit's sheet changes."""
+
+    def renamed(formula: str) -> str:
+        for old, new in editor.renames:
+            formula = rename_sheet(formula, old, new)
+        return formula
+
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(io.BytesIO(output)) as saved:
+        check_preserved(drawing_facts(source, renamed), drawing_facts(saved), editor.final_titles())
 
 
 def _check_editable(data: bytes, archive: zipfile.ZipFile, max_cells: int) -> None:
@@ -125,8 +153,11 @@ def _check_editable(data: bytes, archive: zipfile.ZipFile, max_cells: int) -> No
         {
             _dropped_feature(part.lower())
             for part in archive.namelist()
-            if not part.endswith("/") and not _KEPT_PARTS.match(part.lower())
+            if not part.endswith("/")
+            and not _KEPT_PARTS.match(part.lower())
+            and not DRAWING_PARTS.match(part.lower())
         }
+        | unsupported_features(archive)
     )
     if not features:
         return
@@ -137,7 +168,7 @@ def _check_editable(data: bytes, archive: zipfile.ZipFile, max_cells: int) -> No
         view.close()
     where = f" Sheets with drawings: {', '.join(sheets[:_MAX_LISTED])}." if sheets else ""
     raise DocumentRequestError(
-        f"The workbook has {', '.join(features)}, which editing would remove.{where} "
+        f"The workbook has {', '.join(features)}, which editing would remove or change.{where} "
         f"{_NEW_WORKBOOK}"
     )
 
@@ -214,6 +245,9 @@ class _WorkbookEditor:
         self.rules: list[tuple[int, Any, Any]] = []
         self.charts: list[tuple[int, Any, Any]] = []
         self.deleted: dict[str, int] = {}
+        # Renames in order, and the sheets as loaded, so saved drawings can be checked.
+        self.renames: list[tuple[str, str]] = []
+        self.loaded = [(sheet.title, sheet) for sheet in workbook.worksheets]
 
     def handlers(self) -> dict[str, Any]:
         return {
@@ -330,6 +364,7 @@ class _WorkbookEditor:
             sheet.title = "Sheet"
         sheet.title = new
         new = sheet.title
+        self.renames.append((old, new))
         self.deleted.pop(new.casefold(), None)
         for _, _, text, update in self._stored_formulas():
             renamed = rename_sheet(text, old, new)
@@ -501,12 +536,9 @@ class _WorkbookEditor:
             chart.x_axis.title = operation["x_title"]
         if operation.get("y_title") and hasattr(chart, "y_axis"):
             chart.y_axis.title = operation["y_title"]
+        chart.roundedCorners = False
         sheet.add_chart(chart, _grid_cell(operation["anchor"]))
         self.charts.append((log.index, sheet, chart))
-        log.warn(
-            "The workbook now has a chart, so edit_workbook can't change it again. "
-            "Make other changes before adding charts."
-        )
         log.change(f"Added a {operation['chart_type']} chart to {_title(sheet)}.")
 
     def define_name(self, operation: dict[str, Any], log: EditLog) -> None:
@@ -572,6 +604,11 @@ class _WorkbookEditor:
 
     def has_formulas(self) -> bool:
         return next(self._formula_cells(), None) is not None
+
+    def final_titles(self) -> dict[str, str | None]:
+        """Maps each sheet title as loaded to its title now, or None once deleted."""
+        live = set(map(id, self.workbook.worksheets))
+        return {title: sheet.title if id(sheet) in live else None for title, sheet in self.loaded}
 
     def readback(self, log: EditLog) -> dict[str, Any]:
         blocks = []
@@ -732,7 +769,7 @@ class _WorkbookEditor:
         """Yields (label, owning sheet, formula, setter) for every expression a sheet change affects.
 
         Covers formula cells, defined names, conditional formats, data validations,
-        table column formulas, and charts this edit added. Setters take the formula with its "=".
+        table column formulas, and charts. Setters take the formula with its "=".
         """
         for cell in self._formula_cells():
             yield (
@@ -751,17 +788,15 @@ class _WorkbookEditor:
         for sheet in self.workbook.worksheets:
             yield from _rule_formulas(sheet)
             yield from _table_formulas(sheet)
-        live = set(map(id, self.workbook.worksheets))
-        for _, sheet, chart in self.charts:
-            if id(sheet) not in live:
-                continue
-            for holder in _chart_references(chart):
-                yield (
-                    f"the chart on {_title(sheet)}",
-                    sheet,
-                    f"={holder.f}",
-                    lambda new, holder=holder: setattr(holder, "f", new[1:]),
-                )
+        for sheet in self.workbook.worksheets:
+            for chart in sheet._charts:
+                for holder in _chart_references(chart):
+                    yield (
+                        f"the chart on {_title(sheet)}",
+                        sheet,
+                        f"={holder.f}",
+                        lambda new, holder=holder: setattr(holder, "f", new[1:]),
+                    )
 
     def _defined_names(self) -> Iterator[tuple[Any, Any]]:
         """Yields (owning sheet or None, defined name) for workbook and sheet-local names."""
@@ -886,14 +921,18 @@ def _table_formulas(sheet: Any) -> Iterator[tuple[str, Any, str, Callable[[str],
 
 
 def _chart_references(chart: Any) -> Iterator[Any]:
-    """Yields the chart's series title, category, and value references, each with an `f`."""
+    """Yields the chart's title, axis title, and series references, each with an `f`."""
+    titles = [chart.title] + [
+        getattr(getattr(chart, axis, None), "title", None) for axis in ("x_axis", "y_axis")
+    ]
+    sources = [getattr(title, "tx", None) for title in titles]
     for series in chart.series:
-        sources = (series.tx, series.cat, series.val, series.xVal, series.yVal)
-        for source in sources:
-            for attribute in ("strRef", "numRef"):
-                reference = getattr(source, attribute, None)
-                if reference is not None and reference.f:
-                    yield reference
+        sources += [series.tx, series.cat, series.val, series.xVal, series.yVal]
+    for source in sources:
+        for attribute in ("strRef", "numRef", "multiLvlStrRef"):
+            reference = getattr(source, attribute, None)
+            if reference is not None and reference.f:
+                yield reference
 
 
 def _title(sheet: Any) -> str:

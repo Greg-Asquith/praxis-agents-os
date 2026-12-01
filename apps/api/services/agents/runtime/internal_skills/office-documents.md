@@ -93,11 +93,11 @@ call is enough.
   in `uncalculated_cells`. Don't treat it as zero.
 - Use `append_rows` to add rows. Rows and columns can't be inserted or
   deleted in the middle of a sheet.
-- `edit_workbook` refuses workbooks with charts, images, shapes, or other
-  content it can't keep, and very large workbooks. When it refuses, say so,
-  and offer a new workbook built with `create_workbook` instead. Add charts
-  last when you create a workbook, because a workbook with a chart can't be
-  edited again.
+- `edit_workbook` keeps column, bar, line, pie, and area charts and PNG and
+  JPEG pictures, including charts it added. It refuses workbooks with shapes,
+  other chart types, or other content it can't keep, and very large
+  workbooks. When it refuses, say so, and offer a new workbook built with
+  `create_workbook` instead.
 - Apply number formats (`#,##0.00`, `0%`) so figures read correctly.
 
 ## Word documents

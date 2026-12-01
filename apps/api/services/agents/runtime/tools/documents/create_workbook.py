@@ -37,9 +37,8 @@ from services.documents.operations.workbook import WorkbookOperation
         "Create a new .xlsx File, from template_file_id or from a blank workbook with one sheet, "
         "Sheet1. The template's sheets and cells are kept. Operations are the same as "
         "edit_workbook's: write inputs as values, derived values as formulas, and label units. "
-        "Add charts last, because a workbook with a chart can't be edited again. New Files go "
-        "in this conversation's folder unless folder names another. The result gives the new "
-        "File's id and revision_id for further edits."
+        "New Files go in this conversation's folder unless folder names another. The result "
+        "gives the new File's id and revision_id for further edits."
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_INTERNAL,

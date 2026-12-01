@@ -4,6 +4,7 @@
 
 import io
 import zipfile
+from pathlib import Path
 
 MARKER = "Fixture text"
 _MAIN_TEXT_PARTS = {
@@ -113,9 +114,14 @@ def report_presentation() -> bytes:
     return output.getvalue()
 
 
-def sales_workbook(rows: int = 3) -> bytes:
-    """Builds a Sales sheet with a header, numeric rows, a formula total, and sheet metadata."""
+def sales_workbook(rows: int = 3, *, drawings: bool = False) -> bytes:
+    """Builds a Sales sheet with a header, numeric rows, a formula total, and sheet metadata.
+
+    With `drawings`, the sheet also has a column chart of the amounts and a picture.
+    """
     from openpyxl import Workbook
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.drawing.image import Image
     from openpyxl.worksheet.table import Table
 
     workbook = Workbook()
@@ -128,6 +134,12 @@ def sales_workbook(rows: int = 3) -> bytes:
     sheet.merge_cells("D1:E1")
     sheet.freeze_panes = "A2"
     sheet.add_table(Table(displayName="SalesTable", ref=f"A1:B{rows + 1}"))
+    if drawings:
+        chart = BarChart()
+        amounts = Reference(sheet, min_col=2, min_row=1, max_row=rows + 1)
+        chart.add_data(amounts, titles_from_data=True)
+        sheet.add_chart(chart, "F2")
+        sheet.add_image(Image(io.BytesIO(PNG_PIXEL)), "F20")
     workbook.create_sheet("Notes")
     output = io.BytesIO()
     workbook.save(output)
@@ -248,10 +260,48 @@ PNG_PIXEL = bytes.fromhex(
 )
 
 
-def charted_workbook() -> bytes:
-    """Builds a workbook whose Data sheet holds a native chart."""
+def report_workbook() -> bytes:
+    """Builds a Data sheet with a formula, a table, a local name, a picture, and a column chart.
+
+    The column chart has a title. Notes holds an area chart of Data with an axis title.
+    """
+    from openpyxl import Workbook
+    from openpyxl.chart import AreaChart, BarChart, Reference
+    from openpyxl.drawing.image import Image
+    from openpyxl.workbook.defined_name import DefinedName
+    from openpyxl.worksheet.table import Table
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Data"
+    for row in (["Month", "Sales"], ["Jan", 1], ["Feb", 2]):
+        sheet.append(row)
+    sheet["B4"] = "=SUM(B2:B3)"
+    sheet.add_table(Table(displayName="Months", ref="A1:B3"))
+    sheet.defined_names["Total"] = DefinedName("Total", attr_text="Data!$B$4")
+    notes = workbook.create_sheet("Notes")
+    column, area = BarChart(), AreaChart()
+    for chart, owner in ((column, sheet), (area, notes)):
+        chart.add_data(Reference(sheet, min_col=2, min_row=1, max_row=3), titles_from_data=True)
+        chart.set_categories(Reference(sheet, min_col=1, min_row=2, max_row=3))
+        owner.add_chart(chart, "D2")
+    column.title = "Sales by month"
+    area.y_axis.title = "Sales"
+    sheet.add_image(Image(io.BytesIO(PNG_PIXEL)), "A6")
+    output = io.BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
+
+def excel_style_workbook(extra_drawing: str = "") -> bytes:
+    """Builds a Data sheet whose chart and picture parts are in Excel's markup.
+
+    See tests/fixtures/workbook_drawings/README.md. `extra_drawing` is appended
+    as another anchor in the sheet's drawing.
+    """
     from openpyxl import Workbook
     from openpyxl.chart import BarChart, Reference
+    from openpyxl.drawing.image import Image
 
     workbook = Workbook()
     sheet = workbook.active
@@ -261,10 +311,52 @@ def charted_workbook() -> bytes:
     chart = BarChart()
     chart.add_data(Reference(sheet, min_col=2, min_row=1, max_row=3), titles_from_data=True)
     sheet.add_chart(chart, "D2")
+    sheet.add_image(Image(io.BytesIO(PNG_PIXEL)), "A6")
     workbook.create_sheet("Notes")
     output = io.BytesIO()
     workbook.save(output)
-    return output.getvalue()
+    drawing = (_DRAWING_FIXTURES / "excel_drawing.xml").read_text()
+    replacements = {
+        "xl/charts/chart1.xml": (_DRAWING_FIXTURES / "excel_column_chart.xml").read_bytes(),
+        "xl/drawings/drawing1.xml": drawing.replace(
+            "</xdr:wsDr>", f"{extra_drawing}</xdr:wsDr>"
+        ).encode(),
+    }
+    return rewrite_package(
+        output.getvalue(),
+        lambda name, content: replacements.get(name, content),
+        extra={
+            "xl/charts/_rels/chart1.xml.rels": _EXCEL_CHART_RELS,
+            "xl/charts/style1.xml": _EXCEL_CHART_STYLE,
+            "xl/charts/colors1.xml": _EXCEL_CHART_COLORS,
+        },
+    )
+
+
+SHAPE_ANCHOR = (
+    "<xdr:oneCellAnchor><xdr:from><xdr:col>8</xdr:col><xdr:colOff>0</xdr:colOff>"
+    "<xdr:row>20</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
+    '<xdr:ext cx="914400" cy="457200"/><xdr:sp macro="" textlink="">'
+    '<xdr:nvSpPr><xdr:cNvPr id="4" name="Arrow 3"/><xdr:cNvSpPr/></xdr:nvSpPr>'
+    '<xdr:spPr><a:prstGeom prst="rightArrow"><a:avLst/></a:prstGeom></xdr:spPr>'
+    "</xdr:sp><xdr:clientData/></xdr:oneCellAnchor>"
+)
+_DRAWING_FIXTURES = Path(__file__).parents[1] / "fixtures" / "workbook_drawings"
+_EXCEL_CHART_RELS = (
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId2" Type="http://schemas.microsoft.com/office/2011/relationships/'
+    'chartColorStyle" Target="colors1.xml"/>'
+    '<Relationship Id="rId1" Type="http://schemas.microsoft.com/office/2011/relationships/'
+    'chartStyle" Target="style1.xml"/></Relationships>'
+)
+_EXCEL_CHART_STYLE = (
+    '<cs:chartStyle xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle" '
+    'id="201"/>'
+)
+_EXCEL_CHART_COLORS = (
+    '<cs:colorStyle xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle" '
+    'meth="cycle" id="10"/>'
+)
 
 
 def picture_presentation() -> bytes:

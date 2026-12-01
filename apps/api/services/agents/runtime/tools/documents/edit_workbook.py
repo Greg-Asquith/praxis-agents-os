@@ -41,10 +41,12 @@ from services.documents.operations.workbook import WorkbookOperation
         "formula's sheet, name, and table references are checked. After an edit, formula cells "
         "have no saved values until Excel opens the workbook, so compute any figure you report "
         "from source values and compare it with the read-back. Rows can be appended but not "
-        "inserted or deleted. Workbooks with charts, images, shapes, chart sheets, slicers, "
-        "threaded comments, form controls, custom XML data, or dynamic array formulas, or "
-        f"more than {settings.DOCUMENT_TOOLS_EDIT_MAX_CELLS:,} cells, can't be edited; build "
-        "the result with create_workbook instead."
+        "inserted or deleted. Column, bar, line, pie, and area charts and PNG and JPEG "
+        "pictures are kept, and their sheet references follow a rename. Workbooks with other "
+        "charts, shapes, chart sheets, slicers, threaded comments, form controls, custom XML "
+        "data, or dynamic array formulas, or more than "
+        f"{settings.DOCUMENT_TOOLS_EDIT_MAX_CELLS:,} cells, can't be edited; build the result "
+        "with create_workbook instead."
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_INTERNAL,

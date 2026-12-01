@@ -233,7 +233,7 @@ which fail the call. It doesn't evaluate formulas.
 
 `rename_sheet` rewrites references to the sheet in every formula cell,
 defined name, table column formula, conditional format, data validation, and
-chart the call added. `delete_sheet` fails when any of those still refers to
+chart title, axis title, and series. `delete_sheet` fails when any of those still refers to
 the sheet; names local to the deleted sheet go with it. Both refuse a sheet
 that a pivot table reads, because openpyxl can't rewrite pivot sources. `merge_cells` fails when a cell other than the
 top-left one has a value, comment, or link, because merging would clear it.
@@ -313,19 +313,83 @@ loading it:
   every part against the ones it keeps: sheets, styles, shared strings,
   themes, tables, legacy comments, pivot tables, external links, and document
   properties. Calculation chains, printer settings, and thumbnails can go.
-  Anything else refuses the edit, including charts, drawings (images and
-  shapes), chart sheets, threaded comments, slicers, timelines, data models,
-  queries and connections, form controls, embedded objects, pictures in cells,
-  dynamic array metadata, and custom XML data such as SharePoint properties.
-  The message names the features and the sheets with drawings.
+  Drawings, charts, and pictures pass only when every one is in the qualified
+  set below. Anything else refuses the edit, including chart sheets, threaded
+  comments, slicers, timelines, data models, queries and connections, form
+  controls, embedded objects, pictures in cells, dynamic array metadata, and
+  custom XML data such as SharePoint properties. The message names the
+  features and the sheets with drawings.
 - It refuses workbooks whose load warns that an extension will be removed,
   such as extended data validation, conditional formatting, or sparklines.
 
-`add_chart` in a workbook therefore works only in the last edit. openpyxl
-doesn't compute formulas and doesn't keep the values Excel saved, so after any
+openpyxl doesn't compute formulas and doesn't keep the values Excel saved, so after any
 edit every formula reads back with `calculated: false` until the workbook is
 opened in Excel. The result warns about this whenever the workbook has
 formulas.
+
+### Charts and pictures in workbook edits
+
+`services/documents/xlsx_preservation.py` keeps charts and pictures through
+an edit in three steps:
+
+1. Before loading, it walks each worksheet's drawing through the relationship
+   graph and refuses anything outside the qualified set, naming it: shapes,
+   grouped drawings, ink, SmartArt and other graphic frames, linked pictures,
+   pictures other than PNG and JPEG, images outside drawings such as sheet
+   backgrounds, links on pictures or charts, combination charts, pivot
+   charts, chart types other than column, bar, line, pie, and area, and
+   charts with relationships other than Excel's style gallery parts, such as
+   shapes drawn on a chart.
+2. After loading, it puts back what openpyxl reads but doesn't carry to the
+   save: rounded corners, the chart style number, an automatic title (openpyxl
+   writes it as empty text, which hides it), the plot area's fill, line, and
+   data table, an area chart's axes (openpyxl drops their ids, so it would
+   write blank axes), and the empty runs and picture defaults openpyxl adds.
+   Saved again, those runs read back without text and the next save writes
+   "None" in them.
+3. After saving, it compares every chart and picture of each kept sheet with
+   the source, with the edit's renames applied to chart formulas. A deleted
+   sheet's own drawings may go with it. Any other difference fails the edit
+   with "Saving would change or remove the chart at Data!D2", and nothing is
+   saved.
+
+The comparison covers the whole chart part, resolved through the drawing's
+relationships: chart type, series and their formulas, axes, titles, legend,
+and every fill, line, and font, along with each anchor and picture's bytes,
+description, crop, and transform. It allows only these losses:
+
+- cached series values and categories, since saved workbooks recalculate on
+  open;
+- the chart's language, print margins, and 1904 date flag when it's off;
+- the chart style in alternate content, which keeps its fallback number;
+- the chart frame's object id and a default `Chart N` name;
+- Excel's style gallery parts (`style1.xml`, `colors1.xml`), which only seed
+  later restyling in Excel; the chart's look is in the chart part;
+- the series and object ids Excel uses while co-authoring, and the option
+  that plots `#N/A` cells as gaps, which Excel then applies by its default;
+- language tags, empty effect lists, solid line dashes, `u="none"`, empty
+  geometry lists, and empty text properties, which change nothing.
+
+Any other extension inside a chart or drawing, such as data labels from
+cells, fails the comparison. So do a deleted automatic title
+(`autoTitleDeleted`), chart-wide fonts, and a renamed chart frame or one with
+alternative text, which openpyxl's model can't carry.
+
+Qualification, with `openpyxl==3.1.5`, recorded 2026-12-01:
+
+- Charts openpyxl creates (column, stacked column, bar, stacked bar, line,
+  pie, area) with titles and axis titles, and a PNG picture, survive repeated
+  edits, a rename, and deleting another sheet.
+- The Excel-shaped fixture in `tests/fixtures/workbook_drawings/` (a column
+  chart with explicit formatting, an automatic title, cached values, and
+  Excel's extensions, and a described picture) survives repeated edits once
+  step 2 restores its settings. Without step 2 the comparison refuses it.
+- The fixture was written by hand in Excel's markup; no file saved by Excel
+  was qualified. Qualify one before widening the set.
+
+The tests in `tests/services/documents/test_document_edits.py` cover each
+step. An openpyxl upgrade is a requalification event: rerun them and check
+the losses above still hold.
 
 ## Agent guidance
 

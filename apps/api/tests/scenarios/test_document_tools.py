@@ -2,15 +2,20 @@
 
 """Scripts total saved reports and update workbooks through document tools."""
 
+import io
 import json
+import zipfile
 
 from core.database import set_session_tenant_context
+from models.files import File, FileRevision
 from models.workspace import Workspace
 from services.agents.runtime.tools.code_mode import RUN_CODE_TOOL_NAME
 from services.files.create_conversation_file_references import create_conversation_file_references
 from services.files.create_file_with_revision import create_file_with_revision
 from services.files.revision_actor import FileRevisionActor
-from tests.support.office_documents import sales_workbook
+from services.files.utils import file_revision_ref
+from services.storage.factory import get_storage_provider
+from tests.support.office_documents import PNG_PIXEL, sales_workbook
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -142,7 +147,7 @@ async def test_script_writes_a_workbook_total_and_checks_the_read_back(
             db,
             workspace=await db.get(Workspace, context.workspace_id),
             name="sales.xlsx",
-            content=sales_workbook(rows=30),
+            content=sales_workbook(rows=30, drawings=True),
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             extension=".xlsx",
             actor=FileRevisionActor(user_id=context.user_id),
@@ -179,6 +184,18 @@ async def test_script_writes_a_workbook_total_and_checks_the_read_back(
         "formula_calculated": False,
         "revision_number": 2,
     }
+    # The sheet's chart and picture are in the audited revision the script saved.
+    async with db_session_factory() as db:
+        await set_session_tenant_context(
+            db, workspace_id=context.workspace_id, user_id=context.user_id
+        )
+        file = await db.get(File, saved.file.id)
+        revision = await db.get(FileRevision, file.current_revision_id)
+        stored = await get_storage_provider().get_object(file_revision_ref(revision))
+    with zipfile.ZipFile(io.BytesIO(stored)) as package:
+        chart = package.read("xl/charts/chart1.xml").decode()
+        assert "'Sales'!$B$2:$B$31" in chart
+        assert package.read("xl/media/image1.png") == PNG_PIXEL
 
 
 async def test_numeric_table_with_a_hostile_header_still_gates_a_later_create(

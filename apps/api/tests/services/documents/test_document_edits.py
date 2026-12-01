@@ -4,6 +4,7 @@
 
 import io
 import json
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -19,10 +20,12 @@ from services.documents.operations.workbook import WorkbookOperation
 from services.documents.worker import DocumentRequestError, DocumentWorkerPool
 from tests.support.office_documents import (
     PNG_PIXEL,
-    charted_workbook,
+    SHAPE_ANCHOR,
+    excel_style_workbook,
     memo_document,
     picture_presentation,
     report_presentation,
+    report_workbook,
     rewrite_package,
     sales_workbook,
 )
@@ -33,6 +36,9 @@ _ADAPTERS = {
     "docx": TypeAdapter(list[WordOperation]),
 }
 _DEFAULT_DECK = Path(documents.__file__).parent / "templates" / "default.pptx"
+_C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+_XDR = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
 
 
 async def _edit(
@@ -122,16 +128,101 @@ async def test_duplicate_slide_shares_images_and_refuses_charts(pool: DocumentWo
         await _edit(pool, "pptx", data, [{"op": "duplicate_slide", "slide_id": chart_id}])
 
 
-async def test_workbook_with_a_chart_is_refused_rather_than_saved_without_it(
+async def test_workbook_charts_and_pictures_survive_two_edits(pool: DocumentWorkerPool) -> None:
+    from openpyxl import load_workbook
+
+    _, first = await _edit(
+        pool, "xlsx", report_workbook(), [_write("Data", "B2", 5), _write("Notes", "A1", "n")]
+    )
+    _, second = await _edit(pool, "xlsx", first, [_write("Data", "B3", 6)])
+
+    column, area = _xml_parts(second, "xl/charts/chart")
+    assert [f.text for f in column.iter(f"{_C}f")] == [
+        "'Data'!B1",
+        "'Data'!$A$2:$A$3",
+        "'Data'!$B$2:$B$3",
+    ]
+    assert _texts(column.find(f"{_C}chart/{_C}title")) == ["Sales by month"]
+    # openpyxl reads an area chart without its axes, so the editor gives them back.
+    assert _texts(area.find(f"{_C}chart/{_C}plotArea/{_C}valAx/{_C}title")) == ["Sales"]
+    [drawing, _] = _xml_parts(second, "xl/drawings/drawing")
+    start = drawing.find(f"{_XDR}oneCellAnchor/{_XDR}pic/../{_XDR}from")
+    assert (start.findtext(f"{_XDR}col"), start.findtext(f"{_XDR}row")) == ("0", "5")
+    with zipfile.ZipFile(io.BytesIO(second)) as archive:
+        assert [archive.read(part) for part in archive.namelist() if "media/" in part] == [
+            PNG_PIXEL
+        ]
+    workbook = load_workbook(io.BytesIO(second))
+    assert workbook["Data"].tables["Months"].ref == "A1:B3"
+    assert workbook["Data"].defined_names["Total"].attr_text == "Data!$B$4"
+
+
+async def test_excel_charts_keep_the_settings_openpyxl_does_not_carry(
     pool: DocumentWorkerPool,
 ) -> None:
-    with pytest.raises(DocumentRequestError, match=r"charts.*Sheets with drawings: Data"):
-        await _edit(
-            pool,
-            "xlsx",
-            charted_workbook(),
-            [{"op": "set_cells", "sheet": "Notes", "anchor": "A1", "values": [["note"]]}],
+    _, first = await _edit(pool, "xlsx", excel_style_workbook(), [_write("Notes", "A1", "n")])
+    _, second = await _edit(pool, "xlsx", first, [_write("Data", "B2", 5)])
+
+    [chart] = _xml_parts(second, "xl/charts/chart")
+    assert chart.find(f"{_C}roundedCorners").get("val") == "0"
+    assert chart.find(f"{_C}chart/{_C}plotArea/{_C}spPr") is not None
+    # The title stays automatic, and no empty run comes back as the text "None".
+    assert chart.find(f"{_C}chart/{_C}title/{_C}tx") is None
+    assert _texts(chart) == []
+    [drawing] = _xml_parts(second, "xl/drawings/drawing")
+    picture = drawing.find(f"{_XDR}twoCellAnchor/{_XDR}pic")
+    assert picture.find(f"{_XDR}nvPicPr/{_XDR}cNvPr").get("descr") == "Company logo"
+    assert picture.find(f"{_XDR}spPr/{_A}prstGeom/{_XDR}avLst") is None
+
+
+async def test_drawings_outside_the_qualified_set_are_refused_before_loading(
+    pool: DocumentWorkerPool,
+) -> None:
+    with pytest.raises(DocumentRequestError, match=r"has shapes, .*Sheets with drawings: Data"):
+        await _edit(pool, "xlsx", excel_style_workbook(SHAPE_ANCHOR), [_write("Notes", "A1", 1)])
+
+
+async def test_chart_content_the_save_would_drop_fails_the_edit(pool: DocumentWorkerPool) -> None:
+    labels_from_cells = (
+        '<c:ext uri="{02D57815-91ED-43cb-92C2-25804820EDAC}" '
+        'xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart">'
+        "<c15:datalabelsRange><c15:f>Data!$A$2:$A$3</c15:f></c15:datalabelsRange></c:ext>"
+    )
+
+    def rewrite(name: str, content: bytes) -> bytes:
+        if name != "xl/charts/chart1.xml":
+            return content
+        return content.replace(
+            b"</c:ext></c:extLst></c:ser>",
+            b"</c:ext>" + labels_from_cells.encode() + b"</c:extLst></c:ser>",
         )
+
+    data = rewrite_package(excel_style_workbook(), rewrite)
+
+    with pytest.raises(
+        DocumentRequestError,
+        match=r"^Saving would change or remove the chart at Data!D2\. Nothing was saved\.$",
+    ):
+        await _edit(pool, "xlsx", data, [_write("Notes", "A1", 1)])
+
+
+def _write(sheet: str, anchor: str, value: Any) -> dict[str, Any]:
+    return {"op": "set_cells", "sheet": sheet, "anchor": anchor, "values": [[value]]}
+
+
+def _xml_parts(data: bytes, prefix: str) -> list[Any]:
+    from defusedxml.ElementTree import fromstring
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return [
+            fromstring(archive.read(part))
+            for part in sorted(archive.namelist())
+            if part.startswith(prefix)
+        ]
+
+
+def _texts(element: Any) -> list[str]:
+    return [text.text or "" for text in element.iter(f"{_A}t")]
 
 
 async def test_workbook_above_the_cell_limit_is_refused_before_loading(
@@ -448,34 +539,19 @@ async def test_names_are_checked_as_they_end_and_from_their_sheet(
     await _edit(pool, "xlsx", _workbook(local), write("Notes", "=Sales!LocalOnly"))
 
 
-async def test_chart_added_before_a_rename_follows_the_sheet(pool: DocumentWorkerPool) -> None:
-    import zipfile
-
-    chart = {
-        "op": "add_chart",
-        "sheet": "Sales",
-        "anchor": "F2",
-        "chart_type": "column",
-        "data": "B1:B4",
-        "categories": "A2:A4",
-    }
-    _, output = await _edit(
-        pool,
-        "xlsx",
-        sales_workbook(),
-        [chart, {"op": "rename_sheet", "sheet": "Sales", "name": "Q1"}],
+async def test_saved_charts_follow_a_rename_and_block_deleting_their_source(
+    pool: DocumentWorkerPool,
+) -> None:
+    _, renamed = await _edit(
+        pool, "xlsx", report_workbook(), [{"op": "rename_sheet", "sheet": "Data", "name": "Q1"}]
     )
 
-    with zipfile.ZipFile(io.BytesIO(output)) as archive:
-        saved = next(
-            archive.read(part).decode()
-            for part in archive.namelist()
-            if part.startswith("xl/charts/")
-        )
-    assert "'Q1'!$B$2:$B$4" in saved
-    assert "Sales" not in saved
-    # A chart removed with its sheet no longer refers to anything.
-    await _edit(pool, "xlsx", sales_workbook(), [chart, {"op": "delete_sheet", "sheet": "Sales"}])
+    for chart in _xml_parts(renamed, "xl/charts/chart"):
+        assert {f.text.split("!")[0] for f in chart.iter(f"{_C}f")} == {"'Q1'"}
+    # The area chart on Notes reads Data, so Data can't go; Notes can, with its chart.
+    with pytest.raises(DocumentRequestError, match=r"the chart on Notes still refers"):
+        await _edit(pool, "xlsx", report_workbook(), [{"op": "delete_sheet", "sheet": "Data"}])
+    await _edit(pool, "xlsx", report_workbook(), [{"op": "delete_sheet", "sheet": "Notes"}])
 
 
 async def test_table_column_formulas_follow_a_rename(pool: DocumentWorkerPool) -> None:

@@ -192,10 +192,7 @@ class AddDataValidation(Operation):
 
 
 class AddChart(Operation):
-    """Adds a native chart from a range whose first row holds series names.
-
-    A workbook with a chart can't be edited again, so add charts in the last edit.
-    """
+    """Adds a native chart from a range whose first row holds series names."""
 
     op: Literal["add_chart"]
     sheet: SheetName
