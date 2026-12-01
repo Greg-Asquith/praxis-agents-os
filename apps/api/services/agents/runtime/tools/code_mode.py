@@ -9,15 +9,11 @@ from dataclasses import replace
 from typing import Annotated
 
 from pydantic import StringConstraints
-from pydantic_ai import ModelRetry, RunContext, Tool, ToolFailed, ToolReturn
+from pydantic_ai import ModelRetry, RunContext, Tool, ToolReturn
 from pydantic_ai.toolsets import FunctionToolset
-from pydantic_monty import MontyError
 
 from core.settings import settings
-from services.agents.runtime.code_mode.bridge import (
-    CodeModeBoundaryError,
-    execute_code_mode_workflow,
-)
+from services.agents.runtime.code_mode.bridge import execute_code_mode_workflow
 from services.agents.runtime.code_mode.metadata import RUN_CODE_TOOL_NAME
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import (
@@ -142,17 +138,14 @@ def build_run_code_tool(
     ) -> ToolReturn:
         if ctx.tool_call_id is None:
             raise ModelRetry("The run_code call is missing its runtime identity.")
-        try:
-            return await execute_code_mode_workflow(
-                ctx=ctx,
-                wrapped_toolset=workflow_toolset,
-                outer_tool_call_id=ctx.tool_call_id,
-                code=code,
-                reason=reason,
-            )
-        except (CodeModeBoundaryError, MontyError, TimeoutError) as exc:
-            # A failed script is a finished call; run usage limits bound rewrites, not the retry budget.
-            raise ToolFailed(f"The script failed: {exc}") from exc
+        # A failed script raises ToolFailedError; run usage limits bound rewrites, not retries.
+        return await execute_code_mode_workflow(
+            ctx=ctx,
+            wrapped_toolset=workflow_toolset,
+            outer_tool_call_id=ctx.tool_call_id,
+            code=code,
+            reason=reason,
+        )
 
     definition = replace(
         RUN_CODE_DEFINITION,

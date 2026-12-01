@@ -339,8 +339,10 @@ call ids, tool name, an effective-arguments digest (never unrestricted
 arguments), a presentation-resolvable summary, status (succeeded, failed,
 pending, denied), and a bounded result or failure excerpt. An entry is
 `running` while its call runs and `cancelled` if the call is stopped; neither
-is ever persisted, because a script only saves its trace when it suspends or
-completes.
+is ever persisted, because a script saves its trace when it suspends,
+completes, or fails, and saves either status as `failed`. A failed script's
+trace rides on its failed `run_code` part, so its nested rows reload like a
+completed script's.
 
 The completed run trace also retains the complete normalized nested result as
 **application-only presentation evidence**. Replay shows the governed value
@@ -373,7 +375,9 @@ document tools and `read_table` for files, and the call, time, result, and
 output limits rendered from the `AGENT_CODE_MODE_*` settings. Its sandbox syntax and import claims match the
 probes of the pinned interpreter
 (`tests/services/agents/runtime/code_mode/test_monty_probes.py`). Change both
-together. The operator sees no Code Mode setting.
+together. A failed script's result is also guidance: it lists the nested calls
+that ran and which writes succeeded or may have run, so a rewrite doesn't
+repeat a write. The operator sees no Code Mode setting.
 
 ## Module layout
 

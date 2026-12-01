@@ -499,7 +499,9 @@ Provenance enforcement is conservative rather than a claim of data-flow
 tracking. Once any nested result contains an untrusted node, taint remains for
 the script's lifetime even when code extracts, concatenates, filters, catches
 an exception, or reshapes the content. Final results and captured output are
-wrapped with `source_kind="code_mode_workflow"`. The bounded source list and
+wrapped with `source_kind="code_mode_workflow"`, and so is the whole failure
+content of a tainted script that raises, because its error message can quote
+what it read. The bounded source list and
 overflow count remain operator-facing trace metadata. Durable approval state
 persists the same taint state across suspension before a script can call
 another write tool.

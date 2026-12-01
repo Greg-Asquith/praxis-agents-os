@@ -16,6 +16,7 @@ from pydantic_monty import (
     AsyncMonty,
     ExternalSettledResult,
     MontyComplete,
+    MontyError,
     OSPolicy,
     ResourceLimits,
 )
@@ -60,6 +61,15 @@ class ScriptSuspension:
     approval: ApprovalRequired | CallDeferred
     output: str
     output_truncated: bool
+
+
+class ScriptFailedError(Exception):
+    """A script that raised or ran out of time, with what it printed before it stopped."""
+
+    def __init__(self, message: str, *, output: str, output_truncated: bool) -> None:
+        super().__init__(message)
+        self.output = output
+        self.output_truncated = output_truncated
 
 
 @dataclass
@@ -133,24 +143,36 @@ class MontyExecutor:
         external_lookup: Mapping[str, ExternalFunction],
         timeout_seconds: float | None = None,
     ) -> ScriptExecution | ScriptSuspension:
-        """Run one script with no persisted interpreter state or ambient host access."""
+        """Run one script with no saved state or host access; raise `ScriptFailedError` if it fails."""
         pool = await self._get_pool()
         output = _BoundedOutput(self._output_max_chars)
-        async with asyncio.timeout(timeout_seconds or self._timeout_seconds):
-            async with pool.checkout(limits=self._limits, os_policy=_OS_POLICY) as session:
-                worker_pid = session.worker_pid
-                if worker_pid is not None:
-                    self._active_worker_pids.add(worker_pid)
-                try:
-                    snapshot = await session.feed_start(
-                        code,
-                        external_lookup=dict(external_lookup),
-                        print_callback=output.write,
-                    )
-                    completed = await _drive_script(snapshot, external_lookup=external_lookup)
-                finally:
+        resolved_timeout = timeout_seconds or self._timeout_seconds
+        try:
+            async with asyncio.timeout(resolved_timeout):
+                async with pool.checkout(limits=self._limits, os_policy=_OS_POLICY) as session:
+                    worker_pid = session.worker_pid
                     if worker_pid is not None:
-                        self._active_worker_pids.discard(worker_pid)
+                        self._active_worker_pids.add(worker_pid)
+                    try:
+                        snapshot = await session.feed_start(
+                            code,
+                            external_lookup=dict(external_lookup),
+                            print_callback=output.write,
+                        )
+                        completed = await _drive_script(snapshot, external_lookup=external_lookup)
+                    finally:
+                        if worker_pid is not None:
+                            self._active_worker_pids.discard(worker_pid)
+        except MontyError as exc:
+            raise ScriptFailedError(
+                str(exc), output=output.value(), output_truncated=output.truncated
+            ) from exc
+        except TimeoutError as exc:
+            raise ScriptFailedError(
+                f"the script ran longer than {resolved_timeout:g} seconds",
+                output=output.value(),
+                output_truncated=output.truncated,
+            ) from exc
         if isinstance(completed, ScriptSuspension):
             return replace(completed, output=output.value(), output_truncated=output.truncated)
         return ScriptExecution(

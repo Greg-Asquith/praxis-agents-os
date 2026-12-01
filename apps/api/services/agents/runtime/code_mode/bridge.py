@@ -24,7 +24,8 @@ from pydantic_ai import (
     ToolFailed,
     ToolReturn,
 )
-from pydantic_ai.messages import BinaryContent, ToolCallPart
+from pydantic_ai.exceptions import ToolFailedError
+from pydantic_ai.messages import BinaryContent, ToolCallPart, ToolReturnPart
 from pydantic_ai.tool_manager import ToolManager
 from pydantic_ai.toolsets import FunctionToolset
 
@@ -38,6 +39,7 @@ from services.agents.runtime.code_mode.executor import (
     MontyExecutor,
     QueuedCall,
     ScriptExecution,
+    ScriptFailedError,
     ScriptSuspension,
     get_code_mode_executor,
 )
@@ -241,16 +243,58 @@ class CodeModeBridge:
             return_value = {"output": output, "result": result}
         return ToolReturn(
             return_value=return_value,
-            metadata={
-                CODE_MODE_TRACE_METADATA_KEY: {
-                    "tainted": self._taint.tainted,
-                    "taint_sources": list(self._taint.sources),
-                    "taint_sources_overflow": self._taint.overflow,
-                    "output_truncated": execution.output_truncated,
-                    "calls": list(self._trace),
-                }
-            },
+            metadata=self._trace_metadata(
+                calls=list(self._trace), output_truncated=execution.output_truncated
+            ),
         )
+
+    def failure(self, message: str, *, output: str, output_truncated: bool) -> ToolFailedError:
+        """Build a failed result that tells the model which nested calls already ran."""
+        content: Any = _failure_text(
+            message,
+            calls=[(entry, *self._write_state(entry)) for entry in self._trace],
+            output=output,
+            output_truncated=output_truncated,
+        )
+        # The error or a print may quote untrusted data the script read.
+        if self._taint.tainted:
+            content = _tainted_node(self._outer_tool_call_id, content)
+        return ToolFailedError(
+            ToolReturnPart(
+                tool_name=RUN_CODE_TOOL_NAME,
+                content=content,
+                tool_call_id=self._outer_tool_call_id,
+                outcome="failed",
+                metadata=self._trace_metadata(
+                    calls=_settled_trace(self._trace), output_truncated=output_truncated
+                ),
+            )
+        )
+
+    def _trace_metadata(
+        self, *, calls: list[dict[str, Any]], output_truncated: bool
+    ) -> dict[str, Any]:
+        return {
+            CODE_MODE_TRACE_METADATA_KEY: {
+                "tainted": self._taint.tainted,
+                "taint_sources": list(self._taint.sources),
+                "taint_sources_overflow": self._taint.overflow,
+                "output_truncated": output_truncated,
+                "calls": calls,
+            }
+        }
+
+    def _write_state(self, entry: Mapping[str, Any]) -> tuple[bool, bool]:
+        """Return whether a traced call is a write, and whether its handler started."""
+        definition = resolve_runtime_tool_definition(
+            str(entry.get("tool_name")), _workspace_definitions(self._ctx.deps)
+        )
+        if definition is None or definition.effect != TOOL_EFFECT_WRITE:
+            return False, False
+        started = any(
+            effect.nested_call_id == entry.get("tool_call_id") for effect in self._executed_effects
+        )
+        return True, started
 
     def _external_function(self, tool_name: str):
         async def call(*args: Any, **kwargs: Any) -> Any:
@@ -702,6 +746,13 @@ async def execute_code_mode_workflow(
     except ApprovalRequired:
         closing = WorkflowStateEvent(tool_call_id=outer_tool_call_id, state="suspended")
         raise
+    except ToolFailedError as exc:
+        closing = WorkflowStateEvent(
+            tool_call_id=outer_tool_call_id,
+            state="failed",
+            error_excerpt=_bounded_excerpt(str(exc.__cause__ or exc)),
+        )
+        raise
     except Exception as exc:
         closing = WorkflowStateEvent(
             tool_call_id=outer_tool_call_id,
@@ -741,7 +792,14 @@ async def _run_workflow(
     resolved_executor = executor or await get_code_mode_executor()
     started = monotonic()
     if state is None:
-        execution = await resolved_executor.execute(code, external_lookup=bridge.external_lookup())
+        try:
+            execution = await resolved_executor.execute(
+                code, external_lookup=bridge.external_lookup()
+            )
+        except ScriptFailedError as exc:
+            raise bridge.failure(
+                str(exc), output=exc.output, output_truncated=exc.output_truncated
+            ) from exc
         elapsed_seconds = monotonic() - started
     else:
         execution = await _resume_script(
@@ -756,18 +814,23 @@ async def _run_workflow(
         elapsed_seconds = state.consumed_budget.elapsed_seconds + monotonic() - started
         if isinstance(execution, ScriptExecution):
             _clear_code_mode_state(ctx.deps.run)
-    if isinstance(execution, ScriptSuspension):
-        refused = await _suspend_script(
-            deps=ctx.deps,
-            bridge=bridge,
-            execution=execution,
-            outer_tool_call_id=outer_tool_call_id,
-            code=code,
-            reason=reason,
-            elapsed_seconds=elapsed_seconds,
-        )
-        return _failed_outcome(outer_tool_call_id, refused)
-    result = bridge.finalize(execution)
+    try:
+        if isinstance(execution, ScriptSuspension):
+            refused = await _suspend_script(
+                deps=ctx.deps,
+                bridge=bridge,
+                execution=execution,
+                outer_tool_call_id=outer_tool_call_id,
+                code=code,
+                reason=reason,
+                elapsed_seconds=elapsed_seconds,
+            )
+            return _failed_outcome(outer_tool_call_id, refused)
+        result = bridge.finalize(execution)
+    except CodeModeBoundaryError as exc:
+        raise bridge.failure(
+            str(exc), output=execution.output, output_truncated=execution.output_truncated
+        ) from exc
     return result, WorkflowStateEvent(
         tool_call_id=outer_tool_call_id,
         state="completed",
@@ -954,13 +1017,7 @@ async def _suspend_script(
             executed_call_count=bridge._call_count,
             elapsed_seconds=elapsed_seconds,
             executed_effects=[effect.__dict__ for effect in bridge.executed_effects],
-            # A call an earlier error left running or cancelled is saved as failed.
-            nested_trace=[
-                {**entry, "status": "failed"}
-                if entry["status"] in {"running", "cancelled"}
-                else entry
-                for entry in bridge.trace
-            ],
+            nested_trace=_settled_trace(bridge.trace),
             tainted=bridge._taint.tainted,
             taint_sources=bridge._taint.sources,
             taint_sources_overflow=bridge._taint.overflow,
@@ -1007,6 +1064,50 @@ def _queued_call_record(call: QueuedCall, *, max_bytes: int) -> dict[str, Any]:
     except CodeModeBoundaryError as exc:
         return {**record, "error": str(exc)}
     return {**record, "kwargs": kwargs}
+
+
+def _settled_trace(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Save a call an error left running or cancelled as failed."""
+    return [
+        {**entry, "status": "failed"} if entry["status"] in {"running", "cancelled"} else entry
+        for entry in trace
+    ]
+
+
+def _failure_text(
+    message: str,
+    *,
+    calls: list[tuple[Mapping[str, Any], bool, bool]],
+    output: str,
+    output_truncated: bool,
+) -> str:
+    lines = [f"The script failed: {message}"]
+    if calls:
+        lines.append("Tool calls the script made before it failed. Don't repeat a write that ran:")
+        lines.extend(
+            f"- {entry['tool_name']}: {_call_outcome(entry['status'], write=write, started=started)}"
+            for entry, write, started in calls
+        )
+    if output:
+        lines.append(
+            "Printed before the failure (cut short):"
+            if output_truncated
+            else "Printed before the failure:"
+        )
+        lines.append(output)
+    return "\n".join(lines)
+
+
+def _call_outcome(status: str, *, write: bool, started: bool) -> str:
+    kind = "write" if write else "read"
+    if status == "succeeded":
+        return f"{kind}, succeeded"
+    if started:
+        # The handler started, so the write may have reached the provider.
+        return "write, may have run"
+    if status in {"running", "cancelled"}:
+        return f"{kind}, stopped"
+    return f"{kind}, {status}"
 
 
 def _failed_outcome(

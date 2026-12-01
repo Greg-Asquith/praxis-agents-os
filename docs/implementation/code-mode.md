@@ -22,9 +22,16 @@ output is persisted cumulatively across suspensions, and every resume uses
 only the remaining output budget. Keep script arguments, nested results,
 final values, and print output independently bounded.
 A script that raises, times out, or fails at the value boundary returns a
-failed `run_code` result through `ToolFailed`, not `ModelRetry`. The model
-can rewrite the script without spending the tool's retry budget; run usage
-limits bound repeated attempts.
+failed `run_code` result, not `ModelRetry`. `MontyExecutor.execute` raises
+`ScriptFailedError` with the bounded print output, and the bridge turns it
+into a `ToolFailedError` whose failed part carries the `code_mode_trace`.
+Its content gives the error, each nested call the script made with whether it
+was a read or a write and how it ended, and the prints. A write whose handler
+started but didn't return is listed as "may have run". If the script read
+untrusted data, the whole content is wrapped in the `code_mode_workflow`
+`UntrustedNode`. The model can rewrite the script without spending the tool's
+retry budget; run usage limits bound repeated attempts. A failure on the
+resume path still degrades to recovery or a redraft result.
 Completed-run nested traces retain each complete normalised nested result as
 application-only presentation evidence, with no additional UI sampling or
 truncation. Trace entries record a wall-clock start and, once settled, the

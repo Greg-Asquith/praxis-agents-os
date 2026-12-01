@@ -851,6 +851,10 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- When an agent's script fails, the agent now learns which tool calls the
+  script already made, including any change that went through, so its next
+  attempt doesn't make the same change twice. The failed script's steps also
+  stay visible after the conversation reloads.
 - A run that stops in the middle of an external write now shows **Actions
   need review** with that write listed as uncertain, even when the write ran
   without asking for approval (an Airtable record, a label, a moved Outlook

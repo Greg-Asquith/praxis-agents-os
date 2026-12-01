@@ -6,7 +6,7 @@ from contextlib import suppress
 
 import pytest
 
-from services.agents.runtime.code_mode.executor import MontyExecutor
+from services.agents.runtime.code_mode.executor import MontyExecutor, ScriptFailedError
 
 
 def _executor(
@@ -41,6 +41,19 @@ async def test_executor_is_one_shot_and_bounds_print_output() -> None:
     assert first.output == "abcde"
     assert first.output_truncated is True
     assert second.result is False
+
+
+async def test_failed_script_keeps_its_bounded_prints() -> None:
+    executor = _executor(output_max_chars=5)
+    try:
+        with pytest.raises(ScriptFailedError) as failure:
+            await executor.execute("print('abcdef')\n{}['missing']", external_lookup={})
+    finally:
+        await executor.close()
+
+    assert "KeyError" in str(failure.value)
+    assert failure.value.output == "abcde"
+    assert failure.value.output_truncated is True
 
 
 async def test_cancellation_replaces_worker_and_close_stops_pool() -> None:
@@ -90,7 +103,7 @@ async def test_wall_clock_timeout_covers_host_dispatch() -> None:
         return 42
 
     try:
-        with pytest.raises(TimeoutError):
+        with pytest.raises(ScriptFailedError):
             await executor.execute("await blocked()", external_lookup={"blocked": blocked})
         recovered = await executor.execute("42", external_lookup={}, timeout_seconds=30)
     finally:

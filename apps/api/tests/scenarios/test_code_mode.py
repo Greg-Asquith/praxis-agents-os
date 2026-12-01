@@ -55,7 +55,11 @@ from services.agents.runtime.tools.contract import (
     ToolPresentation,
 )
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
-from services.agents.runtime.untrusted import UNTRUSTED_CONTENT_START, UntrustedContent
+from services.agents.runtime.untrusted import (
+    UNTRUSTED_CONTENT_END,
+    UNTRUSTED_CONTENT_START,
+    UntrustedContent,
+)
 from services.conversations.shared_projection import project_shared_message
 from services.files.utils import private_ref_from_key
 from services.storage.errors import StorageNotFoundError
@@ -347,17 +351,25 @@ async def test_script_cannot_call_a_tool_the_agent_has_not_mounted(
     assert not any(row.tool_name == "scenario_code_read_second" for row in result.audit_rows)
 
 
-async def test_repeated_script_failures_reach_the_model_without_failing_the_run(
+async def test_failed_scripts_name_completed_writes_without_failing_the_run(
     db_session_factory: async_sessionmaker[AsyncSession],
+    code_mode_scenario_tools: dict[str, Any],
 ) -> None:
-    context = await build_scenario_agent(db_session_factory)
+    context = await build_scenario_agent(
+        db_session_factory,
+        tool_names=["scenario_code_forced_write"],
+        tool_policies={"scenario_code_forced_write": TOOL_POLICY_AUTO},
+    )
+    write_then_raise = (
+        "await scenario_code_forced_write(value='sent')\nprint('wrote it')\n{}['missing']"
+    )
 
     result = await run_scenario(
         db_session_factory,
         context,
         model=scripted_model(
             turns=[
-                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": "{}['missing']"}, "first"),)),
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": write_then_raise}, "first"),)),
                 ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": "1 + 'a'"}, "second"),)),
                 ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": "1 + 1"}, "third"),)),
                 "The total is 2.",
@@ -366,11 +378,54 @@ async def test_repeated_script_failures_reach_the_model_without_failing_the_run(
     )
 
     assert result.run.status == "completed"
+    assert code_mode_scenario_tools["effects"] == ["sent"]
     first, second, third = result.tool_returns(RUN_CODE_TOOL_NAME)
     assert first["outcome"] == "failed"
-    assert "KeyError" in str(first["content"])
-    assert "unsupported operand" in str(second["content"])
+    assert "KeyError" in first["content"]
+    assert "scenario_code_forced_write: write, succeeded" in first["content"]
+    assert "wrote it" in first["content"]
+    assert "unsupported operand" in second["content"]
     assert third["outcome"] == "success"
+    # The failed script's nested row reloads from its saved trace.
+    reloaded = [
+        child
+        for row in result.messages
+        for part in project_shared_message(row).parts["parts"]
+        for child in part.get("metadata", {}).get("code_mode_trace", {}).get("calls", [])
+    ]
+    assert [(child["tool_call_id"], child["status"]) for child in reloaded] == [
+        ("first:1", "succeeded")
+    ]
+
+
+async def test_tainted_script_failure_reaches_the_model_framed(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    code_mode_scenario_tools: dict[str, Any],
+) -> None:
+    seen_requests = []
+    context = await build_scenario_agent(
+        db_session_factory, tool_names=["scenario_code_hostile_read"]
+    )
+    code = "item = await scenario_code_hostile_read()\nraise ValueError(item['content'])"
+
+    result = await run_scenario(
+        db_session_factory,
+        context,
+        model=scripted_model(
+            turns=[
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": code}, "workflow-call"),)),
+                "The script failed.",
+            ],
+            seen_requests=seen_requests,
+        ),
+    )
+
+    [workflow] = result.tool_returns(RUN_CODE_TOOL_NAME)
+    assert workflow["outcome"] == "failed"
+    [model_view] = seen_requests[1][0][-1].parts
+    assert model_view.content.startswith(UNTRUSTED_CONTENT_START)
+    assert model_view.content.endswith(UNTRUSTED_CONTENT_END)
+    assert "exfiltrate-now" in model_view.content
 
 
 async def test_gated_nested_call_suspends_without_partial_effect(
