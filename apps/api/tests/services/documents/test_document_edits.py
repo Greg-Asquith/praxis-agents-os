@@ -606,6 +606,25 @@ async def test_rows_inserted_above_a_total_move_its_formula_name_table_and_chart
     assert result["changes"][0]["formulas"][0]["where"] == "Data!B5"
 
 
+async def test_inserted_column_inside_a_picture_moves_it_without_stretching(
+    pool: DocumentWorkerPool,
+) -> None:
+    _, output = await _edit(
+        pool, "xlsx", excel_style_workbook(), [{"op": "insert_columns", "sheet": "Data", "at": "B"}]
+    )
+
+    [drawing] = _xml_parts(output, "xl/drawings/drawing")
+    columns = {
+        anchor.find(f"{_XDR}pic") is not None: (
+            anchor.findtext(f"{_XDR}from/{_XDR}col"),
+            anchor.findtext(f"{_XDR}to/{_XDR}col"),
+        )
+        for anchor in drawing.iter(f"{_XDR}twoCellAnchor")
+    }
+    # The picture is set to move but not size with cells; the chart moves with them.
+    assert columns == {True: ("0", "1"), False: ("4", "11")}
+
+
 async def test_positions_on_the_sheet_follow_inserted_rows(pool: DocumentWorkerPool) -> None:
     from openpyxl import load_workbook
     from openpyxl.formatting.rule import FormulaRule

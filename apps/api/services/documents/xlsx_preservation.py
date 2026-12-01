@@ -20,6 +20,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from copy import deepcopy
+from functools import partial
 from typing import Any, NamedTuple
 
 from services.documents.reading import DocumentRequestError, local_name, name
@@ -94,6 +95,8 @@ class _Drawing(NamedTuple):
 type Fact = tuple[str, Any]
 # (column, column offset, row, row offset) of a drawing anchor's corner, 0-based.
 type Marker = tuple[int, int, int, int]
+# A drawing anchor's top-left corner and, for a two-cell anchor, its bottom-right one.
+type Corners = tuple[Marker, Marker | None]
 _MARKER_FIELDS = ("col", "colOff", "row", "rowOff")
 
 
@@ -153,13 +156,13 @@ def keep_chart_settings(workbook: Any, archive: zipfile.ZipFile) -> None:
 def drawing_facts(
     archive: zipfile.ZipFile,
     rewrite: Callable[[str, str], str] | None = None,
-    place: Callable[[str, Marker], Marker] | None = None,
+    place: Callable[[str, str | None, Corners], Corners] | None = None,
 ) -> dict[str, Counter[Fact]]:
     """Returns each sheet's charts and pictures in a form that ignores allowed losses.
 
-    `rewrite` maps a chart formula on a sheet, and `place` an anchor corner on a
-    sheet, so an edit's renames and moves can be applied to the facts. Both take
-    the sheet's title in this archive.
+    `rewrite` maps a chart formula on a sheet, and `place` an anchor's corners
+    on a sheet given its `editAs`, so an edit's renames and moves can be applied
+    to the facts. Both take the sheet's title in this archive.
     """
     facts: dict[str, Counter[Fact]] = {}
     for drawing in _drawings(archive):
@@ -172,8 +175,8 @@ def drawing_facts(
             if anchor.tag not in _ANCHORS:
                 continue
             placed = anchor
-            if place is not None and anchor.get("editAs") != "absolute":
-                placed = _placed(anchor, lambda marker, sheet=drawing.sheet: place(sheet, marker))
+            if place is not None:
+                placed = _placed(anchor, partial(place, drawing.sheet))
             node = _canonical(placed, context)
             label = f"the {_object_kind(anchor)} at {name(drawing.sheet)}!{_anchor_cell(anchor)}"
             facts.setdefault(drawing.sheet, Counter())[(label, node)] += 1
@@ -201,22 +204,30 @@ def check_preserved(
             saved[node] -= count
 
 
-def _placed(anchor: Any, place: Callable[[Marker], Marker]) -> Any:
+def _placed(anchor: Any, place: Callable[[str | None, Corners], Corners]) -> Any:
     """Returns a copy of an anchor with its corners moved by `place`."""
     placed = deepcopy(anchor)
-    for corner in (placed.find(f"{_XDR}from"), placed.find(f"{_XDR}to")):
-        if corner is None:
-            continue
-        fields = [corner.find(f"{_XDR}{field}") for field in _MARKER_FIELDS]
-        if any(field is None for field in fields):
-            continue
-        column, column_offset, row, row_offset = (
-            int((field.text or "0").strip()) for field in fields
-        )
-        moved = place((column, column_offset, row, row_offset))
-        for field, value in zip(fields, moved, strict=True):
-            field.text = str(value)
+    start, end = (_marker_fields(placed.find(f"{_XDR}{tag}")) for tag in ("from", "to"))
+    if start is None:
+        return placed
+    corners = (_marker(start), _marker(end) if end is not None else None)
+    for fields, moved in zip((start, end), place(anchor.get("editAs"), corners), strict=True):
+        if fields is not None and moved is not None:
+            for field, value in zip(fields, moved, strict=True):
+                field.text = str(value)
     return placed
+
+
+def _marker_fields(corner: Any) -> list[Any] | None:
+    if corner is None:
+        return None
+    fields = [corner.find(f"{_XDR}{field}") for field in _MARKER_FIELDS]
+    return None if any(field is None for field in fields) else fields
+
+
+def _marker(fields: list[Any]) -> Marker:
+    column, column_offset, row, row_offset = (int((field.text or "0").strip()) for field in fields)
+    return column, column_offset, row, row_offset
 
 
 class _Context:

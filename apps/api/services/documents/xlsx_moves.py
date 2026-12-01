@@ -17,7 +17,7 @@ from services.documents.editing import OperationError
 from services.documents.reading import name
 from services.documents.xlsx_formulas import CellMove, move_range
 from services.documents.xlsx_model import MAX_COLUMNS, MAX_ROWS
-from services.documents.xlsx_preservation import Marker
+from services.documents.xlsx_preservation import Corners, Marker
 
 
 def removed_table_columns(sheet: Any, move: CellMove) -> dict[str, frozenset[str]]:
@@ -69,11 +69,32 @@ def move_layout(sheet: Any, move: CellMove) -> None:
         _move_anchor(item, move)
 
 
-def move_marker(marker: Marker, move: CellMove) -> Marker:
-    """Returns a drawing anchor corner after the move.
+def move_anchor(edit_as: str | None, corners: Corners, move: CellMove) -> Corners:
+    """Returns a drawing anchor's corners after the move, as Excel moves them.
 
-    A corner inside a deleted block moves to the start of the block, as Excel does.
+    `edit_as` is the anchor's setting: "absolute" stays put, and "oneCell"
+    moves with its top-left cell but keeps its span, so rows inserted inside a
+    picture don't stretch it. A corner inside a deleted block moves to the
+    start of the block.
     """
+    start, end = corners
+    if edit_as == "absolute":
+        return corners
+    moved = _moved_marker(start, move)
+    if end is None:
+        return moved, None
+    if edit_as == "oneCell":
+        column, column_offset, row, row_offset = end
+        return moved, (
+            column + moved[0] - start[0],
+            column_offset,
+            row + moved[2] - start[2],
+            row_offset,
+        )
+    return moved, _moved_marker(end, move)
+
+
+def _moved_marker(marker: Marker, move: CellMove) -> Marker:
     column, column_offset, row, row_offset = marker
     if move.axis == "row":
         row, row_offset = _moved_index(row, row_offset, move)
@@ -189,7 +210,7 @@ def _check_drawings(sheet: Any, move: CellMove) -> None:
     for item in [*sheet._charts, *sheet._images]:
         anchor = item.anchor
         end = getattr(anchor, "to", None)
-        if end is None or getattr(anchor, "editAs", None) == "absolute":
+        if end is None or getattr(anchor, "editAs", None) in {"absolute", "oneCell"}:
             continue
         start = anchor._from
         first, last = (start.row, end.row) if move.axis == "row" else (start.col, end.col)
@@ -368,19 +389,23 @@ def _move_view_and_print(sheet: Any, move: CellMove) -> None:
 
 
 def _move_anchor(item: Any, move: CellMove) -> None:
-    """Moves a chart or picture with its cells, unless it's set not to move with them."""
+    """Moves a chart or picture with its cells, as its anchor's setting allows."""
     anchor = item.anchor
     if isinstance(anchor, str):
         # A chart this edit added is anchored to a cell until it's saved.
         item.anchor = _moved_cell(anchor, move)
         return
-    if getattr(anchor, "editAs", None) == "absolute":
+    start, end = getattr(anchor, "_from", None), getattr(anchor, "to", None)
+    if start is None:
         return
-    for marker in (getattr(anchor, "_from", None), getattr(anchor, "to", None)):
-        if marker is not None:
-            marker.col, marker.colOff, marker.row, marker.rowOff = move_marker(
-                (marker.col, marker.colOff, marker.row, marker.rowOff), move
-            )
+    corners = (
+        (start.col, start.colOff, start.row, start.rowOff),
+        (end.col, end.colOff, end.row, end.rowOff) if end is not None else None,
+    )
+    moved = move_anchor(getattr(anchor, "editAs", None), corners, move)
+    for marker, position in zip((start, end), moved, strict=True):
+        if marker is not None and position is not None:
+            marker.col, marker.colOff, marker.row, marker.rowOff = position
 
 
 def _moved_cell(coordinate: str, move: CellMove) -> str:
@@ -393,7 +418,7 @@ def _moved_cell(coordinate: str, move: CellMove) -> str:
 
     letters, row = coordinate_from_string(coordinate)
     marker = (column_index_from_string(letters) - 1, 0, row - 1, 0)
-    column, _, row, _ = move_marker(marker, move)
+    column, _, row, _ = _moved_marker(marker, move)
     return f"{get_column_letter(column + 1)}{row + 1}"
 
 

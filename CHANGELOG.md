@@ -518,16 +518,21 @@ minor release. Patch releases contain backward-compatible fixes only.
   return slides, cells, formulas, paragraphs, tables, charts, comments, and
   embedded images, in pages. `read_table` returns rows from workbook sheets,
   CSV files, and saved tool results, so Code Mode scripts can total every row
-  of a large report. Office, CSV, and JSON files are parsed in the bounded
-  document worker.
+  of a large report, and `header_row` reads a table that starts below a
+  title. Office, CSV, and JSON files are parsed in the bounded document
+  worker.
 - Agents edit and create PowerPoint, Excel, and Word files with
   `edit_presentation`, `edit_workbook`, `edit_word_document`,
   `create_presentation`, `create_workbook`, and `create_word_document`. Edits
   save a new File revision only when every operation succeeds and the File
   hasn't changed since it was read, and they read back what they changed.
-  New files start from a workspace template or a neutral default. Workbooks
-  with charts, images, custom XML, or other content an edit would remove, or
-  with more than 1,500,000 cells, can't be edited yet.
+  New files start from a workspace template or a neutral default. Workbook
+  edits insert and delete rows and columns, with formulas, names, tables,
+  formatting rules, and charts following the cells, and keep column, bar,
+  line, pie, and area charts and PNG and JPEG pictures; a chart or picture
+  the save would change fails the edit. Workbooks with other charts, shapes,
+  custom XML, or other content an edit would remove, or with more than
+  1,500,000 cells, can't be edited.
 - An Office Documents skill teaches every agent to edit a person's file
   rather than recreate it, write formulas for derived values, check every
   figure it reports, and describe what changed. Saved reports, attachments,

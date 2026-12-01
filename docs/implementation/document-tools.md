@@ -241,9 +241,10 @@ which fail the call. It doesn't evaluate formulas.
 
 `rename_sheet` rewrites references to the sheet in every formula cell,
 defined name, table column formula, conditional format, data validation, and
-chart title, axis title, and series. `delete_sheet` fails when any of those still refers to
-the sheet; names local to the deleted sheet go with it. Both refuse a sheet
-that a pivot table reads, because openpyxl can't rewrite pivot sources. `merge_cells` fails when a cell other than the
+chart title, axis title, and series. `delete_sheet` fails when any of those
+still refers to the sheet; names local to the deleted sheet go with it. Both
+refuse a sheet that a pivot table reads, because openpyxl can't rewrite pivot
+sources. `merge_cells` fails when a cell other than the
 top-left one has a value, comment, or link, because merging would clear it.
 `append_rows` writes after the last row with a value and extends a table that
 ends on that row, starting at the table's first column. It refuses a table that ends with a totals row, because the
@@ -260,8 +261,9 @@ formulas, and chart titles and series go through `move_references` in
 `xlsx_formulas.py`. `xlsx_moves.py` moves the positions recorded on the sheet:
 row heights and column widths, merged ranges, array formula ranges, tables,
 conditional format and dropdown ranges, the filter, frozen panes, the print
-area and titles, page breaks, and chart and picture anchors, except anchors
-set not to move with cells. A range grows when the insert lands inside it and
+area and titles, page breaks, and chart and picture anchors. An anchor set to
+move but not size with cells, as Excel saves pictures, keeps its span, and one
+set not to move stays where it is. A range grows when the insert lands inside it and
 not when it lands directly below, so rows inserted above a totals row join
 the summed range. Frozen rows or columns grow only when the insert lands
 inside them. Columns inserted inside a table become table columns named
@@ -278,7 +280,8 @@ rewritten formulas. The operation refuses, saving nothing:
 - a filter with criteria or a sort, a what-if data table or scenario, or an
   array formula the move would cut through;
 - a delete that would remove a table's header row, totals row, last data
-  row, or all its columns, or shrink a chart or picture to nothing;
+  row, or all its columns, or shrink a chart or picture that sizes with its
+  cells to nothing;
 - an insert that would push cells past the edge of the sheet;
 - a formula `move_references` can't rewrite with certainty, such as a 3D
   reference (`Q1:Q4!B5`) or an unqualified reference in a workbook-level
@@ -366,10 +369,10 @@ loading it:
 - It refuses workbooks whose load warns that an extension will be removed,
   such as extended data validation, conditional formatting, or sparklines.
 
-openpyxl doesn't compute formulas and doesn't keep the values Excel saved, so after any
-edit every formula reads back with `calculated: false` until the workbook is
-opened in Excel. The result warns about this whenever the workbook has
-formulas.
+openpyxl doesn't compute formulas and doesn't keep the values Excel saved, so
+after any edit every formula reads back with `calculated: false` until the
+workbook is opened in Excel. The result warns about this whenever the
+workbook has formulas.
 
 ### Charts and pictures in workbook edits
 
@@ -392,7 +395,8 @@ an edit in three steps:
    Saved again, those runs read back without text and the next save writes
    "None" in them.
 3. After saving, it compares every chart and picture of each kept sheet with
-   the source, with the edit's renames applied to chart formulas. A deleted
+   the source, with the edit's renames and row and column moves applied to
+   chart formulas and anchors. A deleted
    sheet's own drawings may go with it. Any other difference fails the edit
    with "Saving would change or remove the chart at Data!D2", and nothing is
    saved.

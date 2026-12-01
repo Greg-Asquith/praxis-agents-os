@@ -39,13 +39,13 @@ from services.documents.xlsx_formulas import (
 from services.documents.xlsx_model import MAX_COLUMNS, MAX_ROWS, parse_range, sheets_with_drawings
 from services.documents.xlsx_moves import (
     check_movable,
+    move_anchor,
     move_layout,
-    move_marker,
     removed_table_columns,
 )
 from services.documents.xlsx_preservation import (
     DRAWING_PARTS,
-    Marker,
+    Corners,
     check_preserved,
     drawing_facts,
     has_drawings,
@@ -145,7 +145,7 @@ def edit_workbook(
 def _check_drawings_kept(data: bytes, output: bytes, editor: "_WorkbookEditor") -> None:
     """Compares charts and pictures before and after the save, with the edit's sheet changes."""
     with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(io.BytesIO(output)) as saved:
-        expected = drawing_facts(source, editor.changed_formula, editor.changed_marker)
+        expected = drawing_facts(source, editor.changed_formula, editor.changed_anchor)
         check_preserved(expected, drawing_facts(saved), editor.final_titles())
 
 
@@ -696,13 +696,13 @@ class _WorkbookEditor:
                 sheet = second
         return formula
 
-    def changed_marker(self, sheet: str, marker: Marker) -> Marker:
-        """Returns a drawing anchor corner from the loaded file after this edit's moves."""
+    def changed_anchor(self, sheet: str, edit_as: str | None, corners: Corners) -> Corners:
+        """Returns a drawing anchor's corners from the loaded file after this edit's moves."""
         loaded = next(item for title, item in self.loaded if title == sheet)
         for owner, change in self.changes:
             if owner is loaded and isinstance(change, CellMove):
-                marker = move_marker(marker, change)
-        return marker
+                corners = move_anchor(edit_as, corners, change)
+        return corners
 
     def final_titles(self) -> dict[str, str | None]:
         """Maps each sheet title as loaded to its title now, or None once deleted."""
