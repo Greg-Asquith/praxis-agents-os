@@ -92,6 +92,12 @@ class KBSettingsMixin:
         le=1_000,
         description="Maximum refreshable-source documents scanned in one pass.",
     )
+    KB_FOLDER_IMPORT_MAX_FILES: int = Field(
+        default=200,
+        gt=0,
+        le=1_000,
+        description="Maximum documents one folder import creates from an integration source.",
+    )
     KB_DELETED_RETENTION_DAYS: int = Field(
         default=30,
         ge=1,

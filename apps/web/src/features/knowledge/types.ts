@@ -133,6 +133,24 @@ export type KbIntegrationDocumentCreateRequest = KbIntegrationSourcePreviewReque
   is_private: boolean
 }
 
+export type KbIntegrationContainerImportRequest = {
+  integration_resource_id: string
+  container: KbIntegrationSourceReference
+  title: string
+  recursive: boolean
+  is_private: boolean
+}
+
+export type KbIntegrationContainerImportQueued = {
+  job_id: string
+}
+
+// A folder import this browser session started and hasn't seen finish.
+export type KbRunningContainerImport = {
+  jobId: string
+  title: string
+}
+
 export type KbDocumentUpdateRequest = {
   title?: string
   content_md?: string

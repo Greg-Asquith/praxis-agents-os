@@ -6,6 +6,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ProviderMark } from "@/features/integrations/components/provider-mark"
 import type { IntegrationConnection, IntegrationProvider } from "@/features/integrations/types"
 import { useCreateDocumentFromIntegrationMutation } from "@/features/knowledge/api/create-document-from-integration"
+import { useImportIntegrationContainerMutation } from "@/features/knowledge/api/import-integration-container"
+import { IntegrationFolderImport } from "@/features/knowledge/components/integration-folder-import"
 import {
   buildIntegrationImportPayload,
   integrationImportErrorMessage,
@@ -39,7 +41,8 @@ export function IntegrationImportDialog({
   const [validationEntries, setValidationEntries] = useState<FormValidationEntry[]>([])
   const [error, setError] = useState<string | null>(null)
   const createMutation = useCreateDocumentFromIntegrationMutation()
-  const isPending = sourcePending || createMutation.isPending
+  const containerMutation = useImportIntegrationContainerMutation()
+  const isPending = sourcePending || createMutation.isPending || containerMutation.isPending
   const errorTitle = `Couldn’t import from ${provider.display_name}`
 
   function chooseSource() {
@@ -67,6 +70,26 @@ export function IntegrationImportDialog({
     setValidationEntries([])
     try {
       await createMutation.mutateAsync(payload)
+      onOpenChange(false)
+    } catch (mutationError) {
+      setError(integrationImportErrorMessage(getErrorMessage(mutationError)))
+    }
+  }
+
+  async function importContainer(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!workflow.containerSelection) {
+      return
+    }
+    setError(null)
+    try {
+      await containerMutation.mutateAsync({
+        container: workflow.containerSelection.container.reference,
+        integration_resource_id: workflow.containerSelection.resourceId,
+        is_private: workflow.isPrivate,
+        recursive: workflow.recursive,
+        title: workflow.containerSelection.container.title.slice(0, 500),
+      })
       onOpenChange(false)
     } catch (mutationError) {
       setError(integrationImportErrorMessage(getErrorMessage(mutationError)))
@@ -110,12 +133,37 @@ export function IntegrationImportDialog({
             validationEntries={validationEntries}
           />
         ) : null}
+        {workflow.containerSelection ? (
+          <IntegrationFolderImport
+            container={workflow.containerSelection.container}
+            error={error}
+            errorTitle={errorTitle}
+            isPending={containerMutation.isPending}
+            isPrivate={workflow.isPrivate}
+            onBack={chooseSource}
+            onIsPrivateChange={(isPrivate) => {
+              dispatch({ isPrivate, type: "set-private" })
+            }}
+            onRecursiveChange={(recursive) => {
+              dispatch({ recursive, type: "set-recursive" })
+            }}
+            onSubmit={(event) => void importContainer(event)}
+            recursive={workflow.recursive}
+          />
+        ) : null}
         {/* Stays mounted during review so Back returns to the same place. */}
-        <div className={workflow.previewSelection ? "hidden" : "contents"}>
+        <div
+          className={
+            workflow.previewSelection || workflow.containerSelection ? "hidden" : "contents"
+          }
+        >
           <IntegrationImportSourcePicker
             connections={connections}
             errorTitle={errorTitle}
             isPrivate={workflow.isPrivate}
+            onContainerSelected={(selection) => {
+              dispatch({ selection, type: "import-container" })
+            }}
             onPendingChange={setSourcePending}
             onPreviewLoaded={(selection) => {
               dispatch({ selection, type: "review" })

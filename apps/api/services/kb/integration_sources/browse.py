@@ -7,14 +7,16 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.exceptions.general import NotFoundError
 from core.exceptions.integration import IntegrationAuthError
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
 from services.integrations.plugin import KnowledgeSourceSearchPage
 from services.kb.documents.utils import require_kb_write_access
 from services.kb.integration_sources.authorize import authorize_integration_knowledge_source
-from services.kb.integration_sources.utils import map_knowledge_source_auth_error
+from services.kb.integration_sources.utils import (
+    map_knowledge_source_auth_error,
+    require_browsable_source,
+)
 
 
 async def browse_integration_knowledge_sources(
@@ -36,13 +38,7 @@ async def browse_integration_knowledge_sources(
         actor=actor,
         workspace=workspace,
     )
-    browse = authorized.definition.browse
-    if browse is None:
-        raise NotFoundError(
-            "This source can't be browsed",
-            resource_type="integration_resource",
-            resource_id=str(integration_resource_id),
-        )
+    browse = require_browsable_source(authorized)
     await db.commit()
     try:
         return await browse(

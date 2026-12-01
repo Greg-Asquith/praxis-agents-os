@@ -2,11 +2,19 @@
 
 """Knowledge-base search and document-read contracts."""
 
+import json
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from models.user import User
 from services.agents.runtime.untrusted import UntrustedNode
@@ -230,6 +238,36 @@ class KBIntegrationSourceBrowseRequest(BaseModel):
     parent: dict[str, Any] | None = None
     cursor: str | None = Field(default=None, min_length=1, max_length=2_000)
     limit: int = Field(default=50, ge=1, le=200)
+
+
+class KBIntegrationContainerImportRequest(BaseModel):
+    """Import every source in one provider container, such as a folder."""
+
+    integration_resource_id: UUID
+    container: dict[str, Any]
+    title: str | None = Field(default=None, min_length=1, max_length=KB_DOCUMENT_TITLE_MAX_CHARS)
+    recursive: bool = False
+    is_private: bool = True
+
+    @field_validator("container")
+    @classmethod
+    def bound_container(cls, value: dict[str, Any]) -> dict[str, Any]:
+        # The reference is stored on the job, so it is bounded like a browse cursor.
+        if len(json.dumps(value)) > 2_000:
+            raise ValueError("Container reference is too long")
+        return value
+
+
+class KBIntegrationContainerImportJob(KBIntegrationContainerImportRequest):
+    """The request as stored on its job, with the membership that made it."""
+
+    membership_id: UUID
+
+
+class KBIntegrationContainerImportQueued(BaseModel):
+    """The background job that imports the container."""
+
+    job_id: UUID
 
 
 class KBDocumentUpdateRequest(BaseModel):

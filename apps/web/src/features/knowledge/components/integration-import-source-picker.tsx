@@ -35,7 +35,10 @@ import {
   integrationImportResourceState,
   validateIntegrationImportForm,
 } from "@/features/knowledge/components/integration-import-form-model"
-import type { IntegrationImportPreviewSelection } from "@/features/knowledge/components/integration-import-workflow"
+import type {
+  IntegrationImportContainerSelection,
+  IntegrationImportPreviewSelection,
+} from "@/features/knowledge/components/integration-import-workflow"
 import {
   IntegrationSourceBrowser,
   IntegrationSourceList,
@@ -54,6 +57,7 @@ export function IntegrationImportSourcePicker({
   connections,
   errorTitle,
   isPrivate,
+  onContainerSelected,
   onPendingChange,
   onPreviewLoaded,
   open,
@@ -62,6 +66,7 @@ export function IntegrationImportSourcePicker({
   connections: IntegrationConnection[]
   errorTitle: string
   isPrivate: boolean
+  onContainerSelected: (selection: IntegrationImportContainerSelection) => void
   onPendingChange: (pending: boolean) => void
   onPreviewLoaded: (selection: IntegrationImportPreviewSelection) => void
   open: boolean
@@ -330,6 +335,10 @@ export function IntegrationImportSourcePicker({
           onGoTo={(depth) => {
             setPreviewError(null)
             dispatchBrowse({ depth, type: "go-to" })
+          }}
+          onImportContainer={(container) => {
+            setPreviewError(null)
+            onContainerSelected({ container, resourceId: selectedResourceId })
           }}
           onLoadMore={() => void browseQuery.fetchNextPage()}
           onOpen={(item) => {

@@ -203,6 +203,51 @@ canonical content and chunks before completing without retry, so document
 reads return no cached content after definitive loss. Search excludes every
 refreshable source that is not `ready`.
 
+### Container import
+
+`POST /kb/documents/from-integration-container` imports every source in one
+container, such as a SharePoint folder. It takes `integration_resource_id`, a
+`container` reference from a browse result, an optional `title` for the
+notification, `recursive` (default `false`), and `is_private` (default
+`true`). It authorises as a single import does, returns `404` for a provider
+without `browse`, records one audit event, queues one
+`kb.import_integration_container` job, and returns `202` with the `job_id`.
+
+The job runs `services/kb/integration_sources/import_container.py`, which
+needs no provider operation of its own. It pages the provider's `browse` on a
+session that carries the actor's workspace and user context. It never calls
+`preview` or `fetch`: the `external_id`, title, and URL come from the browse
+result, and ingestion downloads each file. For each page, the walk runs these
+steps:
+
+1. It calls `browse` with no transaction open.
+2. In one short transaction, it confirms the workspace is live, the actor
+   still has write access, and the resource is still usable.
+3. It takes a transaction advisory lock keyed on the resource, so two walks
+   of one resource can't create the same document twice.
+4. It skips each source that already has a live document with the same
+   resource and `external_id`, creates the rest with `create_kb_document`,
+   and records each document's create event.
+
+With `recursive` set, the walk also enters each `browsable` item, so an item
+that is both importable and browsable is imported and entered. The walk never
+enters the same container twice, reads at most 100 browse pages, and goes at
+most five levels deep. `KB_FOLDER_IMPORT_MAX_FILES` (default 200) bounds the
+documents one import creates. Sources over the bound are counted, not
+created, and a second import of the same container adds them because the
+first import's documents are skipped.
+
+The job has one attempt, because a retry would count the first attempt's
+documents as already imported. When the walk ends, the actor receives one
+`kb_folder_import_finished` notification. Its payload carries the `job_id`
+and the counts `imported`, `already_imported`, `not_supported`, and
+`over_limit`, with `incomplete` when the walk stopped at its depth or page
+bound. A walk that stops early sets `stop_reason`: `write_access`,
+`access_lost`, or `disconnected`. Documents created before the stop are
+kept. A job that fails for another reason, such as a timeout, sends the same
+notification with `stop_reason` set to `failed`, alongside the generic
+failed-job notification.
+
 ### Source version
 
 `kb_documents.source_version` changes whenever a write queues fresh
@@ -216,9 +261,10 @@ edit ingests the new content. Platform documents keep their own
 ### Management and reconciliation
 
 `GET /kb/integration-sources/search`, `POST /kb/integration-sources/browse`,
-`POST /kb/integration-sources/preview`, and
-`POST /kb/documents/from-integration` are editor-gated provider-neutral
-management routes. Browse takes `integration_resource_id`, a `parent`
+`POST /kb/integration-sources/preview`,
+`POST /kb/documents/from-integration`, and
+`POST /kb/documents/from-integration-container` are editor-gated
+provider-neutral management routes. Browse takes `integration_resource_id`, a `parent`
 container reference (null for the root), a `cursor` of up to 2,000
 characters, and a `limit` from 1 to 200 (default 50). Manual refresh uses
 `POST /kb/documents/{document_id}/reprocess`. An ownerless, bounded
@@ -274,6 +320,15 @@ pages. The breadcrumb and the joined pages live in
 available, a menu beside the first breadcrumb switches between them, grouped by
 account when the user has several connections. The picker stays mounted during
 review, so **Back** returns to the same folder.
+
+Each `browsable` row in the folder list also has **Import Folder**. It opens a
+step with **Include Subfolders** (off by default) and the **Private** switch,
+and no file count, because counting needs the whole walk. Starting the import
+closes the dialog. The Knowledge Base page then shows an importing line and
+refetches the document list every five seconds until a notification that
+names the job arrives. `api/running-container-imports.ts` holds the running
+imports in the query cache, so reloading the page drops the line; the
+documents and the notification still arrive.
 
 The copy names no provider's nouns: it says "source", "document", and
 "location", and the sync badge reads **Source Unavailable** when access is

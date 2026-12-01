@@ -1,6 +1,9 @@
 // apps/web/src/features/knowledge/components/integration-import-workflow.ts
 
-import type { KbIntegrationSourcePreview } from "@/features/knowledge/types"
+import type {
+  KbIntegrationSourcePreview,
+  KbIntegrationSourceSearchResult,
+} from "@/features/knowledge/types"
 
 import { INTEGRATION_IMPORT_IS_PRIVATE_DEFAULT } from "./integration-import-form-model"
 
@@ -9,22 +12,33 @@ export type IntegrationImportPreviewSelection = {
   resourceId: string
 }
 
+export type IntegrationImportContainerSelection = {
+  container: KbIntegrationSourceSearchResult
+  resourceId: string
+}
+
 export type IntegrationImportWorkflowState = {
+  containerSelection: IntegrationImportContainerSelection | null
   isPrivate: boolean
   previewSelection: IntegrationImportPreviewSelection | null
+  recursive: boolean
   title: string
 }
 
 export type IntegrationImportWorkflowAction =
   | { type: "choose-source" }
+  | { type: "import-container"; selection: IntegrationImportContainerSelection }
   | { type: "rename"; title: string }
   | { type: "review"; selection: IntegrationImportPreviewSelection }
   | { type: "set-private"; isPrivate: boolean }
+  | { type: "set-recursive"; recursive: boolean }
 
 export function createIntegrationImportWorkflowState(): IntegrationImportWorkflowState {
   return {
+    containerSelection: null,
     isPrivate: INTEGRATION_IMPORT_IS_PRIVATE_DEFAULT,
     previewSelection: null,
+    recursive: false,
     title: "",
   }
 }
@@ -35,7 +49,17 @@ export function integrationImportWorkflowReducer(
 ): IntegrationImportWorkflowState {
   switch (action.type) {
     case "choose-source":
-      return { ...state, previewSelection: null, title: "" }
+      return {
+        ...state,
+        containerSelection: null,
+        previewSelection: null,
+        recursive: false,
+        title: "",
+      }
+    case "import-container":
+      return action.selection.container.browsable
+        ? { ...state, containerSelection: action.selection, recursive: false }
+        : state
     case "rename":
       return { ...state, title: action.title }
     case "review":
@@ -46,5 +70,7 @@ export function integrationImportWorkflowReducer(
       }
     case "set-private":
       return { ...state, isPrivate: action.isPrivate }
+    case "set-recursive":
+      return { ...state, recursive: action.recursive }
   }
 }

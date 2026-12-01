@@ -16,12 +16,14 @@ export function IntegrationSourceList({
   className,
   isPending,
   items,
+  onImportContainer,
   onOpen,
   onPreview,
 }: {
   className?: string
   isPending: boolean
   items: readonly KbIntegrationSourceSearchResult[]
+  onImportContainer?: (item: KbIntegrationSourceSearchResult) => void
   // Without this, items that can be browsed into are listed as plain sources.
   onOpen?: (item: KbIntegrationSourceSearchResult) => void
   onPreview: (item: KbIntegrationSourceSearchResult) => void
@@ -72,6 +74,20 @@ export function IntegrationSourceList({
                 Import
               </Button>
             ) : null}
+            {opens && onImportContainer !== undefined ? (
+              <Button
+                className="shrink-0"
+                disabled={isPending}
+                onClick={() => {
+                  onImportContainer(item)
+                }}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Import Folder
+              </Button>
+            ) : null}
           </li>
         )
       })}
@@ -99,6 +115,7 @@ export function IntegrationSourceBrowser({
   items,
   locationSwitcher,
   onGoTo,
+  onImportContainer,
   onLoadMore,
   onOpen,
   onPreview,
@@ -114,6 +131,7 @@ export function IntegrationSourceBrowser({
   items: readonly KbIntegrationSourceSearchResult[]
   locationSwitcher?: ReactNode
   onGoTo: (depth: number) => void
+  onImportContainer: (item: KbIntegrationSourceSearchResult) => void
   onLoadMore: () => void
   onOpen: (item: KbIntegrationSourceSearchResult) => void
   onPreview: (item: KbIntegrationSourceSearchResult) => void
@@ -166,6 +184,7 @@ export function IntegrationSourceBrowser({
           className="max-h-80"
           isPending={isPending}
           items={items}
+          onImportContainer={onImportContainer}
           onOpen={onOpen}
           onPreview={onPreview}
         />

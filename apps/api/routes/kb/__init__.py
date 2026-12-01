@@ -11,6 +11,9 @@ from routes.kb.create_document_from_integration import (
     router as create_document_from_integration_router,
 )
 from routes.kb.create_document_from_url import router as create_document_from_url_router
+from routes.kb.create_documents_from_integration_container import (
+    router as create_documents_from_integration_container_router,
+)
 from routes.kb.delete_document import router as delete_document_router
 from routes.kb.get_document import router as get_document_router
 from routes.kb.list_documents import router as list_documents_router
@@ -30,6 +33,7 @@ router.include_router(create_document_router)
 router.include_router(create_document_from_url_router)
 router.include_router(create_document_from_file_router)
 router.include_router(create_document_from_integration_router)
+router.include_router(create_documents_from_integration_container_router)
 router.include_router(search_integration_sources_router)
 router.include_router(browse_integration_sources_router)
 router.include_router(preview_integration_source_router)

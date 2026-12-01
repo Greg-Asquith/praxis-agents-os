@@ -83,7 +83,7 @@ async def get_mutable_document(
 async def record_document_audit(
     db: AsyncSession,
     *,
-    request: Request,
+    request: Request | None,
     actor: User,
     document: KBDocument,
     action: AuditAction,

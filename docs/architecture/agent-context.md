@@ -204,7 +204,10 @@ agent consults via retrieval.
   Refresh resolves the creator's personal grant on a dedicated runtime session
   with workspace and user tenant context. The job session remains
   workspace-only, and provider I/O completes before ingestion takes a content
-  lock.
+  lock. A container import, such as a whole folder, is one background job that
+  pages the provider's `browse` under the same actor context and creates one
+  such document per source. It re-checks the actor's access before each page
+  and skips sources that already have a document.
 - **Refreshable sources.** URL and integration documents enter the same sync
   lifecycle and expose the same manual **Refresh** action. The ownerless,
   bounded `kb.reconcile_sources` job scans both types on one interval and

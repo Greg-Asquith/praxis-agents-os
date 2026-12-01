@@ -24,7 +24,7 @@ from services.integrations.plugin import (
     KnowledgeSourceSearchPage,
     KnowledgeSourceSearchResult,
 )
-from services.kb.schemas import KBDocumentRead
+from services.kb.schemas import KBDocumentRead, KBIntegrationContainerImportQueued
 from tests.factories import (
     build_kb_document,
     build_user,
@@ -201,6 +201,14 @@ async def test_member_can_search_preview_and_import_an_integration_source(
             updated_at=now,
         )
 
+    async def fake_queue(db, **kwargs):
+        captured["queue"] = kwargs
+        return KBIntegrationContainerImportQueued(job_id=document_id)
+
+    monkeypatch.setattr(
+        "routes.kb.create_documents_from_integration_container.queue_integration_container_import",
+        fake_queue,
+    )
     monkeypatch.setattr(
         "routes.kb.search_integration_sources.search_integration_knowledge_sources",
         fake_search,
@@ -265,6 +273,19 @@ async def test_member_can_search_preview_and_import_an_integration_source(
     assert imported.status_code == 202
     assert imported.json()["source_sync_status"] == "pending"
     assert captured["import"]["payload"].is_private is True
+
+    queued = await db_async_client.post(
+        "/api/v1/kb/documents/from-integration-container",
+        headers=headers,
+        json={
+            "integration_resource_id": str(resource_id),
+            "container": {"page_id": page_id},
+        },
+    )
+    assert queued.status_code == 202
+    assert queued.json() == {"job_id": str(document_id)}
+    assert captured["queue"]["payload"].is_private is True
+    assert captured["queue"]["payload"].recursive is False
 
 
 @pytest.mark.parametrize(

@@ -22,6 +22,7 @@ export const knowledgeQueryKeys = {
     integrationResourceId: string
     parent: Record<string, unknown> | null
   }) => [...baseKnowledgeQueryKeys.workspace(), "integration-source-browse", params] as const,
+  containerImports: () => [...baseKnowledgeQueryKeys.workspace(), "container-imports"] as const,
   searches: () => [...baseKnowledgeQueryKeys.workspace(), "search"] as const,
   search: (query: string) => [...baseKnowledgeQueryKeys.workspace(), "search", query] as const,
 }
@@ -48,12 +49,18 @@ async function listDocuments({
   })
 }
 
-export function documentsQueryOptions(params: ListKbDocumentsParams = {}) {
+export function documentsQueryOptions(
+  params: ListKbDocumentsParams = {},
+  // A folder import adds documents over time, so the list refetches until it finishes.
+  { importing = false }: { importing?: boolean } = {}
+) {
   return queryOptions({
     queryKey: knowledgeQueryKeys.list(params),
     queryFn: () => listDocuments(params),
     refetchInterval: (query) =>
-      query.state.data && hasActiveProcessing(query.state.data.documents) ? 5_000 : false,
+      importing || (query.state.data && hasActiveProcessing(query.state.data.documents))
+        ? 5_000
+        : false,
     staleTime: 15_000,
   })
 }

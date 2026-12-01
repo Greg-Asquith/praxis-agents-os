@@ -3,6 +3,7 @@
 import { useTransition } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
+import { LoaderCircleIcon } from "lucide-react"
 
 import { DebouncedSearchInput } from "@/components/forms/debounced-search-input"
 import { PageHeader } from "@/components/shell/page-header"
@@ -11,8 +12,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { currentUserQueryOptions } from "@/features/auth/api/get-current-user"
 import { documentsQueryOptions } from "@/features/knowledge/api/list-documents"
 import { platformDocumentsQueryOptions } from "@/features/knowledge/api/platform-list-documents"
+import { useRunningContainerImports } from "@/features/knowledge/api/running-container-imports"
 import { AddDocumentMenu } from "@/features/knowledge/components/add-document-menu"
 import { DocumentsTable } from "@/features/knowledge/components/documents-table"
+import { runningContainerImportsLabel } from "@/features/knowledge/components/integration-folder-import-model"
 import { KnowledgeSearchPanel } from "@/features/knowledge/components/knowledge-search-panel"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { canEditWorkspace } from "@/features/workspaces/permissions"
@@ -32,15 +35,19 @@ export function KnowledgeRoute() {
   const query = search.q ?? ""
   const offset = ((search.page ?? 1) - 1) * PAGE_SIZE
   const params = { limit: PAGE_SIZE, offset }
+  const importingLabel = runningContainerImportsLabel(useRunningContainerImports())
   const [{ data }] = useSuspenseQueries({
     queries: [
       platformManagement
         ? platformDocumentsQueryOptions(params)
-        : documentsQueryOptions({
-            ...params,
-            ...(scope !== "all" ? { scope } : {}),
-            ...(query ? { search: query } : {}),
-          }),
+        : documentsQueryOptions(
+            {
+              ...params,
+              ...(scope !== "all" ? { scope } : {}),
+              ...(query ? { search: query } : {}),
+            },
+            { importing: importingLabel !== null }
+          ),
     ],
   })
   const addAction = canAdd ? <AddDocumentMenu platform={platformManagement} /> : undefined
@@ -105,6 +112,15 @@ export function KnowledgeRoute() {
         </p>
       ) : null}
       <div aria-busy={isChangingView} className="flex flex-col gap-3">
+        {importingLabel ? (
+          <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
+            <LoaderCircleIcon
+              aria-hidden
+              className="size-4 animate-spin motion-reduce:animate-none"
+            />
+            {importingLabel}
+          </p>
+        ) : null}
         <DocumentsTable
           canWrite={canWrite}
           documents={data.documents}

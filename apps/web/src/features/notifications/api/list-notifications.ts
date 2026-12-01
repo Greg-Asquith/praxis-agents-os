@@ -20,7 +20,7 @@ async function listNotifications(limit: number) {
   return apiRequest<NotificationsListResponse>("/notifications/", { query: { limit } })
 }
 
-function notificationsQueryOptions(limit: number) {
+export function notificationsQueryOptions(limit: number) {
   return queryOptions({
     queryKey: notificationsQueryKeys.list({ limit }),
     queryFn: () => listNotifications(limit),

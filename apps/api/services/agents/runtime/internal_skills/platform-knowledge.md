@@ -310,7 +310,7 @@ choose one:
 - **Write Manually**: type or paste the content.
 - **Add from URL**: import a web page. It refreshes automatically.
 - **Upload Document**: add a file, then click **Upload and Add**.
-- **Import from Notion**: import a Notion page when Notion is connected. It
+- **Import from Notion** or **SharePoint**: add a page, file, or folder. It
   refreshes automatically.
 
 A **Private** document is visible only to the person who added it and to

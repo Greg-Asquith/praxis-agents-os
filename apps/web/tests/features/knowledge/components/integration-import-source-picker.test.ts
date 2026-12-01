@@ -119,6 +119,7 @@ describe("IntegrationImportSourcePicker", () => {
           connections: [connection],
           errorTitle: "Couldn’t import from SharePoint",
           isPrivate: true,
+          onContainerSelected: () => undefined,
           onPendingChange: () => undefined,
           onPreviewLoaded: () => undefined,
           open: true,
@@ -131,5 +132,6 @@ describe("IntegrationImportSourcePicker", () => {
     expect(html).toContain("Handbook.docx")
     expect(html).toContain("2 items here can’t be imported")
     expect(html).toContain("Load More")
+    expect(html.match(/Import Folder/g)).toHaveLength(1)
   })
 })
