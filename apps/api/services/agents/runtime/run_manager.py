@@ -4,7 +4,8 @@
 
 import asyncio
 import logging
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -51,6 +52,7 @@ class RunTaskRegistry:
         self._tasks: dict[UUID, asyncio.Task[Any]] = {}
         self._task_states: dict[UUID, _RunTaskState] = {}
         self._cleanup_tasks: set[asyncio.Task[None]] = set()
+        self._tracked: dict[UUID, tuple[asyncio.Task[Any], ExecutionControl]] = {}
         self._turn_slots = asyncio.Semaphore(resolved_limit)
 
     def spawn(
@@ -179,6 +181,27 @@ class RunTaskRegistry:
             self._schedule_prestart_cleanup(run_id, state)
         self._discard(run_id, task)
 
+    @contextmanager
+    def track(self, run_id: UUID, execution_control: ExecutionControl) -> Iterator[None]:
+        """Lets ``cancel`` reach a run that executes in the current task instead of ``spawn``."""
+        task = asyncio.current_task()
+        if task is None:
+            raise RuntimeError("Agent run tracking needs a running task")
+        self._tracked[run_id] = (task, execution_control)
+        try:
+            yield
+        finally:
+            if self._tracked.get(run_id, (None,))[0] is task:
+                del self._tracked[run_id]
+
+    def execution_control(self, run_id: UUID) -> ExecutionControl | None:
+        """Returns the control of a run this process hosts, or ``None``."""
+        state = self._task_states.get(run_id)
+        if state is not None:
+            return state.execution_control
+        tracked = self._tracked.get(run_id)
+        return tracked[1] if tracked is not None else None
+
     def is_running(self, run_id: UUID) -> bool:
         task = self._tasks.get(run_id)
         return task is not None and not task.done()
@@ -187,7 +210,11 @@ class RunTaskRegistry:
         """Request cancellation of a process-local run task."""
         task = self._tasks.get(run_id)
         if task is None or task.done():
-            return False
+            tracked = self._tracked.get(run_id)
+            if tracked is None or tracked[0].done():
+                return False
+            tracked[1].interrupt(InterruptionReason.REQUESTED_CANCELLATION, tracked[0])
+            return True
         state = self._task_states.get(run_id)
         control = state.execution_control if state is not None else None
         if control is not None:

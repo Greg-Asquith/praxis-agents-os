@@ -17,6 +17,7 @@ from services.agent_runs.domain import RUN_STATUS_CANCELLED, is_terminal
 from services.agent_runs.schemas import AgentRunCancelResponse, AgentRunRead
 from services.agent_runs.settle_run_family import lock_run_family, settle_run_family
 from services.agents.runtime.run_manager import run_task_registry
+from services.agents.runtime.run_notifications import notify_runs_cancelled
 from services.audit_events import AuditAction, AuditResourceType, record_workspace_audit_event
 from services.workspaces.utils import MANAGER_ROLES
 
@@ -91,6 +92,8 @@ async def request_agent_run_cancellation(
         actor=actor,
         details=audit_details,
     )
+    # Reaches a run hosted by another process; Postgres sends it only once the cancel commits.
+    await notify_runs_cancelled(db, [cancelled_run.id, *cancelled_child_run_ids])
     await db.commit()
 
     local_cancel_delivered = run_task_registry.cancel(cancelled_run.id)

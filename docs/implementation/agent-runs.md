@@ -483,6 +483,21 @@ before it cancels the task, so a stop that arrives while the task is closing
 is still a person's stop. `cancellation_reason()` reads the control, then
 its root's (for a specialist), and only then the cancel message.
 
+A cancel reaches a run hosted by another process over Postgres
+`LISTEN/NOTIFY`. `request_agent_run_cancellation` calls `pg_notify` on the
+`agent_run_cancel` channel for the run and each cancelled child inside the
+cancelling transaction, so Postgres sends the notification only if the cancel
+commits. The payload is the run ID only. Each API and worker process holds one
+dedicated listener connection outside the pools
+(`services/agents/runtime/run_notifications.py`), opened at startup and
+reconnected with bounded backoff. On a notification, the listener looks up a
+run this process hosts in `run_task_registry`, reads the run's row under its
+tenant, and calls `RunTaskRegistry.cancel` only when the row is cancelled. A
+payload on its own never stops a run. Interactive turns enter the registry
+through `spawn`; the worker enters each scheduled run through `track`.
+Notifications aren't durable, so the lease heartbeat and the permission check
+before each model request and tool call remain the fallback for a missed one.
+
 Failed and cancelled turns retain the SDK's accumulated messages, including
 partial responses and completed tool results. Approval continuations keep
 their decision metadata and effective arguments. Unfinished tool calls receive

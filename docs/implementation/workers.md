@@ -71,6 +71,11 @@ completion or approval suspension does not interrupt its own finaliser.
 Shutdown failures remain distinct from human cancellation, and scheduled-run
 settlement uses a bounded cleanup path.
 
+The worker registers each scheduled run it executes with `run_task_registry`
+and holds a run notification listener, so a person's cancel from the API stops
+the run within about a second instead of at the next heartbeat. See
+[agent runs](agent-runs.md) for the mechanism.
+
 ## Learning from conversations
 
 Startup ensures the system job

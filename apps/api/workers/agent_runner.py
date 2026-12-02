@@ -50,6 +50,7 @@ from services.agents.runtime.execute.bounded_finalisation import bounded_finalis
 from services.agents.runtime.execute.finalize import CANCEL_FINALIZE_TIMEOUT
 from services.agents.runtime.execute_run import execute_run
 from services.agents.runtime.execution_control import InterruptionReason
+from services.agents.runtime.run_manager import run_task_registry
 from services.agents.runtime.sinks import NullSink
 from services.runtime_catalogs import assemble_runtime_catalogs
 from workers.concurrency import run_worker_batch, worker_run_slot
@@ -354,39 +355,44 @@ async def _execute_prepared(
     model: Model | None,
 ) -> None:
     conversation_id, agent_run_id, user_prompt = _execution_values(prepared)
+    control = prepared.execution_control
+    if control is None:
+        raise RuntimeError("Prepared schedule run is missing its execution control")
 
     session_factory = get_async_db_session_factory()
+    # Tracking lets a cancel notification from the API stop this run before its next heartbeat.
     async with session_factory() as db:
-        try:
-            from services.agents.runtime.execute.setup import admitted_setup
+        with run_task_registry.track(agent_run_id, control):
+            try:
+                from services.agents.runtime.execute.setup import admitted_setup
 
-            async with admitted_setup(
-                db,
-                control=prepared.execution_control,
-                sink=NullSink(run_id=agent_run_id, conversation_id=conversation_id),
-            ):
-                await set_session_tenant_context(
+                async with admitted_setup(
                     db,
-                    workspace_id=prepared.workspace_id,
-                    user_id=prepared.user_id,
-                )
-            await execute_run(
-                db,
-                conversation_id=conversation_id,
-                run_id=agent_run_id,
-                user_prompt=user_prompt,
-                sink=NullSink(
-                    run_id=agent_run_id,
+                    control=control,
+                    sink=NullSink(run_id=agent_run_id, conversation_id=conversation_id),
+                ):
+                    await set_session_tenant_context(
+                        db,
+                        workspace_id=prepared.workspace_id,
+                        user_id=prepared.user_id,
+                    )
+                await execute_run(
+                    db,
                     conversation_id=conversation_id,
-                ),
-                model=model,
-                owner_instance_id=owner_instance_id,
-                expected_status=RUN_STATUS_PENDING,
-                execution_control=prepared.execution_control,
-            )
-        except Exception:
-            await db.rollback()
-            raise
+                    run_id=agent_run_id,
+                    user_prompt=user_prompt,
+                    sink=NullSink(
+                        run_id=agent_run_id,
+                        conversation_id=conversation_id,
+                    ),
+                    model=model,
+                    owner_instance_id=owner_instance_id,
+                    expected_status=RUN_STATUS_PENDING,
+                    execution_control=control,
+                )
+            except Exception:
+                await db.rollback()
+                raise
 
 
 async def _finalize(prepared: PreparedScheduleRunExecution) -> None:

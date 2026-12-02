@@ -170,6 +170,116 @@ async def test_schedule_deadline_stops_provider_wait_and_releases_worker(
         await db.commit()
 
 
+async def test_api_cancel_stops_scheduled_run_through_notification_before_heartbeat(
+    committed_db_session_factory,
+    migrated_test_database,
+    monkeypatch,
+):
+    from core.exceptions.general import NotFoundError
+    from models.user import User
+    from models.workspace import Workspace, WorkspaceMembership
+    from services.agent_runs import request_cancel
+    from services.agents.runtime.run_manager import RunTaskRegistry, run_task_registry
+    from services.agents.runtime.run_notifications import (
+        CANCEL_CHANNEL,
+        RunNotificationListener,
+        stop_cancelled_local_run,
+    )
+    from tests.support.database import make_async_test_database_url
+
+    schedule_id = await _create_due_schedule(committed_db_session_factory)
+
+    async def claim_test_schedule() -> UUID | None:
+        async with committed_db_session_factory() as db:
+            await _set_schedule_tenant_context(db, schedule_id)
+            claimed = await claim_due_schedule_runs(db, batch_size=1)
+            await db.commit()
+            return claimed[0].run.id if claimed else None
+
+    monkeypatch.setattr(agent_runner, "_claim_one_schedule_run", claim_test_schedule)
+    # Only the notification can stop the run inside this test's timeout.
+    monkeypatch.setattr(settings, "AGENT_RUN_HEARTBEAT_INTERVAL_SECONDS", 3600)
+    # The API process has its own registry, so its direct local cancel can't reach this run.
+    monkeypatch.setattr(request_cancel, "run_task_registry", RunTaskRegistry())
+    waiting, stopped = asyncio.Event(), asyncio.Event()
+
+    async def provider_wait(_messages, _info):
+        waiting.set()
+        try:
+            await asyncio.Event().wait()
+            yield "Unreachable"
+        finally:
+            stopped.set()
+
+    listener = RunNotificationListener(
+        {CANCEL_CHANNEL: stop_cancelled_local_run},
+        database_url=make_async_test_database_url(migrated_test_database),
+    )
+    listener.start()
+    worker = asyncio.create_task(
+        run_once(
+            owner_instance_id="test-worker", model=FunctionModel(stream_function=provider_wait)
+        )
+    )
+    try:
+        await asyncio.wait_for(listener.listening.wait(), timeout=30)
+        await asyncio.wait_for(waiting.wait(), timeout=30)
+        async with committed_db_session_factory() as db:
+            await _set_schedule_tenant_context(db, schedule_id)
+            schedule_run = await db.scalar(
+                select(AgentScheduleRun).where(AgentScheduleRun.schedule_id == schedule_id)
+            )
+            run_id = schedule_run.agent_run_id
+            schedule = await db.get(AgentSchedule, schedule_id)
+            actor = await db.get(User, schedule.user_id)
+            workspace = await db.get(Workspace, schedule.workspace_id)
+            membership = await db.scalar(
+                select(WorkspaceMembership).where(
+                    WorkspaceMembership.workspace_id == workspace.id,
+                    WorkspaceMembership.user_id == actor.id,
+                )
+            )
+            outsider = build_user(email=f"outsider-{uuid4().hex}@example.com")
+            other_workspace = build_workspace(slug=f"outsider-{uuid4().hex[:8]}")
+            other_membership = build_workspace_membership(
+                workspace_id=other_workspace.id, user_id=outsider.id
+            )
+            db.add_all([outsider, other_workspace, other_membership])
+            await db.commit()
+
+            async with committed_db_session_factory() as outsider_db:
+                await set_session_tenant_context(
+                    outsider_db, workspace_id=other_workspace.id, user_id=outsider.id
+                )
+                with pytest.raises(NotFoundError):
+                    await request_cancel.request_agent_run_cancellation(
+                        outsider_db,
+                        actor=outsider,
+                        workspace=other_workspace,
+                        membership=other_membership,
+                        run_id=run_id,
+                    )
+            # A payload alone never stops a run: the handler reads the row first.
+            await stop_cancelled_local_run(str(run_id))
+            assert run_task_registry.execution_control(run_id).reason is None
+
+            response = await request_cancel.request_agent_run_cancellation(
+                db, actor=actor, workspace=workspace, membership=membership, run_id=run_id
+            )
+        assert response.local_cancel_delivered is False
+        await asyncio.wait_for(worker, timeout=30)
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+        await listener.stop()
+
+    assert stopped.is_set()
+    async with committed_db_session_factory() as db:
+        await _set_schedule_tenant_context(db, schedule_id)
+        run = await db.get(AgentRun, run_id)
+        assert run.status == "cancelled"
+
+
 @pytest.fixture
 def scheduled_external_write_tool():
     tool_name = "scheduled_external_write"

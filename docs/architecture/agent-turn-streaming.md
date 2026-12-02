@@ -132,6 +132,11 @@ persisted instead of discarded. One implementation constraint shapes this flow:
 not flow through `execute_run`'s failure path — cancellation is recorded
 deliberately.
 
+The process that serves the cancel request often doesn't host the run. A
+Postgres notification sent when the cancel commits stops the run in whichever
+API or worker process hosts it, and the lease heartbeat remains the fallback.
+See [agent runs](../implementation/agent-runs.md) for the mechanism.
+
 ## Disconnect semantics
 
 - A client disconnect cancels the `StreamingResponse` generator and stops the

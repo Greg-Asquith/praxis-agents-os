@@ -665,6 +665,13 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- **Stop** reaches a run in any API or worker process within about a second,
+  including a scheduled run, instead of at the run's next heartbeat (up to
+  30 seconds of extra model use). Each API and worker process holds one more
+  database connection for this, so the GCP example now sets
+  `DB_POOL_MAX_OVERFLOW=2` and `AGENT_RUN_MAX_CONCURRENT_TURNS=2` to stay
+  within the 22 connections `db-f1-micro` allows. Raise the Cloud SQL tier
+  to run more turns at once.
 - When you change something on an approval card, the agent carries on from
   what you chose instead of treating your change as a mistake to undo. With
   the result, the agent reads which fields you changed and how many rows you

@@ -274,7 +274,7 @@ for env_name in DB_POOL_SIZE DB_POOL_MAX_OVERFLOW DB_MAINTENANCE_POOL_SIZE \
   grep -q "name: ${env_name}$" "$TEST_TMP/rendered/services/praxis-api.yaml"
 done
 grep -A1 'name: AGENT_RUN_MAX_CONCURRENT_TURNS' "$TEST_TMP/rendered/services/praxis-api.yaml" \
-  | grep -q 'value: "3"'
+  | grep -q 'value: "2"'
 for manifest in \
   "$TEST_TMP/rendered/services/praxis-api.yaml" \
   "$TEST_TMP/rendered/jobs/praxis-worker.yaml"; do
@@ -402,7 +402,7 @@ fi
 grep -q 'WORKER_MAX_CONCURRENT_RUNS must not exceed the smaller runtime or maintenance database pool capacity minus one (2)' \
   "$TEST_TMP/oversized-worker-concurrency.out"
 
-sed 's/^AGENT_RUN_MAX_CONCURRENT_TURNS=3$/AGENT_RUN_MAX_CONCURRENT_TURNS=4/' \
+sed 's/^AGENT_RUN_MAX_CONCURRENT_TURNS=2$/AGENT_RUN_MAX_CONCURRENT_TURNS=3/' \
   "$GCP_DIR/.env.example" > "$TEST_TMP/oversized-turns.env"
 if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/oversized-turns-render" \
   "$TEST_TMP/oversized-turns.env" abcdef0123456789 \
@@ -410,7 +410,7 @@ if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/oversized-turns-render" \
   echo "render unexpectedly accepted turn concurrency without pool headroom" >&2
   exit 1
 fi
-grep -q 'AGENT_RUN_MAX_CONCURRENT_TURNS must not exceed the runtime database pool capacity minus four (3)' \
+grep -q 'AGENT_RUN_MAX_CONCURRENT_TURNS must not exceed the runtime database pool capacity minus four (2)' \
   "$TEST_TMP/oversized-turns.out"
 
 sed -e 's/^DEPLOYMENT_ENVIRONMENT=staging$/DEPLOYMENT_ENVIRONMENT=production/' \
