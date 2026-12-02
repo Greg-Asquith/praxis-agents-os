@@ -8,8 +8,9 @@ from dataclasses import replace
 
 import pytest
 from pydantic_ai import DeferredToolResults, ToolApproved, ToolDenied
-from pydantic_ai.messages import ToolCallPart
+from pydantic_ai.messages import ModelRequest, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.database import set_session_tenant_context
@@ -17,7 +18,7 @@ from core.exceptions.general import AppValidationError
 from models.agent import Agent
 from models.agent_run import AgentRun
 from models.user import User
-from models.workspace import Workspace
+from models.workspace import Workspace, WorkspaceMembership
 from models.workspace_tool_settings import WorkspaceToolSetting
 from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL, RUN_STATUS_FAILED
 from services.agent_runs.utils import denial_message_for_model
@@ -31,6 +32,7 @@ from services.agents.runtime.tools.contract import ToolFieldPresentation, ToolPr
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from services.artifacts import create_artifact, get_artifact
 from tests.factories import build_conversation
+from tests.support.approvals import ScenarioDecision, compile_scenario_decisions
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -208,6 +210,79 @@ async def test_scalar_approval_validates_before_resumed_execution(db_session_fac
     assert resumed.run.status == "completed"
     assert executed == [edited]
     assert type(executed[0]) is type(edited)
+
+
+async def test_model_reads_which_fields_the_approver_changed(db_session_factory, monkeypatch):
+    definition = replace(
+        RUNTIME_TOOL_CATALOG["scenario_external_write"],
+        presentation=ToolPresentation(
+            arg_fields=(ToolFieldPresentation(key="value", label="Value", editable=True),)
+        ),
+    )
+    monkeypatch.setitem(RUNTIME_TOOL_CATALOG, definition.name, definition)
+    context = await build_scenario_agent(
+        db_session_factory,
+        tool_names=[definition.name],
+        tool_policies={definition.name: "approval"},
+    )
+    seen = []
+    model = scripted_model(
+        turns=[
+            ToolTurn(
+                (
+                    ToolCall(definition.name, {"value": "proposed"}, "edited"),
+                    ToolCall(definition.name, {"value": "proposed"}, "unedited"),
+                )
+            ),
+            "Both writes completed.",
+        ],
+        seen_requests=seen,
+    )
+    suspended = await run_scenario(db_session_factory, context, model=model)
+    state = load_suspended_run_state(suspended.run)
+    async with db_session_factory() as db:
+        results = await compile_scenario_decisions(
+            db,
+            actor=await db.get(User, context.user_id),
+            workspace=await db.get(Workspace, context.workspace_id),
+            membership=await db.scalar(
+                select(WorkspaceMembership).where(
+                    WorkspaceMembership.workspace_id == context.workspace_id,
+                    WorkspaceMembership.user_id == context.user_id,
+                )
+            ),
+            run=suspended.run,
+            decisions=[
+                ScenarioDecision("edited", "approved", override_args={"value": "changed"}),
+                ScenarioDecision("unedited", "approved"),
+            ],
+        )
+
+    resumed = await run_scenario(
+        db_session_factory,
+        context,
+        model=model,
+        prompt=None,
+        expected_status=RUN_STATUS_AWAITING_APPROVAL,
+        message_history=state.message_history,
+        deferred_tool_results=results,
+    )
+
+    assert resumed.run.status == "completed"
+    returns = {
+        part.tool_call_id: part
+        for message in seen[-1][0]
+        if isinstance(message, ModelRequest)
+        for part in message.parts
+        if isinstance(part, ToolReturnPart)
+    }
+    assert "`value`" in returns["edited"].content["approver_changes"]
+    assert returns["edited"].content["result"] == {"ok": True}
+    assert returns["unedited"].content == {"ok": True}
+    [persisted] = [
+        part for part in resumed.tool_returns(definition.name) if part["tool_call_id"] == "edited"
+    ]
+    assert persisted["metadata"]["public_result"] == {"ok": True}
 
 
 async def test_agent_discovers_reads_and_updates_artifact_from_another_conversation(

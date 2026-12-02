@@ -51,6 +51,7 @@ APPROVAL_INSTRUCTIONS = """\
 
 - A tool result that says the user declined an action means the action did not happen. Do not call the same tool with the same arguments again.
 - Acknowledge the decision. If the user gave a reason, act on it or ask a clarifying question. If they gave no reason, ask whether they want an alternative.
+- A tool result with `approver_changes` ran with the changes the user made before approving. Treat them as the user's decisions: carry on from them, and don't undo them or propose undoing them.
 """
 
 FORMATTING_INSTRUCTIONS = """\

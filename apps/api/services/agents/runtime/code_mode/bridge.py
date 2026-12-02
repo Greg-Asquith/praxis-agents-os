@@ -31,6 +31,7 @@ from pydantic_ai.toolsets import FunctionToolset
 
 from core.settings import settings
 from services.agent_runs.utils import denial_message_for_model
+from services.agents.runtime.approver_changes import APPROVER_CHANGES_METADATA_KEY
 from services.agents.runtime.code_mode.approval import (
     CODE_MODE_DECISION_KEY,
     build_code_mode_approval_metadata,
@@ -241,12 +242,13 @@ class CodeModeBridge:
         return_value: Any = result
         if output:
             return_value = {"output": output, "result": result}
-        return ToolReturn(
-            return_value=return_value,
-            metadata=self._trace_metadata(
-                calls=list(self._trace), output_truncated=execution.output_truncated
-            ),
+        metadata = self._trace_metadata(
+            calls=list(self._trace), output_truncated=execution.output_truncated
         )
+        if changes := self._approver_changes():
+            # Dispatch moves this beside the model's result once the output checks pass.
+            metadata[APPROVER_CHANGES_METADATA_KEY] = changes
+        return ToolReturn(return_value=return_value, metadata=metadata)
 
     def failure(self, message: str, *, output: str, output_truncated: bool) -> ToolFailedError:
         """Build a failed result that tells the model which nested calls already ran."""
@@ -255,6 +257,7 @@ class CodeModeBridge:
             calls=[(entry, *self._write_state(entry)) for entry in self._trace],
             output=output,
             output_truncated=output_truncated,
+            approver_changes=self._approver_changes(),
         )
         # The error or a print may quote untrusted data the script read.
         if self._taint.tainted:
@@ -270,6 +273,15 @@ class CodeModeBridge:
                 ),
             )
         )
+
+    def _approver_changes(self) -> str | None:
+        """Names each nested call the approver changed, in the order the script made them."""
+        notes = [
+            f"{entry['tool_name']}: {entry[APPROVER_CHANGES_METADATA_KEY]}"
+            for entry in self._trace
+            if isinstance(entry.get(APPROVER_CHANGES_METADATA_KEY), str)
+        ]
+        return "\n".join(notes) or None
 
     def _trace_metadata(
         self, *, calls: list[dict[str, Any]], output_truncated: bool
@@ -581,6 +593,9 @@ class CodeModeBridge:
             result=normalized,
             presentation_result=presentation,
         )
+        changes = raw_decision.get(APPROVER_CHANGES_METADATA_KEY)
+        if isinstance(changes, str):
+            self._trace_entry(state.nested_call_id)[APPROVER_CHANGES_METADATA_KEY] = changes
         self._record_effect(call=call, args_sha256=args_sha256)
         await self._ctx.deps.sink.emit(
             ToolResultEvent(
@@ -1080,6 +1095,7 @@ def _failure_text(
     calls: list[tuple[Mapping[str, Any], bool, bool]],
     output: str,
     output_truncated: bool,
+    approver_changes: str | None,
 ) -> str:
     lines = [f"The script failed: {message}"]
     if calls:
@@ -1088,6 +1104,8 @@ def _failure_text(
             f"- {entry['tool_name']}: {_call_outcome(entry['status'], write=write, started=started)}"
             for entry, write, started in calls
         )
+    if approver_changes:
+        lines.append(approver_changes)
     if output:
         lines.append(
             "Printed before the failure (cut short):"

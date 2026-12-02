@@ -71,6 +71,7 @@ def build_code_mode_decision_metadata(
     args_sha256: str,
     message: str | None,
     reason: str | None = None,
+    approver_changes: str | None = None,
 ) -> dict[str, Any]:
     """Carry one nested decision through Pydantic AI's tool-context metadata channel."""
     return {
@@ -82,5 +83,6 @@ def build_code_mode_decision_metadata(
             "args_sha256": args_sha256,
             "message": message,
             "reason": reason,
+            "approver_changes": approver_changes,
         },
     }

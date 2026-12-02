@@ -34,6 +34,10 @@ if TYPE_CHECKING:
     from services.agents.runtime.approval_projection import ApprovalGraph, ApprovalLeaf
 
 from services.agents.runtime.approval_state import load_suspended_run_state
+from services.agents.runtime.approver_changes import (
+    APPROVER_CHANGES_METADATA_KEY,
+    describe_approver_changes,
+)
 from services.agents.runtime.code_mode.approval import build_code_mode_decision_metadata
 
 
@@ -203,6 +207,11 @@ def _add_leaf_result(
     from services.agents.runtime.dispatch import digest_args
 
     leaf = node.leaf if isinstance(node, WorkflowApprovalNode) else node
+    changes = (
+        describe_approver_changes(leaf.call.args_as_dict(), canonical)
+        if canonical is not None
+        else None
+    )
     if isinstance(node, WorkflowApprovalNode):
         effective = canonical if canonical is not None else leaf.call.args_as_dict()
         args_sha256, _ = digest_args(effective)
@@ -216,9 +225,12 @@ def _add_leaf_result(
             if decision.decision == "denied"
             else None,
             reason=decision.message if decision.decision == "denied" else None,
+            approver_changes=changes,
         )
     elif decision.decision == "approved":
         results.approvals[leaf.call.tool_call_id] = ToolApproved(override_args=canonical)
+        if changes is not None:
+            results.metadata[leaf.call.tool_call_id] = {APPROVER_CHANGES_METADATA_KEY: changes}
     else:
         results.approvals[leaf.call.tool_call_id] = ToolDenied(
             denial_message_for_model(decision.message)

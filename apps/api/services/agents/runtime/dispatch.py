@@ -61,6 +61,7 @@ from core.exceptions.integration import (
 )
 from core.settings import settings
 from models.workspace import WorkspaceMembership
+from services.agents.runtime.approver_changes import APPROVER_CHANGES_METADATA_KEY
 from services.agents.runtime.code_mode.metadata import (
     CODE_MODE_DERIVED_FROM_UNTRUSTED_METADATA_KEY,
     CODE_MODE_HANDLER_STARTED_METADATA_KEY,
@@ -757,7 +758,36 @@ async def dispatch_tool_execution(
     )
     if not committed_result:
         await ctx.deps.db.commit()
-    return result
+    changes = _approver_changes(getattr(ctx, "tool_call_metadata", None), result)
+    return with_approver_changes(result, changes) if changes is not None else result
+
+
+def _approver_changes(call_metadata: Any, result: Any) -> str | None:
+    """Reads the note from the approval decision, or from a script that ran approved calls."""
+    changes = (
+        call_metadata.get(APPROVER_CHANGES_METADATA_KEY)
+        if isinstance(call_metadata, Mapping)
+        else None
+    )
+    if isinstance(result, ToolReturn) and isinstance(result.metadata, dict):
+        changes = result.metadata.pop(APPROVER_CHANGES_METADATA_KEY, changes)
+    return changes if isinstance(changes, str) else None
+
+
+def with_approver_changes(result: Any, changes: str) -> ToolReturn:
+    """Puts the approver's changes beside the model's result; cards keep reading the result."""
+    if isinstance(result, ToolReturn):
+        value, content, tools = result.return_value, result.content, result.tools
+        metadata = dict(result.metadata) if isinstance(result.metadata, dict) else {}
+    else:
+        value, content, tools, metadata = result, None, None, {}
+    metadata.setdefault(PUBLIC_RESULT_METADATA_KEY, value)
+    return ToolReturn(
+        return_value={APPROVER_CHANGES_METADATA_KEY: changes, "result": value},
+        content=content,
+        metadata=metadata,
+        tools=tools,
+    )
 
 
 async def _active_workspace_role(deps: RuntimeDeps) -> str | None:

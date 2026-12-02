@@ -105,6 +105,12 @@ call identity and effective-argument digest. A later suspension creates a fresh
 batch and requires another decision. Completed nested effects remain in the
 saved trace, so continuing a second approval round does not rerun them.
 
+When the approver edited a nested call, its trace entry keeps the
+[approver's changes](tool-dispatch.md#what-the-agent-reads-after-an-edited-approval)
+note. The script's `run_code` result gives the model each note, prefixed with
+the nested tool's name, and a failed script lists them in its failure text.
+The script itself receives the tool's unchanged result.
+
 If a delegated script cannot resume safely, family recovery preserves its
 completed and uncertain effect references before executable state is cleared.
 The main conversation shows that evidence and links to the specialist

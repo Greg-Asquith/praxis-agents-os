@@ -662,6 +662,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- When you change something on an approval card, the agent carries on from
+  what you chose instead of treating your change as a mistake to undo. With
+  the result, the agent reads which fields you changed and how many rows you
+  edited or cancelled, never the values you typed. This works for every
+  tool with editable approval fields, including a call inside a script.
 - Boxed, pill-style tabs are gone. List filters on Knowledge Base, Files,
   Artifacts, Conversations, Home, and AI Usage are one quiet menu that names
   the current choice, such as **Showing All**. Previews open with a single

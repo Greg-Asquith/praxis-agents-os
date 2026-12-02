@@ -425,6 +425,23 @@ no review controls. Review failures leave approval pending and permit retry,
 correction, or decline. Optional multiline fields accept null so choosing a
 File can remove text content; an empty string remains a distinct edit.
 
+### What the agent reads after an edited approval
+
+When an approval runs with different arguments from the proposal,
+`compile_approval_decisions` compares the two and writes a short note naming
+the changed fields (`services/agents/runtime/approver_changes.py`). For a list
+of rows it counts the rows the approver changed and cancelled, and names them
+by the agent's own labels. The note never carries values or text a person
+typed. The comparison ignores keys that start with `_` and the display parts
+of entity references, so canonicalising a target isn't reported as a change.
+
+The note travels in the decision's metadata. After the tool succeeds,
+dispatch gives the model `{"approver_changes": note, "result": value}` and
+keeps the tool's own value in `public_result`, so cards and transcripts read
+the same shape as before. An approval without edits adds nothing. The
+approvals prompt block tells the agent to treat the changes as the user's
+decisions, not faults to undo.
+
 ## Scalar approval editors
 
 Editable string fields with declared options remain selectable when their

@@ -163,6 +163,12 @@ default. _(enforced)_ The following rules define the defaults:
   operator reviews and may edit before approval. The edited set is what
   executes and what the audit digest records. No Code Mode mechanism approves
   arguments the operator has not seen. _(enforced)_
+- When the approver edits an approval, the agent's next step reads which
+  fields changed, by name and row count, beside the tool result. The note is
+  written by the server and carries no values or text a person typed, and
+  the agent is told to treat the changes as the approver's decisions. A
+  nested Code Mode call's note reaches the agent on the script's result.
+  _(enforced)_
 - Any tool that **spends money**, such as a Google Ads mutation, is
   `approval` with `supports_auto=False` — per-agent configuration may not
   weaken it. _(enforced)_

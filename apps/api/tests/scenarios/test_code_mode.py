@@ -4,13 +4,16 @@
 
 import asyncio
 import json
+import re
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import BaseModel, Field
+from pydantic_ai.messages import ToolReturnPart
 from sqlalchemy import delete, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -553,6 +556,7 @@ async def test_batch_override_executes_and_audits_only_the_edited_rows(
         db_session_factory,
         tool_names=[definition.name],
     )
+    seen = []
     model = scripted_model(
         turns=[
             ToolTurn(
@@ -565,7 +569,8 @@ async def test_batch_override_executes_and_audits_only_the_edited_rows(
                 )
             ),
             "The edited batch was applied.",
-        ]
+        ],
+        seen_requests=seen,
     )
     suspended = await run_scenario(db_session_factory, context, model=model)
     state = load_suspended_run_state(suspended.run)
@@ -614,6 +619,156 @@ async def test_batch_override_executes_and_audits_only_the_edited_rows(
     validated_proposed = {"keywords": [_BatchRow(**row) for row in proposed]}
     assert success.details["args_sha256"] == digest_args(validated_edited)[0]
     assert success.details["args_sha256"] != digest_args(validated_proposed)[0]
+    [workflow_return] = [
+        part
+        for message in seen[-1][0]
+        for part in message.parts
+        if isinstance(part, ToolReturnPart) and part.tool_call_id == "workflow-call"
+    ]
+    changes = workflow_return.content["approver_changes"]
+    assert changes.startswith("scenario_code_batch_write: ")
+    assert "`match_type`, `text` in 2 of 2 `keywords` rows" in changes
+
+
+async def test_google_ads_status_edit_inside_a_script_reaches_the_model(
+    db_session_factory: async_sessionmaker[AsyncSession], monkeypatch
+) -> None:
+    from integrations.google_ads.tools import update_status
+    from integrations.google_ads.tools.utils import edit_runs
+    from services.integrations.context.domain import ResolvedActiveContext
+    from tests.integrations.google_ads.support import _writable_google_ads_entry
+
+    campaign, ad_group = "customers/111/campaigns/10", "customers/111/adGroups/20"
+    statuses = {campaign: "ENABLED", ad_group: "PAUSED"}
+    mutates = []
+
+    class Account:
+        async def post(self, path, **kwargs):
+            body = kwargs["json"]
+            if path.endswith("googleAds:searchStream"):
+                rows = []
+                for name in re.findall(r"'([^']+)'", body["query"]):
+                    item = {"resourceName": name, "status": statuses[name]}
+                    parent = {"id": "10", "name": "Trail", "status": statuses[campaign]}
+                    rows.append(
+                        {"campaign": {**parent, **item}}
+                        if name == campaign
+                        else {"campaign": parent, "adGroup": item}
+                    )
+                return [{"results": rows}]
+            mutates.append(body)
+            replies = []
+            for operation in body["mutateOperations"]:
+                ((key, value),) = operation.items()
+                if not body["validateOnly"]:
+                    statuses[value["update"]["resourceName"]] = value["update"]["status"]
+                replies.append(
+                    {
+                        key.replace("Operation", "Result"): {
+                            "resourceName": value["update"]["resourceName"]
+                        }
+                    }
+                )
+            return {"mutateOperationResponses": replies}
+
+    entry = _writable_google_ads_entry()
+    entry = replace(
+        entry,
+        permissions_metadata={
+            **entry.permissions_metadata,
+            "currency_code": "GBP",
+            "time_zone": "Europe/London",
+        },
+    )
+    monkeypatch.setattr(
+        "services.agents.runtime.execute.setup.resolve_active_context",
+        AsyncMock(return_value=ResolvedActiveContext(entries=(entry,))),
+    )
+    monkeypatch.setattr(
+        "services.audit_events.integration_events.get_async_db_session_factory",
+        lambda: db_session_factory,
+    )
+    monkeypatch.setattr(
+        update_status, "google_ads_client_for_principal", AsyncMock(return_value=Account())
+    )
+    monkeypatch.setattr(edit_runs, "google_ads_client", AsyncMock(return_value=Account()))
+    trail = {"customer_id": "111", "campaign_id": "10", "label": "Trail"}
+    shoes = {**trail, "ad_group_id": "20", "label": "Shoes"}
+    proposed = [
+        {"kind": "campaign", "campaign": trail, "status": "PAUSED"},
+        {"kind": "ad_group", "ad_group": shoes, "status": "PAUSED"},
+    ]
+    context = await build_scenario_agent(
+        db_session_factory, tool_names=["google_ads_update_status"]
+    )
+    seen = []
+    model = scripted_model(
+        turns=[
+            ToolTurn(
+                (
+                    ToolCall(
+                        RUN_CODE_TOOL_NAME,
+                        {"code": f"await google_ads_update_status(changes={proposed!r})"},
+                        "status-script",
+                    ),
+                )
+            ),
+            "Updated.",
+        ],
+        seen_requests=seen,
+    )
+    suspended = await run_scenario(db_session_factory, context, model=model)
+    assert suspended.run.status == "awaiting_approval"
+    assert [body["validateOnly"] for body in mutates] == [True]
+    state = load_suspended_run_state(suspended.run)
+    async with db_session_factory() as db:
+        results = await compile_scenario_decisions(
+            db,
+            actor=await db.get(User, context.user_id),
+            workspace=await db.get(Workspace, context.workspace_id),
+            membership=await db.scalar(
+                select(WorkspaceMembership).where(
+                    WorkspaceMembership.workspace_id == context.workspace_id,
+                    WorkspaceMembership.user_id == context.user_id,
+                )
+            ),
+            run=suspended.run,
+            decisions=[
+                ScenarioDecision(
+                    "status-script:1",
+                    "approved",
+                    override_args={"changes": [{**proposed[1], "status": "ENABLED"}]},
+                )
+            ],
+        )
+
+    completed = await run_scenario(
+        db_session_factory,
+        context,
+        model=model,
+        prompt=None,
+        expected_status="awaiting_approval",
+        message_history=state.message_history,
+        deferred_tool_results=results,
+    )
+
+    assert completed.run.status == "completed"
+    [sent] = [body for body in mutates if not body["validateOnly"]]
+    assert [
+        op["adGroupOperation"]["update"]["resourceName"] for op in sent["mutateOperations"]
+    ] == [ad_group]
+    assert statuses == {campaign: "ENABLED", ad_group: "ENABLED"}
+    [script_return] = [
+        part
+        for message in seen[-1][0]
+        for part in message.parts
+        if isinstance(part, ToolReturnPart) and part.tool_call_id == "status-script"
+    ]
+    assert script_return.content["approver_changes"] == (
+        "google_ads_update_status: The approver changed `status` in 1 of 2 `changes` rows "
+        "(Shoes); cancelled 1 of 2 `changes` rows (Trail). "
+        "These are the approver's decisions, not faults to correct."
+    )
 
 
 async def test_maximum_batch_remains_one_approval_and_one_terminal_audit(
