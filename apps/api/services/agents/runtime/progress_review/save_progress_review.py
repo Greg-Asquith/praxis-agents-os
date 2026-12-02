@@ -9,7 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.agent_run import AgentRun
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.persistence import persist_progress_review_message
-from services.agents.runtime.progress_review.grant import PROGRESS_REVIEWS_KEY, RequestGrant
+from services.agents.runtime.progress_review.grant import (
+    PROGRESS_REVIEWS_KEY,
+    SavedProgressReviews,
+)
 from services.audit_events.enums import AuditAction, AuditActorType, AuditResourceType
 from services.audit_events.operations import safe_record_operation_audit_event
 
@@ -23,20 +26,20 @@ async def save_progress_review(
     db: AsyncSession,
     *,
     root_run: AgentRun,
-    grant: RequestGrant,
+    saved: SavedProgressReviews,
     reviewed: RuntimeDeps,
     requests_granted: int,
     steer_text: str | None,
 ) -> UUID:
-    """Commits the latest review and returns its transcript row in the reviewed run's conversation.
+    """Commits the history ending in the new review; returns its row in the reviewed conversation.
 
     The caller holds the root run's session lock.
     """
-    latest = grant.reviews[-1]
+    latest = saved.reviews[-1]
     reviewed_run_id = reviewed.run.id
     root_run.metadata_json = {
         **(root_run.metadata_json or {}),
-        PROGRESS_REVIEWS_KEY: grant.snapshot(),
+        PROGRESS_REVIEWS_KEY: saved.model_dump(mode="json"),
     }
     await safe_record_operation_audit_event(
         db,
@@ -52,7 +55,7 @@ async def save_progress_review(
             "operation": "progress_review",
             "verdict": latest.verdict,
             "requests_granted": requests_granted,
-            "reviews_used": len(grant.reviews),
+            "reviews_used": len(saved.reviews),
             "requests": latest.requests,
             "reviewed_run_id": str(reviewed_run_id),
             "provider": latest.provider,
@@ -69,7 +72,7 @@ async def save_progress_review(
             "verdict": latest.verdict,
             "reason": latest.reason,
             "steer_text": steer_text,
-            "review_number": len(grant.reviews),
+            "review_number": len(saved.reviews),
         },
     )
     await db.commit()

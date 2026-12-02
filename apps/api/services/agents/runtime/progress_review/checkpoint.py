@@ -56,19 +56,21 @@ async def review_if_due(ctx: RunContext[RuntimeDeps]) -> None:
     if not grant.enabled or not _due(limits, ctx.usage):
         return
     async with grant.lock:
-        # A specialist's review may already have raised the ceiling; at the cap the request trips.
-        if not _due(limits, ctx.usage) or grant.limit_reached:
+        # Another run in the family may already have raised the ceiling or asked a person; at the
+        # cap, or once a person was asked, the next request trips.
+        if not _due(limits, ctx.usage) or grant.limit_reached or grant.asked_person:
             return
         decision, digest = await _decide(ctx, limits, grant)
-        granted = grant.record(
+        saved, granted = grant.with_review(
             decision, requests=ctx.usage.requests, steps=limits.family_step_size or 0
         )
         steer_text = steer_message(decision, digest.signal if digest else None)
         review_id = (
-            await grant.persist(ctx.deps, granted, steer_text)
+            await grant.persist(ctx.deps, saved, granted, steer_text)
             if grant.persist is not None
             else None
         )
+        grant.saved = saved
     if steer_text is not None:
         ctx.enqueue(
             ModelRequest(parts=[UserPromptPart(steer_text)], metadata={STEER_METADATA_KEY: True}),

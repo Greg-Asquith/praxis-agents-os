@@ -261,7 +261,9 @@ export function AgentModelSection({
                   value={state.maxSteps}
                 />
                 <FieldDescription>
-                  How many actions it takes before it checks in on its progress.
+                  {state.progressReviewsEnabled === "false"
+                    ? "How many actions it takes before it stops and asks you whether to carry on."
+                    : "How many actions it takes before the system checks that it is still making progress."}
                 </FieldDescription>
                 <FieldError>{fieldErrors.maxSteps}</FieldError>
               </Field>

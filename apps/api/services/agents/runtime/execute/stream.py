@@ -35,6 +35,7 @@ from services.agents.runtime.dispatch import record_native_tool_invocation_audit
 from services.agents.runtime.events import EventTranslationState, emit_agent_stream_event
 from services.agents.runtime.interrupted_history import InterruptedHistory
 from services.agents.runtime.progress_review.checkpoint import install_progress_review_checkpoint
+from services.agents.runtime.progress_review.grant import SavedProgressReviews
 from services.agents.runtime.progress_review.save_progress_review import save_progress_review
 from services.agents.runtime.sinks import EventSink
 from services.ai_usage.agent_run_accounting import AgentRunMeteringContext
@@ -122,13 +123,16 @@ async def consume_stream(
         if grant is not None:
 
             async def persist_progress_reviews(
-                reviewed: RuntimeDeps, requests_granted: int, steer_text: str | None
+                reviewed: RuntimeDeps,
+                saved: SavedProgressReviews,
+                requests_granted: int,
+                steer_text: str | None,
             ) -> UUID:
                 async with session_lock:
                     return await save_progress_review(
                         deps.db,
                         root_run=run,
-                        grant=grant,
+                        saved=saved,
                         reviewed=reviewed,
                         requests_granted=requests_granted,
                         steer_text=steer_text,

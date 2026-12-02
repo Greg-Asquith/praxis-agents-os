@@ -2,14 +2,17 @@
 
 import { describe, expect, it } from "vitest"
 
-import { delegateToolActivities } from "@/features/conversations/delegation-activity"
+import {
+  delegateActivityItems,
+  type DelegateActivityItem,
+} from "@/features/conversations/delegation-activity"
 import type { ConversationMessage } from "@/features/conversations/types"
 
 const createdAt = "2026-09-08T20:47:00.000Z"
 
-describe("delegateToolActivities", () => {
+describe("delegateActivityItems", () => {
   it("pairs the delegate's calls with their results and keeps unfinished calls running", () => {
-    const activities = delegateToolActivities(transcript(), true)
+    const activities = toolActivities(delegateActivityItems(transcript(), true))
 
     expect(activities.map((activity) => [activity.name, activity.kind, activity.status])).toEqual([
       ["search_gmail", "call", "completed"],
@@ -19,19 +22,45 @@ describe("delegateToolActivities", () => {
   })
 
   it("marks unfinished calls as unknown once the delegation is over", () => {
-    const activities = delegateToolActivities(transcript(), false)
+    const activities = toolActivities(delegateActivityItems(transcript(), false))
 
     expect(activities.map((activity) => activity.status)).toEqual(["completed", "unknown"])
   })
 
+  it("keeps the delegate's progress checks in order between its calls", () => {
+    const [prompt, call, result, nextCall] = transcript()
+    const review = message("review", "system", 4, [
+      {
+        part_kind: "progress-review",
+        verdict: "continue",
+        reason: "On track.",
+        steer_text: null,
+        review_number: 1,
+      },
+    ])
+    const items = delegateActivityItems(
+      [prompt, call, result, review, nextCall].flatMap((item, index) =>
+        item ? [{ ...item, sequence: index + 1 }] : []
+      )
+    )
+
+    expect(
+      items.map((item) => (item.kind === "tool" ? item.activity.name : item.review.id))
+    ).toEqual(["search_gmail", "review", "read_gmail"])
+  })
+
   it("returns nothing for a transcript without tool calls", () => {
     expect(
-      delegateToolActivities([
+      delegateActivityItems([
         message("m-1", "assistant", 1, [{ part_kind: "text", content: "Done." }]),
       ])
     ).toEqual([])
   })
 })
+
+function toolActivities(items: DelegateActivityItem[]) {
+  return items.flatMap((item) => (item.kind === "tool" ? [item.activity] : []))
+}
 
 function transcript(): ConversationMessage[] {
   return [

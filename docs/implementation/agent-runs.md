@@ -311,7 +311,9 @@ One grant on the root run's execution control covers the whole run family.
 Every step-derived request ceiling, including each specialist's local and
 inherited ceiling, adds the live grant, because specialists count against the
 shared cumulative usage. A specialist whose own `max_steps` is stricter still
-trips locally without a review. A lock serialises reviews.
+trips locally without a review. A lock serialises reviews. Once a review has
+asked a person, no other run in the family is reviewed at the same ceiling:
+its next request trips instead.
 
 ### Reviews in the conversation
 
@@ -322,7 +324,9 @@ The row has role `system`, metadata source `progress_review`, and one
 number. History loaders read Pydantic AI rows only, so models never see it.
 The root run's stream also sends a `progress.review` event with the row's ID,
 so the live row and the saved row are the same item. Specialists stream to a
-null sink, so their reviews appear when the conversation reloads.
+null sink. The parent's delegation card reads the specialist's conversation,
+refreshing while it runs, and shows its reviews in order between its tool
+calls.
 
 A steer request carries `metadata.progress_review_steer`, which Pydantic AI
 doesn't send to the model. The digest skips these requests when it finds the
@@ -340,6 +344,8 @@ next to the outcome.
 
 Each review is saved in root run metadata under `progress_reviews`, with the
 granted total and at most one entry per grant plus a reviewer's hand-back.
+The checkpoint builds the next history, saves it, and only then replaces the
+live grant, so a failed save never leaves granted steps that aren't on record.
 Continuations restore it, so an approval resume keeps its granted steps.
 This is the one, evidenced exception to the rule below that saved ceilings
 never widen: the saved `effective_usage_limits` snapshot keeps the base step

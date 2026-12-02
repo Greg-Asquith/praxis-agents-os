@@ -46,17 +46,18 @@ class SavedProgressReviews(BaseModel):
 class RequestGrant:
     """Live request allowance shared by a root run and its specialists."""
 
-    granted: int = 0
-    reviews: list[ProgressReviewEntry] = field(default_factory=list)
+    # Replaced only after the new history is saved, so memory never runs ahead of the database.
+    saved: SavedProgressReviews = field(default_factory=SavedProgressReviews)
     # The root agent's setting; when off, the step limit always pauses for a person.
     enabled: bool = True
     max_grants: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     # Set by the root run so a specialist's review is saved on the root run. Returns the
-    # transcript row for the review, given the reviewed run, requests granted, and steer text.
-    persist: Callable[["RuntimeDeps", int, str | None], Awaitable[UUID]] | None = field(
-        default=None, repr=False
-    )
+    # transcript row for the review, given the reviewed run, the new history, requests granted,
+    # and steer text.
+    persist: (
+        Callable[["RuntimeDeps", SavedProgressReviews, int, str | None], Awaitable[UUID]] | None
+    ) = field(default=None, repr=False)
     # The root run's latest context, so a specialist's review can describe the delegating run.
     root_context: RunContext[Any] | None = field(default=None, repr=False)
 
@@ -67,9 +68,16 @@ class RequestGrant:
         grant = cls(enabled=enabled and max_grants > 0, max_grants=max_grants)
         saved = (metadata or {}).get(PROGRESS_REVIEWS_KEY)
         if saved is not None:
-            restored = SavedProgressReviews.model_validate(saved)
-            grant.granted, grant.reviews = restored.granted, list(restored.reviews)
+            grant.saved = SavedProgressReviews.model_validate(saved)
         return grant
+
+    @property
+    def granted(self) -> int:
+        return self.saved.granted
+
+    @property
+    def reviews(self) -> list[ProgressReviewEntry]:
+        return self.saved.reviews
 
     @property
     def grants_used(self) -> int:
@@ -79,23 +87,26 @@ class RequestGrant:
     def limit_reached(self) -> bool:
         return self.enabled and self.grants_used >= self.max_grants
 
-    def record(self, review: ProgressReview, *, requests: int, steps: int) -> int:
-        """Adds the review and returns the requests it granted."""
-        granted = steps if review.grants_steps else 0
-        self.granted += granted
-        self.reviews.append(ProgressReviewEntry(**review.model_dump(), requests=requests))
-        return granted
+    @property
+    def asked_person(self) -> bool:
+        """Whether the latest review handed the run to a person, so the next request trips."""
+        return bool(self.reviews) and not self.reviews[-1].grants_steps
 
-    def snapshot(self) -> dict[str, Any]:
-        return SavedProgressReviews(granted=self.granted, reviews=self.reviews).model_dump(
-            mode="json"
+    def with_review(
+        self, review: ProgressReview, *, requests: int, steps: int
+    ) -> tuple[SavedProgressReviews, int]:
+        """Returns the history with this review added and the requests it grants; applies nothing."""
+        granted = steps if review.grants_steps else 0
+        entry = ProgressReviewEntry(**review.model_dump(), requests=requests)
+        return (
+            SavedProgressReviews(granted=self.granted + granted, reviews=[*self.reviews, entry]),
+            granted,
         )
 
     def escalation_evidence(self) -> dict[str, Any] | None:
         """Describes why the step limit handed the run back to a person after reviews."""
-        latest = self.reviews[-1] if self.reviews else None
-        if latest is not None and not latest.grants_steps:
-            reason, limit_reached = latest.reason, False
+        if self.asked_person:
+            reason, limit_reached = self.reviews[-1].reason, False
         elif self.limit_reached:
             reason, limit_reached = GRANTS_USED_REASON, True
         else:
