@@ -173,8 +173,9 @@ anything you can't fix.
 ## Approvals
 
 When a script has read file text, each edit or create call inside it, and in
-later scripts in the run, waits for the person's approval. Batch changes into as few calls as you can, and
-make each one complete, so the person approves meaningful steps.
+later scripts in the run, waits for the person's approval. Batch changes into
+as few calls as you can, and make each one complete, so the person approves
+meaningful steps.
 
 ## Report the result
 

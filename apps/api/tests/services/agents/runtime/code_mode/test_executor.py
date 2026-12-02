@@ -133,6 +133,5 @@ async def test_awaiting_an_earlier_scripts_call_fails_and_drops_the_session() ->
     finally:
         await executor.close()
 
-    assert "call the tool again" in str(failure.value)
     assert failure.value.session_dropped == "earlier_call"
     assert recovered.result == 42

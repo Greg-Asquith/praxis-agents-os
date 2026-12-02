@@ -271,8 +271,6 @@ require_integer_range PAGESPEED_TIMEOUT_SECONDS 1 120
 require_integer_range PAGESPEED_MAX_URLS_PER_CALL 1 100
 require_integer_range PAGESPEED_BATCH_DEADLINE_SECONDS 1 270
 require_integer_range PAGESPEED_RUN_BUDGET 1 2000
-[[ "$AGENT_CODE_MODE_SESSION_MAX_BYTES" =~ ^[0-9]+$ ]] \
-  || die "AGENT_CODE_MODE_SESSION_MAX_BYTES must be a whole number"
 # Must stay below the API's 12 MiB snapshot cap, which carries the session.
 require_integer_range AGENT_CODE_MODE_SESSION_MAX_BYTES 1 12582911
 [[ "$PAGESPEED_ENABLED" == "true" || "$PAGESPEED_ENABLED" == "false" ]] \

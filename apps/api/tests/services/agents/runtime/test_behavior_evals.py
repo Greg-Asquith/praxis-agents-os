@@ -186,4 +186,4 @@ def test_session_reuse_fails_a_repeated_read_and_a_script_ignoring_kept_data() -
         "fresh = await meta_ads_run_insights(fields=['spend'], since='2026-11-25', "
         "until='2026-12-01')\nlen(rows)"
     )
-    assert not verdict("rows = []\nlen([])")
+    assert not verdict("rows = []\nlen(rows)")

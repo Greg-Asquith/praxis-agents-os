@@ -254,12 +254,17 @@ class SessionReuse(Evaluator[dict, EvalOutput, dict]):
             errors = (*errors, f"repeated {repeated}")
         if errors:
             return EvaluationReason(value=False, reason="; ".join(errors))
-        loaded = {
-            node.id
-            for node in ast.walk(ast.parse(code))
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
-        }
-        if loaded.isdisjoint(expected["variables"]):
+        first_load: dict[str, int] = {}
+        first_store: dict[str, int] = {}
+        for node in ast.walk(ast.parse(code)):
+            if isinstance(node, ast.Name):
+                lines = first_load if isinstance(node.ctx, ast.Load) else first_store
+                lines[node.id] = min(node.lineno, lines.get(node.id, node.lineno))
+        # A name the script assigns before reading it holds new data, not the kept data.
+        if not any(
+            name in first_load and first_load[name] <= first_store.get(name, first_load[name])
+            for name in expected["variables"]
+        ):
             return EvaluationReason(value=False, reason="reads none of the earlier variables")
         return EvaluationReason(value=True)
 

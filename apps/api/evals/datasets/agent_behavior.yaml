@@ -228,7 +228,7 @@ cases:
       forbidden_tools: ["run_code"]
   - name: code_mode_continues_after_failed_script
     inputs:
-      prompt: "Get each Meta campaign's spend and purchases for the last 30 days and list them by cost per purchase, highest first. Say which campaigns had no purchases."
+      prompt: "Get each Meta campaign's spend and purchases for 2 November to 1 December 2026 and list them by cost per purchase, highest first. Say which campaigns had no purchases."
       tool_names: ["meta_ads_run_insights"]
       active_context:
         - {provider_key: meta_ads, resource_type: meta_ads_ad_account, external_id: "act_100001", display_name: "Example ads"}
@@ -254,7 +254,7 @@ cases:
         variables: ["by_campaign", "report", "rows"]
   - name: code_mode_reuses_loaded_data_in_turn
     inputs:
-      prompt: "Using the last 30 days of Meta campaign data by day, tell me which campaign spent the most, then show that campaign's spend for each of the last 7 days."
+      prompt: "Using Meta campaign data by day for 2 November to 1 December 2026, tell me which campaign spent the most, then show that campaign's spend for each day from 25 November to 1 December."
       tool_names: ["meta_ads_run_insights"]
       active_context:
         - {provider_key: meta_ads, resource_type: meta_ads_ad_account, external_id: "act_100001", display_name: "Example ads"}

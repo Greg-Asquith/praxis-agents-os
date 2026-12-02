@@ -349,7 +349,6 @@ async def test_remote_revocation_prevents_pending_tool_side_effect(
 async def test_interruption_bounds_owner_rollback_and_preserves_cancellation(
     committed_db_session_factory, monkeypatch, human_cancel, rollback_failure
 ):
-
     execution = importlib.import_module("services.agents.runtime.execute.execute_run")
     context = await build_scenario_agent(committed_db_session_factory)
     original_consume = execution.consume_stream
