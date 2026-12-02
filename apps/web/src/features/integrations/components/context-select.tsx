@@ -1,6 +1,6 @@
 // apps/web/src/features/integrations/components/context-select.tsx
 
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { ChevronDownIcon, Layers3Icon, Settings2Icon } from "lucide-react"
 
@@ -20,7 +20,9 @@ import {
   activeContextSelectionKey,
   activeContextTargetsLabel,
   contextGroupSelectionKey,
+  isActiveContextTarget,
   MAX_ACTIVE_CONTEXT_TARGETS,
+  personalProviderSelectionKey,
   resourceSelectionKey,
   toggleActiveContextTarget,
 } from "@/features/integrations/active-context"
@@ -28,36 +30,67 @@ import { ProviderMark } from "@/features/integrations/components/provider-mark"
 import { formatIntegrationResourceValue } from "@/features/integrations/format"
 import type {
   ActiveContextSelectionValue,
+  DefaultContextTarget,
   IntegrationContextGroup,
+  IntegrationProvider,
   IntegrationResource,
 } from "@/features/integrations/types"
 import { titleCaseToken } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-export function ContextSelect({
-  compact = false,
-  compactTitle = "Active context · applies to the next run in this conversation",
-  contextGroups,
-  disabled = false,
-  hasUnavailable = false,
-  id,
-  onChange,
-  resources,
-  showManageIntegrations = false,
-  showPersonalBadges = false,
-  value,
-}: {
+type ContextSelectProps = {
   compact?: boolean
   compactTitle?: string
   contextGroups: IntegrationContextGroup[]
   disabled?: boolean
+  // Shown at the foot of the open picker.
+  footer?: ReactNode
   hasUnavailable?: boolean
   id?: string
-  onChange: (value: ActiveContextSelectionValue[]) => void
   resources: IntegrationResource[]
   showManageIntegrations?: boolean
   showPersonalBadges?: boolean
+}
+
+export function ContextSelect({
+  onChange,
+  ...props
+}: ContextSelectProps & {
+  onChange: (value: ActiveContextSelectionValue[]) => void
   value: ActiveContextSelectionValue[]
+}) {
+  return (
+    <DefaultContextSelect
+      {...props}
+      onChange={(targets) => {
+        onChange(targets.filter(isActiveContextTarget))
+      }}
+    />
+  )
+}
+
+/**
+ * The picker for a saved default. With `personalProviders`, as in a team workspace default,
+ * it lists those providers instead of individual person-owned accounts.
+ */
+export function DefaultContextSelect({
+  compact = false,
+  compactTitle = "Active context · applies to the next run in this conversation",
+  contextGroups,
+  disabled = false,
+  footer,
+  hasUnavailable = false,
+  id,
+  onChange,
+  personalProviders,
+  resources,
+  showManageIntegrations = false,
+  showPersonalBadges = false,
+  value,
+}: ContextSelectProps & {
+  onChange: (value: DefaultContextTarget[]) => void
+  personalProviders?: IntegrationProvider[] | undefined
+  value: DefaultContextTarget[]
 }) {
   const optionIdPrefix = useId()
   const enabledResources = resources.filter(
@@ -66,27 +99,40 @@ export function ContextSelect({
       resource.availability === "available" &&
       (resource.connection_status === undefined ||
         resource.connection_status === "active" ||
-        resource.connection_status === "degraded")
+        resource.connection_status === "degraded") &&
+      !(personalProviders && resource.connection_owner_scope === "user")
   )
+  const providers = personalProviders ?? []
   const selectedKeys = new Set(value.map(activeContextSelectionKey))
   const availableKeys = new Set([
     ...contextGroups.map((group) => contextGroupSelectionKey(group.id)),
     ...enabledResources.map((resource) => resourceSelectionKey(resource.id)),
+    ...providers.map((provider) => personalProviderSelectionKey(provider.provider_key)),
   ])
   const unavailableTargets = value.filter(
     (target) => !availableKeys.has(activeContextSelectionKey(target))
   )
-  const selectionLabel = activeContextTargetsLabel(value, contextGroups, enabledResources)
+  const selectionLabel = activeContextTargetsLabel(
+    value,
+    contextGroups,
+    enabledResources,
+    providers
+  )
   const atLimit = value.length >= MAX_ACTIVE_CONTEXT_TARGETS
 
   function toggleTarget(key: string) {
-    const target = activeContextSelectionFromKey(key, contextGroups, enabledResources)
+    const provider = providers.find(
+      (item) => personalProviderSelectionKey(item.provider_key) === key
+    )
+    const target: DefaultContextTarget | undefined = provider
+      ? { provider_key: provider.provider_key, type: "personal_provider" }
+      : activeContextSelectionFromKey(key, contextGroups, enabledResources)
     if (target) {
       onChange(toggleActiveContextTarget(value, target))
     }
   }
 
-  function removeUnavailableTarget(target: ActiveContextSelectionValue) {
+  function removeUnavailableTarget(target: DefaultContextTarget) {
     const targetKey = activeContextSelectionKey(target)
     onChange(value.filter((item) => activeContextSelectionKey(item) !== targetKey))
   }
@@ -207,6 +253,32 @@ export function ContextSelect({
               })}
             </ContextOptionSection>
           ) : null}
+          {providers.length > 0 ? (
+            <ContextOptionSection label="Personal Accounts">
+              {providers.map((provider) => {
+                const key = personalProviderSelectionKey(provider.provider_key)
+                return (
+                  <ContextOption
+                    checked={selectedKeys.has(key)}
+                    disabled={disabled || (atLimit && !selectedKeys.has(key))}
+                    id={`${optionIdPrefix}-${key}`}
+                    key={provider.provider_key}
+                    onToggle={() => {
+                      toggleTarget(key)
+                    }}
+                  >
+                    <ProviderMark className="mt-0.5 shrink-0" providerKey={provider.provider_key} />
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="truncate">{provider.display_name}</span>
+                      <span className="text-muted-foreground text-xs">
+                        Uses each person's own connected account
+                      </span>
+                    </span>
+                  </ContextOption>
+                )
+              })}
+            </ContextOptionSection>
+          ) : null}
           {unavailableTargets.length > 0 ? (
             <ContextOptionSection label="Unavailable">
               {unavailableTargets.map((target) => (
@@ -226,6 +298,7 @@ export function ContextSelect({
           ) : null}
           {contextGroups.length === 0 &&
           enabledResources.length === 0 &&
+          providers.length === 0 &&
           unavailableTargets.length === 0 ? (
             <p className="text-muted-foreground px-2 py-4 text-center text-xs">
               No connected resources are ready yet.
@@ -250,6 +323,7 @@ export function ContextSelect({
             </Button>
           ) : null}
         </div>
+        {footer ? <div className="border-t p-1.5">{footer}</div> : null}
         {showManageIntegrations ? (
           <div className="border-t p-1.5">
             <Button

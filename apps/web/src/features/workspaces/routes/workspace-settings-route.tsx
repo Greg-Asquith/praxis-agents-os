@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/shell/page-header"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AuditSettingsPanel } from "@/features/audit/components/audit-settings-panel"
 import { ClassifiersSettingsPanel } from "@/features/classifiers/components/classifiers-settings-panel"
+import { DefaultContextSettings } from "@/features/integrations/components/default-context-settings"
 import { DoNotEmailPanel } from "@/features/email-suppressions/components/do-not-email-panel"
 import { ToolSettingsPanel } from "@/features/tools/components/tool-settings-panel"
 import { UsageSettingsPanel } from "@/features/usage/components/usage-dashboard-panel"
@@ -23,7 +24,7 @@ export function WorkspaceSettingsRoute() {
     <div className="flex flex-col gap-6">
       <PageHeader
         actions={<WorkspaceRoleBadge role={workspace.current_user_role} />}
-        description="Manage workspace details, members, tools, reusable classifiers, who agents can email, usage, and audit history."
+        description="Manage workspace details, default context, members, tools, reusable classifiers, who agents can email, usage, and audit history."
         title="Workspace Settings"
       />
 
@@ -33,6 +34,7 @@ export function WorkspaceSettingsRoute() {
           variant="line"
         >
           <TabsTrigger value="details">Details</TabsTrigger>
+          <TabsTrigger value="default-context">Default Context</TabsTrigger>
           <TabsTrigger value="members">Members</TabsTrigger>
           {canManage ? <TabsTrigger value="invitations">Invitations</TabsTrigger> : null}
           {canManage ? <TabsTrigger value="tools">Tools</TabsTrigger> : null}
@@ -43,6 +45,9 @@ export function WorkspaceSettingsRoute() {
         </TabsList>
         <TabsContent value="details">
           <WorkspaceSettingsForm />
+        </TabsContent>
+        <TabsContent value="default-context">
+          <DefaultContextSettings />
         </TabsContent>
         <TabsContent value="members">
           <MembersTable />

@@ -6,7 +6,11 @@ import { FormAlerts } from "@/components/forms/form-alerts"
 import { FormWizard, type FormWizardNavigation } from "@/components/forms/form-wizard"
 import type { Agent } from "@/features/agents/types"
 import { activeContextTargetsLabel } from "@/features/integrations/active-context"
-import type { IntegrationContextGroup, IntegrationResource } from "@/features/integrations/types"
+import type {
+  ActiveContextSelectionValue,
+  IntegrationContextGroup,
+  IntegrationResource,
+} from "@/features/integrations/types"
 import {
   buildSchedulePayload,
   initialScheduleFormState,
@@ -39,6 +43,7 @@ type ScheduleFormProps =
       agents: Agent[]
       contextGroups: IntegrationContextGroup[]
       cancelLabel: string
+      defaultActiveContext: ActiveContextSelectionValue[]
       isSubmitting: boolean
       mode: "create"
       onSubmit: (payload: ScheduleCreateRequest) => Promise<void>
@@ -59,7 +64,11 @@ export function ScheduleForm(props: ScheduleFormProps) {
   const formId = useId()
   const wizardNavigationRef = useRef<FormWizardNavigation<ScheduleWizardStepId>>(null)
   const schedule = props.mode === "edit" ? props.schedule : null
-  const initialState = useMemo(() => initialScheduleFormState(schedule), [schedule])
+  const defaultActiveContext = props.mode === "create" ? props.defaultActiveContext : undefined
+  const initialState = useMemo(
+    () => initialScheduleFormState(schedule, defaultActiveContext),
+    [schedule, defaultActiveContext]
+  )
   const [state, setState] = useState<ScheduleFormState>(() => initialState)
   const [formError, setFormError] = useState<string | null>(null)
   const [validationStep, setValidationStep] = useState<ScheduleWizardStepId | null>(null)

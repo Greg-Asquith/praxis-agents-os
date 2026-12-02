@@ -112,6 +112,8 @@ class WorkspaceMembership(BaseModel):
         default=WorkspaceRole.MEMBER.value,
         server_default=text(f"'{WorkspaceRole.MEMBER.value}'"),
     )
+    # Replaces the workspace default for this member; NULL follows the workspace default.
+    default_active_context = Column(JSONB, nullable=True)
 
     workspace = relationship("Workspace", back_populates="memberships")
     user = relationship(

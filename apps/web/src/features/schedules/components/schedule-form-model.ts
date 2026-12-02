@@ -8,7 +8,10 @@ import type {
   ScheduleType,
   ScheduleUpdateRequest,
 } from "@/features/schedules/types"
-import type { ActiveContextTargets } from "@/features/integrations/types"
+import type {
+  ActiveContextSelectionValue,
+  ActiveContextTargets,
+} from "@/features/integrations/types"
 import { activeContextTargetsKey } from "@/features/integrations/active-context"
 import type { FormValidationEntry } from "@/lib/forms"
 
@@ -54,9 +57,17 @@ export type ScheduleFormFieldSetter = <K extends keyof ScheduleFormState>(
   value: ScheduleFormState[K]
 ) => void
 
-export function initialScheduleFormState(schedule: AgentSchedule | null): ScheduleFormState {
+/** A new schedule starts from the caller's resolved default context; an existing one keeps its own. */
+export function initialScheduleFormState(
+  schedule: AgentSchedule | null,
+  defaultActiveContext: ActiveContextSelectionValue[] = []
+): ScheduleFormState {
   return {
-    activeContext: schedule?.active_context ?? null,
+    activeContext: schedule
+      ? schedule.active_context
+      : defaultActiveContext.length > 0
+        ? { targets: defaultActiveContext }
+        : null,
     agentId: schedule?.agent_id ?? "",
     completionCriteria: scheduleCompletionCriteria(schedule?.execution_params).join("\n"),
     completionReportRequired: schedule?.execution_params?.completion_contract?.required === true,

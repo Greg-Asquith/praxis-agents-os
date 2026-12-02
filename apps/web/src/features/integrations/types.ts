@@ -231,6 +231,27 @@ export type ActiveContextRead = {
   unavailable: UnavailableContextEntry[]
 }
 
+// A provider each person connects themselves; each person gets their own account for it.
+type PersonalProviderTarget = {
+  type: "personal_provider"
+  provider_key: string
+}
+
+export type DefaultContextTarget = ActiveContextSelectionValue | PersonalProviderTarget
+
+export type DefaultContextTargets = {
+  targets: DefaultContextTarget[]
+}
+
+export type DefaultContextRead = {
+  targets: DefaultContextTarget[]
+  member_targets: ActiveContextSelectionValue[] | null
+  source: "workspace" | "member"
+  resolved: ActiveContextRead
+  missing_provider_keys: string[]
+  stale_targets: DefaultContextTarget[]
+}
+
 export type ContextGroupWriteRequest = {
   name: string
   resource_ids: string[]

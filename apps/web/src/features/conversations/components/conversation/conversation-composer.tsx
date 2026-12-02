@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type SyntheticEvent,
 } from "react"
-import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import {
   ArrowUpIcon,
   CircleStopIcon,
@@ -54,12 +54,19 @@ import {
   ConversationContextPicker,
   NewConversationContextPicker,
 } from "@/features/conversations/components/conversation/conversation-context-picker"
+import {
+  newConversationActiveContext,
+  newConversationContextTargets,
+  type NewConversationContextDraft,
+} from "@/features/conversations/components/conversation/new-conversation-context"
 import { useConversationWorkspace } from "@/features/conversations/conversation-workspace-context"
 import type { PendingUserMessage } from "@/features/conversations/message-parts"
 import { AttachmentChip } from "./attachment-chip"
 import { filesQueryKeys } from "@/features/files/api/list-files"
 import type { ModelCatalogResponse } from "@/features/models/types"
+import { defaultContextQueryOptions } from "@/features/integrations/api/get-default-context"
 import type { ActiveContextSelectionValue } from "@/features/integrations/types"
+import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { getErrorMessage } from "@/lib/api/errors"
 import { cn } from "@/lib/utils"
 
@@ -114,7 +121,17 @@ export function ConversationComposer(props: ConversationComposerProps) {
     }
     return null
   })
-  const [activeContext, setActiveContext] = useState<ActiveContextSelectionValue[]>([])
+  const { workspace } = useActiveWorkspace()
+  const defaultContextQuery = useQuery({
+    ...defaultContextQueryOptions(),
+    enabled: props.mode === "create",
+  })
+  const [activeContextDraft, setActiveContextDraft] = useState<NewConversationContextDraft>(null)
+  const activeContext = newConversationContextTargets(
+    activeContextDraft,
+    workspace.id,
+    defaultContextQuery.data
+  )
   const [prompt, setPrompt] = useState("")
   const [attachments, setAttachments] = useState<ComposerAttachment[]>(() =>
     props.mode === "create" && props.initialAttachment
@@ -157,6 +174,10 @@ export function ConversationComposer(props: ConversationComposerProps) {
     (stream.status === "queued" || stream.status === "running") &&
     (props.mode === "create" || stream.conversationId === props.conversationId)
 
+  function handleActiveContextChange(targets: ActiveContextSelectionValue[]) {
+    setActiveContextDraft({ targets, workspaceId: workspace.id })
+  }
+
   function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
     void submitMessage()
@@ -194,7 +215,11 @@ export function ConversationComposer(props: ConversationComposerProps) {
     try {
       if (props.mode === "create") {
         await stream.sendFirstMessage({
-          active_context: activeContext.length > 0 ? { targets: activeContext } : null,
+          active_context: newConversationActiveContext(
+            activeContextDraft,
+            workspace.id,
+            defaultContextQuery.data
+          ),
           agent_id: effectiveSelectedAgentId,
           attachments: readyAttachments.map((attachment) => attachment.fileId),
           client_message_id: clientMessageId,
@@ -514,7 +539,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
                   {props.mode === "create" ? (
                     <NewConversationContextPicker
                       disabled={isCurrentStreamBlocking}
-                      onChange={setActiveContext}
+                      onChange={handleActiveContextChange}
                       value={activeContext}
                     />
                   ) : (
@@ -573,7 +598,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
             {props.mode === "create" ? (
               <NewConversationContextPicker
                 disabled={isCurrentStreamBlocking}
-                onChange={setActiveContext}
+                onChange={handleActiveContextChange}
                 value={activeContext}
               />
             ) : (

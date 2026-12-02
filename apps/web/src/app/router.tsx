@@ -25,6 +25,7 @@ import { conversationQueryOptions } from "@/features/conversations/api/get-conve
 import { loadIntegrationOAuthCallback } from "@/features/integrations/routes/oauth-callback-loader"
 import { validateIntegrationsSearch } from "@/features/integrations/search"
 import { contextGroupsQueryOptions } from "@/features/integrations/api/list-context-groups"
+import { defaultContextQueryOptions } from "@/features/integrations/api/get-default-context"
 import { integrationResourcesQueryOptions } from "@/features/integrations/api/list-integration-resources"
 import { integrationConnectionsQueryOptions } from "@/features/integrations/api/list-connections"
 import { integrationProvidersQueryOptions } from "@/features/integrations/api/list-providers"
@@ -451,6 +452,7 @@ const newScheduleRoute = createRoute({
       ),
       context.queryClient.ensureQueryData(contextGroupsQueryOptions()),
       context.queryClient.ensureQueryData(integrationResourcesQueryOptions()),
+      context.queryClient.ensureQueryData(defaultContextQueryOptions()),
     ])
   },
   component: lazyRouteComponent(

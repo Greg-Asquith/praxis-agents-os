@@ -16,9 +16,14 @@ from models.audit_event import AuditEvent
 from models.integrations import IntegrationResource
 from models.user import User
 from models.workspace import Workspace, WorkspaceRole
-from services.integrations.context import resolve_default_context_targets, set_default_context
+from services.integrations.context import (
+    resolve_default_context_targets,
+    set_default_context,
+    set_member_default_context,
+)
 from services.integrations.context.schemas import (
     ActiveContextSelectionValue,
+    ActiveContextTargets,
     DefaultContextTargets,
     PersonalProviderTarget,
 )
@@ -269,3 +274,45 @@ async def test_member_cannot_save_the_workspace_default(
             workspace_id=context_data["workspace"].id,
             targets=_defaults(ActiveContextSelectionValue.for_resource(context_data["first"].id)),
         )
+
+
+async def test_member_default_replaces_workspace_default_for_that_member_only(
+    db_session: AsyncSession,
+    context_data: dict[str, object],
+) -> None:
+    workspace = context_data["workspace"]
+    other = context_data["user"]
+    member = await _add_member(db_session, workspace, role=WorkspaceRole.READ_ONLY)
+    own_mailbox = await _personal_mailbox(db_session, user=member, workspace=workspace)
+    await _save_default(
+        db_session,
+        workspace,
+        _defaults(ActiveContextSelectionValue.for_resource(context_data["first"].id)),
+    )
+
+    await set_member_default_context(
+        db_session,
+        request=None,
+        actor=member,
+        workspace_id=workspace.id,
+        targets=ActiveContextTargets(
+            targets=[ActiveContextSelectionValue.for_resource(own_mailbox.id)]
+        ),
+    )
+    for_member = await resolve_default_context_targets(
+        db_session, actor=member, workspace=workspace
+    )
+    await set_session_tenant_context(db_session, workspace_id=workspace.id, user_id=other.id)
+    for_other = await resolve_default_context_targets(db_session, actor=other, workspace=workspace)
+
+    assert _resource_ids(for_member) == [own_mailbox.id]
+    assert for_member.from_member_default
+    assert _resource_ids(for_other) == [context_data["first"].id]
+
+    await set_session_tenant_context(db_session, workspace_id=workspace.id, user_id=member.id)
+    await set_member_default_context(
+        db_session, request=None, actor=member, workspace_id=workspace.id, targets=None
+    )
+    cleared = await resolve_default_context_targets(db_session, actor=member, workspace=workspace)
+    assert _resource_ids(cleared) == [context_data["first"].id]
+    assert not cleared.from_member_default

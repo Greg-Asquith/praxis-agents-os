@@ -27,7 +27,7 @@ async def set_active_context_selection(
     workspace: Workspace,
     conversation_id: UUID,
     targets: ActiveContextTargets,
-    audit_source: Literal["workspace_default"] | None = None,
+    audit_source: Literal["workspace_default", "member_default"] | None = None,
 ) -> list[ActiveContextSelection]:
     """Validate every target, then replace the set under a conversation row lock."""
     await require_workspace_role(

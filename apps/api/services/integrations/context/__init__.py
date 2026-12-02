@@ -26,6 +26,9 @@ from services.integrations.context.set_active_context_selection import (
     set_active_context_selection,
 )
 from services.integrations.context.set_default_context import set_default_context
+from services.integrations.context.set_member_default_context import (
+    set_member_default_context,
+)
 from services.integrations.context.update_context_group import update_context_group
 
 __all__ = [
@@ -41,5 +44,6 @@ __all__ = [
     "resolve_default_context_targets",
     "set_active_context_selection",
     "set_default_context",
+    "set_member_default_context",
     "update_context_group",
 ]

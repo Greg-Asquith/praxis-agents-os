@@ -31,6 +31,9 @@ from routes.integrations.revoke_connection import router as revoke_connection_ro
 from routes.integrations.save_context_file import router as save_context_file_router
 from routes.integrations.set_context import router as set_context_router
 from routes.integrations.set_default_context import router as set_default_context_router
+from routes.integrations.set_member_default_context import (
+    router as set_member_default_context_router,
+)
 from routes.integrations.start_oauth_connect import router as start_oauth_connect_router
 from routes.integrations.test_connection import router as test_connection_router
 from routes.integrations.trigger_discovery import router as trigger_discovery_router
@@ -57,6 +60,7 @@ router.include_router(set_context_router)
 router.include_router(clear_context_router)
 router.include_router(get_default_context_router)
 router.include_router(set_default_context_router)
+router.include_router(set_member_default_context_router)
 router.include_router(list_context_groups_router)
 router.include_router(create_context_group_router)
 router.include_router(update_context_group_router)

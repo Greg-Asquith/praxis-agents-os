@@ -10,6 +10,7 @@ import {
   activeContextSelectionLabel,
   MAX_ACTIVE_CONTEXT_TARGETS,
   toggleActiveContextTarget,
+  workspaceDefaultTargetsFromSelection,
 } from "@/features/integrations/active-context"
 import type { IntegrationContextGroup, IntegrationResource } from "@/features/integrations/types"
 
@@ -114,5 +115,25 @@ describe("active context picker values", () => {
       type: "resource" as const,
     }))
     expect(toggleActiveContextTarget(fullSelection, groupTarget)).toBe(fullSelection)
+  })
+
+  it("saves a personal account as its provider only in a team workspace default", () => {
+    const adAccount: IntegrationResource = {
+      ...resource,
+      connection_owner_scope: "workspace",
+      id: "resource-2",
+      provider_key: "google_ads",
+    }
+    const selection = [
+      { integration_resource_id: resource.id, type: "resource" },
+      { integration_resource_id: adAccount.id, type: "resource" },
+    ] as const
+
+    expect(
+      workspaceDefaultTargetsFromSelection([...selection], [resource, adAccount], false)
+    ).toEqual([{ provider_key: "gmail", type: "personal_provider" }, selection[1]])
+    expect(
+      workspaceDefaultTargetsFromSelection([...selection], [resource, adAccount], true)
+    ).toEqual(selection)
   })
 })

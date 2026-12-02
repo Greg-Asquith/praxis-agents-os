@@ -5,6 +5,7 @@
 import asyncio
 import logging
 from collections.abc import Sequence
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import Request
@@ -189,16 +190,16 @@ async def _apply_initial_active_context(
     conversation_id: UUID,
     requested: ActiveContextTargets | None,
 ) -> None:
-    """Applies the requested selection, or the workspace default when none was sent.
+    """Applies the requested selection, or the actor's default when none was sent.
 
     An explicit empty selection means none, so the default doesn't apply.
     """
     targets = requested
-    audit_source = None
+    audit_source: Literal["workspace_default", "member_default"] | None = None
     if targets is None:
         default = await resolve_default_context_targets(db, actor=actor, workspace=workspace)
         targets = default.targets
-        audit_source = "workspace_default"
+        audit_source = "member_default" if default.from_member_default else "workspace_default"
     if not targets.targets:
         return
     await set_active_context_selection(

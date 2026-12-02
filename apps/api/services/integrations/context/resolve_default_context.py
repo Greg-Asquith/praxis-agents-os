@@ -1,6 +1,6 @@
 # apps/api/services/integrations/context/resolve_default_context.py
 
-"""Resolve a workspace's default active context for the person starting a conversation."""
+"""Resolve the default active context for the person starting a conversation."""
 
 import logging
 from collections.abc import Sequence
@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.integration_context import IntegrationContextGroup
 from models.integrations import IntegrationConnection, IntegrationResource
 from models.user import User
-from models.workspace import Workspace
+from models.workspace import Workspace, WorkspaceMembership
 from services.integrations.context.schemas import (
     ActiveContextSelectionValue,
     ActiveContextTargets,
@@ -42,6 +42,7 @@ class ResolvedDefaultContext:
     targets: ActiveContextTargets = field(default_factory=lambda: ActiveContextTargets(targets=[]))
     missing_provider_keys: tuple[str, ...] = ()
     stale_targets: tuple[DefaultContextTarget, ...] = ()
+    from_member_default: bool = False
 
 
 async def resolve_default_context_targets(
@@ -58,11 +59,21 @@ async def resolve_default_context_targets(
     target.
 
     Args:
-        targets: The saved targets to resolve. Default: the workspace's saved default.
+        targets: The saved targets to resolve. Default: the actor's own default in a team
+            workspace when they saved one, otherwise the workspace's saved default.
     """
-    saved = targets if targets is not None else _load_saved_default(workspace)
+    from_member_default = False
+    if targets is not None:
+        saved = targets
+    elif (
+        member_default := await _load_member_default(db, actor=actor, workspace=workspace)
+    ) is not None:
+        saved = member_default
+        from_member_default = True
+    else:
+        saved = load_workspace_default(workspace)
     if not saved.targets:
-        return ResolvedDefaultContext(saved=saved)
+        return ResolvedDefaultContext(saved=saved, from_member_default=from_member_default)
 
     values = [
         ActiveContextSelectionValue(target)
@@ -112,10 +123,41 @@ async def resolve_default_context_targets(
         targets=ActiveContextTargets(targets=list(resolved.values())),
         missing_provider_keys=tuple(missing),
         stale_targets=tuple(stale),
+        from_member_default=from_member_default,
     )
 
 
-def _load_saved_default(workspace: Workspace) -> DefaultContextTargets:
+async def _load_member_default(
+    db: AsyncSession,
+    *,
+    actor: User,
+    workspace: Workspace,
+) -> DefaultContextTargets | None:
+    """Returns the actor's own saved default, or `None` to follow the workspace default."""
+    if workspace.is_personal:
+        return None
+    value = await db.scalar(
+        select(WorkspaceMembership.default_active_context).where(
+            WorkspaceMembership.workspace_id == workspace.id,
+            WorkspaceMembership.user_id == actor.id,
+            WorkspaceMembership.deleted.is_(False),
+        )
+    )
+    if value is None:
+        return None
+    try:
+        member_targets = ActiveContextTargets.model_validate(value)
+        return DefaultContextTargets(targets=[target.root for target in member_targets.targets])
+    except (ValidationError, TypeError, ValueError):
+        logger.warning(
+            "Ignoring malformed member default active context",
+            extra={"workspace_id": str(workspace.id)},
+        )
+        return None
+
+
+def load_workspace_default(workspace: Workspace) -> DefaultContextTargets:
+    """Returns the workspace's saved default, or no targets when it's unset or malformed."""
     if workspace.default_active_context is None:
         return DefaultContextTargets(targets=[])
     try:

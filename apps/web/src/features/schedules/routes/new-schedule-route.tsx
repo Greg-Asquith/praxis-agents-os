@@ -5,6 +5,7 @@ import { ArrowLeftIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { useAgentsQuery } from "@/features/agents/api/list-agents"
+import { useDefaultContextQuery } from "@/features/integrations/api/get-default-context"
 import { useContextGroupsQuery } from "@/features/integrations/api/list-context-groups"
 import { useIntegrationResourcesQuery } from "@/features/integrations/api/list-integration-resources"
 import { useCreateScheduleMutation } from "@/features/schedules/api/create-schedule"
@@ -16,6 +17,7 @@ export function NewScheduleRoute() {
   const { data: agentsData } = useAgentsQuery({ includeInactive: false, limit: 100 })
   const { data: contextGroupsData } = useContextGroupsQuery()
   const { data: integrationResources } = useIntegrationResourcesQuery()
+  const { data: defaultContext } = useDefaultContextQuery()
   const createScheduleMutation = useCreateScheduleMutation()
 
   async function handleCreateSchedule(payload: ScheduleCreateRequest) {
@@ -40,6 +42,7 @@ export function NewScheduleRoute() {
           agents={agentsData.agents}
           cancelLabel="Back to Schedules"
           contextGroups={contextGroupsData.items}
+          defaultActiveContext={defaultContext.resolved.targets}
           isSubmitting={createScheduleMutation.isPending}
           mode="create"
           onSubmit={handleCreateSchedule}

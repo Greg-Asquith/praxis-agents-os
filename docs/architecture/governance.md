@@ -42,6 +42,7 @@ Legend: ✓ allowed, — denied. All non-_(enforced)_ cells are
 | Connect/revoke workspace-scoped integrations _(enforced)_                                       | —         | —      | ✓     | ✓     |
 | Select integration resources / set conversation context / edit context groups _(enforced)_      | —         | ✓      | ✓     | ✓     |
 | Set the workspace default active context _(enforced: owner or admin)_                           | —         | —      | ✓     | ✓     |
+| Set one's own default active context in a shared workspace _(enforced: own membership only)_    | ✓         | ✓      | ✓     | ✓     |
 | View credential metadata — never secret values _(enforced)_                                     | —         | —      | ✓     | ✓     |
 | Enter API keys / secret references _(enforced)_                                                 | —         | —      | ✓     | ✓     |
 | Replace API keys / service-account keys on an existing connection _(enforced)_                  | —         | —      | ✓     | ✓     |
@@ -96,6 +97,14 @@ shared workspace's default holds only workspace-owned resources. A shared
 workspace default can also name a personal integration provider, such as
 Gmail, which resolves to each person's own connected account; a personal
 workspace default names exact accounts instead. _(enforced)_
+
+In a shared workspace, each active member, `read_only` included, can also save
+their own default (`PUT` and `DELETE /integrations/context/default/mine`). It
+is stored on the caller's own membership row, validated like a manual
+selection (so it can hold their own personal accounts), and replaces the
+workspace default for them rather than merging with it. A member default saved
+with no targets means "start with nothing"; clearing it returns the member to
+the workspace default. Personal workspaces don't use it. _(enforced)_
 
 Memory authorization uses two explicit interpretations of the matrix. A
 user-scoped memory is visible and mutable only to its owning user, including

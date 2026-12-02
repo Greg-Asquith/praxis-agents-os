@@ -207,9 +207,16 @@ class ActiveContextRead(BaseModel):
 
 
 class DefaultContextRead(BaseModel):
-    """The saved default, what it gives the caller, and what no longer resolves for anyone."""
+    """The saved defaults, what the caller gets, and what no longer resolves for anyone.
+
+    `targets` and `stale_targets` describe the workspace default. `member_targets` is the
+    caller's own default, or `None` when they follow the workspace default. `resolved` and
+    `missing_provider_keys` come from whichever of the two `source` names.
+    """
 
     targets: list[DefaultContextTarget] = Field(default_factory=list)
+    member_targets: list[ActiveContextSelectionValue] | None = None
+    source: Literal["workspace", "member"] = "workspace"
     resolved: ActiveContextRead = Field(default_factory=ActiveContextRead)
     missing_provider_keys: list[str] = Field(default_factory=list)
     stale_targets: list[DefaultContextTarget] = Field(default_factory=list)

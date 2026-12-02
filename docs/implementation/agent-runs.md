@@ -87,10 +87,16 @@ The following contracts apply in this area:
   tool dispatch separately enforces whether that member may perform read or
   write effects.
 - When creation sends `active_context: null`, the server resolves the
-  workspace default (`workspaces.default_active_context`) for the actor with
-  `resolve_default_context_targets` and saves the result as ordinary
-  selection rows, audited with `"source": "workspace_default"`. An explicit
-  `{"targets": []}` means none and skips the default. Resolution drops stale
+  actor's default with `resolve_default_context_targets` and saves the result
+  as ordinary selection rows. In a shared workspace the actor's own default
+  (`workspace_memberships.default_active_context`) wins when they saved one,
+  audited with `"source": "member_default"`; otherwise the workspace default
+  (`workspaces.default_active_context`) applies, audited with
+  `"source": "workspace_default"`. An explicit `{"targets": []}` means none
+  and skips the default. The web composer loads the resolved default
+  (`GET /integrations/context/default`) and sends what its picker shows; it
+  sends `null` only when the default hasn't loaded yet. A new schedule's form
+  starts from the same resolved default and saves concrete targets. Resolution drops stale
   or unusable targets without warning, and turns each `personal_provider`
   target into the first usable resource on the actor's own connection for
   that provider: active before degraded, then the earliest connection, then

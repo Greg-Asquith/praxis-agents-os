@@ -160,6 +160,11 @@ work with, such as one ad account or one mailbox. The person always chooses
 it. An agent can't select context for itself. When an integration is
 connected but nothing is selected, the agent asks you to select it.
 
+A new conversation can start with the workspace's usual accounts already
+selected, if an owner or admin saved a default context (see **Default
+Context** under Workspace settings). In a team workspace you can also save your own
+default, which replaces the workspace's for you.
+
 To choose context in a conversation:
 
 1. In the message box, open the context picker. It shows **No Active
@@ -168,7 +173,13 @@ To choose context in a conversation:
    **Connected Resources**.
 
 A change applies from the next message. To connect more accounts from
-the picker, click **Manage Integrations**.
+the picker, click **Manage Integrations**. If the default uses a service you
+haven't connected, such as Gmail, the picker shows **Connect Your Gmail**.
+
+Before the first message, the picker can also save its selection as a
+default. Owners and admins see **Set as Workspace Default**. In a team
+workspace everyone sees **Set as My Default**. In a team workspace default,
+a personal account such as your Gmail is saved as "each person's own Gmail".
 
 ### Approve actions
 
@@ -394,8 +405,8 @@ it.
 
 ## Workspace settings
 
-In **Workspace Settings**, everyone sees **Details** and **Members**, and
-all but read-only members see **Do Not Email**. Owners and admins also see
+In **Workspace Settings**, everyone sees **Details**, **Default Context**,
+and **Members**, and all but read-only members see **Do Not Email**. Owners and admins also see
 **Invitations**, **Tools**, **Classifiers**, **AI Usage**, and **Audit Log**.
 
 ### Details
@@ -404,6 +415,16 @@ In **Details**, owners and admins can change the **Name**, **Icon**, and
 **Default Large Language Model**, which agents without their own model use.
 In a team workspace, **Conversations shared by default** shares new
 conversations with all members. Click **Save Changes**.
+
+### Default context
+
+In **Default Context**, owners and admins choose what new conversations
+start with, then click **Save Default**. In a team workspace, **Personal
+Accounts** lists services each person connects themselves, such as Gmail;
+choosing one gives each person their own account. Anyone can change the
+selection for a single conversation. In a team workspace, every member can
+set **My Default** and click **Save My Default**. **Use Workspace Default**
+goes back to the workspace's.
 
 ### Tools
 
