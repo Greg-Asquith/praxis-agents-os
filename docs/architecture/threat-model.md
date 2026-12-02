@@ -524,6 +524,13 @@ payloads. Viewer rendering hides calls awaiting approval and suppresses child
 transcript navigation and retains independent File, Artifact, and provider
 permissions. A copied link grants no access by itself.
 
+A shared workspace's default active context can name a personal integration,
+such as Gmail, so an admin's choice puts each member's own mailbox in that
+member's new conversations. Only that member's runs can read it, reads and
+writes keep their approval rules, and the member can remove it from the
+conversation's selection. With **Conversations shared by default** on, a saved answer
+can then contain mailbox content the member didn't pick the mailbox for.
+
 Sharing changes commit their audit evidence atomically. Owner checks continue
 to guard mutations. Confirmed access loss clears viewer caches and retained
 content; revocation cannot recover responses already delivered to a browser.

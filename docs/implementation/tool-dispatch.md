@@ -67,7 +67,8 @@ tools. That toolset ignores deferral, so a script can call any mounted
 code-eligible tool.
 
 When a conversation or schedule has no selection for a connected provider,
-the active context prompt block adds one line naming that provider. In a
+including a conversation whose workspace default left the provider out, the
+active context prompt block adds one line naming that provider. In a
 conversation, the line tells the agent to ask the user to select it in the
 context picker; in a schedule, to report that it wasn't selected. The runtime
 lists only providers with an active or degraded connection, at least one

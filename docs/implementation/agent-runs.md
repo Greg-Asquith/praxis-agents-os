@@ -86,6 +86,17 @@ The following contracts apply in this area:
   Every active workspace member, including `read_only`, may select context;
   tool dispatch separately enforces whether that member may perform read or
   write effects.
+- When creation sends `active_context: null`, the server resolves the
+  workspace default (`workspaces.default_active_context`) for the actor with
+  `resolve_default_context_targets` and saves the result as ordinary
+  selection rows, audited with `"source": "workspace_default"`. An explicit
+  `{"targets": []}` means none and skips the default. Resolution drops stale
+  or unusable targets without warning, and turns each `personal_provider`
+  target into the first usable resource on the actor's own connection for
+  that provider: active before degraded, then the earliest connection, then
+  resource name and ID. It never reads another person's connection. Changing
+  the default never changes an existing conversation, schedules don't fall
+  back to it, and delegated runs keep the root run's selection.
 - Context Group membership derives from `Workspace.is_personal`: shared
   workspace groups accept only connections owned by that workspace; personal
   workspace groups also accept the current actor's user-owned connections.

@@ -16,7 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import CITEXT, UUID
+from sqlalchemy.dialects.postgresql import CITEXT, JSONB, UUID
 from sqlalchemy.orm import relationship
 
 from models.base import BaseModel
@@ -57,6 +57,8 @@ class Workspace(BaseModel):
     # Model for agents that do not pin their own; null uses the settings default.
     default_model_provider = Column(String(50), nullable=True)
     default_model = Column(String(100), nullable=True)
+    # Saved pre-selection for new conversations; resolved per person, never a grant.
+    default_active_context = Column(JSONB, nullable=True)
     status = Column(String, default="active", nullable=False, server_default=text("'active'"))
 
     memberships = relationship(

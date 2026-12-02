@@ -5,7 +5,7 @@
 from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -14,7 +14,16 @@ from models.integration_context import IntegrationContextGroup, IntegrationConte
 from models.integrations import IntegrationConnection, IntegrationResource
 from models.user import User
 from models.workspace import Workspace
+from services.integrations.context.domain import UnavailableReason
 from services.integrations.context.schemas import ActiveContextTargets, ContextGroupRead
+from services.integrations.domain import (
+    CONNECTION_STATUS_ACTIVE,
+    CONNECTION_STATUS_DEGRADED,
+    CONNECTION_STATUS_ERROR,
+    CONNECTION_STATUS_NEEDS_CREDENTIAL,
+    CONNECTION_STATUS_NEEDS_REAUTH,
+    CONNECTION_STATUS_REVOKED,
+)
 
 CONTEXT_GROUP_NAME_UNIQUE_CONSTRAINT = "uq_integration_context_groups_workspace_name"
 
@@ -35,6 +44,40 @@ def normalize_context_group_name(name: str) -> str:
             field="name",
         )
     return normalized
+
+
+def usable_resource_conditions() -> tuple[ColumnElement[bool], ...]:
+    """Returns the SQL conditions for an enabled resource on an active or degraded connection."""
+    return (
+        IntegrationConnection.deleted.is_(False),
+        IntegrationConnection.status.in_((CONNECTION_STATUS_ACTIVE, CONNECTION_STATUS_DEGRADED)),
+        IntegrationResource.enabled.is_(True),
+        IntegrationResource.deleted.is_(False),
+        IntegrationResource.availability != "removed",
+        IntegrationResource.removed_at.is_(None),
+    )
+
+
+def context_unavailable_reason(
+    resource: IntegrationResource,
+    connection: IntegrationConnection,
+) -> UnavailableReason | None:
+    """Returns why a selected resource can't be used now, or `None` when it can."""
+    if resource.deleted or resource.availability == "removed" or resource.removed_at is not None:
+        return "resource_removed"
+    if not resource.enabled:
+        return "resource_disabled"
+    if connection.deleted or connection.status == CONNECTION_STATUS_REVOKED:
+        return "connection_revoked"
+    if connection.status == CONNECTION_STATUS_NEEDS_REAUTH:
+        return "connection_needs_reauth"
+    if connection.status == CONNECTION_STATUS_NEEDS_CREDENTIAL:
+        return "connection_needs_credential"
+    if connection.status == CONNECTION_STATUS_ERROR:
+        return "connection_error"
+    if connection.status not in {CONNECTION_STATUS_ACTIVE, CONNECTION_STATUS_DEGRADED}:
+        return "connection_inactive"
+    return None
 
 
 async def load_selection_resource(

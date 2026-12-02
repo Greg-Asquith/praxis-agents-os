@@ -38,14 +38,11 @@ from services.integrations.context.schemas import (
     ActiveContextSelectionValue,
     ActiveContextTargets,
 )
-from services.integrations.domain import (
-    CONNECTION_STATUS_ACTIVE,
-    CONNECTION_STATUS_DEGRADED,
-    CONNECTION_STATUS_ERROR,
-    CONNECTION_STATUS_NEEDS_CREDENTIAL,
-    CONNECTION_STATUS_NEEDS_REAUTH,
-    CONNECTION_STATUS_REVOKED,
+from services.integrations.context.utils import (
+    context_unavailable_reason,
+    usable_resource_conditions,
 )
+from services.integrations.domain import CONNECTION_STATUS_ACTIVE
 
 logger = logging.getLogger(__name__)
 
@@ -210,14 +207,7 @@ async def _load_selectable_provider_keys(
                     IntegrationConnection.owner_workspace_id == workspace_id,
                     IntegrationConnection.owner_user_id == user_id,
                 ),
-                IntegrationConnection.deleted.is_(False),
-                IntegrationConnection.status.in_(
-                    (CONNECTION_STATUS_ACTIVE, CONNECTION_STATUS_DEGRADED)
-                ),
-                IntegrationResource.enabled.is_(True),
-                IntegrationResource.deleted.is_(False),
-                IntegrationResource.availability != "removed",
-                IntegrationResource.removed_at.is_(None),
+                *usable_resource_conditions(),
             )
         )
     )
@@ -309,7 +299,7 @@ async def _resolve_resources(
             unavailable.append(_dangling_entry())
             continue
         resource, connection = pair
-        reason = _unavailable_reason(resource, connection)
+        reason = context_unavailable_reason(resource, connection)
         if reason is not None:
             unavailable.append(
                 UnavailableContextEntry(
@@ -348,24 +338,6 @@ async def _resolve_resources(
         if current is None or _connection_rank(connection) > _connection_rank(current[1]):
             deduped[key] = (entry, connection)
     return [entry for entry, _connection in deduped.values()], unavailable
-
-
-def _unavailable_reason(resource: IntegrationResource, connection: IntegrationConnection):
-    if resource.deleted or resource.availability == "removed" or resource.removed_at is not None:
-        return "resource_removed"
-    if not resource.enabled:
-        return "resource_disabled"
-    if connection.deleted or connection.status == CONNECTION_STATUS_REVOKED:
-        return "connection_revoked"
-    if connection.status == CONNECTION_STATUS_NEEDS_REAUTH:
-        return "connection_needs_reauth"
-    if connection.status == CONNECTION_STATUS_NEEDS_CREDENTIAL:
-        return "connection_needs_credential"
-    if connection.status == CONNECTION_STATUS_ERROR:
-        return "connection_error"
-    if connection.status not in {CONNECTION_STATUS_ACTIVE, CONNECTION_STATUS_DEGRADED}:
-        return "connection_inactive"
-    return None
 
 
 def _connection_rank(connection: IntegrationConnection) -> tuple[int, object, str]:

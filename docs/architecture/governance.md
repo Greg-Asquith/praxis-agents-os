@@ -41,6 +41,7 @@ Legend: ✓ allowed, — denied. All non-_(enforced)_ cells are
 | Connect/revoke own user-scoped integrations _(enforced)_                                        | —         | ✓      | ✓     | ✓     |
 | Connect/revoke workspace-scoped integrations _(enforced)_                                       | —         | —      | ✓     | ✓     |
 | Select integration resources / set conversation context / edit context groups _(enforced)_      | —         | ✓      | ✓     | ✓     |
+| Set the workspace default active context _(enforced: owner or admin)_                           | —         | —      | ✓     | ✓     |
 | View credential metadata — never secret values _(enforced)_                                     | —         | —      | ✓     | ✓     |
 | Enter API keys / secret references _(enforced)_                                                 | —         | —      | ✓     | ✓     |
 | Replace API keys / service-account keys on an existing connection _(enforced)_                  | —         | —      | ✓     | ✓     |
@@ -85,6 +86,16 @@ personal workspace, groups may additionally include connections owned by the
 active actor, but never connections owned by another workspace. Standalone
 resource context intentionally retains actor-or-workspace visibility, including
 personal connections selected while acting in a shared workspace.
+
+Each workspace can save a default active context that new conversations start
+with. Owners and admins set it (`PUT /integrations/context/default`); every
+active member can read it. It's a saved pre-selection, not a grant: it
+resolves for the person starting the conversation, under the same visibility
+rules as a manual selection. Its resources follow the Context Group rule, so a
+shared workspace's default holds only workspace-owned resources. A shared
+workspace default can also name a personal integration provider, such as
+Gmail, which resolves to each person's own connected account; a personal
+workspace default names exact accounts instead. _(enforced)_
 
 Memory authorization uses two explicit interpretations of the matrix. A
 user-scoped memory is visible and mutable only to its owning user, including

@@ -2,6 +2,7 @@
 
 """Atomically replace one conversation's active integration context targets."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import Request
@@ -26,6 +27,7 @@ async def set_active_context_selection(
     workspace: Workspace,
     conversation_id: UUID,
     targets: ActiveContextTargets,
+    audit_source: Literal["workspace_default"] | None = None,
 ) -> list[ActiveContextSelection]:
     """Validate every target, then replace the set under a conversation row lock."""
     await require_workspace_role(
@@ -86,6 +88,7 @@ async def set_active_context_selection(
         details={
             "conversation_id": conversation.id,
             "targets": targets.model_dump(mode="json")["targets"],
+            **({"source": audit_source} if audit_source else {}),
         },
     )
     return persisted

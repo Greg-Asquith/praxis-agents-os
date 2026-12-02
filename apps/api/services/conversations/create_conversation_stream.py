@@ -49,7 +49,11 @@ from services.conversations.utils import (
     get_assignable_agent_for_workspace,
 )
 from services.files import create_conversation_file_references, resolve_chat_attachments
-from services.integrations.context import set_active_context_selection
+from services.integrations.context import (
+    resolve_default_context_targets,
+    set_active_context_selection,
+)
+from services.integrations.context.schemas import ActiveContextTargets
 
 _drain_sse_sink = runtime_streaming.drain_sse_sink
 logger = logging.getLogger(__name__)
@@ -103,15 +107,14 @@ async def create_conversation_stream(
     )
     db.add(conversation)
     await db.flush()
-    if payload.active_context is not None:
-        await set_active_context_selection(
-            db,
-            request=request,
-            actor=actor,
-            workspace=workspace,
-            conversation_id=conversation.id,
-            targets=payload.active_context,
-        )
+    await _apply_initial_active_context(
+        db,
+        request=request,
+        actor=actor,
+        workspace=workspace,
+        conversation_id=conversation.id,
+        requested=payload.active_context,
+    )
     await create_conversation_file_references(
         db,
         workspace_id=workspace.id,
@@ -174,6 +177,38 @@ async def create_conversation_stream(
             STREAM_VERSION_HEADER: STREAM_PROTOCOL_VERSION,
             "X-Accel-Buffering": "no",
         },
+    )
+
+
+async def _apply_initial_active_context(
+    db: AsyncSession,
+    *,
+    request: Request | None,
+    actor: User,
+    workspace: Workspace,
+    conversation_id: UUID,
+    requested: ActiveContextTargets | None,
+) -> None:
+    """Applies the requested selection, or the workspace default when none was sent.
+
+    An explicit empty selection means none, so the default doesn't apply.
+    """
+    targets = requested
+    audit_source = None
+    if targets is None:
+        default = await resolve_default_context_targets(db, actor=actor, workspace=workspace)
+        targets = default.targets
+        audit_source = "workspace_default"
+    if not targets.targets:
+        return
+    await set_active_context_selection(
+        db,
+        request=request,
+        actor=actor,
+        workspace=workspace,
+        conversation_id=conversation_id,
+        targets=targets,
+        audit_source=audit_source,
     )
 
 

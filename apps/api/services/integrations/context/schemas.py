@@ -16,6 +16,8 @@ if TYPE_CHECKING:
     from services.integrations.context.domain import ResolvedActiveContext
 
 MAX_ACTIVE_CONTEXT_TARGETS = 20
+# Matches the web picker, which the default editor reuses.
+MAX_DEFAULT_CONTEXT_TARGETS = 10
 
 
 class _ResourceSelectionValue(BaseModel):
@@ -102,6 +104,48 @@ class ActiveContextTargets(BaseModel):
         )
 
 
+class PersonalProviderTarget(BaseModel):
+    """A provider each person connects themselves, resolved to their own account."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    type: Literal["personal_provider"] = "personal_provider"
+    provider_key: str = Field(min_length=1, max_length=64)
+
+
+DefaultContextTarget = Annotated[
+    _ResourceSelectionValue | _ContextGroupSelectionValue | PersonalProviderTarget,
+    Field(discriminator="type"),
+]
+
+
+def default_target_identity(target: DefaultContextTarget) -> tuple[str, str]:
+    """Returns the type and ID or provider key that make a default target unique."""
+    if isinstance(target, _ResourceSelectionValue):
+        return target.type, str(target.integration_resource_id)
+    if isinstance(target, _ContextGroupSelectionValue):
+        return target.type, str(target.context_group_id)
+    return target.type, target.provider_key
+
+
+class DefaultContextTargets(BaseModel):
+    """A workspace default: concrete targets plus providers each person connects themselves."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    targets: list[DefaultContextTarget] = Field(max_length=MAX_DEFAULT_CONTEXT_TARGETS)
+
+    @field_validator("targets")
+    @classmethod
+    def reject_duplicate_targets(
+        cls, value: list[DefaultContextTarget]
+    ) -> list[DefaultContextTarget]:
+        identities = [default_target_identity(target) for target in value]
+        if len(identities) != len(set(identities)):
+            raise ValueError("Default context targets must not contain duplicates")
+        return value
+
+
 class ResolvedContextEntryRead(BaseModel):
     integration_resource_id: UUID
     provider_key: str
@@ -160,6 +204,15 @@ class ActiveContextRead(BaseModel):
                 for entry in resolved.unavailable
             ],
         )
+
+
+class DefaultContextRead(BaseModel):
+    """The saved default, what it gives the caller, and what no longer resolves for anyone."""
+
+    targets: list[DefaultContextTarget] = Field(default_factory=list)
+    resolved: ActiveContextRead = Field(default_factory=ActiveContextRead)
+    missing_provider_keys: list[str] = Field(default_factory=list)
+    stale_targets: list[DefaultContextTarget] = Field(default_factory=list)
 
 
 class ContextGroupMemberRead(BaseModel):
