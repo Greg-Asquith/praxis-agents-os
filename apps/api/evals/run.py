@@ -45,6 +45,7 @@ from evals.evaluators import (
     ForbiddenTools,
     OutputFormat,
     RequiredText,
+    SessionReuse,
     WorkflowArguments,
 )
 from evals.memory_calibration import main as run_memory_calibration
@@ -119,11 +120,17 @@ async def _run_case(inputs: EvalInputs) -> EvalOutput:
     text_chunks: list[str] = []
     called_tools: list[str] = []
     tool_arguments: list[str] = []
+    script_history = _script_fixture_history(inputs)
     async with runtime.agent.run_stream_events(
-        _user_prompt(inputs),
+        None if script_history else _user_prompt(inputs),
         deps=None,
         message_history=(
-            _summary_trigger_history() if summary is not None else _channel_fixture_history(inputs)
+            script_history
+            or (
+                _summary_trigger_history()
+                if summary is not None
+                else _channel_fixture_history(inputs)
+            )
         ),
     ) as stream:
         async for event in stream:
@@ -279,6 +286,34 @@ def _channel_fixture_history(inputs: EvalInputs):
     ]
 
 
+def _script_fixture_history(inputs: EvalInputs) -> list[ModelRequest | ModelResponse] | None:
+    """Places the prompt and an earlier script of the same turn in history, so the run continues
+    from the script's result without a new prompt."""
+    fixture = inputs.get("script_fixture")
+    if not fixture:
+        return None
+    return [
+        ModelRequest(parts=[UserPromptPart(inputs["prompt"])]),
+        ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name="run_code", args={"code": fixture["code"]}, tool_call_id="eval-script"
+                )
+            ]
+        ),
+        ModelRequest(
+            parts=[
+                ToolReturnPart(
+                    tool_name="run_code",
+                    content=fixture["content"],
+                    tool_call_id="eval-script",
+                    outcome="failed" if fixture.get("failed") else "success",
+                )
+            ]
+        ),
+    ]
+
+
 def _history_summary_fixture(inputs: EvalInputs) -> str | None:
     fixture_path = inputs.get("history_summary_fixture_path")
     if not fixture_path:
@@ -315,6 +350,7 @@ def _load_dataset(judge_model: Model) -> BehaviorDataset:
             ForbiddenTools,
             OutputFormat,
             RequiredText,
+            SessionReuse,
             WorkflowArguments,
         ],
     )

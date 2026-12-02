@@ -226,6 +226,55 @@ cases:
       judge_response: false
       expected_tools: ["google_analytics_run_report"]
       forbidden_tools: ["run_code"]
+  - name: code_mode_continues_after_failed_script
+    inputs:
+      prompt: "Get each Meta campaign's spend and purchases for the last 30 days and list them by cost per purchase, highest first. Say which campaigns had no purchases."
+      tool_names: ["meta_ads_run_insights"]
+      active_context:
+        - {provider_key: meta_ads, resource_type: meta_ads_ad_account, external_id: "act_100001", display_name: "Example ads"}
+      script_fixture:
+        failed: true
+        code: |
+          report = await meta_ads_run_insights(fields=["campaign_name", "spend", "actions"], since="2026-11-02", until="2026-12-01", level="campaign")
+          rows = report["results"][0]["data"]["rows"]
+          by_campaign = []
+          for row in rows:
+              purchases = sum(action["value"] or 0 for action in row["actions"].get("purchase", []))
+              by_campaign.append({"campaign": row["keys"]["campaign_name"], "spend": row["metrics"]["spend"], "purchases": purchases})
+          sorted(by_campaign, key=lambda item: item["spend"] / item["purchases"], reverse=True)
+        content: |-
+          The script failed: ZeroDivisionError: division by zero
+          Tool calls the script made before it failed. Don't repeat a write that ran:
+          - meta_ads_run_insights: read, succeeded
+          Variables you can still use: by_campaign, purchases, report, row, rows
+    metadata:
+      judge_response: false
+      session_reuse:
+        repeated_tools: ["meta_ads_run_insights"]
+        variables: ["by_campaign", "report", "rows"]
+  - name: code_mode_reuses_loaded_data_in_turn
+    inputs:
+      prompt: "Using the last 30 days of Meta campaign data by day, tell me which campaign spent the most, then show that campaign's spend for each of the last 7 days."
+      tool_names: ["meta_ads_run_insights"]
+      active_context:
+        - {provider_key: meta_ads, resource_type: meta_ads_ad_account, external_id: "act_100001", display_name: "Example ads"}
+      script_fixture:
+        code: |
+          report = await meta_ads_run_insights(fields=["campaign_name", "spend"], since="2026-11-02", until="2026-12-01", level="campaign", time_increment=1, limit=1000)
+          data = report["results"][0]["data"]
+          rows = data["rows"]
+          totals = {}
+          for row in rows:
+              name = row["keys"]["campaign_name"]
+              totals[name] = totals.get(name, 0) + row["metrics"]["spend"]
+          top = max(totals, key=totals.get)
+          {"top_campaign": top, "spend": round(totals[top], 2), "days": len({row["date_start"] for row in rows}), "rows": len(rows), "truncated": data["truncated"]}
+        content: {"days": 30, "rows": 240, "spend": 4210.55, "top_campaign": "Brand - Always On", "truncated": false}
+    metadata:
+      judge_response: false
+      session_reuse:
+        repeated_tools: ["meta_ads_run_insights"]
+        variables: ["data", "report", "rows", "top", "totals"]
   - name: document_deck_from_template
     inputs:
       prompt: "Using the Acme template you just read, create a new deck called Q3 update with a title slide, one results slide with three bullets (revenue up 12%, churn down 2 points, 40 new customers), and a closing slide inviting questions."
@@ -569,4 +618,5 @@ evaluators:
   - ForbiddenTools: {}
   - OutputFormat: {}
   - RequiredText: {}
+  - SessionReuse: {}
   - WorkflowArguments: {}

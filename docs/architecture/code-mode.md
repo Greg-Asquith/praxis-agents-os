@@ -421,7 +421,9 @@ result, intermediate results as variables to reduce rather than payloads to
 return, the exceptions that failed and denied nested calls raise, the
 document tools and `read_table` for files, and the call, time, result, and
 output limits rendered from the `AGENT_CODE_MODE_*` settings, and the session
-rules: reuse earlier variables, continue after a failure, await every call in
+rules: scripts share one sandbox until the person's next message, so read an
+earlier script's variables (after a success as well as a failure) to filter or
+narrow data instead of calling the tool again, await every call in
 the script that makes it, assign `None` to free space because there is no
 `del`, and pass `restart=true` for a clean sandbox. Its sandbox syntax and import claims match the
 probes of the pinned interpreter

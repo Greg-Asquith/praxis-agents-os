@@ -232,6 +232,39 @@ class WorkflowArguments(Evaluator[dict, EvalOutput, dict]):
 
 
 @dataclass
+class SessionReuse(Evaluator[dict, EvalOutput, dict]):
+    """Checks the next script reads an earlier script's variables instead of repeating its calls."""
+
+    def evaluate(self, ctx: EvaluatorContext[dict, EvalOutput, dict]) -> EvaluationReason:
+        expected = (ctx.metadata or {}).get("session_reuse")
+        if not expected:
+            return EvaluationReason(value=True)
+        if not ctx.output.called_tools:
+            return EvaluationReason(value=False, reason="no tool was called")
+        name, arguments = ctx.output.called_tools[0], ctx.output.tool_arguments[0]
+        if name != "run_code":
+            reason = "repeated the read" if name in expected["repeated_tools"] else None
+            return EvaluationReason(value=False, reason=reason or f"first call was {name}")
+        code = _script_code(arguments)
+        if code is None:
+            return EvaluationReason(value=False, reason="run_code arguments aren't JSON")
+        called, errors = workflow_calls(code, code_eligible_tools())
+        repeated = sorted(called.intersection(expected["repeated_tools"]))
+        if repeated:
+            errors = (*errors, f"repeated {repeated}")
+        if errors:
+            return EvaluationReason(value=False, reason="; ".join(errors))
+        loaded = {
+            node.id
+            for node in ast.walk(ast.parse(code))
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+        }
+        if loaded.isdisjoint(expected["variables"]):
+            return EvaluationReason(value=False, reason="reads none of the earlier variables")
+        return EvaluationReason(value=True)
+
+
+@dataclass
 class ExpectedMerge(Evaluator[dict, EvalOutput, dict]):
     """Checks the first call is one merge to every expected person, rendered by the production
     renderer: clear first names filled in, unclear ones left to Needs Attention, and no one's

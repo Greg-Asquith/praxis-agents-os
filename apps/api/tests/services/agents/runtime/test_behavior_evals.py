@@ -15,6 +15,7 @@ from evals.evaluators import (
     EvalOutput,
     ExpectedForecast,
     OutputFormat,
+    SessionReuse,
     workflow_argument_errors,
 )
 from evals.run import _load_dataset
@@ -168,3 +169,21 @@ def test_expected_forecast_reads_computed_arguments_not_comments() -> None:
 
     assert verdict("min(56, len(rows))")
     assert not verdict("weeks * 7")
+
+
+def test_session_reuse_fails_a_repeated_read_and_a_script_ignoring_kept_data() -> None:
+    metadata = {
+        "session_reuse": {"repeated_tools": ["meta_ads_run_insights"], "variables": ["rows"]}
+    }
+
+    def verdict(code: str) -> bool:
+        output = EvalOutput("", ("run_code",), (json.dumps({"code": code}),))
+        return SessionReuse().evaluate(SimpleNamespace(output=output, metadata=metadata)).value
+
+    assert verdict("[row for row in rows if row['date_start'] >= '2026-11-25']")
+    # A narrower fetch is still a repeated call, even when it also reads the kept variable.
+    assert not verdict(
+        "fresh = await meta_ads_run_insights(fields=['spend'], since='2026-11-25', "
+        "until='2026-12-01')\nlen(rows)"
+    )
+    assert not verdict("rows = []\nlen([])")

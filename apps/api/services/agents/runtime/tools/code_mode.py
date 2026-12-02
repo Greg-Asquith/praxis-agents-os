@@ -69,10 +69,13 @@ Write the script like this:
   is no `io` module, so pass `csv.reader` a list of lines, such as `text.splitlines()`. There is
   no network access except through tools, no environment or filesystem access, and no other
   packages. `datetime.now()` reads UTC time; sleeps return immediately.
-- Variables, helpers, and imports stay available to later scripts in this run, so reuse them
-  instead of calling tools again. When a script fails, values it assigned before the failure
-  remain; continue from there. Await every call in the script that makes it. There is no `del`;
-  assign `None` to a large value you no longer need. Pass `restart=true` for a clean sandbox.
+- Your scripts share one sandbox until the person's next message. Every variable, helper, and
+  import an earlier script defined is still there, whether that script succeeded or failed. To
+  filter, narrow, regroup, or re-total data an earlier script fetched, such as a shorter date
+  range or one campaign, read its variable in a new script; call a tool again only for data no
+  earlier script fetched. When a script fails, continue from the values it assigned. Await every
+  call in the script that makes it. There is no `del`; assign `None` to a large value you no
+  longer need. Pass `restart=true` for a clean sandbox.
 - Each script allows at most {max_calls} tool calls and {timeout} seconds. Keep the final value
   under {result_kb} KB of JSON; printed output is capped at {output_chars} characters.
 

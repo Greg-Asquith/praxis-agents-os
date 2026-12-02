@@ -74,6 +74,21 @@ script and checks each tool call against the tool's argument
 validator: unknown or missing keyword arguments, and literal values that fail
 validation.
 
+The `code_mode_*` cases check that a script reuses the variables an earlier
+script in the same turn kept, instead of calling the tool again.
+`script_fixture` in the case inputs places the prompt, an earlier `run_code`
+call, and its result in history, and the run continues from that result
+without a new prompt. `failed: true` makes the result a failed script, with
+the content written as the runtime writes a script failure.
+`code_mode_continues_after_failed_script` holds a report script that failed
+on a division by zero. `code_mode_reuses_loaded_data_in_turn` holds a script
+that loaded all 30 days of daily rows, reporting them as not truncated so a
+refetch has no excuse, and answered the first half of the prompt.
+`SessionReuse` passes when the next call is a script that reads one of the
+case's `variables` and calls none of its `repeated_tools`. A later turn
+starts a new session, so these cases continue the same turn rather than
+sending a follow-up prompt.
+
 The `document_*` cases place a real document read or saved-report preview in
 history and check the next call. `AcceptedToolCall` passes when the first call
 is an accepted document tool, directly or inside `run_code`, with
