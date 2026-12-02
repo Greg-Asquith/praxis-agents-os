@@ -96,13 +96,14 @@ The following contracts apply in this area:
   and skips the default. The web composer loads the resolved default
   (`GET /integrations/context/default`) and sends what its picker shows; it
   sends `null` only when the default hasn't loaded yet. A new schedule's form
-  starts from the same resolved default and saves concrete targets. Resolution drops stale
-  or unusable targets without warning, and turns each `personal_provider`
-  target into the first usable resource on the actor's own connection for
-  that provider: active before degraded, then the earliest connection, then
-  resource name and ID. It never reads another person's connection. Changing
-  the default never changes an existing conversation, schedules don't fall
-  back to it, and delegated runs keep the root run's selection.
+  starts from the same resolved default and saves concrete targets.
+  Resolution drops stale or unusable targets without warning, and turns each
+  `personal_provider` target into the first usable resource on the actor's
+  own connection for that provider: active before degraded, then the earliest
+  connection, then resource name and ID. It never reads another person's
+  connection. Changing the default never changes an existing conversation,
+  schedules don't fall back to it, and delegated runs keep the root run's
+  selection.
 - Context Group membership derives from `Workspace.is_personal`: shared
   workspace groups accept only connections owned by that workspace; personal
   workspace groups also accept the current actor's user-owned connections.

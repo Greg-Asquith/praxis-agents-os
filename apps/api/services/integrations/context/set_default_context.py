@@ -16,8 +16,11 @@ from services.integrations.context.schemas import (
     DefaultContextTargets,
     PersonalProviderTarget,
 )
-from services.integrations.context.utils import load_selection_group, load_workspace_resources
-from services.integrations.manifest import PROVIDER_MANIFESTS
+from services.integrations.context.utils import (
+    is_personal_provider,
+    load_selection_group,
+    load_workspace_resources,
+)
 from services.workspaces.utils import MANAGER_ROLES, require_workspace_role
 
 
@@ -105,8 +108,7 @@ def _validate_personal_provider(target: PersonalProviderTarget, *, workspace: Wo
             "Choose the exact accounts to use in a personal workspace",
             field="targets",
         )
-    manifest = PROVIDER_MANIFESTS.get(target.provider_key)
-    if manifest is None or manifest.owner_scope != "user":
+    if not is_personal_provider(target.provider_key):
         raise AppValidationError(
             "Only integrations each person connects themselves can be used this way",
             field="targets",

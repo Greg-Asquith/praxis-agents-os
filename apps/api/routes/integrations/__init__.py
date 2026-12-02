@@ -5,6 +5,9 @@
 from fastapi import APIRouter
 
 from routes.integrations.clear_context import router as clear_context_router
+from routes.integrations.clear_member_default_context import (
+    router as clear_member_default_context_router,
+)
 from routes.integrations.connect_api_key import router as connect_api_key_router
 from routes.integrations.connect_service_account import router as connect_service_account_router
 from routes.integrations.create_context_group import router as create_context_group_router
@@ -61,6 +64,7 @@ router.include_router(clear_context_router)
 router.include_router(get_default_context_router)
 router.include_router(set_default_context_router)
 router.include_router(set_member_default_context_router)
+router.include_router(clear_member_default_context_router)
 router.include_router(list_context_groups_router)
 router.include_router(create_context_group_router)
 router.include_router(update_context_group_router)

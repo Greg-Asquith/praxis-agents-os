@@ -12,6 +12,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import {
   activeContextSelectionKey,
   activeContextTargetsKey,
+  isSelectableContextResource,
   providerDisplayName,
 } from "@/features/integrations/active-context"
 import { defaultContextQueryOptions } from "@/features/integrations/api/get-default-context"
@@ -148,7 +149,6 @@ function WorkspaceDefaultField({
             onChange={setDraft}
             personalProviders={personalProviders}
             resources={options.resources}
-            showPersonalBadges={false}
             value={draft}
           />
         </div>
@@ -173,11 +173,11 @@ function WorkspaceDefaultField({
         {workspace.is_personal
           ? "Choose the exact accounts you want."
           : "Under Personal Accounts, choose a service such as Gmail and each person gets their own connected account."}
-        {canManage ? "" : " Owners and admins change this."}
+        {canManage ? null : " Owners and admins change this."}
       </FieldDescription>
       {defaultContext.stale_targets.length > 0 && canManage ? (
         <FieldDescription className="text-warning-text">
-          Some saved accounts or groups no longer exist. Open the picker to remove them.
+          Some saved accounts or groups no longer exist. Remove them, then click Save Default.
         </FieldDescription>
       ) : null}
       {error ? <FieldDescription className="text-destructive">{error}</FieldDescription> : null}
@@ -367,12 +367,7 @@ function selectedContextRow(target: DefaultContextTarget, options: PickerOptions
     }
   }
   const providerKey = resource.provider_key ?? "other"
-  const usable =
-    resource.enabled &&
-    resource.availability === "available" &&
-    (resource.connection_status === undefined ||
-      resource.connection_status === "active" ||
-      resource.connection_status === "degraded")
+  const usable = isSelectableContextResource(resource)
   return {
     badge: resource.connection_owner_scope === "user" ? "Personal" : null,
     detail: usable

@@ -24,6 +24,7 @@ from services.integrations.domain import (
     CONNECTION_STATUS_NEEDS_REAUTH,
     CONNECTION_STATUS_REVOKED,
 )
+from services.integrations.manifest import PROVIDER_MANIFESTS
 
 CONTEXT_GROUP_NAME_UNIQUE_CONSTRAINT = "uq_integration_context_groups_workspace_name"
 
@@ -44,6 +45,12 @@ def normalize_context_group_name(name: str) -> str:
             field="name",
         )
     return normalized
+
+
+def is_personal_provider(provider_key: str) -> bool:
+    """Checks whether the provider is registered as one each person connects themselves."""
+    manifest = PROVIDER_MANIFESTS.get(provider_key)
+    return manifest is not None and manifest.owner_scope == "user"
 
 
 def usable_resource_conditions() -> tuple[ColumnElement[bool], ...]:

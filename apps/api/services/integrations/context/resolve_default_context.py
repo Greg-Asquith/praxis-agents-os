@@ -5,6 +5,7 @@
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Literal
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -25,10 +26,10 @@ from services.integrations.context.schemas import (
 )
 from services.integrations.context.utils import (
     context_unavailable_reason,
+    is_personal_provider,
     usable_resource_conditions,
 )
 from services.integrations.domain import CONNECTION_STATUS_ACTIVE
-from services.integrations.manifest import PROVIDER_MANIFESTS
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,7 @@ async def resolve_default_context_targets(
     stale: list[DefaultContextTarget] = []
     for target in saved.targets:
         if isinstance(target, PersonalProviderTarget):
-            if not _is_personal_provider(target.provider_key):
+            if not is_personal_provider(target.provider_key):
                 stale.append(target)
                 continue
             resource_id = await _first_personal_resource_id(
@@ -170,17 +171,12 @@ def load_workspace_default(workspace: Workspace) -> DefaultContextTargets:
         return DefaultContextTargets(targets=[])
 
 
-def _is_personal_provider(provider_key: str) -> bool:
-    manifest = PROVIDER_MANIFESTS.get(provider_key)
-    return manifest is not None and manifest.owner_scope == "user"
-
-
 def _target_state(
     value: ActiveContextSelectionValue,
     *,
     resources: dict[UUID, tuple[IntegrationResource, IntegrationConnection]],
     live_group_ids: set[UUID],
-) -> str:
+) -> Literal["usable", "unavailable", "stale"]:
     """Returns `usable`, `unavailable` (someone can fix it), or `stale` (nobody can)."""
     if value.context_group_id is not None:
         return "usable" if value.context_group_id in live_group_ids else "stale"

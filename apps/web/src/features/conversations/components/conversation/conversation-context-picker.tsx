@@ -33,6 +33,9 @@ import type {
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { canManageWorkspace } from "@/features/workspaces/permissions"
 import { getErrorMessage } from "@/lib/api/errors"
+import { cn } from "@/lib/utils"
+
+const listFormatter = new Intl.ListFormat("en", { type: "conjunction" })
 
 export function ConversationContextPicker({ conversationId }: { conversationId: string }) {
   const { workspace } = useActiveWorkspace()
@@ -169,8 +172,12 @@ function NewConversationDefaultActions({
   const { workspace } = useActiveWorkspace()
   const workspaceMutation = useSetWorkspaceDefaultContextMutation()
   const memberMutation = useSetMemberDefaultContextMutation()
-  const [note, setNote] = useState<{ selectionKey: string; text: string } | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  // Tied to the selection it describes, so it clears when the selection changes.
+  const [feedback, setFeedback] = useState<{
+    isError: boolean
+    selectionKey: string
+    text: string
+  } | null>(null)
   const selectionKey = activeContextTargetsKey(value)
   const workspaceTargets = workspaceDefaultTargetsFromSelection(
     value,
@@ -188,22 +195,23 @@ function NewConversationDefaultActions({
     !workspace.is_personal &&
     workspace.current_user_role !== null &&
     selectionKey !== activeContextTargetsKey(defaultContext.resolved.targets)
-  const visibleNote = note?.selectionKey === selectionKey ? note.text : null
+  const visibleFeedback = feedback?.selectionKey === selectionKey ? feedback : null
 
   async function save(action: "workspace" | "member") {
-    setError(null)
+    setFeedback(null)
     try {
       if (action === "workspace") {
         await workspaceMutation.mutateAsync({ targets: workspaceTargets })
       } else {
         await memberMutation.mutateAsync({ targets: value })
       }
-      setNote({
+      setFeedback({
+        isError: false,
         selectionKey,
         text: action === "workspace" ? "Saved as Workspace Default" : "Saved as My Default",
       })
     } catch (mutationError) {
-      setError(getErrorMessage(mutationError))
+      setFeedback({ isError: true, selectionKey, text: getErrorMessage(mutationError) })
     }
   }
 
@@ -211,8 +219,7 @@ function NewConversationDefaultActions({
     defaultContext.missing_provider_keys.length === 0 &&
     !showWorkspaceAction &&
     !showMemberAction &&
-    !visibleNote &&
-    !error
+    !visibleFeedback
   ) {
     return null
   }
@@ -266,10 +273,16 @@ function NewConversationDefaultActions({
           Everyone gets their own {listFormatter.format(sharedProviderNames)}.
         </p>
       ) : null}
-      {visibleNote ? <p className="text-muted-foreground px-2 text-xs">{visibleNote}</p> : null}
-      {error ? <p className="text-destructive px-2 text-xs">{error}</p> : null}
+      {visibleFeedback ? (
+        <p
+          className={cn(
+            "px-2 text-xs",
+            visibleFeedback.isError ? "text-destructive" : "text-muted-foreground"
+          )}
+        >
+          {visibleFeedback.text}
+        </p>
+      ) : null}
     </div>
   )
 }
-
-const listFormatter = new Intl.ListFormat("en", { style: "long", type: "conjunction" })

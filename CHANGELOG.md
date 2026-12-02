@@ -12,6 +12,16 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Save a default context for a workspace. In **Workspace Settings**, on the
+  **Default Context** tab, owners and admins choose the accounts and Context
+  Groups that every new conversation and new schedule starts with. In a team
+  workspace the default can name a service each person connects themselves,
+  such as Gmail, and each person gets their own account. Every member can
+  save **My Default**, which replaces the workspace default for them. Before
+  the first message, the context picker offers **Set as Workspace Default**
+  and **Set as My Default**. A default is a starting selection, not a grant:
+  it resolves for the person starting the conversation, and they can change
+  it for that conversation.
 - Agents keep their work between scripts in a run. Variables, helpers, and
   imports from one `run_code` script stay available to the next, including
   values a failed script assigned before its error, so a rewrite doesn't fetch

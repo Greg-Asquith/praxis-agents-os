@@ -39,6 +39,17 @@ export function isActiveContextTarget(
   return value.type !== "personal_provider"
 }
 
+// Enabled, still present, and on a connection that works.
+export function isSelectableContextResource(resource: IntegrationResource) {
+  return (
+    resource.enabled &&
+    resource.availability === "available" &&
+    (resource.connection_status === undefined ||
+      resource.connection_status === "active" ||
+      resource.connection_status === "degraded")
+  )
+}
+
 export function activeContextSelectionFromKey(
   key: string,
   contextGroups: IntegrationContextGroup[],

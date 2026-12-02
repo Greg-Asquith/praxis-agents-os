@@ -21,6 +21,7 @@ import {
   activeContextTargetsLabel,
   contextGroupSelectionKey,
   isActiveContextTarget,
+  isSelectableContextResource,
   MAX_ACTIVE_CONTEXT_TARGETS,
   personalProviderSelectionKey,
   resourceSelectionKey,
@@ -95,11 +96,7 @@ export function DefaultContextSelect({
   const optionIdPrefix = useId()
   const enabledResources = resources.filter(
     (resource) =>
-      resource.enabled &&
-      resource.availability === "available" &&
-      (resource.connection_status === undefined ||
-        resource.connection_status === "active" ||
-        resource.connection_status === "degraded") &&
+      isSelectableContextResource(resource) &&
       !(personalProviders && resource.connection_owner_scope === "user")
   )
   const providers = personalProviders ?? []

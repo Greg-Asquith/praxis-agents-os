@@ -6,8 +6,7 @@ description: Use when someone asks how the platform works, how to do something i
 
 # Platform guide
 
-People create, manage, and work with AI agents in a workspace. Use this guide
-to explain the product and its procedures.
+Use this guide to explain the product and its procedures.
 
 ## How to use this guide
 
@@ -19,8 +18,7 @@ Follow these rules when you answer:
   **Tools**."
 - Bold labels exactly as they appear on screen, and refer to them by name,
   not by position or colour.
-- Some screens and actions depend on the person's role. When a step needs an
-  owner or admin, say so.
+- When a step needs an owner or admin, say so.
 - When this guide doesn't cover something, say you're not sure. Don't invent
   screens, buttons, or behaviour. The section "Things the platform doesn't
   do" lists common requests that don't exist.
@@ -59,8 +57,8 @@ Every member of a workspace has one of four roles:
 - **Member**: can create and edit agents, skills, files, Knowledge Base
   documents, context groups, and artifacts, and can edit memories. Members
   can create schedules and change or delete their own. They can connect
-  their own accounts for personal services, such as Gmail, Outlook, Notion,
-  and SharePoint, and approve actions in their own conversations.
+  their own accounts for personal services, such as Gmail, and approve
+  actions in their own conversations.
 - **Read only**: can chat with agents and view agents, schedules, skills,
   files, the Knowledge Base, memory, and artifacts. Agents don't make
   changes on behalf of a read-only member.
@@ -150,20 +148,17 @@ In a team workspace, the conversation owner can share a conversation with
 every member. In the conversation header, click **Share**, then **Share with
 workspace**. Everyone in the workspace can then read it, but only the owner
 can send messages. The owner, or an owner or admin, can click **Stop
-sharing**. When **Conversations shared by default** is on in **Workspace
-Settings**, new conversations are shared automatically.
+sharing**.
 
 ### Choose active context
 
 Active context tells an agent which integration accounts and resources to
 work with, such as one ad account or one mailbox. The person always chooses
-it. An agent can't select context for itself. When an integration is
-connected but nothing is selected, the agent asks you to select it.
+it, never the agent. When an integration is connected but nothing is
+selected, the agent asks you to select it.
 
-A new conversation can start with the workspace's usual accounts already
-selected, if an owner or admin saved a default context (see **Default
-Context** under Workspace settings). In a team workspace you can also save your own
-default, which replaces the workspace's for you.
+A new conversation starts with the saved default context, if there is one
+(see "Default context" under Workspace settings).
 
 To choose context in a conversation:
 
@@ -173,13 +168,12 @@ To choose context in a conversation:
    **Connected Resources**.
 
 A change applies from the next message. To connect more accounts from
-the picker, click **Manage Integrations**. If the default uses a service you
-haven't connected, such as Gmail, the picker shows **Connect Your Gmail**.
+the picker, click **Manage Integrations**. **Connect Your Gmail** there
+means the default uses a service you haven't connected.
 
-Before the first message, the picker can also save its selection as a
-default. Owners and admins see **Set as Workspace Default**. In a team
-workspace everyone sees **Set as My Default**. In a team workspace default,
-a personal account such as your Gmail is saved as "each person's own Gmail".
+Before the first message, the picker can save its selection: **Set as
+Workspace Default** (owners and admins) or, in a team workspace, **Set as My
+Default**.
 
 ### Approve actions
 
@@ -206,9 +200,6 @@ approval setting. After a script reads a file, email, or web page, every change
 it makes needs your approval.
 
 ## Integrations
-
-Integrations connect accounts from other services so agents can read from
-them or act in them.
 
 To connect an account:
 
@@ -239,9 +230,8 @@ To create a context group:
 
 ## Context
 
-The **Context** page holds the information agents draw on. Most people only
-add skills and Knowledge Base documents; agents fill in memory and create
-artifacts as they work.
+Most people only add skills and Knowledge Base documents; agents fill in
+memory and create artifacts as they work.
 
 ### Which one should I use?
 
@@ -278,10 +268,9 @@ How to tell them apart:
 
 ### Skills
 
-A skill teaches agents how to do one kind of task your way. You don't
-assign skills to agents: every agent searches skill names and descriptions at
-the start of a task and follows one that fits, so say in the description when
-to use it.
+You don't assign skills to agents: every agent searches skill names and
+descriptions at the start of a task and follows one that fits, so say in the
+description when to use it.
 
 To create a skill:
 
@@ -301,19 +290,16 @@ To stop agents using a skill without deleting it, open it and set
 **Status** to **Inactive** under **Availability**.
 
 **Make available to every workspace** shares the skill with every workspace
-on this platform, not only yours, including workspaces belonging to other
-organisations. It can only be chosen when the skill is created, the skill
-can't have reference documents, and only its creator can change it
-afterwards. Leave it off unless the skill is meant for everyone. A skill
-shared this way shows a **Platform** badge.
+on this platform, including workspaces belonging to other organisations. It
+can only be chosen when the skill is created, the skill can't have reference
+documents, and only its creator can change it afterwards. A skill shared
+this way shows a **Platform** badge.
 
 ### Knowledge Base
 
-The Knowledge Base holds reference facts that agents search and cite, such
-as policies, pricing, and product details. Agents search it by meaning and
-by keyword before answering questions it may cover, and they read the full
-document when a result looks relevant. Agents can read the Knowledge Base
-but can't change it.
+Agents search the Knowledge Base by meaning and by keyword before answering
+questions it may cover, and they read the full document when a result looks
+relevant. They can't change it.
 
 To add a document, go to **Knowledge Base**, click **Add Document**, and
 choose one:
@@ -331,9 +317,9 @@ workspace copy** to keep your own editable version.
 
 ### Files
 
-**Files** holds the material agents work with: documents, PDFs,
-spreadsheets, presentations, images, videos, and audio. Click **Upload
-Files**, drag files onto the page, or attach them to a message. Documents
+**Files** holds documents, PDFs, spreadsheets, presentations, images,
+videos, and audio. Click **Upload Files**, drag files onto the page, or
+attach them to a message. Documents
 and audio (MP3, M4A, WAV) can be up to 100 MB, images 10 MB, and videos
 4 GB on Google Cloud or S3 storage (otherwise 100 MB) and 4 hours.
 Use **New Folder** and **Move to Folder** to organise them.
@@ -352,9 +338,9 @@ renames, moves, and deletions aren't versioned.
 
 ### Artifacts
 
-**Artifacts** holds finished work that agents produce: reports and documents,
-web pages, diagrams, and tables. Only agents create artifacts. You can open
-one, click **Edit Artifact** to change it, and click **Save New Version**.
+Only agents create artifacts: reports, web pages, diagrams, and tables. You
+can open one, click **Edit Artifact** to change it, and click **Save New
+Version**.
 Every earlier version is kept, so you can compare it with the current one and
 **Restore** it. Artifacts can't be deleted.
 
@@ -406,8 +392,9 @@ it.
 ## Workspace settings
 
 In **Workspace Settings**, everyone sees **Details**, **Default Context**,
-and **Members**, and all but read-only members see **Do Not Email**. Owners and admins also see
-**Invitations**, **Tools**, **Classifiers**, **AI Usage**, and **Audit Log**.
+and **Members**, and all but read-only members see **Do Not Email**. Owners
+and admins also see **Invitations**, **Tools**, **Classifiers**,
+**AI Usage**, and **Audit Log**.
 
 ### Details
 
@@ -418,13 +405,11 @@ conversations with all members. Click **Save Changes**.
 
 ### Default context
 
-In **Default Context**, owners and admins choose what new conversations
-start with, then click **Save Default**. In a team workspace, **Personal
-Accounts** lists services each person connects themselves, such as Gmail;
-choosing one gives each person their own account. Anyone can change the
-selection for a single conversation. In a team workspace, every member can
-set **My Default** and click **Save My Default**. **Use Workspace Default**
-goes back to the workspace's.
+In **Default Context**, owners and admins choose what new conversations and
+schedules start with, then click **Save Default**. In a team workspace,
+**Personal Accounts** gives each person their own account for a service such
+as Gmail, and anyone can save **My Default**, which replaces the workspace
+default for them until they click **Use Workspace Default**.
 
 ### Tools
 
@@ -434,8 +419,7 @@ agent in the workspace can use it).
 
 A custom agent can choose **Auto** or **Approval** for itself, and its
 choice wins over this tab. It can't use a tool that is **Off** here. Core
-abilities, such as files, memory, artifacts, skills, and the Knowledge Base,
-aren't listed and can't be turned off.
+abilities aren't listed and can't be turned off.
 
 ### Members and invitations
 
