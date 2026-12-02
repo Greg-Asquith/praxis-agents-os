@@ -45,6 +45,11 @@ import { isOneOf, isPositiveInteger, isRecord, stringValue } from "@/lib/guards"
 
 const TOOL_RESULT_PART_KINDS = new Set(["tool-return", "builtin-tool-return", "native-tool-return"])
 const TOOL_CALL_PART_KINDS = new Set(["tool-call", "builtin-tool-call", "native-tool-call"])
+const MODEL_FACING_PART_KINDS = new Set([
+  "retry-feedback",
+  "instruction-baseline",
+  "instruction-delta",
+])
 
 export type LiveToolResult = {
   decisionReason?: string
@@ -426,8 +431,8 @@ function parseConversationMessage(message: ConversationMessage): ParsedConversat
       }
     }
 
-    // Pydantic AI's feedback on an unusable response is model-facing only.
-    if (partKind === "retry-feedback") {
+    // Retry feedback and instruction changes, such as the time or a loaded skill, are model-facing only.
+    if (partKind && MODEL_FACING_PART_KINDS.has(partKind)) {
       return
     }
 

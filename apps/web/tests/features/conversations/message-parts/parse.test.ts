@@ -268,6 +268,8 @@ describe("parseConversationMessages", () => {
           outcome: "retried",
         },
         { part_kind: "retry-feedback", content: "Return the final answer as JSON." },
+        { part_kind: "instruction-delta", id: "current_time", content: "## Current Date and Time" },
+        { part_kind: "instruction-baseline", instructions: [] },
       ]),
     ])
 
