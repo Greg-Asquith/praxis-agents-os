@@ -50,12 +50,17 @@ class CodeModeSettingsMixin:
         description="Maximum serialized bytes returned from one workflow to the model.",
     )
     AGENT_CODE_MODE_SNAPSHOT_MAX_BYTES: int = Field(
-        default=512 * 1024,
+        default=12 * 1024 * 1024,
         ge=1,
         description="Maximum pre-base64 bytes retained for a suspended Monty interpreter.",
     )
+    AGENT_CODE_MODE_SESSION_MAX_BYTES: int = Field(
+        default=8 * 1024 * 1024,
+        ge=1,
+        description="Maximum dumped bytes of the interpreter session one run keeps between scripts.",
+    )
     AGENT_CODE_MODE_STATE_MAX_BYTES: int = Field(
-        default=2 * 1024 * 1024,
+        default=17 * 1024 * 1024,
         ge=1,
         description="Maximum JSON-serialized bytes retained for Code Mode resume state.",
     )
@@ -86,6 +91,12 @@ class CodeModeSettingsMixin:
         if self.AGENT_CODE_MODE_RESULT_MAX_BYTES > self.AGENT_CODE_MODE_VALUE_MAX_BYTES:
             raise ValueError(
                 "AGENT_CODE_MODE_RESULT_MAX_BYTES cannot exceed AGENT_CODE_MODE_VALUE_MAX_BYTES"
+            )
+        # A paused script's snapshot carries the session, so leave room for the running script.
+        if self.AGENT_CODE_MODE_SESSION_MAX_BYTES >= self.AGENT_CODE_MODE_SNAPSHOT_MAX_BYTES:
+            raise ValueError(
+                "AGENT_CODE_MODE_SESSION_MAX_BYTES must be less than "
+                "AGENT_CODE_MODE_SNAPSHOT_MAX_BYTES"
             )
         minimum_state_bytes = (
             4 * ((self.AGENT_CODE_MODE_SNAPSHOT_MAX_BYTES + 2) // 3)

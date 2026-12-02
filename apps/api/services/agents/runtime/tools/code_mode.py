@@ -69,6 +69,10 @@ Write the script like this:
   is no `io` module, so pass `csv.reader` a list of lines, such as `text.splitlines()`. There is
   no network access except through tools, no environment or filesystem access, and no other
   packages. `datetime.now()` reads UTC time; sleeps return immediately.
+- Variables, helpers, and imports stay available to later scripts in this run, so reuse them
+  instead of calling tools again. When a script fails, values it assigned before the failure
+  remain; continue from there. Await every call in the script that makes it. There is no `del`;
+  assign `None` to a large value you no longer need. Pass `restart=true` for a clean sandbox.
 - Each script allows at most {max_calls} tool calls and {timeout} seconds. Keep the final value
   under {result_kb} KB of JSON; printed output is capped at {output_chars} characters.
 
@@ -80,6 +84,7 @@ async def _unbound_run_code(
     _ctx: RunContext[RuntimeDeps],
     code: str,
     reason: _REASON | None = None,
+    restart: bool = False,
 ) -> ToolReturn:
     raise RuntimeError("run_code must be built with the run's code-eligible tools")
 
@@ -135,6 +140,7 @@ def build_run_code_tool(
         ctx: RunContext[RuntimeDeps],
         code: str,
         reason: _REASON | None = None,
+        restart: bool = False,
     ) -> ToolReturn:
         if ctx.tool_call_id is None:
             raise ModelRetry("The run_code call is missing its runtime identity.")
@@ -145,6 +151,7 @@ def build_run_code_tool(
             outer_tool_call_id=ctx.tool_call_id,
             code=code,
             reason=reason,
+            restart=restart,
         )
 
     definition = replace(

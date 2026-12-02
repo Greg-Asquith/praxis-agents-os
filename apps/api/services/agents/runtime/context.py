@@ -16,6 +16,7 @@ from models.agent_run import AgentRun
 from models.conversation import Conversation
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
+from services.agents.runtime.code_mode.state import CodeModeSession
 from services.agents.runtime.envelope import RunEnvelope
 from services.agents.runtime.sinks import EventSink
 from services.web.utils import RunFetchBudget
@@ -49,3 +50,5 @@ class RuntimeDeps:
     # Lives as long as these deps, so a resumed run starts a fresh count.
     web_fetch_budget: RunFetchBudget = field(default_factory=RunFetchBudget.from_settings)
     page_speed_budget: RunFetchBudget = field(default_factory=RunFetchBudget.for_page_speed)
+    # Ends with these deps, so a resume, a delegated child, or a later turn starts empty.
+    code_mode_session: CodeModeSession = field(default_factory=CodeModeSession)

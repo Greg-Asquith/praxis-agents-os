@@ -5,7 +5,9 @@ import json
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
+from core.settings import Settings
 from models.agent_run import AgentRun
 from services.agents.runtime.code_mode.state import (
     CODE_MODE_MONTY_VERSION,
@@ -237,4 +239,12 @@ def test_effect_ledger_append_is_bounded() -> None:
     with pytest.raises(ValueError, match="ledger exceeds"):
         append_executed_effect(
             effects, nested_call_id="overflow", tool_name="write", args_sha256="x"
+        )
+
+
+def test_session_cap_must_leave_room_in_the_snapshot_for_the_running_script() -> None:
+    with pytest.raises(ValidationError, match="AGENT_CODE_MODE_SESSION_MAX_BYTES"):
+        Settings(
+            AGENT_CODE_MODE_SESSION_MAX_BYTES=512 * 1024,
+            AGENT_CODE_MODE_SNAPSHOT_MAX_BYTES=512 * 1024,
         )

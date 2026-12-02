@@ -71,6 +71,21 @@ class CodeModeState:
 
 
 @dataclass
+class CodeModeSession:
+    """The interpreter state one run execution keeps between scripts, in process memory only."""
+
+    state: bytes | None = None
+    taint_sources: tuple[dict[str, str], ...] = ()
+    taint_sources_overflow: int = 0
+
+    def clear(self) -> None:
+        # A fresh interpreter holds none of the earlier data, so its taint goes too.
+        self.state = None
+        self.taint_sources = ()
+        self.taint_sources_overflow = 0
+
+
+@dataclass
 class CodeModeStateError(Exception):
     reason: CodeModeDegradationReason
     detail: str

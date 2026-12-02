@@ -167,7 +167,39 @@ ledger, because it may have acted, and recovery treats it as executed.
 The token and composition benefit does not depend on parallelism; parallel
 nested dispatch requires a session-isolation or per-tool-barrier design first.
 
-### 5. Everything is bounded
+### 5. One session per run execution
+
+Each script continues the interpreter session the previous script in the same
+run execution left behind, so variables, helpers, and imports carry over. The
+session lives in process memory on `RuntimeDeps.code_mode_session`
+(`CodeModeSession` in `code_mode/state.py`): the dumped session bytes and the
+session's taint. It is never written to run metadata or sent to a client. A
+script checks out a worker, loads the session, runs, dumps it, and returns the
+worker, so no worker is held between scripts or while a model request runs.
+
+A failed script keeps the values it assigned before the error, and its failed
+result lists up to 50 names the next script can use. The names come from a
+`sorted(locals())` feed with no external lookup, so listing them can't call a
+tool. The session is dropped, and the model told, when:
+
+- the dump exceeds `AGENT_CODE_MODE_SESSION_MAX_BYTES`. The result is wrapped
+  as `{"result": ..., "note": ...}` only then, so ordinary results keep their
+  shape;
+- a script hits the time or memory limit, because Monty gives no guarantees
+  about the heap afterwards, or the worker stops;
+- a script awaits a call an earlier script made but didn't await. That script
+  fails and tells the model to call the tool again.
+
+When a script's final value is over the result limit, the session keeps its
+data, and the failure tells the model to return a smaller summary without
+calling the tools again. `run_code(restart=true)` starts from an empty session.
+
+The session is scoped to one execution of a run. A later turn, a delegated
+child, and the execution that resumes a direct tool's approval build their own
+`RuntimeDeps`, so each starts empty. No nested call is deduplicated or
+replayed: the model decides what to reuse.
+
+### 6. Everything is bounded
 
 Every resource the sandbox and its boundary can consume has an explicit limit,
 configured in `core/settings/code_mode.py` (`AGENT_CODE_MODE_*`):
@@ -180,9 +212,11 @@ configured in `core/settings/code_mode.py` (`AGENT_CODE_MODE_*`):
 | Captured print output                                    | `AGENT_CODE_MODE_OUTPUT_MAX_CHARS` (8,000)                                                                                                                                        |
 | Each value crossing the boundary                         | `AGENT_CODE_MODE_VALUE_MAX_BYTES` (8 MiB), sized so retained integration reports cross intact; interpreter memory needs about 25 times a value's JSON size                        |
 | Model-facing final result                                | `AGENT_CODE_MODE_RESULT_MAX_BYTES` (32 KiB) — intentionally much tighter than the boundary-value limit, so a script returns compact, decision-ready data rather than raw payloads |
-| Suspended interpreter snapshot / durable resume artifact | `AGENT_CODE_MODE_SNAPSHOT_MAX_BYTES` / `AGENT_CODE_MODE_STATE_MAX_BYTES`, cross-validated so a valid configuration can always fit                                                 |
+| Suspended interpreter snapshot / durable resume artifact | `AGENT_CODE_MODE_SNAPSHOT_MAX_BYTES` (12 MiB) / `AGENT_CODE_MODE_STATE_MAX_BYTES` (17 MiB), cross-validated so a valid configuration can always fit                                 |
+| Session kept between scripts                             | `AGENT_CODE_MODE_SESSION_MAX_BYTES` (8 MiB; 1,500 Meta Ads insight rows dump to about 2.5 MB), validated below the snapshot cap because a paused script's snapshot carries the session                                           |
 
-Cumulative budgets survive approval suspension and resume. The bridge itself
+Nested calls, time, and output limits apply to each script; only the session
+carries over. Cumulative budgets survive approval suspension and resume. The bridge itself
 rejects or converts over-budget and non-serializable boundary values — normal
 dispatch deliberately preserves structured results, so free-text truncation is
 not the interpreter boundary. Model/provider spend flows through the existing
@@ -239,6 +273,15 @@ over budget), recovery branches on what already ran:
   recovery, listing the completed actions. Automatic redrafting is forbidden
   because a fresh script could repeat a side effect.
 
+The snapshot carries the run's session, so no extra state is saved for it,
+and `code_mode_state` carries its taint. When the resumed script completes,
+its dump fills the resumed execution's empty session, so later scripts keep
+earlier variables and taint. A sibling script that runs after another script
+pauses uses the session from before the pause, and its changes end with the
+execution. A direct tool's approval keeps no session: the resumed execution
+starts empty and a script that reads an earlier name gets a catchable
+`NameError`.
+
 A run holds at most one suspended script. A second script that attempts to
 suspend fails closed with a structured failure instead of overwriting the
 first snapshot. If a suspension artifact exceeds its aggregate bound,
@@ -285,7 +328,10 @@ the final value returns to the model.
 The bridge applies conservative whole-interpreter taint rather than data-flow
 tracking: if any nested result contains an `UntrustedNode`, the interpreter is
 marked tainted (with a bounded, deduplicated source list), and taint stays
-sticky through caught exceptions and suspension. A tainted script's final
+sticky through caught exceptions, failed scripts, and suspension. Taint
+belongs to the session, not the script: later scripts in the run start tainted,
+because the data is still in the interpreter. Only a fresh interpreter clears
+it (`restart`, an oversized dump, a resource limit, or a stopped worker). A tainted script's final
 value and captured print output are wrapped in one server-minted
 `UntrustedNode` with `source_kind="code_mode_workflow"`; the per-source detail
 travels in trace/audit metadata. A tainted interpreter can never use an
@@ -342,7 +388,9 @@ pending, denied), and a bounded result or failure excerpt. An entry is
 is ever persisted, because a script saves its trace when it suspends,
 completes, or fails, and saves either status as `failed`. A failed script's
 trace rides on its failed `run_code` part, so its nested rows reload like a
-completed script's.
+completed script's. A new script's trace also records `session`: whether it
+continued an earlier session, the size of the session it left, and any reason
+the session was dropped.
 
 The completed run trace also retains the complete normalized nested result as
 **application-only presentation evidence**. Replay shows the governed value
@@ -372,12 +420,16 @@ model-facing guidance: the choice rules above, the last expression as the
 result, intermediate results as variables to reduce rather than payloads to
 return, the exceptions that failed and denied nested calls raise, the
 document tools and `read_table` for files, and the call, time, result, and
-output limits rendered from the `AGENT_CODE_MODE_*` settings. Its sandbox syntax and import claims match the
+output limits rendered from the `AGENT_CODE_MODE_*` settings, and the session
+rules: reuse earlier variables, continue after a failure, await every call in
+the script that makes it, assign `None` to free space because there is no
+`del`, and pass `restart=true` for a clean sandbox. Its sandbox syntax and import claims match the
 probes of the pinned interpreter
 (`tests/services/agents/runtime/code_mode/test_monty_probes.py`). Change both
 together. A failed script's result is also guidance: it lists the nested calls
 that ran and which writes succeeded or may have run, so a rewrite doesn't
-repeat a write. The operator sees no Code Mode setting.
+repeat a write, and either the variables it left or a note that the sandbox
+was reset. The operator sees no Code Mode setting.
 
 ## Module layout
 

@@ -1,22 +1,27 @@
 # apps/api/services/agents/runtime/code_mode/executor.py
 
-"""Process-local Monty pool and one-shot sandbox execution."""
+"""Process-local Monty pool and sandbox execution that carries one run's session."""
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, Literal
 
 from pydantic_ai import ApprovalRequired, CallDeferred
 from pydantic_monty import (
     AsyncFunctionSnapshot,
     AsyncFutureSnapshot,
     AsyncMonty,
+    AsyncMontySession,
     ExternalSettledResult,
     MontyComplete,
+    MontyConversionError,
     MontyError,
+    MontyRuntimeError,
+    MontySyntaxError,
+    MontyTypingError,
     OSPolicy,
     ResourceLimits,
 )
@@ -28,15 +33,19 @@ PendingSettlement = Callable[[], Awaitable[ExternalSettledResult]]
 
 # Sleeps return at once so a script cannot hold a pool worker idle.
 _OS_POLICY: OSPolicy = {"sleep": "zero"}
+_SESSION_NAME_LIMIT = 50
+
+SessionDropReason = Literal["too_large", "time_limit", "memory_limit", "crashed", "earlier_call"]
 
 
 @dataclass(frozen=True)
 class ScriptExecution:
-    """A completed one-shot script and its independently bounded print output."""
+    """A completed script, its bounded print output, and the session it left behind."""
 
     result: Any
     output: str
     output_truncated: bool
+    session: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -64,12 +73,28 @@ class ScriptSuspension:
 
 
 class ScriptFailedError(Exception):
-    """A script that raised or ran out of time, with what it printed before it stopped."""
+    """A failed script's prints, and its session or the reason the session was dropped."""
 
-    def __init__(self, message: str, *, output: str, output_truncated: bool) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        output: str,
+        output_truncated: bool,
+        session: bytes | None = None,
+        session_names: tuple[str, ...] = (),
+        session_dropped: SessionDropReason | None = None,
+    ) -> None:
         super().__init__(message)
         self.output = output
         self.output_truncated = output_truncated
+        self.session = session
+        self.session_names = session_names
+        self.session_dropped = session_dropped
+
+
+class _EarlierCallError(Exception):
+    """A script awaited a call that an earlier script made and the host never started."""
 
 
 @dataclass
@@ -141,43 +166,79 @@ class MontyExecutor:
         code: str,
         *,
         external_lookup: Mapping[str, ExternalFunction],
+        session: bytes | None = None,
         timeout_seconds: float | None = None,
     ) -> ScriptExecution | ScriptSuspension:
-        """Run one script with no saved state or host access; raise `ScriptFailedError` if it fails."""
+        """Run one script on top of `session` with no host access; raise `ScriptFailedError`."""
         pool = await self._get_pool()
         output = _BoundedOutput(self._output_max_chars)
         resolved_timeout = timeout_seconds or self._timeout_seconds
         try:
             async with asyncio.timeout(resolved_timeout):
-                async with pool.checkout(limits=self._limits, os_policy=_OS_POLICY) as session:
-                    worker_pid = session.worker_pid
+                async with pool.checkout(limits=self._limits, os_policy=_OS_POLICY) as worker:
+                    worker_pid = worker.worker_pid
                     if worker_pid is not None:
                         self._active_worker_pids.add(worker_pid)
                     try:
-                        snapshot = await session.feed_start(
-                            code,
-                            external_lookup=dict(external_lookup),
-                            print_callback=output.write,
+                        if session is not None:
+                            await worker.load_session(session)
+                        try:
+                            snapshot = await worker.feed_start(
+                                code,
+                                external_lookup=dict(external_lookup),
+                                print_callback=output.write,
+                            )
+                            completed = await _drive_script(
+                                snapshot, external_lookup=external_lookup
+                            )
+                        except MontyError as exc:
+                            if _drop_reason(exc) is not None:
+                                raise
+                            # Assignments made before the error stay, so the next script can use them.
+                            raise ScriptFailedError(
+                                str(exc),
+                                output=output.value(),
+                                output_truncated=output.truncated,
+                                session_names=await _session_names(worker),
+                                session=await worker.dump(),
+                            ) from exc
+                        if isinstance(completed, ScriptSuspension):
+                            return replace(
+                                completed, output=output.value(), output_truncated=output.truncated
+                            )
+                        return ScriptExecution(
+                            result=completed.output,
+                            output=output.value(),
+                            output_truncated=output.truncated,
+                            session=await worker.dump(),
                         )
-                        completed = await _drive_script(snapshot, external_lookup=external_lookup)
                     finally:
                         if worker_pid is not None:
                             self._active_worker_pids.discard(worker_pid)
+        except ScriptFailedError:
+            raise
+        except _EarlierCallError as exc:
+            raise ScriptFailedError(
+                "the script awaited a tool call that an earlier script made; call the tool again",
+                output=output.value(),
+                output_truncated=output.truncated,
+                session_dropped="earlier_call",
+            ) from exc
         except MontyError as exc:
             raise ScriptFailedError(
-                str(exc), output=output.value(), output_truncated=output.truncated
+                str(exc),
+                output=output.value(),
+                output_truncated=output.truncated,
+                # Errors that leave the interpreter sound were handled inside the checkout.
+                session_dropped=_drop_reason(exc) or "crashed",
             ) from exc
         except TimeoutError as exc:
             raise ScriptFailedError(
                 f"the script ran longer than {resolved_timeout:g} seconds",
                 output=output.value(),
                 output_truncated=output.truncated,
+                session_dropped="time_limit",
             ) from exc
-        if isinstance(completed, ScriptSuspension):
-            return replace(completed, output=output.value(), output_truncated=output.truncated)
-        return ScriptExecution(
-            result=completed.output, output=output.value(), output_truncated=output.truncated
-        )
 
     async def resume(
         self,
@@ -200,8 +261,8 @@ class MontyExecutor:
             async with pool.checkout(
                 limits=self._limits,
                 os_policy=_OS_POLICY,
-            ) as session:
-                restored = await session.load_snapshot(
+            ) as worker:
+                restored = await worker.load_snapshot(
                     snapshot_bytes,
                     external_lookup=dict(external_lookup),
                     print_callback=output.write,
@@ -216,17 +277,19 @@ class MontyExecutor:
                 completed = await _drive_script(
                     snapshot, external_lookup=external_lookup, queued=queued
                 )
-        if isinstance(completed, ScriptSuspension):
-            return replace(
-                completed,
-                output=prior_output + output.value(),
-                output_truncated=output.truncated,
-            )
-        return ScriptExecution(
-            result=completed.output,
-            output=prior_output + output.value(),
-            output_truncated=output.truncated,
-        )
+                if isinstance(completed, ScriptSuspension):
+                    return replace(
+                        completed,
+                        output=prior_output + output.value(),
+                        output_truncated=output.truncated,
+                    )
+                # The snapshot carried the run's session, so the completed script hands it on.
+                return ScriptExecution(
+                    result=completed.output,
+                    output=prior_output + output.value(),
+                    output_truncated=output.truncated,
+                    session=await worker.dump(),
+                )
 
     async def close(self) -> None:
         """Stop every Monty worker owned by this executor."""
@@ -288,7 +351,7 @@ async def _drive_script(
                 None,
             )
             if call_id is None:
-                raise RuntimeError("Monty requested an unknown pending external call")
+                raise _EarlierCallError
             call = queued.pop(call_id)
             try:
                 settled = await _run_queued_call(call, external_lookup=external_lookup)
@@ -306,6 +369,32 @@ async def _drive_script(
 
         snapshot = await snapshot.resume_auto()
     return snapshot
+
+
+def _drop_reason(exc: MontyError) -> SessionDropReason | None:
+    """Return why a Monty error leaves the session unusable, or None when it stays sound."""
+    if isinstance(exc, MontyRuntimeError):
+        inner = exc.exception()
+        # Monty gives no heap guarantees after a resource limit stops a script mid-operation.
+        if isinstance(inner, TimeoutError):
+            return "time_limit"
+        if isinstance(inner, MemoryError):
+            return "memory_limit"
+        return None
+    if isinstance(exc, MontySyntaxError | MontyTypingError | MontyConversionError):
+        return None
+    return "crashed"
+
+
+async def _session_names(worker: AsyncMontySession) -> tuple[str, ...]:
+    """List the session's names with no external lookup, so the feed can't call a tool."""
+    try:
+        names = await worker.feed_run("sorted(locals())", external_lookup={})
+    except MontyError:
+        return ()
+    if not isinstance(names, list):
+        return ()
+    return tuple(str(name) for name in names[:_SESSION_NAME_LIMIT])
 
 
 async def _run_queued_call(

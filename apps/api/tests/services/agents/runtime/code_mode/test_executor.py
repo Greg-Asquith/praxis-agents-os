@@ -95,7 +95,7 @@ async def test_cancellation_replaces_worker_and_close_stops_pool() -> None:
         os.kill(replacement_pid, 0)
 
 
-async def test_wall_clock_timeout_covers_host_dispatch() -> None:
+async def test_time_limit_drops_the_session_and_the_next_script_runs() -> None:
     executor = _executor(timeout_seconds=0.03)
 
     async def blocked() -> int:
@@ -103,10 +103,36 @@ async def test_wall_clock_timeout_covers_host_dispatch() -> None:
         return 42
 
     try:
-        with pytest.raises(ScriptFailedError):
-            await executor.execute("await blocked()", external_lookup={"blocked": blocked})
+        kept = await executor.execute("value = 1", external_lookup={}, timeout_seconds=30)
+        with pytest.raises(ScriptFailedError) as failure:
+            await executor.execute(
+                "await blocked()", external_lookup={"blocked": blocked}, session=kept.session
+            )
         recovered = await executor.execute("42", external_lookup={}, timeout_seconds=30)
     finally:
         await executor.close()
 
+    assert failure.value.session is None
+    assert failure.value.session_dropped == "time_limit"
+    assert recovered.result == 42
+
+
+async def test_awaiting_an_earlier_scripts_call_fails_and_drops_the_session() -> None:
+    executor = _executor()
+
+    async def tool() -> int:
+        return 42
+
+    try:
+        unawaited = await executor.execute("pending = tool()\n1", external_lookup={"tool": tool})
+        with pytest.raises(ScriptFailedError) as failure:
+            await executor.execute(
+                "await pending", external_lookup={"tool": tool}, session=unawaited.session
+            )
+        recovered = await executor.execute("await tool()", external_lookup={"tool": tool})
+    finally:
+        await executor.close()
+
+    assert "call the tool again" in str(failure.value)
+    assert failure.value.session_dropped == "earlier_call"
     assert recovered.result == 42

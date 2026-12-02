@@ -12,6 +12,15 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Agents keep their work between scripts in a run. Variables, helpers, and
+  imports from one `run_code` script stay available to the next, including
+  values a failed script assigned before its error, so a rewrite doesn't fetch
+  the same report again. A script whose answer is too large keeps its data for
+  a smaller summary. Untrusted data read by one script makes later writes in
+  the run wait for approval. `AGENT_CODE_MODE_SESSION_MAX_BYTES` (default
+  8 MiB) caps what a run keeps. `AGENT_CODE_MODE_SNAPSHOT_MAX_BYTES` rises
+  to 12 MiB and `AGENT_CODE_MODE_STATE_MAX_BYTES` to 17 MiB so a paused
+  script can carry it.
 - `EVALS_JUDGE_MODEL` picks the model that judges live evals, so a provider
   that refuses structured output for the eval model (Claude on Vertex) no
   longer fails every rubric case. It defaults to `EVALS_MODEL`.

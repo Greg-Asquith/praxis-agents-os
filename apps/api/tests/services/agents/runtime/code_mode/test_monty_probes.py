@@ -397,3 +397,55 @@ async def test_unsupported_boundary_values(value: object) -> None:
     async with AsyncMonty() as pool, pool.checkout() as session:
         with pytest.raises(MontyConversionError):
             await session.feed_run("value", inputs={"value": value})
+
+
+async def test_session_keeps_assignments_after_an_error_and_restores_in_another_checkout() -> None:
+    async with AsyncMonty(min_processes=2, max_processes=2) as pool:
+        async with pool.checkout() as session:
+            with pytest.raises(MontyRuntimeError):
+                await session.feed_run("value = 21\nraise ValueError('boom')")
+            dumped = await session.dump()
+
+        # The checkout's policy replaces the dump's, so the executor's zero-sleep policy holds.
+        async with pool.checkout(os_policy={"sleep": "zero"}) as restored:
+            await restored.load_session(dumped)
+            async with asyncio.timeout(30):
+                assert await restored.feed_run("import time\ntime.sleep(60)\nvalue * 2") == 42
+
+
+async def test_snapshot_taken_in_a_restored_session_carries_earlier_variables() -> None:
+    async def tool(value: int) -> int:
+        return value
+
+    async with AsyncMonty() as pool:
+        async with pool.checkout() as session:
+            await session.feed_run("base = 40")
+            dumped = await session.dump()
+        async with pool.checkout() as session:
+            await session.load_session(dumped)
+            snapshot = await session.feed_start(
+                "base + await tool(value=2)", external_lookup={"tool": tool}
+            )
+            assert isinstance(snapshot, AsyncFunctionSnapshot)
+            paused = await snapshot.resume({"future": ...})
+            snapshot_bytes = paused.dump()
+        async with pool.checkout() as session:
+            restored = await session.load_snapshot(snapshot_bytes)
+            assert isinstance(restored, AsyncFutureSnapshot)
+            completed = await restored.resume({snapshot.call_id: {"return_value": 2}})
+
+    assert isinstance(completed, MontyComplete)
+    assert completed.output == 42
+
+
+async def test_del_is_unsupported_and_rebinding_shrinks_the_session() -> None:
+    async with AsyncMonty() as pool, pool.checkout() as session:
+        await session.feed_run("rows = ['x' * 100 for _ in range(1000)]")
+        large = len(await session.dump())
+        with pytest.raises(MontyRuntimeError) as exc_info:
+            await session.feed_run("del rows")
+        await session.feed_run("rows = None")
+        small = len(await session.dump())
+
+    _assert_runtime_error(exc_info.value, NotImplementedError)
+    assert small < large / 10

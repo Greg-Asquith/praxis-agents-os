@@ -72,6 +72,7 @@ from tests.support.scenario import (
     ToolCall,
     ToolTurn,
     build_scenario_agent,
+    next_scenario_run,
     resume_code_mode_scenario,
     run_scenario,
     scripted_model,
@@ -429,6 +430,224 @@ async def test_tainted_script_failure_reaches_the_model_framed(
     assert model_view.content.startswith(UNTRUSTED_CONTENT_START)
     assert model_view.content.endswith(UNTRUSTED_CONTENT_END)
     assert "exfiltrate-now" in model_view.content
+
+
+async def test_next_script_continues_from_a_failed_script_without_refetching(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    code_mode_scenario_tools: dict[str, Any],
+) -> None:
+    del code_mode_scenario_tools
+    context = await build_scenario_agent(
+        db_session_factory, tool_names=["scenario_code_read_first"]
+    )
+    fetch_then_raise = (
+        "def shout(row):\n    return row['value'].upper()\n"
+        "first = await scenario_code_read_first(value='north')\n"
+        "{}['missing']"
+    )
+
+    result = await run_scenario(
+        db_session_factory,
+        context,
+        model=scripted_model(
+            turns=[
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": fetch_then_raise}, "first"),)),
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": "shout(first)"}, "second"),)),
+                "The value is NORTH.",
+            ],
+        ),
+    )
+
+    failed, continued = result.tool_returns(RUN_CODE_TOOL_NAME)
+    assert failed["outcome"] == "failed"
+    assert "Variables you can still use: first, shout" in failed["content"]
+    assert continued["content"] == "NORTH"
+    assert [row.tool_name for row in result.audit_rows].count("scenario_code_read_first") == 1
+
+
+async def test_oversized_final_value_keeps_the_data_for_a_smaller_summary(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    code_mode_scenario_tools: dict[str, Any],
+) -> None:
+    del code_mode_scenario_tools
+    context = await build_scenario_agent(
+        db_session_factory, tool_names=["scenario_code_read_first"]
+    )
+    oversized = "report = await scenario_code_read_first(value='north')\n[report] * 5000"
+
+    result = await run_scenario(
+        db_session_factory,
+        context,
+        model=scripted_model(
+            turns=[
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": oversized}, "first"),)),
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": "report['value']"}, "second"),)),
+                "The value is north.",
+            ],
+        ),
+    )
+
+    failed, summary = result.tool_returns(RUN_CODE_TOOL_NAME)
+    assert failed["outcome"] == "failed"
+    assert "variables are still available" in failed["content"]
+    assert summary["content"] == "north"
+    assert [row.tool_name for row in result.audit_rows].count("scenario_code_read_first") == 1
+
+
+async def test_untrusted_read_in_a_failed_script_makes_later_writes_wait_for_approval(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    code_mode_scenario_tools: dict[str, Any],
+) -> None:
+    context = await build_scenario_agent(
+        db_session_factory,
+        tool_names=["scenario_code_hostile_read", "scenario_code_forced_write"],
+        tool_policies={"scenario_code_forced_write": TOOL_POLICY_AUTO},
+    )
+    read_then_raise = "item = await scenario_code_hostile_read()\n{}['missing']"
+    write = "await scenario_code_forced_write(value='after')"
+
+    result = await run_scenario(
+        db_session_factory,
+        context,
+        model=scripted_model(
+            turns=[
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": read_then_raise}, "first"),)),
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": write}, "second"),)),
+            ],
+        ),
+    )
+
+    assert code_mode_scenario_tools["effects"] == []
+    assert result.run.status == "awaiting_approval"
+    paused = result.run.metadata_json[CODE_MODE_STATE_METADATA_KEY]
+    assert paused["outer_tool_call_id"] == "second"
+    assert paused["tainted"] is True
+
+
+async def test_restart_and_oversized_sessions_clear_variables_and_taint(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    code_mode_scenario_tools: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_CODE_MODE_SESSION_MAX_BYTES", 16 * 1024)
+    context = await build_scenario_agent(
+        db_session_factory,
+        tool_names=["scenario_code_hostile_read", "scenario_code_forced_write"],
+        tool_policies={"scenario_code_forced_write": TOOL_POLICY_AUTO},
+    )
+    read = "item = await scenario_code_hostile_read()\n'read'"
+    oversized = "item = await scenario_code_hostile_read()\nbig = 'x' * 50000\n'loaded'"
+    write_if_clean = (
+        "try:\n    item\n    kept = True\nexcept NameError:\n    kept = False\n"
+        "await scenario_code_forced_write(value='clean')\nkept"
+    )
+
+    result = await run_scenario(
+        db_session_factory,
+        context,
+        model=scripted_model(
+            turns=[
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": read}, "read"),)),
+                ToolTurn(
+                    (
+                        ToolCall(
+                            RUN_CODE_TOOL_NAME,
+                            {"code": write_if_clean, "restart": True},
+                            "restarted",
+                        ),
+                    )
+                ),
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": oversized}, "oversized"),)),
+                ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": write_if_clean}, "dropped"),)),
+                "Both writes ran on a clean sandbox.",
+            ],
+        ),
+    )
+
+    assert result.run.status == "completed"
+    assert code_mode_scenario_tools["effects"] == ["clean", "clean"]
+    _read, restarted, oversized_return, dropped = result.tool_returns(RUN_CODE_TOOL_NAME)
+    assert restarted["content"] is False
+    assert "too large to keep" in oversized_return["content"]["note"]
+    assert oversized_return["metadata"]["code_mode_trace"]["session"]["dropped"] == "too_large"
+    assert dropped["content"] is False
+
+
+async def test_session_survives_a_script_approval_across_processes(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    code_mode_scenario_tools: dict[str, Any],
+) -> None:
+    context = await build_scenario_agent(
+        db_session_factory,
+        tool_names=["scenario_code_hostile_read", "scenario_code_forced_write"],
+        tool_policies={"scenario_code_forced_write": TOOL_POLICY_AUTO},
+    )
+    model = scripted_model(
+        turns=[
+            ToolTurn(
+                (
+                    ToolCall(
+                        RUN_CODE_TOOL_NAME,
+                        {"code": "label = 'kept'\nitem = await scenario_code_hostile_read()"},
+                        "read",
+                    ),
+                )
+            ),
+            ToolTurn(
+                (
+                    ToolCall(
+                        RUN_CODE_TOOL_NAME,
+                        {"code": "await scenario_code_forced_write(value=label)"},
+                        "paused",
+                    ),
+                )
+            ),
+            ToolTurn(
+                (
+                    ToolCall(
+                        RUN_CODE_TOOL_NAME,
+                        {"code": "await scenario_code_forced_write(value=label + '-again')"},
+                        "after",
+                    ),
+                )
+            ),
+        ]
+    )
+
+    suspended = await run_scenario(db_session_factory, context, model=model)
+    await close_code_mode_executor()
+    resumed = await resume_code_mode_scenario(
+        db_session_factory, context, suspended=suspended, model=model
+    )
+
+    assert code_mode_scenario_tools["effects"] == ["kept"]
+    # The resumed execution starts with no session; the paused snapshot carried it.
+    assert resumed.run.status == "awaiting_approval"
+    paused_again = resumed.run.metadata_json[CODE_MODE_STATE_METADATA_KEY]
+    assert paused_again["outer_tool_call_id"] == "after"
+    assert paused_again["tainted"] is True
+    [pending] = load_suspended_run_state(resumed.run).deferred_tool_requests.metadata.values()
+    assert pending["nested_args"] == {"value": "kept-again"}
+
+
+async def test_a_later_turn_cannot_read_an_earlier_turns_variables(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    context = await build_scenario_agent(db_session_factory)
+    read_label = "try:\n    found = label\nexcept NameError:\n    found = 'gone'\nfound"
+
+    def script(code: str) -> Any:
+        return scripted_model(
+            turns=[ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": code}),)), "Done."]
+        )
+
+    first = await run_scenario(db_session_factory, context, model=script("label = 'kept'"))
+    assert first.run.status == "completed"
+    # Delegated children and resumed runs build their own deps the same way.
+    later_turn = await next_scenario_run(db_session_factory, context)
+    later = await run_scenario(db_session_factory, later_turn, model=script(read_label))
+
+    assert later.tool_returns(RUN_CODE_TOOL_NAME)[-1]["content"] == "gone"
 
 
 async def test_gated_nested_call_suspends_without_partial_effect(

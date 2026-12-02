@@ -41,6 +41,7 @@ from services.agents.runtime.code_mode.state import (
     CODE_MODE_STATE_EFFECT_LIMIT,
     CODE_MODE_STATE_METADATA_KEY,
     CodeModeResumeRequiresRecoveryError,
+    CodeModeSession,
 )
 from services.agents.runtime.dispatch import digest_args
 from services.agents.runtime.envelope import RunEnvelope
@@ -89,6 +90,8 @@ def _ctx(
     resolved_deps = deps or SimpleNamespace(marker="deps")
     if not hasattr(resolved_deps, "sink"):
         resolved_deps.sink = _RecordingSink()
+    if not hasattr(resolved_deps, "code_mode_session"):
+        resolved_deps.code_mode_session = CodeModeSession()
     if not hasattr(resolved_deps, "run"):
         resolved_deps.run = SimpleNamespace(
             id=uuid4(),

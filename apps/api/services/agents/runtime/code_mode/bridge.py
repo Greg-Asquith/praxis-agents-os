@@ -42,6 +42,7 @@ from services.agents.runtime.code_mode.executor import (
     ScriptExecution,
     ScriptFailedError,
     ScriptSuspension,
+    SessionDropReason,
     get_code_mode_executor,
 )
 from services.agents.runtime.code_mode.metadata import (
@@ -57,6 +58,7 @@ from services.agents.runtime.code_mode.state import (
     CODE_MODE_STATE_METADATA_KEY,
     CodeModeExecutedEffect,
     CodeModeResumeRequiresRecoveryError,
+    CodeModeSession,
     CodeModeState,
     CodeModeStateError,
     build_code_mode_state_metadata,
@@ -85,6 +87,15 @@ from utils.json_safe import json_safe_value
 CODE_MODE_TRACE_METADATA_KEY = "code_mode_trace"
 CODE_MODE_TAINT_SOURCE_LIMIT = 32
 CODE_MODE_TRACE_EXCERPT_MAX_CHARS = 1_000
+_SESSION_TOO_LARGE_NOTE = (
+    "This script's variables were too large to keep, so the next script starts fresh. "
+    "Assign None to large values you no longer need and return smaller summaries."
+)
+_SESSION_RESET_NOTE = "The sandbox was reset, so variables from earlier scripts are gone."
+_SESSION_KEPT_NOTE = (
+    "This script's variables are still available. Return a smaller summary of them "
+    "without calling the tools again."
+)
 
 
 @dataclass(frozen=True)
@@ -137,6 +148,7 @@ class CodeModeBridge:
         executed_effects: list[CodeModeExecutedEffect] | None = None,
         taint_sources: list[dict[str, str]] | None = None,
         taint_sources_overflow: int = 0,
+        continued_session: bool | None = None,
     ) -> None:
         self._ctx = ctx
         self._manager = manager
@@ -157,6 +169,9 @@ class CodeModeBridge:
         self._trace = list(trace or ())
         self._trace_started: dict[str, float] = {}
         self._executed_effects = list(executed_effects or ())
+        self._session_trace: dict[str, Any] = (
+            {"continued": continued_session} if continued_session is not None else {}
+        )
 
     @classmethod
     async def create(
@@ -169,8 +184,9 @@ class CodeModeBridge:
         value_max_bytes: int | None = None,
         result_max_bytes: int | None = None,
         state: CodeModeState | None = None,
+        session: CodeModeSession | None = None,
     ) -> CodeModeBridge:
-        """Prepare the framework-owned nested manager for this script execution."""
+        """Prepare the nested manager, seeding taint from a paused script or the run's session."""
         parent_manager = ctx.tool_manager
         if parent_manager is None:
             raise RuntimeError("Code mode requires a prepared parent ToolManager")
@@ -186,6 +202,7 @@ class CodeModeBridge:
             if value_max_bytes is not None
             else settings.AGENT_CODE_MODE_VALUE_MAX_BYTES
         )
+        taint = state if state is not None else session
         return cls(
             ctx=ctx,
             manager=manager,
@@ -207,8 +224,11 @@ class CodeModeBridge:
             call_count=state.executed_call_count if state is not None else 0,
             trace=list(state.nested_trace) if state is not None else None,
             executed_effects=list(state.executed_effects) if state is not None else None,
-            taint_sources=list(state.taint_sources) if state is not None else None,
-            taint_sources_overflow=state.taint_sources_overflow if state is not None else 0,
+            taint_sources=list(taint.taint_sources) if taint is not None else None,
+            taint_sources_overflow=taint.taint_sources_overflow if taint is not None else 0,
+            continued_session=(
+                session.state is not None if state is None and session is not None else None
+            ),
         )
 
     @property
@@ -226,7 +246,29 @@ class CodeModeBridge:
             raise RuntimeError("Code-mode ToolManager was not prepared")
         return {name: self._external_function(name) for name in tools}
 
-    def finalize(self, execution: ScriptExecution) -> ToolReturn:
+    def keep_session(
+        self,
+        session: CodeModeSession,
+        state: bytes | None,
+        *,
+        dropped: SessionDropReason | None = None,
+    ) -> str | None:
+        """Keep what the script left for the next script, with its taint, or say why it can't."""
+        if state is not None and len(state) > settings.AGENT_CODE_MODE_SESSION_MAX_BYTES:
+            state, dropped = None, "too_large"
+        if state is None:
+            session.clear()
+        else:
+            # Taint stays with the data, including data a failed script read.
+            session.state = state
+            session.taint_sources = tuple(self._taint.sources)
+            session.taint_sources_overflow = self._taint.overflow
+        self._session_trace.update(bytes=len(state) if state is not None else None, dropped=dropped)
+        if dropped is None:
+            return None
+        return _SESSION_TOO_LARGE_NOTE if dropped == "too_large" else _SESSION_RESET_NOTE
+
+    def finalize(self, execution: ScriptExecution, *, note: str | None = None) -> ToolReturn:
         """Validate the outbound value and preserve sticky taint on result and output."""
         result = _normalize_boundary_value(
             execution.result,
@@ -240,8 +282,13 @@ class CodeModeBridge:
                 output = _tainted_node(self._outer_tool_call_id, output)
 
         return_value: Any = result
-        if output:
-            return_value = {"output": output, "result": result}
+        if output or note:
+            # Wrap only when there is more to say, so ordinary results keep their shape.
+            return_value = {"result": result}
+            if output:
+                return_value["output"] = output
+            if note:
+                return_value["note"] = note
         metadata = self._trace_metadata(
             calls=list(self._trace), output_truncated=execution.output_truncated
         )
@@ -250,7 +297,15 @@ class CodeModeBridge:
             metadata[APPROVER_CHANGES_METADATA_KEY] = changes
         return ToolReturn(return_value=return_value, metadata=metadata)
 
-    def failure(self, message: str, *, output: str, output_truncated: bool) -> ToolFailedError:
+    def failure(
+        self,
+        message: str,
+        *,
+        output: str,
+        output_truncated: bool,
+        session_names: tuple[str, ...] = (),
+        note: str | None = None,
+    ) -> ToolFailedError:
         """Build a failed result that tells the model which nested calls already ran."""
         content: Any = _failure_text(
             message,
@@ -258,6 +313,8 @@ class CodeModeBridge:
             output=output,
             output_truncated=output_truncated,
             approver_changes=self._approver_changes(),
+            session_names=() if note else session_names,
+            note=note,
         )
         # The error or a print may quote untrusted data the script read.
         if self._taint.tainted:
@@ -293,6 +350,7 @@ class CodeModeBridge:
                 "taint_sources_overflow": self._taint.overflow,
                 "output_truncated": output_truncated,
                 "calls": calls,
+                **({"session": dict(self._session_trace)} if self._session_trace else {}),
             }
         }
 
@@ -741,6 +799,7 @@ async def execute_code_mode_workflow(
     outer_tool_call_id: str,
     code: str,
     reason: str | None = None,
+    restart: bool = False,
     executor: MontyExecutor | None = None,
 ) -> ToolReturn:
     """Execute one tool workflow against a wrapped per-run catalog."""
@@ -755,6 +814,7 @@ async def execute_code_mode_workflow(
             outer_tool_call_id=outer_tool_call_id,
             code=code,
             reason=reason,
+            restart=restart,
             executor=executor,
         )
         return result
@@ -786,6 +846,7 @@ async def _run_workflow(
     outer_tool_call_id: str,
     code: str,
     reason: str | None,
+    restart: bool,
     executor: MontyExecutor | None,
 ) -> tuple[ToolReturn, WorkflowStateEvent]:
     decision_metadata = (
@@ -798,22 +859,30 @@ async def _run_workflow(
     )
     if isinstance(state, ToolReturn):
         return _failed_outcome(outer_tool_call_id, state)
+    session = ctx.deps.code_mode_session
+    if restart and state is None:
+        session.clear()
     bridge = await CodeModeBridge.create(
         ctx=ctx,
         wrapped_toolset=wrapped_toolset,
         outer_tool_call_id=outer_tool_call_id,
         state=state,
+        session=session if state is None else None,
     )
     resolved_executor = executor or await get_code_mode_executor()
     started = monotonic()
     if state is None:
         try:
             execution = await resolved_executor.execute(
-                code, external_lookup=bridge.external_lookup()
+                code, external_lookup=bridge.external_lookup(), session=session.state
             )
         except ScriptFailedError as exc:
             raise bridge.failure(
-                str(exc), output=exc.output, output_truncated=exc.output_truncated
+                str(exc),
+                output=exc.output,
+                output_truncated=exc.output_truncated,
+                session_names=exc.session_names,
+                note=bridge.keep_session(session, exc.session, dropped=exc.session_dropped),
             ) from exc
         elapsed_seconds = monotonic() - started
     else:
@@ -829,6 +898,7 @@ async def _run_workflow(
         elapsed_seconds = state.consumed_budget.elapsed_seconds + monotonic() - started
         if isinstance(execution, ScriptExecution):
             _clear_code_mode_state(ctx.deps.run)
+    note: str | None = None
     try:
         if isinstance(execution, ScriptSuspension):
             refused = await _suspend_script(
@@ -841,10 +911,17 @@ async def _run_workflow(
                 elapsed_seconds=elapsed_seconds,
             )
             return _failed_outcome(outer_tool_call_id, refused)
-        result = bridge.finalize(execution)
+        note = bridge.keep_session(session, execution.session)
+        result = bridge.finalize(execution, note=note)
     except CodeModeBoundaryError as exc:
+        # An oversized final value leaves the data in the session, so only the summary is redone.
+        if note is None and isinstance(execution, ScriptExecution) and session.state is not None:
+            note = _SESSION_KEPT_NOTE
         raise bridge.failure(
-            str(exc), output=execution.output, output_truncated=execution.output_truncated
+            str(exc),
+            output=execution.output,
+            output_truncated=execution.output_truncated,
+            note=note,
         ) from exc
     return result, WorkflowStateEvent(
         tool_call_id=outer_tool_call_id,
@@ -1096,6 +1173,8 @@ def _failure_text(
     output: str,
     output_truncated: bool,
     approver_changes: str | None,
+    session_names: tuple[str, ...],
+    note: str | None,
 ) -> str:
     lines = [f"The script failed: {message}"]
     if calls:
@@ -1113,6 +1192,10 @@ def _failure_text(
             else "Printed before the failure:"
         )
         lines.append(output)
+    if session_names:
+        lines.append(f"Variables you can still use: {', '.join(session_names)}")
+    if note:
+        lines.append(note)
     return "\n".join(lines)
 
 

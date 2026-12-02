@@ -497,8 +497,15 @@ is independently JSON-safe and byte-bounded.
 
 Provenance enforcement is conservative rather than a claim of data-flow
 tracking. Once any nested result contains an untrusted node, taint remains for
-the script's lifetime even when code extracts, concatenates, filters, catches
-an exception, or reshapes the content. Final results and captured output are
+the interpreter session's lifetime even when code extracts, concatenates,
+filters, catches an exception, or reshapes the content. Scripts in one run
+execution share a session, so a later script, including one after a failed
+script, starts tainted and its writes wait for approval. Only a fresh
+interpreter clears taint: `restart`, an oversized session, a resource limit,
+or a stopped worker removes the data with it. The session stays in process
+memory, outside run metadata and clients, apart from the approval snapshot
+that already carries it, and ends with the run execution, so a later turn or
+delegated child never reads it. Final results and captured output are
 wrapped with `source_kind="code_mode_workflow"`, and so is the whole failure
 content of a tainted script that raises, because its error message can quote
 what it read. The bounded source list and

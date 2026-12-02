@@ -13,6 +13,14 @@ sandbox has no OS handler or mount; nested calls are serial and must use the
 parent's prepared `ToolManager` so validation, approval, hooks, dispatch,
 and audit remain the framework-owned path. Durable nested approvals persist
 a version-stamped Monty snapshot in workspace-confidential run metadata.
+Scripts in one run execution share a Monty session held on
+`RuntimeDeps.code_mode_session` and never persisted. `MontyExecutor.execute`
+loads it, runs the script, and dumps it on success or on an error that leaves
+the interpreter sound; the bridge keeps it with the script's taint, or drops it
+when the dump exceeds `AGENT_CODE_MODE_SESSION_MAX_BYTES`, which must stay
+below the snapshot cap. A time or memory limit, a stopped worker, or awaiting
+an earlier script's call drops it too. A completed resume dumps the session
+the snapshot carried. `run_code(restart=true)` clears it first.
 Bound the pre-base64 snapshot with `AGENT_CODE_MODE_SNAPSHOT_MAX_BYTES` and
 the complete serialised artifact with `AGENT_CODE_MODE_STATE_MAX_BYTES`;
 suspension-only presentation evidence is trimmed oldest-first before an
@@ -26,7 +34,8 @@ failed `run_code` result, not `ModelRetry`. `MontyExecutor.execute` raises
 `ScriptFailedError` with the bounded print output, and the bridge turns it
 into a `ToolFailedError` whose failed part carries the `code_mode_trace`.
 Its content gives the error, each nested call the script made with whether it
-was a read or a write and how it ended, and the prints. A write whose handler
+was a read or a write and how it ended, the prints, and either the names
+the session still holds or a note that the sandbox was reset. A write whose handler
 started but didn't return is listed as "may have run". If the script read
 untrusted data, the whole content is wrapped in the `code_mode_workflow`
 `UntrustedNode`. The model can rewrite the script without spending the tool's
