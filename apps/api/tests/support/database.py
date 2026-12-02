@@ -96,6 +96,25 @@ def ensure_test_database(database_url: str) -> None:
     asyncio.run(create())
 
 
+async def truncate_committed_rows(database_url: str) -> None:
+    """Empty every table that holds user or workspace rows, keeping migration seed rows."""
+    url = make_url(database_url)
+    connection = await asyncpg.connect(
+        user=url.username,
+        password=url.password,
+        host=url.host,
+        port=url.port,
+        database=url.database,
+    )
+    try:
+        # A connection the test left open fails the cleanup instead of hanging it.
+        await connection.execute("SET lock_timeout = '10s'")
+        # CASCADE reaches every table with a foreign key to these, so seed tables stay.
+        await connection.execute("TRUNCATE users, workspaces CASCADE")
+    finally:
+        await connection.close()
+
+
 def make_async_test_database_url(database_url: str) -> str:
     """Return an asyncpg SQLAlchemy URL for the configured PostgreSQL test database."""
     url = make_url(database_url)

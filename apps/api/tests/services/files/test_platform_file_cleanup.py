@@ -18,7 +18,7 @@ from services.jobs.handlers import (
     sweep_platform_file_uploads as uploads_module,
     sweep_platform_files as files_module,
 )
-from tests.factories import build_user
+from tests.factories import build_user, build_workspace
 
 pytestmark = pytest.mark.asyncio
 
@@ -181,13 +181,25 @@ async def test_workspace_sweepers_leave_platform_tombstones_and_grants(
     async with maintenance_async_db_session() as db:
         file, revision = await _file(db)
         actor = build_user()
-        db.add(actor)
+        workspace = build_workspace(slug=f"sweep-{uuid4().hex}")
+        db.add_all([actor, workspace])
         await db.flush()
         upload = FileUpload(
             scope="platform",
             file_id=uuid4(),
             revision_id=uuid4(),
             object_key=f"platform/uploads/files/{uuid4()}.txt",
+            filename="Expired.txt",
+            content_type="text/plain",
+            declared_size_bytes=3,
+            created_by_user_id=actor.id,
+            expires_at=datetime.now(UTC) - timedelta(hours=1),
+        )
+        workspace_upload = FileUpload(
+            workspace_id=workspace.id,
+            file_id=uuid4(),
+            revision_id=uuid4(),
+            object_key=f"workspaces/{workspace.id}/uploads/{uuid4()}.txt",
             filename="Expired.txt",
             content_type="text/plain",
             declared_size_bytes=3,
@@ -203,13 +215,15 @@ async def test_workspace_sweepers_leave_platform_tombstones_and_grants(
             deleted=True,
             deleted_at=datetime.now(UTC) - timedelta(days=31),
         )
-        db.add_all([upload, document])
+        db.add_all([upload, workspace_upload, document])
         await db.flush()
         await sweep_deleted_files(db, Job(id=uuid4()))
         await sweep_deleted_kb_documents(db)
         assert await db.get(File, file.id) is file
         assert await db.get(FileUpload, upload.id) is upload
         assert await db.get(KBDocument, document.id) is document
-        # The sweep also sees workspace rows other tests left behind.
-        swept = [call.args[0].key for call in provider.delete_object.await_args_list]
-        assert not [key for key in swept if key.startswith("platform/")]
+        swept = {call.args[0].key for call in provider.delete_object.await_args_list}
+        own_prefixes = ("platform/", f"workspaces/{workspace.id}/")
+        assert {key for key in swept if key.startswith(own_prefixes)} == {
+            workspace_upload.object_key
+        }

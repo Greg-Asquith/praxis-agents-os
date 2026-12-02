@@ -34,6 +34,15 @@ use SQLite as a behavioral substitute for this API. Tests that require a databas
 must call the `test_database_url` fixture so they skip cleanly until a test
 database is configured.
 
+Each xdist worker gets its own database. `db_session` runs inside a
+transaction that rolls back. `committed_db_session_factory` commits for real,
+so after each test it truncates `users` and `workspaces` with `CASCADE`, which
+empties every table that references them and keeps migration seed rows. Each
+session also starts with that truncate, so rows from an interrupted run don't
+reach the next run's sweeps and claim queries. Three global tables have no
+foreign key to either root and keep their rows: `rate_limit_attempts`,
+`security_events`, and `platform_ingestion_usage`.
+
 ## Choose what to test
 
 Do not write a test for every route file or every service file by default. Add

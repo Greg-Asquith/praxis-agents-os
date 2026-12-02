@@ -3,6 +3,7 @@
 
 # ruff: noqa: E402
 
+import asyncio
 import os
 from collections.abc import AsyncIterator, Iterator
 from contextvars import ContextVar
@@ -26,6 +27,7 @@ from tests.support.database import (
     make_async_test_database_url,
     require_test_database_url,
     serialize_test_database,
+    truncate_committed_rows,
 )
 from tests.support.settings import configure_test_environment
 
@@ -358,6 +360,8 @@ def migrated_test_database(test_database_url: str) -> Iterator[str]:
         with serialize_test_database(cluster_lock_url(test_database_url)):
             ensure_test_database(test_database_url)
             command.upgrade(config, "heads")
+        # Rows an interrupted earlier run committed would reach this run's sweeps.
+        asyncio.run(truncate_committed_rows(test_database_url))
         yield test_database_url
 
 
@@ -484,6 +488,8 @@ async def committed_db_session_factory(
     finally:
         await ai_usage_engine.dispose()
         await engine.dispose()
+        # Committed rows would otherwise reach later tests' sweeps and claim queries.
+        await truncate_committed_rows(migrated_test_database)
 
 
 @pytest_asyncio.fixture
