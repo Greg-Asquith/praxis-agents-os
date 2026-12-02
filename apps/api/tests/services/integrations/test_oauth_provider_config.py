@@ -35,6 +35,7 @@ from services.integrations.oauth import (
 )
 from services.integrations.oauth.utils import code_challenge
 from services.integrations.plugin import PROVIDER_PLUGINS, OAuthClientConfig, OAuthProtocol
+from services.integrations.providers_view import is_auth_mode_configured
 
 
 @pytest.fixture
@@ -165,6 +166,63 @@ async def test_google_token_requests_keep_their_wire_contract(
     }
     assert "headers" not in sent[1]
     assert "json" not in sent[1]
+
+
+async def test_client_assertion_replaces_the_secret_on_token_requests(
+    isolated_google_oauth_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = import_module("services.integrations.oauth.exchange_authorization_code")
+    sent: list[dict[str, str]] = []
+    issued: list[str] = []
+
+    async def client_assertion() -> str:
+        issued.append(f"assertion-{len(issued) + 1}")
+        return issued[-1]
+
+    config = replace(
+        GMAIL_PROVIDER.oauth_config(),
+        client_secret=SecretStr(""),
+        client_assertion=client_assertion,
+    )
+    PROVIDER_PLUGINS["gmail"] = replace(GMAIL_PROVIDER, oauth_config=lambda: config)
+
+    class Response:
+        def json(self) -> dict[str, str]:
+            return {"access_token": "access-token"}
+
+    async def request_with_retries(method: str, url: str, **kwargs):
+        sent.append(kwargs["data"])
+        return Response()
+
+    monkeypatch.setattr(module, "request_with_retries", request_with_retries)
+    await exchange_authorization_code(
+        provider_key="gmail",
+        code="gmail-code",
+        code_verifier="gmail-verifier",
+    )
+    await refresh_authorization_token(provider_key="gmail", refresh_token="refresh")  # noqa: S106
+
+    assertion_type = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+    assert sent == [
+        {
+            "code": "gmail-code",
+            "client_id": "gmail-client",
+            "client_assertion_type": assertion_type,
+            "client_assertion": "assertion-1",
+            "redirect_uri": "https://app.example.test/integrations/oauth/callback",
+            "grant_type": "authorization_code",
+            "code_verifier": "gmail-verifier",
+        },
+        {
+            "refresh_token": "refresh",
+            "client_id": "gmail-client",
+            "client_assertion_type": assertion_type,
+            "client_assertion": "assertion-2",
+            "grant_type": "refresh_token",
+        },
+    ]
+    assert is_auth_mode_configured(GMAIL_PROVIDER.manifest, "oauth")
 
 
 async def test_provider_protocol_controls_basic_json_requests_and_identity(

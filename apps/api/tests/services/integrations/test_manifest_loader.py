@@ -342,6 +342,35 @@ def test_loader_rejects_inconsistent_oauth_protocols(
         )
 
 
+def test_loader_rejects_a_client_assertion_beside_another_client_credential() -> None:
+    async def client_assertion() -> str:
+        return "assertion"
+
+    with_secret = _oauth_plugin()
+    assert with_secret.oauth_config is not None
+    with_secret_config = replace(with_secret.oauth_config(), client_assertion=client_assertion)
+    with pytest.raises(RuntimeError, match="both a client secret and a client assertion"):
+        _validate_plugin(
+            replace(with_secret, oauth_config=lambda: with_secret_config),
+            expected_key="example",
+        )
+
+    basic_config = replace(
+        with_secret_config,
+        client_secret=SecretStr(""),
+        protocol=_notion_protocol(),
+    )
+    with pytest.raises(RuntimeError, match="only in the token request body"):
+        _validate_plugin(
+            replace(
+                with_secret,
+                oauth_config=lambda: basic_config,
+                manifest=replace(with_secret.manifest, oauth_scopes=()),
+            ),
+            expected_key="example",
+        )
+
+
 @pytest.mark.parametrize(
     ("entity_kind", "file_resolver_owner", "allowed"),
     [

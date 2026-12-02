@@ -147,7 +147,10 @@ The following contracts apply in this area:
 
 OAuth packages declare wire behaviour and identity sources through
 `OAuthProtocol`. The shared flow keeps state validation and bounded non-secret
-connection metadata provider-neutral.
+connection metadata provider-neutral. A package authenticates its token
+requests with a client secret or with `OAuthClientConfig.client_assertion`,
+never both; see
+[integration packaging](../../architecture/integration-packaging.md).
 
 - Non-OAuth integration credentials remain secret references. Admins replace
   API keys and service-account keys in place through

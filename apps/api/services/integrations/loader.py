@@ -88,6 +88,17 @@ def _validate_plugin(
                 f"OAuth integration provider '{expected_key}' overrides reserved "
                 f"authorization parameters: {names}"
             )
+        if oauth_config.client_assertion is not None:
+            if oauth_config.client_secret.get_secret_value():
+                raise RuntimeError(
+                    f"OAuth integration provider '{expected_key}' must not set both a "
+                    "client secret and a client assertion"
+                )
+            if oauth_config.protocol.token_auth != "client_secret_post":
+                raise RuntimeError(
+                    f"OAuth integration provider '{expected_key}' can send a client "
+                    "assertion only in the token request body"
+                )
         if "oauth" in manifest.auth_modes:
             protocol = oauth_config.protocol
             revoke_url = oauth_config.revoke_url.strip()

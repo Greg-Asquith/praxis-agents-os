@@ -104,6 +104,9 @@ class OAuthProtocol:
     classify_token_error: Callable[[dict[str, Any]], str | None] | None = None
 
 
+ClientAssertionFn = Callable[[], Awaitable[str]]
+
+
 @dataclass(frozen=True)
 class OAuthClientConfig:
     """Provider-owned OAuth application credentials and endpoints."""
@@ -114,6 +117,8 @@ class OAuthClientConfig:
     token_url: str
     revoke_url: str = ""
     protocol: OAuthProtocol = field(default_factory=OAuthProtocol)
+    # Replaces the client secret on token requests. Called once per request, never cached.
+    client_assertion: ClientAssertionFn | None = None
 
 
 OAuthConfigFn = Callable[[], OAuthClientConfig]

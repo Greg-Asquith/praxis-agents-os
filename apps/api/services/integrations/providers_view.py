@@ -83,6 +83,9 @@ def is_auth_mode_configured(
     oauth_config = resolve_provider_oauth_config(manifest.provider_key)
     return bool(
         oauth_config.client_id.strip()
-        and oauth_config.client_secret.get_secret_value()
+        and (
+            oauth_config.client_secret.get_secret_value()
+            or oauth_config.client_assertion is not None
+        )
         and settings.INTEGRATIONS_OAUTH_REDIRECT_URI.strip()
     )

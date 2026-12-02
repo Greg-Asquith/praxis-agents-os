@@ -13,10 +13,16 @@ from core.exceptions.integration import (
     IntegrationFailureDisposition,
 )
 from core.settings import settings
-from services.integrations.http import IntegrationRequestPolicy, request_with_retries
+from services.integrations.http import (
+    IntegrationRequestPolicy,
+    request_with_retries,
+    resolve_before_dispatch,
+)
 from services.integrations.oauth.resolve_provider_config import resolve_provider_oauth_config
 from services.integrations.oauth.utils import parse_oauth_json_object
 from services.integrations.plugin import OAuthClientConfig
+
+CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
 
 async def exchange_authorization_code(
@@ -24,7 +30,7 @@ async def exchange_authorization_code(
 ) -> dict[str, Any]:
     oauth_config = resolve_provider_oauth_config(provider_key)
     body = {"code": code}
-    _add_post_client_credentials(oauth_config, body)
+    await _add_post_client_credentials(oauth_config, body)
     body["redirect_uri"] = settings.INTEGRATIONS_OAUTH_REDIRECT_URI
     body["grant_type"] = "authorization_code"
     if oauth_config.protocol.pkce == "s256":
@@ -58,7 +64,7 @@ async def exchange_authorization_code(
 async def refresh_authorization_token(*, provider_key: str, refresh_token: str) -> dict[str, Any]:
     oauth_config = resolve_provider_oauth_config(provider_key)
     body = {"refresh_token": refresh_token}
-    _add_post_client_credentials(oauth_config, body)
+    await _add_post_client_credentials(oauth_config, body)
     body["grant_type"] = "refresh_token"
     response = await request_with_retries(
         "POST",
@@ -118,10 +124,15 @@ def _request_kwargs(
     return kwargs
 
 
-def _add_post_client_credentials(
+async def _add_post_client_credentials(
     oauth_config: OAuthClientConfig,
     body: dict[str, str],
 ) -> None:
+    if oauth_config.client_assertion is not None:
+        body["client_id"] = oauth_config.client_id
+        body["client_assertion_type"] = CLIENT_ASSERTION_TYPE
+        body["client_assertion"] = await resolve_before_dispatch(oauth_config.client_assertion)
+        return
     if oauth_config.protocol.token_auth == "client_secret_post":
         body["client_id"] = oauth_config.client_id
         body["client_secret"] = oauth_config.client_secret.get_secret_value()

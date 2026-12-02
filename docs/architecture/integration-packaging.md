@@ -234,6 +234,18 @@ matches scopes without case sensitivity while preserving manifest spelling.
 `classify_token_error` can map a provider error body to a stable recovery code
 without exposing provider-controlled error text.
 
+`OAuthClientConfig.client_assertion` is an optional async function that
+returns a signed token proving the application's identity. When a provider
+sets it, the code exchange and every refresh send `client_id`,
+`client_assertion_type`, and `client_assertion` in the token request body
+and send no client secret. The engine calls the function once for each token
+request and doesn't cache, store, or log the result. The loader rejects a
+provider that sets both a client secret and a client assertion, and one
+whose protocol uses `client_secret_basic`. The provider catalogue reports
+OAuth as configured when the client ID, the redirect URI, and either
+credential are present. No provider package sets the field; wiring it for
+the Microsoft Graph packages is pending.
+
 A mail provider's `mail_merge` definition opens a sender for one personal
 connection and names the scopes a merge needs. The sender creates a draft,
 sends it, and checks a stored draft after a crash, so the platform's
