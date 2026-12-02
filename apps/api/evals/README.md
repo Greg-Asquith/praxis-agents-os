@@ -16,8 +16,22 @@ EVALS_MODEL=openai:gpt-6-luna OPENAI_API_KEY=... make evals
 Run a change's evals on each default provider: `anthropic:claude-haiku-5-5`,
 `openai:gpt-6-luna`, and `google:gemini-3.8-flash`.
 
-`EVALS_MODEL` must use `provider:model` form. The runner exits nonzero when the
-matching model key or configured embedding credential is absent, or when the
+The response judges, each case's `judge_rubric`, and the learning-from-conversations
+cases run on `EVALS_JUDGE_MODEL`, which defaults to `EVALS_MODEL`. The case
+itself always runs on `EVALS_MODEL`. Set a separate judge when the eval model's
+provider refuses structured output. On Vertex, the organisation policy
+`vertexai.allowedPartnerModelFeatures` refuses it for Claude, so every rubric
+case fails for Haiku 5.5 unless another model judges:
+
+```sh
+ANTHROPIC_VERTEX_AI=true GOOGLE_VERTEX_AI=true \
+EVALS_MODEL=anthropic:claude-haiku-5-5 \
+EVALS_JUDGE_MODEL=google:gemini-3.8-flash make evals
+```
+
+`EVALS_MODEL` and `EVALS_JUDGE_MODEL` must use `provider:model` form. The runner
+exits nonzero when either model's provider isn't configured, when the
+configured embedding credential is absent, or when the
 live memory calibration violates its pinned threshold invariants. Cases live in
 `evals/datasets/agent_behavior.yaml`; add narrowly named examples with explicit
 programmatic expectations, then rely on the case-specific judges for qualitative
@@ -98,7 +112,9 @@ mounts; nothing is forecast, because the runner stops at the first call.
 bank holidays. `ExpectedForecast` checks that the first call is one
 `forecast_series` call, directly or in a script, with `daily`, a horizon of
 56, and `uk`, and that any history written literally (or assigned to a
-variable the call names) is the CSV's values unchanged.
+variable the call names) is the CSV's values unchanged. A setting the script
+computes passes only when the expected value appears in that argument's own
+expression, never elsewhere in the script or in a comment.
 `forecast_explain_range_and_error` puts a forecast result in history and asks
 for a summary. A case's `judge_rubric` adds a judge with that rubric; this
 case uses it in place of the general judges, which see only the prompt and

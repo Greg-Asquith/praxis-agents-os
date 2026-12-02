@@ -13,6 +13,7 @@ from pydantic_evals.evaluators.llm_as_a_judge import GradingOutput
 from evals.evaluators import (
     AcceptedToolCall,
     EvalOutput,
+    ExpectedForecast,
     OutputFormat,
     workflow_argument_errors,
 )
@@ -142,3 +143,28 @@ def test_accepted_tool_call_validates_direct_and_script_document_edits() -> None
     # A cell anchor that isn't A1 notation fails the operation union, not just the name check.
     assert not verdict("run_code", script({**formula, "anchor": "row 8"}))
     assert not verdict("write_file", {"content": "Add =SUM( totals"})
+
+
+def test_expected_forecast_reads_computed_arguments_not_comments() -> None:
+    expected = {
+        "frequency": "daily",
+        "horizon": 56,
+        "holiday_regions": ["uk"],
+        "start": "2026-05-18",
+        "history_fixture_path": "fixtures/forecast_evals/daily_orders.csv",
+        "history_column": "orders",
+    }
+
+    def verdict(horizon: str) -> bool:
+        code = (
+            "weeks = 8\n"
+            "# horizon 56\n"
+            f"await forecast_series(frequency='daily', horizon={horizon}, "
+            "holiday_regions=['uk'], values=rows)"
+        )
+        output = EvalOutput("", ("run_code",), (json.dumps({"code": code}),))
+        context = SimpleNamespace(output=output, metadata={"expected_forecast": expected})
+        return ExpectedForecast().evaluate(context).value
+
+    assert verdict("min(56, len(rows))")
+    assert not verdict("weeks * 7")

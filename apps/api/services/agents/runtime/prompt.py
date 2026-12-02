@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from pydantic_ai.messages import InstructionPart
+
 from core.settings import settings
 from models.agent import Agent
 from models.user import User
@@ -126,14 +128,21 @@ def render_conversation_context_block(*, user: User, workspace: Workspace) -> st
     )
 
 
-def render_current_datetime_block() -> str:
-    """Render the current local datetime for the runtime system prompt."""
+def current_time_instruction() -> InstructionPart:
+    """The current local time, to the minute.
+
+    A change is appended to the conversation instead of rewriting the system prompt, so a new
+    turn keeps the cached prompt and the model's earlier reasoning.
+    """
     current = datetime.now(ZoneInfo(settings.TIMEZONE))
-    return (
+    return InstructionPart(
         "## Current Date and Time\n\n"
-        f"The current date and time is {current.isoformat(timespec='seconds')} "
+        f"The current date and time is {current.isoformat(timespec='minutes')} "
         f"in the {settings.TIMEZONE} timezone. Use this value when interpreting "
-        "relative dates such as today, tomorrow, recently, or next week."
+        "relative dates such as today, tomorrow, recently, or next week.",
+        dynamic=True,
+        on_change="append",
+        name="current_time",
     )
 
 
@@ -200,7 +209,6 @@ def runtime_prompt_blocks(
             "completion_contract",
             completion_contract_block,
         ),
-        PromptBlock("current_datetime", render_current_datetime_block()),
     ]
 
 

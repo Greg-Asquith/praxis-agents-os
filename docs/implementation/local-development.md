@@ -137,3 +137,6 @@ embedding credentials and select the model:
 ```bash
 EVALS_MODEL=openai:gpt-6-luna make evals
 ```
+
+`EVALS_JUDGE_MODEL`, in the same form, picks a different judge when the eval
+model's provider refuses structured output. See `apps/api/evals/README.md`.

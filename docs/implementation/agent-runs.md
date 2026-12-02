@@ -103,7 +103,12 @@ Completed model responses and tool-return requests checkpoint their messages and
 usage in a short transaction before the next execution step. The SDK node hook
 runs in the execution task, so checkpoints never use its database session
 concurrently with tools. Each checkpoint has a three-second deadline and checks
-the invocation owner under the existing family locks. Completed tool calls
+the invocation owner under the existing family locks. A tool-return request is
+saved before it's sent, and Pydantic AI adds its instruction record
+(`instruction-baseline` and `instruction-delta` parts) as it sends it, so the
+next checkpoint copies those parts into the saved row. The same applies to the
+interactive prompt, saved before the run starts. A later turn reads them to
+keep the same system prompt. Completed tool calls
 commit before the next request; retrying or invalid tool
 calls roll back their staged database work and reload runtime state before
 model continuation. Each tool gets three retries (`TOOL_RETRIES` in

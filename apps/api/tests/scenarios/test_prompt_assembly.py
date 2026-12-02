@@ -3,8 +3,10 @@
 """Prompt, memory recall, and skill-loading behaviour at the scenario boundary."""
 
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
 from pydantic_ai.messages import ModelRequest, TextContent, UserPromptPart
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -12,6 +14,7 @@ from models.agent_memories import AgentMemory
 from models.user import User
 from models.workspace import Workspace
 from services.agent_runs import create_agent_run
+from services.agents.runtime import prompt as prompt_module
 from services.agents.runtime.persistence import load_message_history
 from tests.factories import build_skill
 from tests.factories.conversations import build_conversation
@@ -78,6 +81,48 @@ async def test_a_saved_memory_comes_up_in_the_next_conversation_when_relevant(
 
     assert _last_prompt(later_seen[0][0][:1]).content == sent.content
     assert _last_prompt(later_seen[0][0]).content == "And when do invoices go out in December?"
+
+
+async def test_a_later_turn_keeps_the_system_prompt_and_sends_the_new_time_after_it(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [datetime(2026, 12, 2, 9, 0, 5, tzinfo=UTC)]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0].astimezone(tz)
+
+    class Ticking(list):
+        def append(self, item) -> None:
+            super().append(item)
+            clock[0] += timedelta(minutes=1)
+
+    monkeypatch.setattr(prompt_module, "datetime", Clock)
+    context = await build_scenario_agent(db_session_factory)
+    first_seen = Ticking()
+    todos = ToolCall("read_todos", {}, "read-todos")
+    await run_scenario(
+        db_session_factory,
+        context,
+        model=scripted_model(turns=[ToolTurn((todos,)), "Hello."], seen_requests=first_seen),
+        prompt="Hi.",
+    )
+    later_seen = []
+    await run_scenario(
+        db_session_factory,
+        await next_scenario_run(db_session_factory, context),
+        model=scripted_model(turns=["Done."], seen_requests=later_seen),
+        prompt="What time is it?",
+    )
+
+    # A changed system prompt would bill the whole history again and void earlier reasoning.
+    assert later_seen[0][1].instructions == first_seen[0][1].instructions
+    assert "09:00" in first_seen[0][1].instructions
+    # The change during the first turn's tool call was stored with that turn.
+    assert "09:01" in str(later_seen[0][0][:-1])
+    assert "09:02" in str(later_seen[0][0][-1])
 
 
 async def test_unassigned_workspace_skill_loads_by_name_into_history(

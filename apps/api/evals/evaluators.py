@@ -205,11 +205,11 @@ class ExpectedForecast(Evaluator[dict, EvalOutput, dict]):
             return EvaluationReason(value=True)
         if not ctx.output.called_tools:
             return EvaluationReason(value=False, reason="no tool was called")
-        arguments, source, errors = _forecast_arguments(
+        arguments, computed, errors = _forecast_arguments(
             ctx.output.called_tools[0], ctx.output.tool_arguments[0]
         )
         if arguments is not None:
-            errors = _forecast_argument_errors(arguments, source, expected)
+            errors = _forecast_argument_errors(arguments, computed, expected)
         return EvaluationReason(value=not errors, reason="; ".join(errors) or None)
 
 
@@ -326,20 +326,22 @@ def _expected_people(expected: Mapping) -> dict[str, dict[str, str]]:
         }
 
 
-def _forecast_arguments(name: str, arguments: str) -> tuple[dict | None, str, tuple[str, ...]]:
-    """Returns a direct call's arguments, or a script's literal ones and its source."""
+def _forecast_arguments(
+    name: str, arguments: str
+) -> tuple[dict | None, dict[str, ast.expr], tuple[str, ...]]:
+    """Returns a direct call's arguments, or a script's literal ones and its computed ones."""
     if name == "forecast_series":
         errors = _direct_argument_errors(name, arguments)
-        return (None, "", errors) if errors else (json.loads(arguments), "", ())
+        return (None, {}, errors) if errors else (json.loads(arguments), {}, ())
     if name != "run_code":
-        return None, "", (f"first call was {name}",)
+        return None, {}, (f"first call was {name}",)
     code = _script_code(arguments)
     if code is None:
-        return None, "", ("run_code arguments aren't JSON",)
+        return None, {}, ("run_code arguments aren't JSON",)
     try:
         tree = ast.parse(code)
     except SyntaxError as exc:
-        return None, "", (f"syntax error: {exc.msg}",)
+        return None, {}, (f"syntax error: {exc.msg}",)
     calls = [
         node
         for node in ast.walk(tree)
@@ -348,7 +350,7 @@ def _forecast_arguments(name: str, arguments: str) -> tuple[dict | None, str, tu
         and node.func.id == "forecast_series"
     ]
     if len(calls) != 1:
-        return None, "", (f"the script calls forecast_series {len(calls)} times",)
+        return None, {}, (f"the script calls forecast_series {len(calls)} times",)
     # A keyword that names a variable takes the literal assigned to it, if any.
     assigned = {
         target.id: node.value
@@ -358,6 +360,7 @@ def _forecast_arguments(name: str, arguments: str) -> tuple[dict | None, str, tu
         if isinstance(target, ast.Name)
     }
     literal: dict = {}
+    computed: dict[str, ast.expr] = {}
     for keyword in calls[0].keywords:
         value = keyword.value
         if isinstance(value, ast.Name):
@@ -365,25 +368,26 @@ def _forecast_arguments(name: str, arguments: str) -> tuple[dict | None, str, tu
         try:
             literal[keyword.arg] = ast.literal_eval(value)
         except ValueError:
-            # Values computed at run time are only checked against the source.
-            continue
-    return literal, code, ()
+            computed[keyword.arg] = value
+    return literal, computed, ()
 
 
-def _forecast_argument_errors(arguments: dict, source: str, expected: Mapping) -> tuple[str, ...]:
+def _forecast_argument_errors(
+    arguments: dict, computed: Mapping[str, ast.expr], expected: Mapping
+) -> tuple[str, ...]:
     errors = []
     for key in ("frequency", "horizon"):
         if key in arguments:
             found = arguments[key] == expected[key]
         else:
-            found = repr(expected[key]) in source or json.dumps(expected[key]) in source
+            found = _expression_has_constant(computed.get(key), expected[key])
         if not found:
             errors.append(f"{key} isn't {expected[key]!r}")
     for region in expected["holiday_regions"]:
         if "holiday_regions" in arguments:
             found = region in (arguments["holiday_regions"] or [])
         else:
-            found = repr(region) in source or json.dumps(region) in source
+            found = _expression_has_constant(computed.get("holiday_regions"), region)
         if not found:
             errors.append(f"holiday_regions lacks {region!r}")
     start = arguments.get("start")
@@ -397,6 +401,13 @@ def _forecast_argument_errors(arguments: dict, source: str, expected: Mapping) -
         if [None if value is None else float(value) for value in values] != history:
             errors.append(f"values aren't the {len(history)}-period history")
     return tuple(errors)
+
+
+def _expression_has_constant(node: ast.expr | None, value: object) -> bool:
+    """Checks a computed argument's own expression, so a value in a comment never counts."""
+    return node is not None and any(
+        isinstance(child, ast.Constant) and child.value == value for child in ast.walk(node)
+    )
 
 
 def _script_code(arguments: str) -> str | None:

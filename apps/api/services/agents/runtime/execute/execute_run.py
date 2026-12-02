@@ -27,6 +27,7 @@ from services.agents.runtime.approval_events import (
     add_approval_display_args,
     build_deferred_tool_result_metadata,
 )
+from services.agents.runtime.checkpoint_messages import MessageCheckpoint
 from services.agents.runtime.execution_control import (
     ExecutionControl,
     ExecutionInterruptedError,
@@ -160,6 +161,7 @@ async def execute_run(
                 runtime_message_history = message_history
                 eager_message_count = 0
                 user_prompt_persisted = False
+                prompt_row_id = None
                 if user_prompt is not None:
                     if runtime_message_history is None:
                         runtime_message_history = await load_message_history(
@@ -196,6 +198,7 @@ async def execute_run(
                     await db.commit()
                     eager_message_count = len(eager_rows)
                     user_prompt_persisted = True
+                    prompt_row_id = eager_rows[0].id
                 await event_sink.emit(RunStatusEvent(status=RUN_STATUS_RUNNING))
 
                 prepared = await prepare_runtime(
@@ -247,6 +250,7 @@ async def execute_run(
                     messages=messages_so_far,
                     skip_initial_user_prompt=user_prompt_persisted,
                     eager_tool_return_ids=eager_tool_return_ids,
+                    checkpoint=MessageCheckpoint(prompt_row_id=prompt_row_id),
                     resumed_tool_calls=[
                         part
                         for message in built_agent.history

@@ -28,6 +28,7 @@ from services.agents.runtime.history import HistoryCompaction, HistoryTrimmer
 from services.agents.runtime.load_context import AvailableFile
 from services.agents.runtime.prompt import (
     build_system_prompt,
+    current_time_instruction,
     runtime_prompt_blocks,
 )
 from services.agents.runtime.skills import build_internal_skill_capabilities
@@ -94,7 +95,7 @@ def build_runtime_agent(
         agent=PydanticAgent(
             runtime_model,
             name=_agent_name(agent),
-            instructions=instructions,
+            instructions=[instructions, current_time_instruction],
             deps_type=RuntimeDeps,
             output_type=[str, DeferredToolRequests],
             retries={"tools": TOOL_RETRIES},

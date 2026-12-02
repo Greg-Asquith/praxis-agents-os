@@ -176,11 +176,12 @@ def _build_google_model(spec: ResolvedModel, model_settings) -> Model:
 
 
 def _model_settings_for(spec: ResolvedModel):
-    model_settings = dict(spec.settings)
+    # Announcing the <system> tag from the first request keeps the cached prompt start fixed.
+    model_settings = {"framing_announcement": "always", **spec.settings}
     if settings.AGENT_PROMPT_CACHE_ENABLED:
         # Pydantic AI places breakpoints where the provider needs them and ignores the rest.
         model_settings = {"cache": True, **model_settings}
-    return model_settings or None
+    return model_settings
 
 
 def _build_partner_model(spec: ResolvedModel, model_settings) -> Model:

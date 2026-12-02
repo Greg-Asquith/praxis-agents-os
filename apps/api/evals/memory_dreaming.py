@@ -3,7 +3,8 @@
 """Opt-in live evaluation of learning from conversations (internally, dreaming).
 
 Runs the production extraction and consolidation prompts on fixed conversations with
-the evaluation model. No database is involved and nothing is written.
+the judge model (`EVALS_JUDGE_MODEL`, or else `EVALS_MODEL`). No database is involved
+and nothing is written.
 """
 
 import json

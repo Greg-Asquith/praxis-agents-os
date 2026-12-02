@@ -459,7 +459,15 @@ shutdown does not create clients; subsequent acquisition creates an open
 client. `AGENT_PROMPT_CACHE_ENABLED` sets Pydantic AI's unified `cache`
 setting, which caches instructions, tool definitions, and the conversation on
 Claude and on GPT-5.6 and later. Gemini caches implicitly and ignores it. An
-agent's own `cache` or provider cache settings take precedence. Catalogue
+agent's own `cache` or provider cache settings take precedence. The start of
+each request stays the same for the whole conversation, so a turn reuses the
+cache and Claude accepts its earlier reasoning. Every model gets Pydantic AI's
+`framing_announcement: always`, so the note explaining the `<system>` tag is in
+the system prompt from the first request. With the default, it would arrive
+only after a skill load, tool retry, or summary and change the prompt. The
+current time isn't part of the system prompt. It's an instruction, to the
+minute, that adds each change to the conversation (`on_change="append"` in
+`runtime/prompt.py`). Catalogue
 attribution remains unchanged across transports. Each Claude model requires Model Garden
 enablement and a supported location.
 

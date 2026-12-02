@@ -12,6 +12,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- `EVALS_JUDGE_MODEL` picks the model that judges live evals, so a provider
+  that refuses structured output for the eval model (Claude on Vertex) no
+  longer fails every rubric case. It defaults to `EVALS_MODEL`.
 - Import SharePoint and OneDrive for work files into the Knowledge Base. In
   **Import from SharePoint**, browse a connected library's folders, search
   it, or paste a file link, then preview the text and import. Each document
@@ -856,6 +859,12 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- Conversations reuse the provider's prompt cache from turn to turn, and
+  Claude keeps its earlier reasoning. The current time is now given to the
+  minute and added to the conversation when it changes, instead of
+  rewriting the system prompt every turn. The note explaining the `<system>`
+  tag is sent from the first request, instead of appearing mid-run after a
+  skill load or tool retry.
 - Stopping an agent while it's writing a reply no longer leaves the reply
   looking unfinished. A slow connection no longer loses the end of a run:
   the live reply may show less text, but tool steps, approvals, and the final

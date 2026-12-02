@@ -7,17 +7,20 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from pydantic_ai.messages import ModelMessage
+from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter, ModelRequest
 from pydantic_ai.usage import RunUsage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.agent_run import AgentRun
-from models.conversation import Conversation
+from models.conversation import Conversation, ConversationMessage
 from services.agent_runs.domain import RUN_STATUS_RUNNING, RUN_TRIGGER_EVENT, RUN_TRIGGER_SCHEDULED
 from services.agent_runs.record_usage import record_run_usage
 from services.agent_runs.settle_run_family import lock_run_family
 from services.agents.runtime.execution_control import ExecutionInterruptedError, InterruptionReason
 from services.agents.runtime.persistence import persist_new_messages, unpersisted_messages
+
+# Pydantic AI adds these to a request as it sends it, which can be after the request was saved.
+_INSTRUCTION_PART_KINDS = frozenset({"instruction-baseline", "instruction-delta"})
 
 
 @dataclass
@@ -25,6 +28,8 @@ class MessageCheckpoint:
     """Tracks committed rows by their invocation-local SDK message index."""
 
     row_ids: list[UUID | None] = field(default_factory=list)
+    # The interactive prompt, saved before the run starts, holds the run's first request.
+    prompt_row_id: UUID | None = None
 
     @property
     def message_count(self) -> int:
@@ -61,8 +66,15 @@ async def checkpoint_messages(
         or run.status != RUN_STATUS_RUNNING
     ):
         raise ExecutionInterruptedError(InterruptionReason.LEASE_LOST)
+    if checkpoint.message_count:
+        # The last saved request may have been saved before it was sent.
+        last = checkpoint.message_count - 1
+        row_id = checkpoint.row_ids[last] or (checkpoint.prompt_row_id if last == 0 else None)
+        await _add_instruction_parts(db, row_id, messages[last])
     row_ids: list[UUID | None] = []
     for index in range(checkpoint.message_count, len(messages)):
+        if index == 0 and skip_initial_user_prompt:
+            await _add_instruction_parts(db, checkpoint.prompt_row_id, messages[0])
         pending = unpersisted_messages(
             messages[index : index + 1],
             skip_initial_user_prompt=skip_initial_user_prompt and index == 0,
@@ -82,3 +94,29 @@ async def checkpoint_messages(
     await record_run_usage(db, run, usage_snapshot(usage))
     await db.commit()
     checkpoint.row_ids.extend(row_ids)
+
+
+async def _add_instruction_parts(
+    db: AsyncSession, row_id: UUID | None, message: ModelMessage
+) -> None:
+    """Adds the instruction record a saved request gained when it was sent.
+
+    A later turn reads it to keep the same system prompt, so the prompt cache and the
+    model's earlier reasoning stay valid.
+    """
+    if row_id is None or not isinstance(message, ModelRequest):
+        return
+    recorded = [
+        part
+        for part in ModelMessagesTypeAdapter.dump_python([message], mode="json")[0]["parts"]
+        if part.get("part_kind") in _INSTRUCTION_PART_KINDS
+    ]
+    if not recorded:
+        return
+    row = await db.get(ConversationMessage, row_id)
+    if row is None:
+        return
+    stored = row.parts.get("parts", [])
+    missing = [part for part in recorded if part not in stored]
+    if missing:
+        row.parts = {**row.parts, "parts": [*stored, *missing]}

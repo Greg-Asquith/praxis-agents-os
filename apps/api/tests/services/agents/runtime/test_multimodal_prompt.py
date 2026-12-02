@@ -91,8 +91,7 @@ async def test_execute_run_persists_multimodal_user_prompt_round_trip(
     )
     assert user_message is not None
     request = _stored_model_request(user_message)
-    [prompt_part] = request.parts
-    assert isinstance(prompt_part, UserPromptPart)
+    [prompt_part] = [part for part in request.parts if isinstance(part, UserPromptPart)]
     assert isinstance(prompt_part.content, list)
     assert prompt_part.content[0] == "What is in this image?"
     binary = prompt_part.content[1]

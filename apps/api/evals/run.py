@@ -77,16 +77,23 @@ _LOCAL_TOOL_NAMES = frozenset(
 )
 
 
-def _configured_model() -> tuple[str, str]:
-    value = os.environ.get("EVALS_MODEL", "").strip()
+def _configured_model(name: str = "EVALS_MODEL") -> tuple[str, str]:
+    value = os.environ.get(name, "").strip()
     if ":" not in value:
-        raise SystemExit("EVALS_MODEL is required in provider:model form")
+        raise SystemExit(f"{name} is required in provider:model form")
     provider, model = value.split(":", 1)
     if provider not in ALL_PROVIDERS:
-        raise SystemExit(f"Unsupported EVALS_MODEL provider: {provider}")
+        raise SystemExit(f"Unsupported {name} provider: {provider}")
     if not is_provider_configured(provider):
-        raise SystemExit(f"Provider '{provider}' is not configured for EVALS_MODEL={value}")
+        raise SystemExit(f"Provider '{provider}' is not configured for {name}={value}")
     return provider, model
+
+
+def _configured_judge_model() -> tuple[str, str]:
+    """Defaults to the eval model. Set it when a provider refuses the judge's structured output."""
+    if os.environ.get("EVALS_JUDGE_MODEL", "").strip():
+        return _configured_model("EVALS_JUDGE_MODEL")
+    return _configured_model()
 
 
 async def _run_case(inputs: EvalInputs) -> EvalOutput:
@@ -357,12 +364,14 @@ async def main() -> None:
     try:
         runtime_capabilities.dispatch_tool_execution = _run_local_tool
         assemble_runtime_catalogs()
-        provider, model = _configured_model()
+        _configured_model()  # Fails before any paid call when the eval model isn't usable.
+        judge_provider, judge_model_name = _configured_judge_model()
         await run_memory_calibration()
-        judge_model = build_model(resolve_catalog_model(provider, model))
+        judge_model = build_model(resolve_catalog_model(judge_provider, judge_model_name))
         dataset = _load_dataset(judge_model)
         report = await dataset.evaluate(_run_case)
         report.print()
+        # Dreaming runs on a fixed helper model in production, not the agent's, so the judge runs it.
         await run_memory_dreaming_eval(judge_model)
     finally:
         await close_vertex_clients()
