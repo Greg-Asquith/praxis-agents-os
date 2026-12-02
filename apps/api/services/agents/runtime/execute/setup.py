@@ -118,7 +118,7 @@ async def admitted_setup(
             if isinstance(exc, TimeoutError):
                 control.interrupt(InterruptionReason.DURATION_EXPIRED)
                 exc = ExecutionInterruptedError(control.reason)
-            control.phase = ExecutionPhase.FINALISING
+            control.advance(ExecutionPhase.FINALISING)
             await settle_failure(
                 db,
                 event_sink=sink,

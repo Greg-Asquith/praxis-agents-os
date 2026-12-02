@@ -23,10 +23,7 @@ from models.agent_run import AgentRun
 from models.conversation import ConversationMessage
 from models.jobs import Job
 from services.agents.runtime.approval_state import load_suspended_run_state
-from services.agents.runtime.cancellation import (
-    AGENT_RUN_CANCEL_REQUEST,
-    request_agent_run_task_cancel,
-)
+from services.agents.runtime.execution_control import InterruptionReason
 from services.agents.runtime.interrupted_history import INTERRUPTED_HISTORY_JOB_KIND
 from services.agents.runtime.persistence import SYNTHESIZED_TOOL_RETURN_CONTENT
 from services.agents.runtime.sinks import CollectingSink
@@ -101,7 +98,7 @@ async def test_interrupted_run_persists_completed_and_unfinished_tool_calls(
             run_scenario(committed_db_session_factory, context, model=scripted_model(turns=turns))
         ) as task:
             await asyncio.wait_for(barrier.reached.wait(), timeout=30)
-            request_agent_run_task_cancel(task, run_id=context.run_id)
+            task.cancel(InterruptionReason.REQUESTED_CANCELLATION.value)
             with pytest.raises(asyncio.CancelledError):
                 await task
 
@@ -283,7 +280,7 @@ async def test_cancelled_approved_tool_persists_interrupted_return_without_repea
         )
     ) as task:
         await asyncio.wait_for(barrier.reached.wait(), timeout=30)
-        request_agent_run_task_cancel(task, run_id=context.run_id)
+        task.cancel(InterruptionReason.REQUESTED_CANCELLATION.value)
         with pytest.raises(asyncio.CancelledError):
             await task
 
@@ -342,7 +339,7 @@ async def test_cumulative_sql_timeout_queues_history_in_fresh_settlement_session
         await consume(*args, **kwargs)
         kwargs["messages_so_far"].append(ModelResponse(parts=[TextPart("Unsaved partial reply.")]))
         if human_cancel:
-            raise asyncio.CancelledError(AGENT_RUN_CANCEL_REQUEST)
+            raise asyncio.CancelledError(InterruptionReason.REQUESTED_CANCELLATION.value)
         raise RuntimeError("Model stopped after producing a response")
 
     async def slow_sql_write(db, **kwargs):

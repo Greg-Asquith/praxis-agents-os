@@ -27,6 +27,17 @@ class ExecutionPhase(StrEnum):
     RELEASED = "released"
 
 
+# Phases only move forward; finalising and release may repeat.
+_NEXT_PHASES: dict[ExecutionPhase, frozenset[ExecutionPhase]] = {
+    ExecutionPhase.QUEUED: frozenset(
+        {ExecutionPhase.EXECUTING, ExecutionPhase.FINALISING, ExecutionPhase.RELEASED}
+    ),
+    ExecutionPhase.EXECUTING: frozenset({ExecutionPhase.FINALISING, ExecutionPhase.RELEASED}),
+    ExecutionPhase.FINALISING: frozenset({ExecutionPhase.FINALISING, ExecutionPhase.RELEASED}),
+    ExecutionPhase.RELEASED: frozenset({ExecutionPhase.RELEASED}),
+}
+
+
 class InterruptionReason(StrEnum):
     REQUESTED_CANCELLATION = "agent_run_cancel_requested"
     DURATION_EXPIRED = "run_duration_expired"
@@ -85,6 +96,12 @@ class ExecutionControl:
             monotonic_now + (lease_expires_at - now).total_seconds(),
             root=root,
         )
+
+    def advance(self, to: ExecutionPhase) -> None:
+        """Moves to ``to`` if the phase order allows it."""
+        if to not in _NEXT_PHASES[self.phase]:
+            raise RuntimeError(f"Execution phase can't change from {self.phase} to {to}")
+        self.phase = to
 
     def interrupt(self, reason: InterruptionReason, task: asyncio.Task | None = None) -> None:
         """Retains the first stop cause and requests local cancellation once."""
@@ -150,6 +167,20 @@ class ExecutionControl:
         if reason is not None:
             self.interrupt(reason)
             raise ExecutionInterruptedError(reason)
+
+
+def cancellation_reason(
+    exc: asyncio.CancelledError, control: ExecutionControl | None
+) -> InterruptionReason:
+    """Returns the control's first stop reason, then its root's, then the cancel message's."""
+    if control is not None:
+        recorded = control.reason or (control.root.reason if control.root else None)
+        if recorded is not None:
+            return recorded
+    try:
+        return InterruptionReason(exc.args[0])
+    except (IndexError, ValueError):
+        return InterruptionReason.PROCESS_SHUTDOWN
 
 
 def execution_control_for_run(

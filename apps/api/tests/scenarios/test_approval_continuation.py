@@ -244,8 +244,9 @@ async def test_failures_after_confirmed_approval_are_not_presented_as_uncertain(
         RUNTIME_TOOL_CATALOG.pop(read_name, None)
 
 
+@pytest.mark.parametrize("worker_fault", ["claimed_elsewhere", "raised"])
 async def test_continuation_claim_is_consumed_before_execution(
-    committed_db_session_factory, monkeypatch
+    committed_db_session_factory, monkeypatch, worker_fault
 ):
     factory = committed_db_session_factory
     with scenario_effects() as effects:
@@ -291,12 +292,18 @@ async def test_continuation_claim_is_consumed_before_execution(
             )
             run = await db.get(AgentRun, context.run_id)
             owner = run.owner_instance_id
-        async with factory() as db:
-            assert (
-                await claim_approval_continuation(
-                    db, run_id=context.run_id, owner_instance_id=owner
+        if worker_fault == "claimed_elsewhere":
+            async with factory() as db:
+                assert (
+                    await claim_approval_continuation(
+                        db, run_id=context.run_id, owner_instance_id=owner
+                    )
+                    is not None
                 )
-                is not None
+        else:
+            worker_module = import_module("services.agents.runtime.worker")
+            monkeypatch.setattr(
+                worker_module, "execute_run", Mock(side_effect=RuntimeError("worker crashed"))
             )
         sink = CollectingSink(run_id=context.run_id, conversation_id=context.conversation_id)
         await run_resume_worker(
@@ -309,7 +316,11 @@ async def test_continuation_claim_is_consumed_before_execution(
             expected_status="running",
         )
         assert [event.event for event in sink.events] == ["run.status", "error", "done"]
-        assert sink.events[1].data["code"] == "agent_run_resume_already_handled"
+        assert sink.events[1].data["code"] == (
+            "agent_run_resume_already_handled"
+            if worker_fault == "claimed_elsewhere"
+            else "agent_run_resume_failed"
+        )
         async with factory() as db:
             run = await db.get(AgentRun, context.run_id)
             assert run.status == "running"

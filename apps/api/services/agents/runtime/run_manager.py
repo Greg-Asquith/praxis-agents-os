@@ -10,11 +10,11 @@ from typing import Any
 from uuid import UUID
 
 from core.settings import settings
-from services.agents.runtime.cancellation import request_agent_run_task_cancel
 from services.agents.runtime.execution_control import (
     ExecutionControl,
     ExecutionPhase,
     InterruptionReason,
+    cancellation_reason,
 )
 from services.agents.runtime.heartbeat import (
     heartbeat_agent_run_lease,
@@ -33,7 +33,6 @@ class _RunTaskState:
     worker: Coroutine[Any, Any, Any]
     sink: EventSink | None
     execution_control: ExecutionControl | None = None
-    stop_reason: InterruptionReason = InterruptionReason.PROCESS_SHUTDOWN
     started: bool = False
     prestart_cleanup_scheduled: bool = False
 
@@ -122,7 +121,7 @@ class RunTaskRegistry:
             raise
         finally:
             if execution_control is not None:
-                execution_control.phase = ExecutionPhase.RELEASED
+                execution_control.advance(ExecutionPhase.RELEASED)
             await stop_agent_run_heartbeat(heartbeat_stop, heartbeat_task)
             if acquired:
                 self._turn_slots.release()
@@ -145,15 +144,12 @@ class RunTaskRegistry:
             finalize_stopped_run,
         )
 
-        if isinstance(exc, TimeoutError):
-            reason = InterruptionReason.DURATION_EXPIRED
-        else:
-            try:
-                reason = InterruptionReason(exc.args[0])
-            except (IndexError, ValueError):
-                reason = InterruptionReason.PROCESS_SHUTDOWN
-        control.interrupt(reason)
-        control.phase = ExecutionPhase.FINALISING
+        control.interrupt(
+            InterruptionReason.DURATION_EXPIRED
+            if isinstance(exc, TimeoutError)
+            else cancellation_reason(exc, control)
+        )
+        control.advance(ExecutionPhase.FINALISING)
         if control.reason == InterruptionReason.REQUESTED_CANCELLATION:
             operation = finalize_cancelled_run(
                 owner_instance_id=control.owner_instance_id,
@@ -193,10 +189,14 @@ class RunTaskRegistry:
         if task is None or task.done():
             return False
         state = self._task_states.get(run_id)
+        control = state.execution_control if state is not None else None
+        if control is not None:
+            # Recorded before the task stops, so every later check reads it as a human cancel.
+            control.interrupt(InterruptionReason.REQUESTED_CANCELLATION, task)
+        else:
+            task.cancel(InterruptionReason.REQUESTED_CANCELLATION.value)
         if state is not None and not state.started:
-            state.stop_reason = InterruptionReason.REQUESTED_CANCELLATION
             self._schedule_prestart_cleanup(run_id, state)
-        request_agent_run_task_cancel(task, run_id=run_id)
         return True
 
     async def drain(self, *, max_wait_seconds: float | None = None) -> None:
@@ -253,11 +253,11 @@ class RunTaskRegistry:
             await self._settle_queued_run(
                 state.execution_control,
                 state.sink,
-                asyncio.CancelledError(state.stop_reason.value),
+                asyncio.CancelledError(),
             )
         finally:
             if state.execution_control is not None:
-                state.execution_control.phase = ExecutionPhase.RELEASED
+                state.execution_control.advance(ExecutionPhase.RELEASED)
             if state.sink is not None:
                 await state.sink.close()
 

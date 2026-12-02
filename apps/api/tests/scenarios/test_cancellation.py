@@ -21,7 +21,7 @@ from core.database import set_session_tenant_context
 from models.agent_run import AgentRun
 from models.ai_usage_event import AIUsageEvent
 from services.agent_runs import cancel_agent_run
-from services.agents.runtime.cancellation import request_agent_run_task_cancel
+from services.agents.runtime.execution_control import InterruptionReason
 from services.agents.runtime.persistence import load_message_history
 from services.agents.runtime.sinks import CollectingSink
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
@@ -190,7 +190,7 @@ async def test_mid_tool_cancel_persists_cancelled_without_failed_status(
         ) as task:
             await asyncio.wait_for(barrier.reached.wait(), timeout=30)
             assert invocations == 1
-            request_agent_run_task_cancel(task, run_id=context.run_id)
+            task.cancel(InterruptionReason.REQUESTED_CANCELLATION.value)
 
             with pytest.raises(asyncio.CancelledError):
                 await task
@@ -349,7 +349,6 @@ async def test_remote_revocation_prevents_pending_tool_side_effect(
 async def test_interruption_bounds_owner_rollback_and_preserves_cancellation(
     committed_db_session_factory, monkeypatch, human_cancel, rollback_failure
 ):
-    from services.agents.runtime.cancellation import AGENT_RUN_CANCEL_REQUEST
 
     execution = importlib.import_module("services.agents.runtime.execute.execute_run")
     context = await build_scenario_agent(committed_db_session_factory)
@@ -376,7 +375,9 @@ async def test_interruption_bounds_owner_rollback_and_preserves_cancellation(
 
         monkeypatch.setattr(db, "rollback", broken_rollback)
         db.expire_all()
-        raise asyncio.CancelledError(AGENT_RUN_CANCEL_REQUEST if human_cancel else "shutdown")
+        raise asyncio.CancelledError(
+            InterruptionReason.REQUESTED_CANCELLATION.value if human_cancel else "shutdown"
+        )
 
     monkeypatch.setattr(execution, "consume_stream", interrupted_stream)
     monkeypatch.setattr(execution, "CANCEL_FINALIZE_TIMEOUT", 30)
@@ -428,7 +429,6 @@ async def test_cancellation_during_failure_settlement(
     from datetime import UTC, datetime, timedelta
 
     from services.agent_runs.reap_abandoned import reap_abandoned_runs
-    from services.agents.runtime.cancellation import AGENT_RUN_CANCEL_REQUEST
     from services.ai_usage.record_in_transaction import record_ai_usage_in_transaction
 
     execution = importlib.import_module("services.agents.runtime.execute.execute_run")
@@ -519,7 +519,7 @@ async def test_cancellation_during_failure_settlement(
     )
     try:
         await asyncio.wait_for(failure_barrier.reached.wait(), timeout=30)
-        signal = AGENT_RUN_CANCEL_REQUEST if human_cancel else "shutdown"
+        signal = InterruptionReason.REQUESTED_CANCELLATION.value if human_cancel else "shutdown"
         task.cancel(signal)
         await asyncio.wait_for(isolated_barrier.reached.wait(), timeout=30)
         task.cancel("repeated shutdown")
@@ -728,7 +728,7 @@ async def test_cancel_mid_message_ends_the_message_before_one_done(committed_db_
         )
     ) as task:
         await asyncio.wait_for(barrier.reached.wait(), timeout=30)
-        request_agent_run_task_cancel(task, run_id=context.run_id)
+        task.cancel(InterruptionReason.REQUESTED_CANCELLATION.value)
         with pytest.raises(asyncio.CancelledError):
             await task
 

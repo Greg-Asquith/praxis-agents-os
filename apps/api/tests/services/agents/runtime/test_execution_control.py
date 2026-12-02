@@ -66,7 +66,7 @@ async def test_released_invocation_cannot_authorise_another_effect(monkeypatch):
     from tests.support.execution import build_execution_control
 
     control = build_execution_control()
-    control.phase = ExecutionPhase.RELEASED
+    control.advance(ExecutionPhase.RELEASED)
 
     async def unexpected_read(**_kwargs):
         pytest.fail("Released execution must stop before any database read")
@@ -77,3 +77,12 @@ async def test_released_invocation_cannot_authorise_another_effect(monkeypatch):
     with pytest.raises(ExecutionInterruptedError) as stopped:
         await control.check_permission()
     assert stopped.value.reason == InterruptionReason.LEASE_LOST
+
+
+def test_released_invocation_cannot_execute_again() -> None:
+    control = ExecutionControl(uuid4(), uuid4(), uuid4(), "owner", deadline=100, lease_deadline=90)
+    control.advance(ExecutionPhase.EXECUTING)
+    control.advance(ExecutionPhase.RELEASED)
+    with pytest.raises(RuntimeError):
+        control.advance(ExecutionPhase.EXECUTING)
+    assert control.phase == ExecutionPhase.RELEASED

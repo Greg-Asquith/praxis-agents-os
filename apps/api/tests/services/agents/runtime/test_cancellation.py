@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from services.agents.runtime.cancellation import AGENT_RUN_CANCEL_REQUEST
+from services.agents.runtime.execution_control import InterruptionReason
 from services.agents.runtime.run_manager import RunTaskRegistry
 from services.agents.runtime.sinks import StreamSink
 
@@ -27,11 +27,36 @@ async def test_run_task_registry_cancel_cleans_up_task_before_it_starts() -> Non
     with pytest.raises(asyncio.CancelledError) as exc_info:
         await task
     await registry.drain(max_wait_seconds=1)
-    assert AGENT_RUN_CANCEL_REQUEST in exc_info.value.args
+    assert InterruptionReason.REQUESTED_CANCELLATION.value in exc_info.value.args
     assert task.cancelled()
     assert registry.cancel(run_id) is False
     assert worker.cr_frame is None
     assert await asyncio.wait_for(sink.next_frame(), timeout=30) is None
+
+
+async def test_cancel_after_the_run_returns_stays_a_human_cancel() -> None:
+    from services.agents.runtime.execution_control import ExecutionPhase, cancellation_reason
+    from tests.support.execution import build_execution_control
+
+    registry = RunTaskRegistry()
+    control = build_execution_control()
+    returned = asyncio.Event()
+
+    async def worker() -> None:
+        # The run has finished and released; the task is still closing its stream.
+        control.advance(ExecutionPhase.EXECUTING)
+        control.advance(ExecutionPhase.RELEASED)
+        returned.set()
+        await asyncio.Event().wait()
+
+    task = registry.spawn(control.run_id, worker(), execution_control=control)
+    await asyncio.wait_for(returned.wait(), timeout=30)
+    assert registry.cancel(control.run_id) is True
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    late = asyncio.CancelledError(InterruptionReason.PROCESS_SHUTDOWN.value)
+    assert cancellation_reason(late, control) == InterruptionReason.REQUESTED_CANCELLATION
 
 
 @pytest.mark.parametrize(

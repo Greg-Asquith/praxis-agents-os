@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL
 from services.agents.runtime.approval_state import APPROVAL_STATE_METADATA_KEY
-from services.agents.runtime.cancellation import request_agent_run_task_cancel
 from services.agents.runtime.events import EVENT_DONE
+from services.agents.runtime.execution_control import InterruptionReason
 from services.agents.runtime.sinks import CollectingSink
 from tests.support.scenario import (
     ToolCall,
@@ -69,7 +69,7 @@ class _CancelOnDoneSink(CollectingSink):
     async def emit(self, payload) -> None:
         await super().emit(payload)
         if payload.event_name == EVENT_DONE:
-            request_agent_run_task_cancel(asyncio.current_task(), run_id=self.run_id)
+            asyncio.current_task().cancel(InterruptionReason.REQUESTED_CANCELLATION.value)
             await asyncio.sleep(0)
 
 

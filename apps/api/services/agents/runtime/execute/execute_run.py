@@ -27,9 +27,6 @@ from services.agents.runtime.approval_events import (
     add_approval_display_args,
     build_deferred_tool_result_metadata,
 )
-from services.agents.runtime.cancellation import (
-    clear_agent_run_cancel_request,
-)
 from services.agents.runtime.execution_control import (
     ExecutionControl,
     ExecutionInterruptedError,
@@ -144,7 +141,7 @@ async def execute_run(
                 execution_control = execution_control or execution_control_for_run(
                     run, root=root_execution
                 )
-                execution_control.phase = ExecutionPhase.EXECUTING
+                execution_control.advance(ExecutionPhase.EXECUTING)
                 if execution_control.root is None:
                     execution_control.request_grant = RequestGrant.restore(
                         run.metadata_json, enabled=agent.progress_reviews_enabled
@@ -307,7 +304,7 @@ async def execute_run(
                     else None
                 )
 
-            execution_control.phase = ExecutionPhase.FINALISING
+            execution_control.advance(ExecutionPhase.FINALISING)
             metering.freeze()
             usage_events = metering.events()
 
@@ -354,7 +351,7 @@ async def execute_run(
                 execution_control.interrupt(InterruptionReason.DURATION_EXPIRED)
                 exc = ExecutionInterruptedError(InterruptionReason.DURATION_EXPIRED)
             if execution_control is not None:
-                execution_control.phase = ExecutionPhase.FINALISING
+                execution_control.advance(ExecutionPhase.FINALISING)
             failed_run = await settle_failure(
                 db,
                 event_sink=event_sink,
@@ -393,6 +390,5 @@ async def execute_run(
     finally:
         await stop_agent_run_heartbeat(heartbeat_stop, heartbeat_task)
         if execution_control is not None:
-            execution_control.phase = ExecutionPhase.RELEASED
-        clear_agent_run_cancel_request(run_id)
+            execution_control.advance(ExecutionPhase.RELEASED)
         await event_sink.close()

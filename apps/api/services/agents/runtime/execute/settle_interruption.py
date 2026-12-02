@@ -8,11 +8,11 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.agents.runtime.cancellation import is_agent_run_cancel_request
 from services.agents.runtime.execution_control import (
     ExecutionControl,
     ExecutionPhase,
     InterruptionReason,
+    cancellation_reason,
 )
 from services.agents.runtime.interrupted_history import InterruptedHistory
 from services.agents.runtime.sinks import EventSink
@@ -37,16 +37,11 @@ async def settle_interruption(
     interrupted_history: InterruptedHistory | None = None,
 ) -> None:
     interrupted_usage = metering.events() if metering is not None else None
-    human_cancel = is_agent_run_cancel_request(exc, run_id=run_id)
+    reason = cancellation_reason(exc, execution_control)
+    human_cancel = reason == InterruptionReason.REQUESTED_CANCELLATION
     if execution_control is not None:
-        try:
-            reason = InterruptionReason(exc.args[0])
-        except (IndexError, ValueError):
-            reason = InterruptionReason.PROCESS_SHUTDOWN
-        execution_control.interrupt(
-            InterruptionReason.REQUESTED_CANCELLATION if human_cancel else reason
-        )
-        execution_control.phase = ExecutionPhase.FINALISING
+        execution_control.interrupt(reason)
+        execution_control.advance(ExecutionPhase.FINALISING)
     # Rollback belongs to the execution task, never its isolated finaliser.
     with suppress(Exception, asyncio.CancelledError):
         async with asyncio.timeout(max_wait):

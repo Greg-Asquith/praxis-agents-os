@@ -65,7 +65,7 @@ async def test_committed_own_finalisation_survives_delayed_heartbeat(
     )
     try:
         await asyncio.wait_for(entered.wait(), timeout=30)
-        control.phase = ExecutionPhase.FINALISING
+        control.advance(ExecutionPhase.FINALISING)
         async with committed_db_session_factory() as db:
             run = await db.get(AgentRun, context.run_id)
             run.status = status

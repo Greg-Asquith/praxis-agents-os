@@ -463,6 +463,15 @@ cancellation remains explicitly supervised and owns its session until it exits;
 it cannot use the execution task's session. Python cancellation still
 propagates. Process shutdown settles usage without recording a human stop.
 
+Each invocation's `ExecutionControl` moves through `queued`, `executing`,
+`finalising`, and `released` only through `advance()`, which refuses a
+backward change, so a released invocation can't start executing again. The
+control also holds the one reason the invocation stopped, and the first
+reason wins. `RunTaskRegistry.cancel` records a person's stop on the control
+before it cancels the task, so a stop that arrives while the task is closing
+is still a person's stop. `cancellation_reason()` reads the control, then
+its root's (for a specialist), and only then the cancel message.
+
 Failed and cancelled turns retain the SDK's accumulated messages, including
 partial responses and completed tool results. Approval continuations keep
 their decision metadata and effective arguments. Unfinished tool calls receive

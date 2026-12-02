@@ -61,9 +61,6 @@ from core.exceptions.integration import (
 )
 from core.settings import settings
 from models.workspace import WorkspaceMembership
-from services.agents.runtime.cancellation import (
-    is_agent_run_cancel_request,
-)
 from services.agents.runtime.code_mode.metadata import (
     CODE_MODE_DERIVED_FROM_UNTRUSTED_METADATA_KEY,
     CODE_MODE_HANDLER_STARTED_METADATA_KEY,
@@ -74,7 +71,11 @@ from services.agents.runtime.code_mode.metadata import (
 )
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.delegation.tool_names import DELEGATION_TOOL_NAMES
-from services.agents.runtime.execution_control import check_execution_permission
+from services.agents.runtime.execution_control import (
+    InterruptionReason,
+    cancellation_reason,
+    check_execution_permission,
+)
 from services.agents.runtime.staged_tool_content import (
     WRITE_FILE_CONTENT_REF_ARG,
     WRITE_FILE_TOOL_NAME,
@@ -568,7 +569,10 @@ async def dispatch_tool_execution(
         setattr(exc, CODE_MODE_PENDING_AUDIT_RECORDED_ATTR, True)
         raise
     except asyncio.CancelledError as exc:
-        if is_agent_run_cancel_request(exc, run_id=ctx.deps.run.id):
+        if (
+            cancellation_reason(exc, ctx.deps.execution_control)
+            == InterruptionReason.REQUESTED_CANCELLATION
+        ):
             with suppress(BaseException):
                 await record_invocation(
                     deps=ctx.deps,

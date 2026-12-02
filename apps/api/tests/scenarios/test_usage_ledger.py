@@ -16,7 +16,7 @@ from models.agent_run import AgentRun
 from models.ai_usage_event import AIUsageEvent
 from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL
 from services.agents.runtime.approval_state import load_suspended_run_state
-from services.agents.runtime.cancellation import request_agent_run_task_cancel
+from services.agents.runtime.execution_control import InterruptionReason
 from services.agents.runtime.run_persistence import restored_run_usage
 from tests.support.scenario import (
     ScenarioBarrier,
@@ -173,7 +173,7 @@ async def test_cancelled_stream_records_usage_after_last_checkpoint(
         )
     ) as task:
         await asyncio.wait_for(barrier.reached.wait(), timeout=30)
-        request_agent_run_task_cancel(task, run_id=context.run_id)
+        task.cancel(InterruptionReason.REQUESTED_CANCELLATION.value)
         with pytest.raises(asyncio.CancelledError):
             await task
 

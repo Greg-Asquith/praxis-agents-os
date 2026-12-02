@@ -139,6 +139,28 @@ async def test_running_job_gets_one_pending_follow_up(db_session: AsyncSession) 
     assert merged.id == follow_up.id
 
 
+async def test_duplicate_claimed_after_failed_insert_is_enqueued_again(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from services.jobs import enqueue_job as enqueue_module
+
+    twin = await enqueue_job(db_session, kind="jobs.sweep_terminal", payload={"race": True})
+    read_duplicate = enqueue_module._get_pending_duplicate
+
+    async def claim_then_read(db: AsyncSession, **kwargs: object) -> object:
+        # A worker claims the twin between the failed insert and this read.
+        twin.status = JOB_STATUS_RUNNING
+        await db.flush()
+        monkeypatch.setattr(enqueue_module, "_get_pending_duplicate", read_duplicate)
+        return await read_duplicate(db, **kwargs)
+
+    monkeypatch.setattr(enqueue_module, "_get_pending_duplicate", claim_then_read)
+    follow_up = await enqueue_job(db_session, kind="jobs.sweep_terminal", payload={"race": True})
+
+    assert follow_up.id != twin.id
+    assert follow_up.status == JOB_STATUS_PENDING
+
+
 async def test_null_subject_jobs_dedup_against_each_other(db_session: AsyncSession) -> None:
     first = await enqueue_job(db_session, kind="jobs.sweep_terminal", payload={"x": 1})
     second = await enqueue_job(db_session, kind="jobs.sweep_terminal", payload={"x": 1})
