@@ -6,8 +6,7 @@ attacker-controlled input, so every library call runs in a bounded worker
 process, never in the API or worker process itself.
 
 Status: the worker runtime, the read, edit, and create tools, and their
-conversation rows are implemented. The bundled default templates are neutral
-placeholders.
+conversation rows are implemented.
 
 ## Read tools
 
@@ -336,9 +335,11 @@ extension is added when missing.
 Without a template, the tools use the bundled defaults in
 `services/documents/templates/`:
 
-- `default.pptx` is a neutral 16:9 deck with title, section, content, two
-  content, comparison, agenda, statement, quote, conclusion, title only, empty,
-  and picture layouts. Titles are placeholder `idx` 0; body placeholder
+- `default.pptx` is a 16:9 Praxis Agents deck. Its layouts carry the Geist
+  typography, paper and ink colours, amber accents and Praxis mark.
+  Choose from title, section, content, two content, comparison, agenda,
+  statement, quote, conclusion, title only, empty and picture layouts.
+  Titles use placeholder `idx` 0. Body placeholder
   indexes differ by layout, so the `create_presentation` description and the
   office-documents skill list them.
 - `default.docx` is python-docx's default document, with heading, list, and

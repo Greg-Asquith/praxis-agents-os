@@ -67,7 +67,7 @@ call is enough.
 ## Decks
 
 - Start new decks from the person's template when they have one
-  (`template_file_id`). Otherwise use the default deck's layouts by their
+  (`template_file_id`). Otherwise use the Praxis Agents deck's layouts by their
   exact names. Every title is placeholder `idx` 0; body placeholders differ by
   layout: `Title Slide` and `Title` (subtitle 1), `Section Header`, `Content`
   (13), `Two Content` (18, 19), `Comparison` (headings 1 and 3, bodies 18 and
