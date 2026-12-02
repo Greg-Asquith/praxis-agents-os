@@ -3,6 +3,7 @@
 """Tests for detached runtime streaming helpers."""
 
 import asyncio
+import json
 from uuid import uuid4
 
 import pytest
@@ -10,8 +11,15 @@ import pytest
 from core.settings import settings
 from services.agents.runtime import run_manager as run_manager_module
 from services.agents.runtime.run_manager import RunTaskRegistry
-from services.agents.runtime.sinks import CollectingSink, StreamSink
-from services.agents.runtime.stream_protocol import DoneEvent, RunStatusEvent
+from services.agents.runtime.sinks import STREAM_OVERFLOW_ERROR_CODE, CollectingSink, StreamSink
+from services.agents.runtime.stream_protocol import (
+    DoneEvent,
+    MessageDeltaEvent,
+    MessageEndEvent,
+    MessageStartEvent,
+    RunStatusEvent,
+    ToolCallEvent,
+)
 from services.conversations.create_turn_stream import SSE_KEEPALIVE_FRAME, _drain_sse_sink
 from tests.support.execution import build_execution_control
 
@@ -164,14 +172,44 @@ async def test_run_task_registry_bounds_forty_turns_below_ten_connection_slots()
     assert admitted == 40
 
 
-async def test_stream_sink_detaches_when_bounded_queue_is_full() -> None:
-    sink = StreamSink(run_id=uuid4(), conversation_id=uuid4(), max_queue_size=1)
+async def test_stream_sink_overflow_drops_deltas_but_delivers_done() -> None:
+    sink = StreamSink(run_id=uuid4(), conversation_id=uuid4(), max_queue_size=2)
 
-    await sink.emit(RunStatusEvent(status="pending"))
+    await sink.emit(MessageStartEvent(message_id="m1", role="assistant", channel="text"))
+    await sink.emit(MessageDeltaEvent(message_id="m1", text="kept"))
+    await sink.emit(MessageDeltaEvent(message_id="m1", text="dropped"))
+    await sink.next_frame()
+    # Room is back, but a later delta would leave a gap in the message.
+    await sink.emit(MessageDeltaEvent(message_id="m1", text="after the gap"))
+    await sink.emit(MessageEndEvent(message_id="m1"))
+    await sink.emit(DoneEvent(status="completed"))
+    await sink.close()
+
+    frames = [frame async for frame in sink]
+    assert [frame.split("\n", 1)[0] for frame in frames] == [
+        "event: message.delta",
+        "event: message.end",
+        "event: done",
+    ]
+    assert '"text":"kept"' in frames[0]
+    assert [json.loads(frame.split("data: ", 1)[1])["seq"] for frame in frames] == [2, 3, 4]
+
+
+async def test_stream_sink_past_its_reserve_ends_with_an_error() -> None:
+    sink = StreamSink(run_id=uuid4(), conversation_id=uuid4(), max_queue_size=1, reserve=1)
+
     await sink.emit(RunStatusEvent(status="running"))
+    await sink.emit(ToolCallEvent(tool_call_id="call-1", name="search", args=None))
+    await sink.emit(DoneEvent(status="completed"))
+    await sink.emit(DoneEvent(status="completed"))
 
-    assert sink.detached
-    assert await sink.next_frame() is None
+    frames = [frame async for frame in sink]
+    assert [frame.split("\n", 1)[0] for frame in frames] == [
+        "event: run.status",
+        "event: tool.call",
+        "event: error",
+    ]
+    assert f'"code":"{STREAM_OVERFLOW_ERROR_CODE}"' in frames[-1]
 
 
 async def test_stream_drain_emits_keepalive_without_dropping_later_events(

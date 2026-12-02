@@ -8,13 +8,24 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
-if TYPE_CHECKING:
-    from services.agents.runtime.stream_protocol import StreamEventPayload
+from services.agents.runtime.stream_protocol import (
+    DoneEvent,
+    ErrorEvent,
+    MessageDeltaEvent,
+    MessageEndEvent,
+    MessageStartEvent,
+    RunStatusEvent,
+    StreamEventPayload,
+)
 
 DEFAULT_STREAM_QUEUE_SIZE = 5_000
+# Room above the delta limit for events a client can't do without.
+STREAM_QUEUE_RESERVE = 500
+STREAM_OVERFLOW_ERROR_CODE = "stream_overflowed"
+_CLOSES_OPEN_MESSAGES = (RunStatusEvent, ErrorEvent, DoneEvent)
 
 
 @dataclass(frozen=True)
@@ -91,11 +102,12 @@ class CollectingSink(SequencedSink):
 
 
 class InvocationSink:
-    """Forwards one invocation's events and drops everything after its first ``done``."""
+    """Keeps one invocation's events in protocol order and drops everything after its first ``done``."""
 
     def __init__(self, delegate: EventSink):
         self._delegate = delegate
         self._done_sent = False
+        self._open_message_ids: list[str] = []
 
     @property
     def done_sent(self) -> bool:
@@ -107,16 +119,33 @@ class InvocationSink:
     ) -> None:
         if self._done_sent:
             return
-        if payload.event_name == "done":
+        if isinstance(payload, _CLOSES_OPEN_MESSAGES):
+            await self._end_open_messages()
+        elif isinstance(payload, MessageStartEvent):
+            self._open_message_ids.append(payload.message_id)
+        elif isinstance(payload, MessageEndEvent):
+            if payload.message_id not in self._open_message_ids:
+                return
+            self._open_message_ids.remove(payload.message_id)
+        if isinstance(payload, DoneEvent):
             self._done_sent = True
         await self._delegate.emit(payload)
+
+    async def _end_open_messages(self) -> None:
+        while self._open_message_ids:
+            await self._delegate.emit(MessageEndEvent(message_id=self._open_message_ids.pop(0)))
 
     async def close(self) -> None:
         await self._delegate.close()
 
 
 class StreamSink(SequencedSink):
-    """Async queue sink that yields formatted SSE frames."""
+    """Async queue sink that yields formatted SSE frames.
+
+    Past ``max_queue_size`` queued events, text deltas are dropped and every
+    other event still queues. Past the reserve above that, the stream ends with
+    an error so the client recovers from the saved transcript.
+    """
 
     def __init__(
         self,
@@ -124,9 +153,14 @@ class StreamSink(SequencedSink):
         run_id: UUID,
         conversation_id: UUID,
         max_queue_size: int = DEFAULT_STREAM_QUEUE_SIZE,
+        reserve: int = STREAM_QUEUE_RESERVE,
     ):
         super().__init__(run_id=run_id, conversation_id=conversation_id)
-        self._queue: asyncio.Queue[SinkEvent | None] = asyncio.Queue(maxsize=max_queue_size)
+        self._queue: asyncio.Queue[SinkEvent | None] = asyncio.Queue()
+        self._delta_limit = max_queue_size
+        self._event_limit = max_queue_size + reserve
+        # A message that lost one delta loses the rest, so its live text never has a gap.
+        self._truncated_message_ids: set[str] = set()
         self._closed = False
         self._detached = False
 
@@ -136,20 +170,35 @@ class StreamSink(SequencedSink):
     ) -> None:
         if self._closed or self._detached:
             return
-        try:
-            self._queue.put_nowait(self._event(payload))
-        except asyncio.QueueFull:
-            self.detach()
+        if isinstance(payload, MessageDeltaEvent):
+            if payload.message_id in self._truncated_message_ids:
+                return
+            if self._queue.qsize() >= self._delta_limit:
+                self._truncated_message_ids.add(payload.message_id)
+                return
+        elif self._queue.qsize() >= self._event_limit:
+            self._end_with_overflow_error()
+            return
+        self._queue.put_nowait(self._event(payload))
+
+    def _end_with_overflow_error(self) -> None:
+        self._queue.put_nowait(
+            self._event(
+                ErrorEvent(
+                    code=STREAM_OVERFLOW_ERROR_CODE,
+                    message="The live view fell behind. Refresh the conversation to see the agent's progress.",
+                )
+            )
+        )
+        self._queue.put_nowait(None)
+        self._closed = True
 
     async def close(self) -> None:
         if self._closed:
             return
         self._closed = True
         if not self._detached:
-            try:
-                self._queue.put_nowait(None)
-            except asyncio.QueueFull:
-                self.detach()
+            self._queue.put_nowait(None)
 
     def detach(self) -> None:
         """Stop queueing events after the live HTTP client has gone away."""

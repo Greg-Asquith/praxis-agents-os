@@ -25,6 +25,7 @@ from pydantic_ai.messages import (
     ModelResponse,
     PartDeltaEvent,
     PartStartEvent,
+    TextPart,
     ThinkingPart,
     ThinkingPartDelta,
     ToolCallPart,
@@ -196,6 +197,25 @@ async def test_event_translation_emits_message_and_tool_events() -> None:
     assert EVENT_MESSAGE_DELTA in event_names
     assert EVENT_MESSAGE_END in event_names
     assert [event.data["seq"] for event in sink.events] == list(range(1, len(sink.events) + 1))
+
+
+async def test_event_translation_ends_an_open_message_replaced_at_its_index() -> None:
+    sink = CollectingSink(run_id=uuid4(), conversation_id=uuid4())
+    state = EventTranslationState()
+
+    for event in (
+        PartStartEvent(index=0, part=TextPart(content="first")),
+        PartStartEvent(index=0, part=TextPart(content="second")),
+    ):
+        await emit_agent_stream_event(sink, event, run_id="run", state=state)
+
+    assert [(event.event, event.data["message_id"]) for event in sink.events] == [
+        ("message.start", "run:assistant:1"),
+        ("message.delta", "run:assistant:1"),
+        ("message.end", "run:assistant:1"),
+        ("message.start", "run:assistant:2"),
+        ("message.delta", "run:assistant:2"),
+    ]
 
 
 async def test_event_translation_emits_thinking_from_part_start_and_delta() -> None:

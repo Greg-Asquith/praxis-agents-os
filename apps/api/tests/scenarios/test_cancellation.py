@@ -705,3 +705,36 @@ async def test_runtime_hooks_process_history_and_check_permission_before_effects
         "history",
         "model",
     ]
+
+
+async def test_cancel_mid_message_ends_the_message_before_one_done(committed_db_session_factory):
+    from pydantic_ai.models.function import FunctionModel
+
+    context = await build_scenario_agent(committed_db_session_factory)
+    sink = CollectingSink(run_id=context.run_id, conversation_id=context.conversation_id)
+    barrier = ScenarioBarrier()
+
+    async def stream(messages, info):
+        yield "Partial "
+        await barrier.pause()
+        yield "never sent"
+
+    async with barrier.running(
+        run_scenario(
+            committed_db_session_factory,
+            context,
+            model=FunctionModel(stream_function=stream),
+            sink=sink,
+        )
+    ) as task:
+        await asyncio.wait_for(barrier.reached.wait(), timeout=30)
+        request_agent_run_task_cancel(task, run_id=context.run_id)
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    names = [event.event for event in sink.events]
+    [start] = [event for event in sink.events if event.event == "message.start"]
+    assert names[-3:] == ["message.end", "run.status", "done"]
+    assert sink.events[-3].data["message_id"] == start.data["message_id"]
+    assert names.count("message.end") == 1
+    assert names.count("done") == 1

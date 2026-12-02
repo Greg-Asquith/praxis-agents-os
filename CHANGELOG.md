@@ -851,6 +851,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- Stopping an agent while it's writing a reply no longer leaves the reply
+  looking unfinished. A slow connection no longer loses the end of a run:
+  the live reply may show less text, but tool steps, approvals, and the final
+  status still arrive, and if the connection falls too far behind the
+  conversation says to refresh instead of stalling.
 - When an agent's script fails, the agent now learns which tool calls the
   script already made, including any change that went through, so its next
   attempt doesn't make the same change twice. The failed script's steps also

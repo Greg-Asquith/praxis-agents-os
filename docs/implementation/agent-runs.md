@@ -111,8 +111,11 @@ model continuation. Each tool gets three retries (`TOOL_RETRIES` in
 run out, the run fails with `tool_retries_exhausted` and tells the user to try
 again or say what to change. `RunTaskRegistry` bounds admitted turns per API
 process and emits a transient `queued` stream status while a turn waits;
-this value is not a persisted run lifecycle status. Stream sinks use a
-bounded queue and detach slow consumers when that queue fills. Define stream
+this value is not a persisted run lifecycle status. When a slow reader
+fills a stream sink's queue, the sink drops text deltas and keeps every other
+event; past its reserve it ends the stream with a `stream_overflowed` error
+(see [slow readers](../architecture/agent-turn-streaming.md#slow-readers)).
+`InvocationSink` ends open messages before final events. Define stream
 event names and payloads in `runtime/stream_protocol.py`, construct those
 models at production emit sites, and run `make stream-protocol-export` after
 any contract change. `make stream-protocol-check` verifies the checked-in

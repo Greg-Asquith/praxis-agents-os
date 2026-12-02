@@ -71,6 +71,15 @@ This composes with the `execute_run` contract:
   the worker rolls back any residual state and logs.
 - **One terminal pair** per invocation: `InvocationSink` drops every event after
   the first `done`, so a late cancel or failure can't send a second one.
+- **Every message ends.** Before `run.status`, `error`, or `done`,
+  `InvocationSink` sends `message.end` for each message still open, so a
+  cancel or failure mid-message doesn't leave it streaming. It drops a
+  `message.end` for a message that isn't open. When the model starts a new
+  part at the index of an open message, the translator ends the old message
+  first.
+- **One allowed exception:** `conversation.updated`, carrying the generated
+  title of a new conversation, may follow `done`. The first turn's stream
+  stays open briefly after `done` to carry it. No other event follows `done`.
 
 ### Background task registry
 
@@ -133,6 +142,17 @@ deliberately.
 - `StreamSink.emit` is **non-blocking** for the producer. A blocked producer
   can let a disconnected client stall a turn that must complete, so backpressure is
   deliberately not applied here.
+
+## Slow readers
+
+A client that reads slower than the agent writes fills the sink's queue.
+Past 5,000 queued events, `StreamSink` drops `message.delta` events and still
+queues every other event, so `tool.*`, `run.status`, `error`, and `done`
+arrive. Once a message loses a delta it loses the rest, so its live text is
+a shorter prefix, never text with a gap. The saved transcript has the full
+text. Past a further 500 events, the sink queues an `error` with code
+`stream_overflowed` and ends the stream. The client then recovers from the
+saved transcript, as it does after any stream error.
 
 ## Crash and restart durability
 

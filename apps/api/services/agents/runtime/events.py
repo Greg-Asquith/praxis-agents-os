@@ -91,6 +91,11 @@ async def emit_agent_stream_event(
     state: EventTranslationState,
 ) -> None:
     """Translate one Pydantic AI stream event into the Praxis runtime event contract."""
+    if isinstance(event, PartStartEvent):
+        replaced_message_id = state.end_message(event.index)
+        if replaced_message_id is not None:
+            await sink.emit(MessageEndEvent(message_id=replaced_message_id))
+
     if isinstance(event, PartStartEvent) and isinstance(event.part, (TextPart, ThinkingPart)):
         channel: MessageChannel = "thinking" if isinstance(event.part, ThinkingPart) else "text"
         message_id = state.start_message(event.index, run_id, channel)
