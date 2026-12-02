@@ -6,7 +6,6 @@ import asyncio
 import importlib
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -619,12 +618,12 @@ async def test_execute_run_commits_failed_status_before_reraising(
     assert sink.events[-1].data["status"] == RUN_STATUS_FAILED
 
 
-async def test_worker_renews_lease_during_turn_longer_than_original_ttl(
+async def test_worker_renews_lease_while_turn_is_running(
     committed_db_session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Leave room for a cold database connect on slow CI runners.
-    monkeypatch.setattr(settings, "AGENT_RUN_LEASE_TTL_SECONDS", 1.0)
+    # A long lease means a slow heartbeat under load can't lose it before the first renewal.
+    monkeypatch.setattr(settings, "AGENT_RUN_LEASE_TTL_SECONDS", 30)
     monkeypatch.setattr(settings, "AGENT_RUN_HEARTBEAT_INTERVAL_SECONDS", 0.1)
 
     runtime_context = await _create_committed_runtime_context(committed_db_session_factory)
@@ -655,14 +654,23 @@ async def test_worker_renews_lease_during_turn_longer_than_original_ttl(
 
     try:
         await asyncio.wait_for(stream_entered.wait(), timeout=30)
-        await asyncio.sleep(1.2)
-
         async with committed_db_session_factory() as db:
-            run = await db.get(AgentRun, runtime_context.run_id)
-            assert run is not None
-            assert run.status == "running"
-            assert run.lease_expires_at is not None
-            assert run.lease_expires_at > datetime.now(UTC)
+            first_lease = await db.scalar(
+                select(AgentRun.lease_expires_at).where(AgentRun.id == runtime_context.run_id)
+            )
+        assert first_lease is not None
+
+        async def renewed_run() -> AgentRun:
+            while True:
+                async with committed_db_session_factory() as db:
+                    run = await db.get(AgentRun, runtime_context.run_id)
+                    assert run is not None and run.lease_expires_at is not None
+                    if run.lease_expires_at > first_lease:
+                        return run
+                await asyncio.sleep(0.05)
+
+        renewed = await asyncio.wait_for(renewed_run(), timeout=30)
+        assert renewed.status == "running"
 
         release_stream.set()
         await asyncio.wait_for(task, timeout=30)

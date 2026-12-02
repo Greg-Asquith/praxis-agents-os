@@ -344,13 +344,13 @@ async def test_cumulative_sql_timeout_queues_history_in_fresh_settlement_session
 
     async def slow_sql_write(db, **kwargs):
         writing_sessions.append(db)
-        await db.execute(text("SELECT pg_sleep(0.8)"))
-        try:
-            await db.execute(text("SELECT pg_sleep(1.0)"))
-        except asyncio.CancelledError:
-            cancelled_queries.append(True)
-            raise
-        return await persist(db, **kwargs)
+        # Each statement is far under the statement timeout, so only the cumulative deadline ends the loop.
+        while True:
+            try:
+                await db.execute(text("SELECT pg_sleep(0.1)"))
+            except asyncio.CancelledError:
+                cancelled_queries.append(True)
+                raise
 
     async def queued_history(db, **kwargs):
         queue_sessions.append(db)
