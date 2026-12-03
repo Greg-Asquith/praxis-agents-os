@@ -895,9 +895,17 @@ sent with `IntegrationCredentialUnavailableError`, whose message carries no
 token text. The API and the worker both refresh tokens, so the Entra
 application must trust both service accounts.
 
-The `--federate` option of the registration script and the Google Cloud
-deployment settings for this mode are pending. Until they exist, deployments
-use `client_secret`.
+`deploy/entra/register-apps.sh --federate` adds two federated credentials to
+each application, `praxis-api` and `praxis-worker`, with the issuer
+`https://accounts.google.com`, the audience `api://AzureADTokenExchange`, and
+each service account's unique numeric ID as the subject. Entra matches all
+three case-sensitively. A service account that is deleted and created again
+has a different unique ID, so it needs the command run again.
+
+The Google Cloud deploy script passes each `<PREFIX>_OAUTH_CREDENTIAL` to the
+API and the worker. It rejects a value other than the two modes, and
+`gcp_federated` beside a `<PREFIX>_OAUTH_CLIENT_SECRET` secret binding. A run
+against a real tenant from Cloud Run is pending.
 
 ## Operator setup
 

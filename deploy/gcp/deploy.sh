@@ -273,6 +273,17 @@ require_integer_range PAGESPEED_BATCH_DEADLINE_SECONDS 1 270
 require_integer_range PAGESPEED_RUN_BUDGET 1 2000
 # Must stay below the API's 12 MiB snapshot cap, which carries the session.
 require_integer_range AGENT_CODE_MODE_SESSION_MAX_BYTES 1 12582911
+# The API refuses to start with a federated credential and a client secret for one application.
+for microsoft_prefix in OUTLOOK_MAIL OUTLOOK_CALENDAR SHAREPOINT; do
+  microsoft_credential_variable="${microsoft_prefix}_OAUTH_CREDENTIAL"
+  microsoft_credential=${!microsoft_credential_variable:-client_secret}
+  [[ "$microsoft_credential" == "client_secret" || "$microsoft_credential" == "gcp_federated" ]] \
+    || die "$microsoft_credential_variable must be client_secret or gcp_federated"
+  if [[ "$microsoft_credential" == "gcp_federated" ]]; then
+    [[ ",$RUNTIME_SECRET_BINDINGS," != *",${microsoft_prefix}_OAUTH_CLIENT_SECRET="* ]] \
+      || die "$microsoft_credential_variable=gcp_federated requires removing ${microsoft_prefix}_OAUTH_CLIENT_SECRET from RUNTIME_SECRET_BINDINGS"
+  fi
+done
 [[ "$PAGESPEED_ENABLED" == "true" || "$PAGESPEED_ENABLED" == "false" ]] \
   || die "PAGESPEED_ENABLED must be true or false"
 if [[ "$PAGESPEED_ENABLED" == "true" ]]; then

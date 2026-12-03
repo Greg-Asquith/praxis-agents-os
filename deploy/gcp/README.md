@@ -83,11 +83,22 @@ REGION=europe-west4              # = GCP_REGION
       IDs and service-specific tenant overrides can also use secret bindings.
       Bound settings need no raw value in the deployment environment file;
       the API and worker receive one Secret Manager reference for each setting.
-      Unset service tenant overrides use the shared tenant at runtime. Add each
-      enabled service's client secret using these bindings as needed:
+      Unset service tenant overrides use the shared tenant at runtime.
+
+      We recommend a federated credential (no client secret) for each enabled
+      service. Set `OUTLOOK_MAIL_OAUTH_CREDENTIAL`,
+      `OUTLOOK_CALENDAR_OAUTH_CREDENTIAL`, or `SHAREPOINT_OAUTH_CREDENTIAL` to
+      `gcp_federated` and add no client-secret binding for that service. Its
+      Entra application trusts `API_SERVICE_ACCOUNT` and
+      `WORKER_SERVICE_ACCOUNT`, so there is no secret to store or rotate. The
+      deploy script rejects `gcp_federated` beside a client-secret binding for
+      the same service.
+
+      For a service that uses a client secret, keep the default
+      `client_secret` and add its binding:
       `OUTLOOK_MAIL_OAUTH_CLIENT_SECRET=praxis-outlook-mail-oauth-client-secret`,
       `OUTLOOK_CALENDAR_OAUTH_CLIENT_SECRET=praxis-outlook-calendar-oauth-client-secret`,
-      and
+      or
       `SHAREPOINT_OAUTH_CLIENT_SECRET=praxis-sharepoint-oauth-client-secret`.
       For deployments that use raw Microsoft Graph settings, the environment
       file still accepts them. A secret binding takes precedence over a raw
@@ -407,20 +418,38 @@ where they're served from:
       URI in the public integration settings on `api.notion.com`.
 
       For Outlook Mail, Outlook Calendar, or SharePoint, register the selected
-      Microsoft Entra applications with the repository helper:
+      Microsoft Entra applications with the repository helper. First print the
+      unique numeric ID of the API and worker service accounts, using the
+      `API_SERVICE_ACCOUNT` and `WORKER_SERVICE_ACCOUNT` addresses from the
+      environment file:
+
+```bash
+gcloud iam service-accounts describe praxis-api@$PROJECT.iam.gserviceaccount.com --project=$PROJECT --format='value(uniqueId)'
+gcloud iam service-accounts describe praxis-worker@$PROJECT.iam.gserviceaccount.com --project=$PROJECT --format='value(uniqueId)'
+```
+
+      Then register the applications with a federated credential for each
+      service account:
 
 ```bash
 deploy/entra/register-apps.sh \
   --redirect-uri https://api.DOMAIN/integrations/oauth/callback \
   --outlook-mail \
   --outlook-calendar \
-  --sharepoint
+  --sharepoint \
+  --federate API_SERVICE_ACCOUNT_ID WORKER_SERVICE_ACCOUNT_ID
 ```
 
       Use the exact `INTEGRATIONS_OAUTH_REDIRECT_URI` value for
-      `--redirect-uri`. See
+      `--redirect-uri`. Replace `API_SERVICE_ACCOUNT_ID` and
+      `WORKER_SERVICE_ACCOUNT_ID` with the two printed IDs. Copy the printed
+      `*_OAUTH_CLIENT_ID` and `*_OAUTH_CREDENTIAL` lines into the deployment
+      environment file, then deploy again. A service account that is deleted
+      and created again gets a different unique ID, so run the command again
+      with the new ID. See
       [Register Microsoft Entra applications](../../docs/guides/microsoft-entra-app-registration.md)
-      for multi-tenant registration and the manual alternative.
+      for client secrets, multi-tenant registration, and the manual
+      alternative.
 
 - [ ] If Gmail is enabled, add its scopes to the Google OAuth consent
       screen's data access list: `gmail.readonly`, `gmail.send`, and

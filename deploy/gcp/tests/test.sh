@@ -220,6 +220,7 @@ for manifest in \
   grep -A1 'name: MICROSOFT_GRAPH_REQUESTS_PER_SECOND' "$manifest" | grep -q 'value: "4.0"'
   grep -A1 'name: OUTLOOK_MAIL_OAUTH_CLIENT_ID' "$manifest" | grep -q 'value: ""'
   grep -A1 'name: OUTLOOK_MAIL_OAUTH_TENANT' "$manifest" | grep -q 'value: ""'
+  grep -A1 'name: OUTLOOK_MAIL_OAUTH_CREDENTIAL' "$manifest" | grep -q 'value: "client_secret"'
   grep -A1 'name: OUTLOOK_CALENDAR_OAUTH_CLIENT_ID' "$manifest" | grep -q 'value: ""'
   grep -A1 'name: OUTLOOK_CALENDAR_OAUTH_TENANT' "$manifest" | grep -q 'value: ""'
   grep -A1 'name: OUTLOOK_CALENDAR_MAX_RANGE_DAYS' "$manifest" | grep -q 'value: "62"'
@@ -237,6 +238,7 @@ OUTLOOK_CALENDAR_OAUTH_TENANT=calendar.example.com
 OUTLOOK_CALENDAR_MAX_RANGE_DAYS=31
 SHAREPOINT_OAUTH_TENANT=sharepoint.example.com
 SHAREPOINT_DISCOVERY_MAX_SITES=75
+SHAREPOINT_OAUTH_CREDENTIAL=gcp_federated
 ENV
 "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/microsoft-overrides-render" \
   "$TEST_TMP/microsoft-overrides.env" abcdef0123456789
@@ -250,7 +252,19 @@ for manifest in \
   grep -A1 'name: OUTLOOK_CALENDAR_MAX_RANGE_DAYS' "$manifest" | grep -q 'value: "31"'
   grep -A1 'name: SHAREPOINT_OAUTH_TENANT' "$manifest" | grep -q 'value: "sharepoint.example.com"'
   grep -A1 'name: SHAREPOINT_DISCOVERY_MAX_SITES' "$manifest" | grep -q 'value: "75"'
+  grep -A1 'name: SHAREPOINT_OAUTH_CREDENTIAL' "$manifest" | grep -q 'value: "gcp_federated"'
 done
+
+# A federated credential and a client-secret binding for one application stop the API at startup.
+sed 's/^\(RUNTIME_SECRET_BINDINGS=.*\)$/\1,SHAREPOINT_OAUTH_CLIENT_SECRET=praxis-sharepoint-oauth-client-secret/' \
+  "$TEST_TMP/microsoft-overrides.env" > "$TEST_TMP/federated-with-secret.env"
+if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/federated-with-secret-render" \
+  "$TEST_TMP/federated-with-secret.env" abcdef0123456789 \
+  >"$TEST_TMP/federated-with-secret.out" 2>&1; then
+  echo "render unexpectedly accepted a federated credential beside a client-secret binding" >&2
+  exit 1
+fi
+grep -q 'requires removing SHAREPOINT_OAUTH_CLIENT_SECRET' "$TEST_TMP/federated-with-secret.out"
 
 grep -Fq 'OUTLOOK_MAIL_OAUTH_CLIENT_SECRET' "$GCP_DIR/README.md"
 grep -Fq 'OUTLOOK_CALENDAR_OAUTH_CLIENT_SECRET' "$GCP_DIR/README.md"

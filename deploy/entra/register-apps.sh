@@ -4,9 +4,14 @@
 set -euo pipefail
 
 GRAPH_APP_ID="00000003-0000-0000-c000-000000000000"
+GOOGLE_ISSUER="https://accounts.google.com"
+TOKEN_EXCHANGE_AUDIENCE="api://AzureADTokenExchange"
 REDIRECT_URI=""
 MULTI_TENANT=false
 SECRET_MONTHS=12
+FEDERATE=false
+API_SERVICE_ACCOUNT_ID=""
+WORKER_SERVICE_ACCOUNT_ID=""
 SELECTED_PROVIDERS=()
 
 usage() {
@@ -21,6 +26,9 @@ Providers:
 Options:
   --multi-tenant       Accept accounts from any Microsoft Entra organization.
   --secret-months N    Set a new secret lifetime when no active secret exists (default: 12; maximum: 24).
+  --federate API_SERVICE_ACCOUNT_ID WORKER_SERVICE_ACCOUNT_ID
+                       Trust the two Google Cloud service accounts, named by unique numeric ID,
+                       and create no client secret.
   --help               Show this help.
 EOF
 }
@@ -69,6 +77,13 @@ while (($#)); do
       SECRET_MONTHS="$2"
       shift 2
       ;;
+    --federate)
+      (($# >= 3)) || fail "--federate requires the API and worker service account unique IDs"
+      FEDERATE=true
+      API_SERVICE_ACCOUNT_ID="$2"
+      WORKER_SERVICE_ACCOUNT_ID="$3"
+      shift 3
+      ;;
     --help|-h)
       usage
       exit 0
@@ -83,6 +98,15 @@ done
 ((${#SELECTED_PROVIDERS[@]} > 0)) || fail "select at least one provider"
 [[ "$SECRET_MONTHS" =~ ^[0-9]+$ ]] || fail "--secret-months must be an integer"
 ((SECRET_MONTHS >= 1 && SECRET_MONTHS <= 24)) || fail "--secret-months must be between 1 and 24"
+if [[ "$FEDERATE" == true ]]; then
+  # Entra matches the subject against the unique ID in Google's token, never the email address.
+  for service_account_id in "$API_SERVICE_ACCOUNT_ID" "$WORKER_SERVICE_ACCOUNT_ID"; do
+    [[ "$service_account_id" =~ ^[0-9]+$ ]] || \
+      fail "--federate takes each service account's unique numeric ID (gcloud iam service-accounts describe EMAIL --format='value(uniqueId)')"
+  done
+  [[ "$API_SERVICE_ACCOUNT_ID" != "$WORKER_SERVICE_ACCOUNT_ID" ]] || \
+    fail "--federate requires two different service accounts"
+fi
 
 require_command az
 require_command python3
@@ -164,6 +188,39 @@ grant_is_current() {
   done < <(provider_scopes "$provider")
 }
 
+ensure_federated_credential() {
+  local app_id="$1"
+  local display_name="$2"
+  local name="$3"
+  local subject="$4"
+  local parameters
+  local state
+  parameters="$(python3 -c 'import json, sys; print(json.dumps({"issuer": sys.argv[1], "subject": sys.argv[2], "audiences": [sys.argv[3]], "description": "Praxis Agents on Google Cloud"}, separators=(",", ":")))' \
+    "$GOOGLE_ISSUER" "$subject" "$TOKEN_EXCHANGE_AUDIENCE")"
+  state="$(python3 -c 'import json, sys; expected = json.loads(sys.argv[2]); found = [item for item in json.loads(sys.argv[1]) if item.get("name") == sys.argv[3]]; print("missing" if not found else "current" if all(found[0].get(key) == expected[key] for key in ("issuer", "subject", "audiences")) else "changed")' \
+    "$(az ad app federated-credential list --id "$app_id" --output json)" "$parameters" "$name")"
+  case "$state" in
+    missing)
+      confirm "Add the federated credential $name to $display_name, trusting Google service account $subject."
+      az ad app federated-credential create \
+        --id "$app_id" \
+        --parameters "$(python3 -c 'import json, sys; print(json.dumps({"name": sys.argv[2], **json.loads(sys.argv[1])}, separators=(",", ":")))' "$parameters" "$name")" \
+        --only-show-errors >/dev/null
+      ;;
+    changed)
+      confirm "Update the federated credential $name on $display_name to trust Google service account $subject."
+      az ad app federated-credential update \
+        --id "$app_id" \
+        --federated-credential-id "$name" \
+        --parameters "$parameters" \
+        --only-show-errors >/dev/null
+      ;;
+    *)
+      printf 'No federated credential changes: %s (%s)\n' "$display_name" "$name"
+      ;;
+  esac
+}
+
 for provider in "${SELECTED_PROVIDERS[@]}"; do
   service_name="$(provider_display_name "$provider")"
   prefix="$(provider_prefix "$provider")"
@@ -208,7 +265,10 @@ for provider in "${SELECTED_PROVIDERS[@]}"; do
   credentials="$(az ad app credential list --id "$app_id" --output json)"
   active_secrets="$(python3 -c 'import datetime, json, sys; now = datetime.datetime.now(datetime.UTC); parse = lambda value: datetime.datetime.fromisoformat(value.replace("Z", "+00:00")); print(sum(parse(item["endDateTime"]) > now for item in json.loads(sys.argv[1]) if item.get("endDateTime")))' "$credentials")"
   client_secret=""
-  if [[ "$active_secrets" == "0" ]]; then
+  if [[ "$FEDERATE" == true ]]; then
+    ensure_federated_credential "$app_id" "$display_name" praxis-api "$API_SERVICE_ACCOUNT_ID"
+    ensure_federated_credential "$app_id" "$display_name" praxis-worker "$WORKER_SERVICE_ACCOUNT_ID"
+  elif [[ "$active_secrets" == "0" ]]; then
     confirm "Create a client secret for $display_name that expires in $SECRET_MONTHS months."
     end_date="$(python3 -c 'import calendar, datetime, sys; now = datetime.datetime.now(datetime.UTC); months = int(sys.argv[1]); year, month = divmod(now.month - 1 + months, 12); target_year = now.year + year; target_month = month + 1; day = min(now.day, calendar.monthrange(target_year, target_month)[1]); print(now.replace(year=target_year, month=target_month, day=day, microsecond=0).isoformat())' "$SECRET_MONTHS")"
     client_secret="$(az ad app credential reset \
@@ -222,7 +282,13 @@ for provider in "${SELECTED_PROVIDERS[@]}"; do
   fi
 
   printf '\n# %s\n%s_OAUTH_CLIENT_ID=%s\n' "$service_name" "$prefix" "$app_id"
-  if [[ -n "$client_secret" ]]; then
+  if [[ "$FEDERATE" == true ]]; then
+    printf '%s_OAUTH_CREDENTIAL=gcp_federated\n' "$prefix"
+    printf '# Leave %s_OAUTH_CLIENT_SECRET unset and remove its secret binding.\n' "$prefix"
+    if [[ "$active_secrets" != "0" ]]; then
+      printf '# This application still has an active client secret. Delete it in Entra once connections work.\n'
+    fi
+  elif [[ -n "$client_secret" ]]; then
     printf '%s_OAUTH_CLIENT_SECRET=%s\n' "$prefix" "$client_secret"
   else
     printf '# Keep the existing %s_OAUTH_CLIENT_SECRET value.\n' "$prefix"

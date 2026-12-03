@@ -251,9 +251,10 @@ Google ID token for the service account the process runs as, with the
 audience `api://AzureADTokenExchange`, which the Entra application trusts
 through a federated credential. `core/cloud_identity/gcp_metadata.py`
 fetches the token and is provider-neutral; the isolated service clients use
-the same helper. The registration script option that adds the federated
-credentials and the Google Cloud deployment settings are pending, so
-deployments use `client_secret`.
+the same helper. On Google Cloud this mode is the recommended setup:
+`deploy/entra/register-apps.sh --federate` adds one federated credential for
+the API service account and one for the worker's, and the deploy script
+passes the setting to both processes. Local development uses `client_secret`.
 
 A mail provider's `mail_merge` definition opens a sender for one personal
 connection and names the scopes a merge needs. The sender creates a draft,
