@@ -164,7 +164,12 @@ With both settings on, agents list a person's Teams meetings, read a
 meeting's transcript, and find text in it. Until the first setting is on,
 those tools report which setting to change. Teams can keep refusing transcript
 requests for a while after the setting is turned on, so try again later before
-checking anything else. Attendance is pending.
+checking anything else.
+
+Attendance needs neither setting. Agents say who attended a meeting from the
+attendance report Teams makes when the meeting ends. Teams makes one only when
+attendance reports are turned on for the meeting, and usually shares it only
+with the organiser or a co-organiser.
 
 ## Optional: restrict who can connect
 

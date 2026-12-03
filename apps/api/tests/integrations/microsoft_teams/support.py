@@ -60,6 +60,20 @@ def transcript(transcript_id, created):
     return {"id": transcript_id, "createdDateTime": f"{created}.1234567Z"}
 
 
+def report(report_id, started):
+    return {"id": report_id, "meetingStartDateTime": f"{started}.945Z"}
+
+
+def attendee(name, email, seconds, *, role="Attendee", joined=None, left=None, user_id=None):
+    return {
+        "emailAddress": email,
+        "totalAttendanceInSeconds": seconds,
+        "role": role,
+        "identity": {"id": user_id, "displayName": name},
+        "attendanceIntervals": [{"joinDateTime": joined, "leaveDateTime": left}],
+    }
+
+
 def content_response(request, data=VTT):
     return httpx2.Response(200, content=data, headers={"Content-Type": request.headers["Accept"]})
 
@@ -71,8 +85,17 @@ def graph_error(inner_code):
 
 
 @asynccontextmanager
-async def graph(*, transcripts=(), content=content_response, event=None, requests=None):
-    """Yields a Graph client whose transport serves one meeting and its transcripts."""
+async def graph(
+    *,
+    transcripts=(),
+    content=content_response,
+    event=None,
+    requests=None,
+    reports=(),
+    records=None,
+):
+    """Yields a Graph client whose transport serves one meeting, its transcripts, and its
+    attendance reports. `records` maps a report ID to its records, or is one response."""
 
     def handler(request):
         if requests is not None:
@@ -82,6 +105,12 @@ async def graph(*, transcripts=(), content=content_response, event=None, request
             return content(request)
         if path.endswith("/transcripts"):
             return httpx2.Response(200, json={"value": list(transcripts)})
+        if path.endswith("/attendanceRecords"):
+            if isinstance(records, httpx2.Response):
+                return records
+            return httpx2.Response(200, json={"value": (records or {})[path.split("/")[-2]]})
+        if path.endswith("/attendanceReports"):
+            return httpx2.Response(200, json={"value": list(reports)})
         if path.endswith("/me/onlineMeetings"):
             return httpx2.Response(200, json={"value": [{"id": "meeting-1"}]})
         return httpx2.Response(200, json=event or graph_event())

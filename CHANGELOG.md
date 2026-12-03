@@ -19,8 +19,10 @@ minor release. Patch releases contain backward-compatible fixes only.
   with the tools it already has. A recurring meeting is read one occurrence
   at a time. Only meetings that were transcribed in Teams have a transcript,
   and your Microsoft 365 administrator must first let apps read transcripts;
-  until then the agent says which setting to change. Attendance is pending.
-  The tools follow Microsoft's published contracts and have not run against a
+  until then the agent says which setting to change. The agent can also say
+  who attended a meeting and for how long, from the attendance report Teams
+  makes when the meeting ends; Teams usually shares that report only with the
+  meeting's organiser or a co-organiser. The tools follow Microsoft's published contracts and have not run against a
   real tenant.
 - Save a default context for a workspace. In **Workspace Settings**, on the
   **Default Context** tab, owners and admins choose the accounts and Context

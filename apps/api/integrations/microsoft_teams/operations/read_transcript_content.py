@@ -15,7 +15,7 @@ from services.integrations.microsoft_graph import MicrosoftGraphClient
 
 from .list_transcripts import list_transcripts
 from .resolve_online_meeting import resolve_online_meeting
-from .utils import NO_TRANSCRIPT_DETAIL, meeting_path, teams_error, untrusted
+from .utils import NO_TRANSCRIPT_DETAIL, instant_text, meeting_path, teams_error, untrusted
 from .vtt import TranscriptLine, parse_transcript
 
 MAX_TRANSCRIPT_BYTES = 5 * 1024 * 1024
@@ -44,9 +44,9 @@ class MeetingTranscript:
         found = bool(self.sessions)
         return {
             "subject": untrusted("teams_meeting", event_id, self.subject),
-            "start": f"{self.start:%Y-%m-%dT%H:%M:%S}Z",
-            "end": f"{self.end:%Y-%m-%dT%H:%M:%S}Z",
-            "sessions": [f"{started:%Y-%m-%dT%H:%M:%S}Z" for started in self.sessions],
+            "start": instant_text(self.start),
+            "end": instant_text(self.end),
+            "sessions": [instant_text(started) for started in self.sessions],
             "speaker_names": self.speaker_names,
             "outcome": "transcript" if found else "no_transcript",
             "detail": None if found else NO_TRANSCRIPT_DETAIL,

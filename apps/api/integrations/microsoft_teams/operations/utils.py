@@ -3,6 +3,7 @@
 """Bounds, paths, and provenance for Microsoft Teams provider content."""
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any, Literal
 from urllib.parse import quote, urlsplit
 
@@ -18,7 +19,7 @@ NO_TRANSCRIPT_DETAIL = (
     "have one, and it can take a few minutes to appear after the meeting ends."
 )
 
-type SourceKind = Literal["teams_meeting", "teams_transcript"]
+type SourceKind = Literal["teams_attendance", "teams_meeting", "teams_transcript"]
 
 
 def text(value: object, limit: int = 500) -> str:
@@ -67,6 +68,18 @@ def teams_join_url(event: Mapping[str, Any]) -> str:
         return ""
     # Invitations from other tenants often report an unknown provider, so the link decides.
     return url if parts.scheme == "https" and parts.hostname == "teams.microsoft.com" else ""
+
+
+def utc_instant(value: object) -> datetime | None:
+    # Graph sends UTC with up to seven fractional digits, which `fromisoformat` rejects.
+    try:
+        return datetime.fromisoformat(value[:19]) if isinstance(value, str) else None
+    except ValueError:
+        return None
+
+
+def instant_text(value: datetime) -> str:
+    return f"{value:%Y-%m-%dT%H:%M:%S}Z"
 
 
 def local_time(value: object) -> str | None:

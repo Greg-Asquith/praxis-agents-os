@@ -13,6 +13,8 @@ from ..references import TeamsMeetingReference
 
 type UntrustedText = str | UntrustedNode
 type TranscriptOutcome = Literal["transcript", "no_transcript"]
+type AttendanceOutcome = Literal["attendance", "no_attendance"]
+type ParticipantRole = Literal["organizer", "presenter", "attendee", "unknown"]
 
 
 class _StrictModel(BaseModel):
@@ -75,6 +77,27 @@ class TranscriptFindData(_TranscriptData):
     has_more: bool
 
 
+class Participant(_StrictModel):
+    name: UntrustedText
+    email: UntrustedText
+    role: ParticipantRole
+    total_seconds: int = Field(ge=0)
+    first_join: str | None
+    last_leave: str | None
+
+
+class AttendanceData(_StrictModel):
+    subject: UntrustedText
+    start: str
+    end: str
+    sessions: list[str] = Field(max_length=5)
+    outcome: AttendanceOutcome
+    detail: str | None
+    participants: list[Participant] = Field(max_length=500)
+    count: int = Field(ge=0, le=500)
+    has_more: bool
+
+
 class MeetingsEntry(IntegrationFanOutEntry):
     data: MeetingsData | None = None
 
@@ -87,6 +110,10 @@ class TranscriptFindEntry(IntegrationFanOutEntry):
     data: TranscriptFindData | None = None
 
 
+class AttendanceEntry(IntegrationFanOutEntry):
+    data: AttendanceData | None = None
+
+
 class MeetingsOutput(IntegrationFanOutOutput):
     results: list[MeetingsEntry]
 
@@ -97,3 +124,7 @@ class TranscriptOutput(IntegrationFanOutOutput):
 
 class TranscriptFindOutput(IntegrationFanOutOutput):
     results: list[TranscriptFindEntry]
+
+
+class AttendanceOutput(IntegrationFanOutOutput):
+    results: list[AttendanceEntry]

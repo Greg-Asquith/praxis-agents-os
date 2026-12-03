@@ -756,9 +756,9 @@ engine-owned Microsoft Graph seam. Each provider has an isolated Entra
 application, settings, manifest, discovery implementation, and lazy web module.
 These foundation packages expose connections and resources. Microsoft Teams
 connects one read-only `teams_account` resource with delegated meeting,
-transcript, and attendance permissions. It contributes three automatic read
+transcript, and attendance permissions. It contributes four automatic read
 tools that list Teams meetings, read one occurrence's transcript in windows,
-and find text in it, with a `teams_meeting` resolver; attendance is pending.
+find text in it, and get who attended, with a `teams_meeting` resolver.
 Outlook Mail contributes six
 bounded read tools, a tool that saves an attachment to Files, scoped message
 and attachment resolvers, an `outlook_message` preview, and an

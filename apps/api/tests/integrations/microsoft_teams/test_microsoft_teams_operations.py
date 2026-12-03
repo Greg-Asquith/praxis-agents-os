@@ -1,6 +1,7 @@
 # apps/api/tests/integrations/microsoft_teams/test_microsoft_teams_operations.py
 
-"""Teams meeting listing, occurrence matching, transcript formats, bounds, and framing."""
+"""Teams meeting listing, occurrence matching, transcript formats, attendance, bounds, and
+framing."""
 
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -10,6 +11,7 @@ from pydantic import BaseModel
 
 from core.exceptions.integration import IntegrationPermissionError, IntegrationValidationError
 from integrations.microsoft_teams.operations import read_transcript_content as content_module
+from integrations.microsoft_teams.operations.attendance import read_attendance
 from integrations.microsoft_teams.operations.find_in_transcript import find_in_transcript
 from integrations.microsoft_teams.operations.list_meetings import list_meetings
 from integrations.microsoft_teams.operations.read_transcript_window import read_transcript_window
@@ -17,10 +19,12 @@ from services.agents.runtime.untrusted import UntrustedNode
 from services.integrations.microsoft_graph.time import parse_local_datetime
 from tests.integrations.microsoft_teams.support import (
     JOIN_URL,
+    attendee,
     content_response,
     graph,
     graph_error,
     graph_event,
+    report,
     transcript,
 )
 
@@ -226,3 +230,70 @@ async def test_hostile_transcript_content_is_only_returned_as_framed_nodes():
         assert not any(
             hostile in unframed for hostile in ("Ignore all", "operator", "attacker", "Example")
         )
+
+
+async def test_attendance_adds_up_a_person_across_only_the_occurrence_sessions():
+    requests = []
+    reports = (
+        report("last-week", "2026-11-09T09:00:00"),
+        report("rejoined", "2026-11-16T09:40:00"),
+        report("this-week", "2026-11-16T09:01:00"),
+    )
+    records = {
+        "this-week": [
+            attendee(
+                "Dana Example",
+                "dana@example.com",
+                600,
+                joined="2026-11-16T09:01:10.1234567Z",
+                left="2026-11-16T09:11:10Z",
+                user_id="dana",
+            ),
+            attendee("Kai Example", "kai@example.com", 1500, role="Organizer", user_id="kai"),
+        ],
+        "rejoined": [
+            attendee(
+                "Dana Example",
+                "dana@example.com",
+                1200,
+                role="Presenter",
+                joined="2026-11-16T09:40:00Z",
+                left="2026-11-16T10:00:00Z",
+                user_id="dana",
+            ),
+        ],
+    }
+    async with graph(reports=reports, records=records, requests=requests) as client:
+        result = await read_attendance(client, event_id="event-1")
+
+    assert result["outcome"] == "attendance"
+    assert result["sessions"] == ["2026-11-16T09:01:00Z", "2026-11-16T09:40:00Z"]
+    dana, kai = result["participants"]
+    assert (dana["name"].content, dana["role"], dana["total_seconds"]) == (
+        "Dana Example",
+        "presenter",
+        1800,
+    )
+    assert (dana["first_join"], dana["last_leave"]) == (
+        "2026-11-16T09:01:10Z",
+        "2026-11-16T10:00:00Z",
+    )
+    assert (kai["role"], kai["total_seconds"], kai["first_join"]) == ("organizer", 1500, None)
+    assert not any("/last-week/" in request.url.path for request in requests)
+
+
+async def test_a_meeting_without_an_attendance_report_is_an_answer_not_an_error():
+    async with graph(reports=(report("last-week", "2026-11-09T09:00:00"),)) as client:
+        result = await read_attendance(client, event_id="event-1")
+    assert (result["outcome"], result["count"]) == ("no_attendance", 0)
+    assert "attendance report" in result["detail"]
+
+
+async def test_refused_attendance_says_who_can_read_it():
+    async with graph(
+        reports=(report("this-week", "2026-11-16T09:01:00"),), records=graph_error("Forbidden")
+    ) as client:
+        with pytest.raises(IntegrationValidationError) as caught:
+            await read_attendance(client, event_id="event-1")
+    assert caught.value.error_code == "attendance_unavailable"
+    assert "organiser" in caught.value.user_message

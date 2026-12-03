@@ -48,7 +48,7 @@ A download rejected with 423 reports `protected` without retaining the response.
 The four Microsoft modules contribute isolated logos, catalogue descriptions,
 and shared administrator setup and removal guidance. Microsoft Teams adds one
 card to that guidance, about the two tenant settings transcripts need, and
-three read presenters described under
+four read presenters described under
 [Microsoft Teams meetings and transcripts](#microsoft-teams-meetings-and-transcripts).
 Outlook Mail contributes
 registered custom read-result presenters for success, error, and partial
@@ -904,7 +904,7 @@ still connects.
 `MICROSOFT_TEAMS_MAX_RANGE_DAYS` (default 31, range 1-366) bounds the meeting
 list window. A run against a real tenant is pending, so the tools follow
 Microsoft's published contracts. Whether an invited attendee, and not only the
-organiser, can read a meeting's transcript is unverified.
+organiser, can read a meeting's transcript or attendance is unverified.
 
 ## Microsoft Teams meetings and transcripts
 
@@ -922,12 +922,13 @@ Select a Teams account in Active Context to use these tools:
   query of 1-200 characters, and a limit of 1-25 (default 10). It searches the
   whole transcript case-insensitively and returns the matching turns with
   byte offsets that `microsoft_teams_read_transcript` accepts.
+- `microsoft_teams_get_attendance` takes the same reference and returns who
+  attended the occurrence and for how long, with up to 500 participants.
 
-All three are automatic reads that use the audited context runners and work in
+All four are automatic reads that use the audited context runners and work in
 Code Mode. The list fans out across the selected accounts. A meeting reference
 carries the account ID and the calendar event's immutable ID, and it must
-match exactly one selected account before credentials are read. Attendance is
-pending.
+match exactly one selected account before credentials are read.
 
 ### Meeting list
 
@@ -947,7 +948,7 @@ whether a meeting was transcribed.
 Meetings are addressed by calendar occurrence. A transcript tool never accepts
 a join link or an online meeting ID from the model:
 
-1. `resolve_online_meeting` reads the event with UTC times and takes the join
+1. `resolve_online_meeting`, which the attendance tool shares, reads the event with UTC times and takes the join
    link from it. A missing event reports `meeting_unavailable`, an event
    without a Teams link reports `not_teams_meeting`, and a series master
    reports `series_not_supported`.
@@ -1009,6 +1010,40 @@ each unambiguous selected account, latest first, matched by subject, with up
 to 25 choices. It resolves a known reference by reading its event, and skips
 an account that isn't selected before credentials.
 
+### Attendance
+
+`operations/attendance.py` resolves the occurrence as a transcript read does,
+then reads the meeting's attendance reports. Graph returns the 50 most recent
+reports of a meeting across every occurrence, so a report belongs to the
+occurrence when its `meetingStartDateTime` falls in the same window as a
+transcript: from 60 minutes before the occurrence starts to 180 minutes after
+it ends. A meeting that people left and started again has one report per
+session. The tool reads the records of up to five matching reports, with up to
+501 records each, and adds a person's sessions together. Records match on the
+directory ID, then on the email address; a guest with neither stays a separate
+person.
+
+Each participant has a name, an email address, a role (`organizer`,
+`presenter`, `attendee`, or `unknown`; the highest across sessions), the total
+seconds attended, and the first join and last leave as UTC instants. Either
+time is null when Teams didn't record it. Participants are ordered by longest
+attendance and bounded to 500, and `has_more` reports a longer list. The
+result also carries the subject, the scheduled `start` and `end`, and the
+report start times as `sessions`.
+
+No matching report is an answer: `outcome` is `no_attendance` and `detail`
+explains that Teams makes a report after the meeting ends, only when
+attendance reports are turned on for it, and keeps it for one year. When Graph
+refuses the reports or says they don't exist, the tool fails with
+`attendance_unavailable` and a message that the organiser or a co-organiser
+can usually read attendance. Microsoft documents that limit for webinars and
+town halls only, so the tool asks Graph for every meeting and doesn't refuse a
+non-organiser first.
+
+Names and email addresses are `teams_attendance` nodes with the event ID as
+the source reference. The audit record holds the event ID and the outcome or
+error code, never a name or an address.
+
 ### Cards
 
 The meeting list uses the calendar kit's `CalendarEventList`, with badges for
@@ -1020,7 +1055,10 @@ list. It reports a partial window and its position as the SharePoint file
 card does, shows **Speaker Names Unavailable** when the organisation withholds
 them, and shows the explanation when the meeting has no transcript. The find
 card uses the shared `TextMatchList`, with each match's timestamp and speaker
-as its caption. Failed entries keep the shared error row, which is where the
+as its caption. The attendance card shows the same meeting heading and a
+`DataTable` of people with their role, time in the meeting, and first join and
+last leave in the viewer's time zone; the table exports as a CSV file. Failed
+entries keep the shared error row, which is where the
 administrator message appears. Malformed results fall back to the default
 tool row.
 

@@ -3,7 +3,7 @@
 """Resolves one calendar occurrence to its Teams online meeting."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from core.exceptions.integration import IntegrationNotFoundError, IntegrationPermissionError
 from services.integrations.http import IntegrationRequestPolicy
@@ -13,6 +13,10 @@ from services.integrations.microsoft_graph.time import graph_local_datetime
 from .utils import event_path, object_payload, teams_error, teams_join_url, text, zone_header
 
 _OPERATION = "resolve_online_meeting"
+# A recurring meeting keeps one meeting ID, so start times pick the occurrence's sessions.
+EARLY_START = timedelta(minutes=60)
+LATE_START = timedelta(minutes=180)
+MAX_SESSIONS = 5
 
 
 @dataclass(frozen=True)
@@ -23,6 +27,10 @@ class OnlineMeeting:
     subject: str
     start: datetime
     end: datetime
+
+    def held(self, started_at: datetime) -> bool:
+        """Checks whether a session that started at this UTC time belongs to the occurrence."""
+        return self.start - EARLY_START <= started_at <= self.end + LATE_START
 
 
 async def resolve_online_meeting(client: MicrosoftGraphClient, *, event_id: str) -> OnlineMeeting:

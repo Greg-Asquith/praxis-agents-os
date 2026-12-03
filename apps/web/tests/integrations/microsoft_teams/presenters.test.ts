@@ -35,40 +35,47 @@ function transcript(markdown: string, values: Record<string, unknown> = {}) {
   }
 }
 
-describe("Microsoft Teams transcript card", () => {
+function cardHtml(name: string, data: unknown) {
+  const row = renderCustomToolCallRow({
+    activity: {
+      id: "call",
+      kind: "result",
+      name,
+      args: {},
+      status: "completed",
+      result: {
+        results: [
+          {
+            provider_key: "microsoft_teams",
+            external_id: "account",
+            display_name: "dana@example.com",
+            status: "success",
+            data,
+          },
+        ],
+      },
+    },
+    compact: false,
+    defaultOpen: true,
+    live: false,
+    providerKey: "microsoft_teams",
+    ui: null,
+  })
+  return renderToStaticMarkup(createElement("div", null, row))
+}
+
+describe("Microsoft Teams cards", () => {
   beforeAll(async () => {
     await loadIntegrationUiModules(["microsoft_teams"])
   })
 
   it("renders speaker turns under a session heading without provenance fields", () => {
-    const row = renderCustomToolCallRow({
-      activity: {
-        id: "call",
-        kind: "result",
-        name: "microsoft_teams_read_transcript",
-        args: {},
-        status: "completed",
-        result: {
-          results: [
-            {
-              provider_key: "microsoft_teams",
-              external_id: "account",
-              display_name: "dana@example.com",
-              status: "success",
-              data: transcript(
-                "## Session started 2026-11-16 09:02 UTC\n[00:00:01] Dana Example: <b>Budget</b> is agreed."
-              ),
-            },
-          ],
-        },
-      },
-      compact: false,
-      defaultOpen: true,
-      live: false,
-      providerKey: "microsoft_teams",
-      ui: null,
-    })
-    const html = renderToStaticMarkup(createElement("div", null, row))
+    const html = cardHtml(
+      "microsoft_teams_read_transcript",
+      transcript(
+        "## Session started 2026-11-16 09:02 UTC\n[00:00:01] Dana Example: <b>Budget</b> is agreed."
+      )
+    )
     expect(html).toContain("Session started 2026-11-16 09:02 UTC")
     expect(html).toContain("&lt;b&gt;Budget&lt;/b&gt; is agreed.")
     expect(html).not.toMatch(/praxis_untrusted|source_ref/)
@@ -82,5 +89,32 @@ describe("Microsoft Teams transcript card", () => {
     expect(parseTranscript(transcript(line, { speaker_names: false }))?.lines).toEqual([
       { kind: "turn", speaker: null, text: "Note: budget is agreed.", timestamp: "00:00:01" },
     ])
+  })
+
+  it("renders attendance as a table of people without provenance fields", () => {
+    const html = cardHtml("microsoft_teams_get_attendance", {
+      subject: node("Weekly planning", "teams_meeting"),
+      start: "2026-11-16T09:00:00Z",
+      end: "2026-11-16T09:30:00Z",
+      sessions: ["2026-11-16T09:01:00Z"],
+      outcome: "attendance",
+      detail: null,
+      participants: [
+        {
+          name: node("<b>Kai</b> Example", "teams_attendance"),
+          email: node("kai@example.com", "teams_attendance"),
+          role: "organizer",
+          total_seconds: 1500,
+          first_join: "2026-11-16T09:01:10Z",
+          last_leave: null,
+        },
+      ],
+      count: 1,
+      has_more: false,
+    })
+    expect(html).toContain("&lt;b&gt;Kai&lt;/b&gt; Example")
+    expect(html).toContain("Organiser")
+    expect(html).toContain("25 min")
+    expect(html).not.toMatch(/praxis_untrusted|source_ref/)
   })
 })

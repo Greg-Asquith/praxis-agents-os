@@ -1,45 +1,17 @@
 // apps/web/src/integrations/microsoft_teams/components/transcript.tsx
 
-import type { ReactNode } from "react"
-
 import { EmptyResult } from "@/components/tool-ui/empty-result"
 import { Badge } from "@/components/ui/badge"
+import { TeamsMeetingHeading } from "@/integrations/microsoft_teams/components/meeting-heading"
 import type {
   TeamsTranscript,
   TeamsTranscriptMatches,
   TranscriptLine,
 } from "@/integrations/microsoft_teams/lib/transcript"
 import { TextMatchList } from "@/integrations/text-match-list"
-import { formatBytes, formatDateTime, formatTime } from "@/lib/format"
+import { formatBytes } from "@/lib/format"
 
-type Meeting = { end: string; start: string; subject: string }
-
-// Shows the end as a time alone when the meeting ends on the day it starts.
-function meetingTime({ end, start }: Meeting): string {
-  const sameDay = new Date(start).toDateString() === new Date(end).toDateString()
-  return `${formatDateTime(start, "full")} to ${sameDay ? formatTime(end) : formatDateTime(end, "full")}`
-}
-
-function TranscriptHeading({
-  children,
-  meeting,
-  speakerNames,
-}: {
-  children?: ReactNode
-  meeting: Meeting
-  speakerNames: boolean
-}) {
-  return (
-    <div className="flex min-w-0 flex-wrap items-start gap-2">
-      <div className="grid min-w-0 flex-1 gap-0.5">
-        <p className="text-sm font-medium wrap-break-word">{meeting.subject || "(No subject)"}</p>
-        <p className="text-muted-foreground text-xs">{meetingTime(meeting)}</p>
-      </div>
-      {children}
-      {speakerNames ? null : <Badge variant="outline">Speaker Names Unavailable</Badge>}
-    </div>
-  )
-}
+const NAMES_UNAVAILABLE = <Badge variant="outline">Speaker Names Unavailable</Badge>
 
 function TranscriptRow({ line }: { line: TranscriptLine }) {
   if (line.kind === "session") {
@@ -69,7 +41,7 @@ export function TeamsTranscriptView({ transcript }: { transcript: TeamsTranscrip
   if (transcript.missing !== null) {
     return (
       <div className="grid min-w-0 gap-1">
-        <TranscriptHeading meeting={transcript} speakerNames />
+        <TeamsMeetingHeading meeting={transcript} />
         <EmptyResult>{transcript.missing}</EmptyResult>
       </div>
     )
@@ -77,9 +49,10 @@ export function TeamsTranscriptView({ transcript }: { transcript: TeamsTranscrip
   const { endOffset, offset, totalBytes } = transcript
   return (
     <div className="grid min-w-0 gap-3">
-      <TranscriptHeading meeting={transcript} speakerNames={transcript.speakerNames}>
+      <TeamsMeetingHeading meeting={transcript}>
         {transcript.truncated ? <Badge variant="secondary">More content available</Badge> : null}
-      </TranscriptHeading>
+        {transcript.speakerNames ? null : NAMES_UNAVAILABLE}
+      </TeamsMeetingHeading>
       {offset > 0 || endOffset < totalBytes ? (
         <p className="text-muted-foreground text-xs">
           {offset === 0
@@ -108,10 +81,9 @@ export function TeamsTranscriptMatchesView({
 }) {
   return (
     <div className="grid min-w-0 gap-3">
-      <TranscriptHeading
-        meeting={result}
-        speakerNames={result.missing !== null || result.speakerNames}
-      />
+      <TeamsMeetingHeading meeting={result}>
+        {result.missing !== null || result.speakerNames ? null : NAMES_UNAVAILABLE}
+      </TeamsMeetingHeading>
       {result.missing === null ? (
         <TextMatchList found={result} query={query} />
       ) : (

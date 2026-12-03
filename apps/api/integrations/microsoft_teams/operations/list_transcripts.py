@@ -3,17 +3,12 @@
 """Lists the transcripts that belong to one occurrence of a Teams meeting."""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from services.integrations.microsoft_graph import MicrosoftGraphClient
 
-from .resolve_online_meeting import OnlineMeeting
-from .utils import meeting_path
-
-# A recurring meeting keeps one meeting ID, so start times pick the occurrence's sessions.
-EARLY_START = timedelta(minutes=60)
-LATE_START = timedelta(minutes=180)
-MAX_SESSIONS = 5
+from .resolve_online_meeting import MAX_SESSIONS, OnlineMeeting
+from .utils import meeting_path, utc_instant
 
 
 @dataclass(frozen=True)
@@ -36,20 +31,12 @@ async def list_transcripts(
     sessions = []
     for transcript in transcripts:
         transcript_id = transcript.get("id")
-        started_at = _utc(transcript.get("createdDateTime"))
+        started_at = utc_instant(transcript.get("createdDateTime"))
         if (
             isinstance(transcript_id, str)
             and 1 <= len(transcript_id) <= 1_000
             and started_at is not None
-            and meeting.start - EARLY_START <= started_at <= meeting.end + LATE_START
+            and meeting.held(started_at)
         ):
             sessions.append(TranscriptSession(transcript_id, started_at))
     return sorted(sessions, key=lambda session: session.started_at)[:MAX_SESSIONS]
-
-
-def _utc(value: object) -> datetime | None:
-    # Graph sends UTC with seven fractional digits, which `fromisoformat` rejects.
-    try:
-        return datetime.fromisoformat(value[:19]) if isinstance(value, str) else None
-    except ValueError:
-        return None
