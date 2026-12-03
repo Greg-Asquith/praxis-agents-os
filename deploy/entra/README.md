@@ -19,7 +19,8 @@ development needs.
 Microsoft Teams (`--microsoft-teams`) also depends on two tenant settings that
 a Teams administrator changes in Teams PowerShell. Transcript requests fail
 until Graph transcript access is on, and transcripts carry speaker names only
-with attributed transcripts on:
+with attributed transcripts on. The script doesn't change them, because they
+apply to every app in the tenant. It prints the commands when it finishes:
 
 ```powershell
 Set-CsTeamsMeetingConfiguration -EnableGraphTranscriptAccess $true

@@ -160,8 +160,11 @@ administrator changes in Teams PowerShell. Connecting works without them:
    Set-CsTeamsMeetingConfiguration -EnableAttributedTranscripts $true
    ```
 
-The meeting, transcript, and attendance tools are pending, so the Microsoft
-Teams connection gives agents nothing to use until they ship.
+With both settings on, agents list a person's Teams meetings, read a
+meeting's transcript, and find text in it. Until the first setting is on,
+those tools report which setting to change. Teams can keep refusing transcript
+requests for a while after the setting is turned on, so try again later before
+checking anything else. Attendance is pending.
 
 ## Optional: restrict who can connect
 

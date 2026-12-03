@@ -24,6 +24,7 @@ from integrations.google_search_console.tools import (
     TOOL_DEFINITIONS as GOOGLE_SEARCH_CONSOLE_TOOL_DEFINITIONS,
 )
 from integrations.meta_ads.tools import TOOL_DEFINITIONS as META_ADS_TOOL_DEFINITIONS
+from integrations.microsoft_teams.tools import TOOL_DEFINITIONS as MICROSOFT_TEAMS_TOOL_DEFINITIONS
 from integrations.notion.tools import TOOL_DEFINITIONS as NOTION_TOOL_DEFINITIONS
 from integrations.outlook_calendar.tools import (
     TOOL_DEFINITIONS as OUTLOOK_CALENDAR_TOOL_DEFINITIONS,
@@ -61,6 +62,7 @@ ALL_INTEGRATION_TOOL_DEFINITIONS = (
     *OUTLOOK_MAIL_TOOL_DEFINITIONS,
     *SHAREPOINT_TOOL_DEFINITIONS,
     *META_ADS_TOOL_DEFINITIONS,
+    *MICROSOFT_TEAMS_TOOL_DEFINITIONS,
 )
 
 

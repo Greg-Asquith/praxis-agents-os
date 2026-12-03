@@ -5,7 +5,10 @@
 from datetime import datetime
 
 from services.integrations.microsoft_graph import MicrosoftGraphClient
-from services.integrations.microsoft_graph.time import UTC_OFFSET_PADDING, graph_local_datetime
+from services.integrations.microsoft_graph.time import (
+    calendar_view_bounds,
+    overlaps_local_window,
+)
 
 from .utils import EVENT_SELECT, calendar_path, event_summary, text, zone_header
 
@@ -25,34 +28,21 @@ async def list_calendar_view(
 ) -> list[dict]:
     if not 1 <= limit <= 100:
         raise ValueError("Outlook Calendar listing requires a limit of 1-100")
-    # calendarView reads offset-less bounds as UTC, and Windows zone names have no local
-    # offset table, so pad by the widest offsets and filter on the zone-local times Graph returns.
-    before, after = UTC_OFFSET_PADDING
-    fetch = limit + _PADDING_ITEMS
     events = await client.paginate(
         f"{calendar_path(calendar_id)}/calendarView",
         operation="list_events",
         params={
-            "startDateTime": f"{(start - before).isoformat(timespec='seconds')}Z",
-            "endDateTime": f"{(end + after).isoformat(timespec='seconds')}Z",
+            **calendar_view_bounds(start, end),
             "$select": EVENT_SELECT,
             "$orderby": "start/dateTime",
             "$top": 100,
         },
         headers=zone_header(time_zone),
-        max_items=fetch,
+        max_items=limit + _PADDING_ITEMS,
         max_pages=5,
     )
     return [
         event_summary(event, time_zone=time_zone, can_view_private=can_view_private)
         for event in events
-        if _overlaps(event, start, end)
+        if text(event.get("id"), 512) and overlaps_local_window(event, start, end)
     ][:limit]
-
-
-def _overlaps(event: dict, start: datetime, end: datetime) -> bool:
-    event_start = graph_local_datetime(event.get("start"))
-    event_end = graph_local_datetime(event.get("end"))
-    if event_start is None or event_end is None or not text(event.get("id"), 512):
-        return False
-    return event_start < end and (event_end > start or event_start == start)

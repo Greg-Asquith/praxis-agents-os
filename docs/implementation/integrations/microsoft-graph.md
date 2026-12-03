@@ -19,7 +19,8 @@ isolated OAuth settings and discovery. They expose `outlook_mailbox`,
 `outlook_calendar`, `sharepoint_drive`, and `teams_account` resources,
 respectively.
 The seam's `time.py` parses local date-times without offsets, accepts IANA or
-Windows zone names, bounds windows, and builds `dateTimeTimeZone` values.
+Windows zone names, bounds windows, pads `calendarView` bounds and filters the
+events on their local times, and builds `dateTimeTimeZone` values.
 `people.py::search_people` frames each person field as an `outlook_person`
 node for both Outlook packages. `graph_client_for_principal` builds the
 client each package's tools and pickers use to act as the user for one
@@ -30,8 +31,10 @@ reads authenticated binary Graph responses, including attachment `/$value`
 endpoints. It restricts credentials to the global Graph host, refuses
 redirects, checks both declared and streamed byte counts, and retains
 immutable IDs, per-attempt pacing, read retries, and one refresh after a 401.
-Download errors use the shared HTTP status mapping without retaining provider
-bodies or transport exceptions. Declared and streamed size overflow raises
+`accept` picks the format where Graph offers one resource in several, as it
+does for a meeting transcript. Download errors use the same Graph error
+mapping as JSON requests, then the shared HTTP status mapping, without
+retaining provider bodies or transport exceptions. Declared and streamed size overflow raises
 `IntegrationDownloadTooLargeError` with rejected disposition. Partial streams
 are discarded before retry.
 `get_bytes` remains the separate download method for pre-authenticated public
@@ -44,8 +47,10 @@ A download rejected with 423 reports `protected` without retaining the response.
 
 The four Microsoft modules contribute isolated logos, catalogue descriptions,
 and shared administrator setup and removal guidance. Microsoft Teams adds one
-card to that guidance, about the two tenant settings transcripts need. Outlook
-Mail contributes
+card to that guidance, about the two tenant settings transcripts need, and
+three read presenters described under
+[Microsoft Teams meetings and transcripts](#microsoft-teams-meetings-and-transcripts).
+Outlook Mail contributes
 registered custom read-result presenters for success, error, and partial
 fan-out results. The scalar declarative field renderer cannot display these
 structured results. Message and attachment presenters retain their rich views.
@@ -896,10 +901,128 @@ Discovery makes one `GET /me` request and creates one read-only
 no meeting or transcript, so a tenant with Graph transcript access turned off
 still connects.
 
-The package contributes no tools. Listing meetings, reading and searching
-transcripts, and attendance are pending, and so is a run against a real
-tenant. `MICROSOFT_TEAMS_MAX_RANGE_DAYS` (default 31) is the window bound for
-the pending meeting list and has no effect until that tool exists.
+`MICROSOFT_TEAMS_MAX_RANGE_DAYS` (default 31, range 1-366) bounds the meeting
+list window. A run against a real tenant is pending, so the tools follow
+Microsoft's published contracts. Whether an invited attendee, and not only the
+organiser, can read a meeting's transcript is unverified.
+
+## Microsoft Teams meetings and transcripts
+
+Select a Teams account in Active Context to use these tools:
+
+- `microsoft_teams_list_meetings` lists the Teams meetings in the person's
+  calendar that overlap a local `start` and `end` window, with one entry per
+  occurrence of a recurring meeting and up to 100 meetings. `has_more` reports
+  a window that holds more.
+- `microsoft_teams_read_transcript` targets one meeting reference and returns
+  one window of up to 64 KiB of speaker turns from a UTF-8 byte `offset`
+  (default 0). While `truncated` is true, the result's `hint` names the next
+  `end_offset`.
+- `microsoft_teams_find_in_transcript` takes the same reference, a literal
+  query of 1-200 characters, and a limit of 1-25 (default 10). It searches the
+  whole transcript case-insensitively and returns the matching turns with
+  byte offsets that `microsoft_teams_read_transcript` accepts.
+
+All three are automatic reads that use the audited context runners and work in
+Code Mode. The list fans out across the selected accounts. A meeting reference
+carries the account ID and the calendar event's immutable ID, and it must
+match exactly one selected account before credentials are read. Attendance is
+pending.
+
+### Meeting list
+
+The list reads `/me/calendarView` with the same padded window and
+`Prefer: outlook.timezone` handling as Outlook Calendar. `time_zone` defaults
+to UTC, because the grant has no mailbox settings permission. An event is a
+Teams meeting when its `onlineMeeting.joinUrl` is an HTTPS link on
+`teams.microsoft.com`; invitations from another tenant often report an unknown
+provider, so the link decides. Cancelled meetings are left out. The scan reads
+at most 500 calendar events over five pages. Each meeting returns its
+reference, subject, start, end, time zone, organiser, whether the person
+organised it, the attendee count, and a web link. The list doesn't check
+whether a meeting was transcribed.
+
+### Transcript resolution
+
+Meetings are addressed by calendar occurrence. A transcript tool never accepts
+a join link or an online meeting ID from the model:
+
+1. `resolve_online_meeting` reads the event with UTC times and takes the join
+   link from it. A missing event reports `meeting_unavailable`, an event
+   without a Teams link reports `not_teams_meeting`, and a series master
+   reports `series_not_supported`.
+2. It looks up `/me/onlineMeetings` with a `JoinWebUrl` filter. No result, a
+   `404`, or a refusal without a tenant-setting code reports
+   `meeting_unavailable`. The meeting ID is used for the call and never
+   stored.
+3. `list_transcripts` reads up to 1,000 transcripts of the meeting over 10
+   pages. A recurring meeting has one meeting ID, so a transcript belongs to
+   the occurrence when its `createdDateTime` falls between 60 minutes before
+   the occurrence starts and 180 minutes after it ends. Up to five matching
+   sessions are read, in the order they started.
+4. `read_transcript_content` downloads each session as `text/vtt`, bounded to
+   5 MiB each (`transcript_too_large`), and parses it off the event loop.
+
+No matching transcript is an answer, not an error: `outcome` is
+`no_transcript`, `detail` explains that only transcribed meetings have one,
+and the window is empty.
+
+Graph reports the two tenant settings under a generic `403 Forbidden` with the
+real code in `innerError`. The seam maps them for every Graph request:
+
+| Graph `innerError` code | Error code | Behaviour |
+| --- | --- | --- |
+| `GraphAccessToTranscriptsDisabled` | `transcripts_disabled` | The tool fails with a message that names the administrator setting and the `Set-CsTeamsMeetingConfiguration` command. |
+| `SpeakerAttributionNotAllowed` | `speaker_names_disabled` | The read retries once with `Accept: application/vnd.microsoft.graph.transcript+text`, uses that format for the remaining sessions, and returns `speaker_names` as false. |
+
+### Transcript text
+
+`operations/vtt.py` turns WebVTT into one line per speaker turn, in the form
+`[HH:MM:SS] Speaker: text`. It drops cue IDs, `NOTE` blocks, and markup,
+unescapes entities, and joins consecutive cues from one speaker into a turn of
+up to 800 characters, so a long monologue keeps regular timestamps. Speaker
+names are bounded to 200 characters and lose any colon, because a colon ends
+the speaker in a line. An unattributed transcript has lines without a speaker.
+Content with no cue timings that isn't an empty WebVTT file reports
+`invalid_transcript`. Each session starts with a
+`## Session started YYYY-MM-DD HH:MM UTC` line.
+
+A read and a find both return the occurrence's scheduled `start` and `end` as
+UTC instants, beside the subject and the session start times.
+
+Windows reuse `utils/text_window.py`, so an offset beyond the text or inside
+a character reports `invalid_offset`. Every read or find downloads and parses
+the sessions again; nothing is cached. Find matches within one speaker turn
+and returns each turn once, with an excerpt of up to 120 characters either
+side, the turn's timestamp and speaker, and the byte offset the turn starts
+at.
+
+Transcript text, excerpts, and speaker names are `teams_transcript` nodes.
+Meeting subjects, organiser names and addresses, and web links are
+`teams_meeting` nodes. Both use the event ID as the source reference, and
+meeting references from tools carry a fixed label. The complete result has a
+768 KiB limit. Audit records hold the event ID as `external_ref` and the
+outcome or error code, never transcript text, speaker names, or subjects.
+
+The `teams_meeting` picker lists Teams meetings from the previous 30 days of
+each unambiguous selected account, latest first, matched by subject, with up
+to 25 choices. It resolves a known reference by reading its event, and skips
+an account that isn't selected before credentials.
+
+### Cards
+
+The meeting list uses the calendar kit's `CalendarEventList`, with badges for
+the organiser and the attendee count and a line when the window holds more.
+The transcript and find cards show the meeting subject with its date and
+scheduled time in the viewer's time zone. The transcript card adds a heading
+per session and each turn's timestamp, speaker, and text as escaped plain text in a scrolling
+list. It reports a partial window and its position as the SharePoint file
+card does, shows **Speaker Names Unavailable** when the organisation withholds
+them, and shows the explanation when the meeting has no transcript. The find
+card uses the shared `TextMatchList`, with each match's timestamp and speaker
+as its caption. Failed entries keep the shared error row, which is where the
+administrator message appears. Malformed results fall back to the default
+tool row.
 
 ## Application credentials
 

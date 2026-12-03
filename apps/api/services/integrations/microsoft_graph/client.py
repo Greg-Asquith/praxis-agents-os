@@ -224,13 +224,18 @@ class MicrosoftGraphClient:
                 max_bytes=max_bytes,
             )
 
-    async def get_graph_bytes(self, path: str, *, operation: str, max_bytes: int) -> bytes:
-        """Reads bounded binary content from Graph with one credential refresh."""
+    async def get_graph_bytes(
+        self, path: str, *, operation: str, max_bytes: int, accept: str = "*/*"
+    ) -> bytes:
+        """Reads bounded binary content from Graph with one credential refresh.
+
+        `accept` picks the format where Graph offers one resource in several.
+        """
         if max_bytes < 1:
             raise ValueError("Microsoft Graph byte limit must be positive")
         url = self._graph_url(path)
         request_headers = self._request_headers(path, None)
-        request_headers["Accept"] = "*/*"
+        request_headers["Accept"] = accept
 
         async def consume(response: httpx2.Response) -> bytes:
             if response.status_code != 200:
@@ -249,6 +254,7 @@ class MicrosoftGraphClient:
                 client=self._client,
                 attempt_context=lambda: self._request_attempt(request_headers),
                 include_original_error=False,
+                response_error_mapper=lambda value: self._response_error_for(value, operation),
                 headers=request_headers,
                 follow_redirects=False,
             )

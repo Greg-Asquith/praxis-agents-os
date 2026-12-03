@@ -163,6 +163,7 @@ VALID_TOOL_ICONS = frozenset(
         "airtable",
         "bigquery",
         "meta_ads",
+        "microsoft_teams",
         "notion",
         "outlook_mail",
         "outlook_calendar",

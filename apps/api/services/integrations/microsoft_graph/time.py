@@ -66,6 +66,29 @@ def bounded_window(start: str, end: str, *, max_days: int) -> tuple[datetime, da
     return start_at, end_at
 
 
+def calendar_view_bounds(start: datetime, end: datetime) -> dict[str, str]:
+    """Returns `calendarView` bounds that cover a zone-local window in any time zone.
+
+    `calendarView` reads offset-less bounds as UTC, and Windows zone names have no local
+    offset table, so the bounds are padded by the widest offsets. Filter the events with
+    `overlaps_local_window` on the zone-local times Graph returns.
+    """
+    before, after = UTC_OFFSET_PADDING
+    return {
+        "startDateTime": f"{(start - before).isoformat(timespec='seconds')}Z",
+        "endDateTime": f"{(end + after).isoformat(timespec='seconds')}Z",
+    }
+
+
+def overlaps_local_window(event: dict, start: datetime, end: datetime) -> bool:
+    """Checks whether an event's zone-local times overlap the window."""
+    event_start = graph_local_datetime(event.get("start"))
+    event_end = graph_local_datetime(event.get("end"))
+    if event_start is None or event_end is None:
+        return False
+    return event_start < end and (event_end > start or event_start == start)
+
+
 def graph_date_time(value: datetime, time_zone: str) -> dict[str, str]:
     """Returns a Graph `dateTimeTimeZone` value."""
     return {"dateTime": value.isoformat(timespec="seconds"), "timeZone": time_zone}

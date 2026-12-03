@@ -7,7 +7,9 @@ from services.integrations.microsoft_graph import entra_oauth_config
 from services.integrations.plugin import IntegrationProviderPlugin, OAuthClientConfig
 
 from .discover_resources import discover_resources
+from .entity_resolvers import TEAMS_MEETING_RESOLVER
 from .settings import microsoft_teams_settings
+from .tools import TOOL_DEFINITIONS
 
 # Delegated only, and limited to what the meeting tools read.
 MICROSOFT_TEAMS_OAUTH_SCOPES = (
@@ -53,4 +55,6 @@ PROVIDER = IntegrationProviderPlugin(
     ),
     discover_resources=discover_resources,
     oauth_config=oauth_config,
+    tool_definitions=TOOL_DEFINITIONS,
+    entity_resolvers=(TEAMS_MEETING_RESOLVER,),
 )

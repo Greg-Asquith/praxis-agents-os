@@ -251,6 +251,20 @@ suggestions echo only the addresses the agent asked about. Event references
 carry a fixed display label. Calendar people search shares the Outlook Mail
 `outlook_person` framing through the Microsoft Graph seam.
 
+Microsoft Teams adds `teams_transcript` nodes for transcript text, find
+excerpts, and speaker names, and `teams_meeting` nodes for meeting subjects,
+organiser names and addresses, and web links, with the calendar event ID as
+the source reference. A transcript holds the words of people who never
+connected Praxis, including guests from outside the organisation, so every
+turn is untrusted. The transcript tools take a calendar occurrence and never a
+join link or an online meeting ID from the model; the join link comes from the
+event Microsoft Graph returns and must be on `teams.microsoft.com`. Each
+session is bounded to 5 MiB before parsing, an occurrence to five sessions,
+a window to 64 KiB, and the complete result to 768 KiB. Speaker names are
+bounded and can't contain the colon that ends a speaker in a line. Meeting
+references from tools carry a fixed display label. Audit records hold the
+event ID and outcome, never transcript text, speaker names, or subjects.
+
 SharePoint folder listings frame names, parent paths, content types, modified
 times, and citation URLs as `sharepoint_drive_item` nodes. Scoped references
 retain provider IDs and a fixed display label. Each selected library returns

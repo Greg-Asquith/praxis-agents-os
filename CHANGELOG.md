@@ -12,6 +12,16 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Read what was said in Microsoft Teams meetings. Connect Microsoft Teams on
+  the integrations page and an agent can list your Teams meetings, read the
+  transcript of one meeting as speaker turns with timestamps, and find where
+  a topic came up. From there it writes the notes, actions, and follow-ups
+  with the tools it already has. A recurring meeting is read one occurrence
+  at a time. Only meetings that were transcribed in Teams have a transcript,
+  and your Microsoft 365 administrator must first let apps read transcripts;
+  until then the agent says which setting to change. Attendance is pending.
+  The tools follow Microsoft's published contracts and have not run against a
+  real tenant.
 - Save a default context for a workspace. In **Workspace Settings**, on the
   **Default Context** tab, owners and admins choose the accounts and Context
   Groups that every new conversation and new schedule starts with. In a team

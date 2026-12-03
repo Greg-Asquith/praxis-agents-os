@@ -307,3 +307,14 @@ for provider in "${SELECTED_PROVIDERS[@]}"; do
 done
 
 printf '\nAdd the selected provider keys to INTEGRATIONS_ENABLED_PROVIDERS.\n'
+
+if [[ " ${SELECTED_PROVIDERS[*]} " == *" microsoft_teams "* ]]; then
+  cat <<'EOF_TEAMS'
+
+Microsoft Teams also needs two tenant settings, which this script doesn't change.
+Ask a Teams administrator to run these in Teams PowerShell:
+  Set-CsTeamsMeetingConfiguration -EnableGraphTranscriptAccess $true
+  Set-CsTeamsMeetingConfiguration -EnableAttributedTranscripts $true
+Agents can't read transcripts until the first is on. The second adds speaker names.
+EOF_TEAMS
+fi

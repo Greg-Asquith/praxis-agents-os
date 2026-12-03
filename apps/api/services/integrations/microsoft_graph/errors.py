@@ -40,6 +40,21 @@ _WRITE_ERRORS = {
         "There is insufficient storage. Free space before trying again.",
     ),
 }
+# Teams reports both tenant transcript settings in `innerError` under a generic `Forbidden`.
+_TRANSCRIPT_ERRORS = {
+    "GraphAccessToTranscriptsDisabled": (
+        "transcripts_disabled",
+        "Your organisation doesn't let apps read Teams meeting transcripts. Ask your Microsoft "
+        "365 administrator to turn on Transcript API access in the Teams admin centre, under "
+        "Meetings > Meeting settings, or to run Set-CsTeamsMeetingConfiguration "
+        "-EnableGraphTranscriptAccess $true. After the setting is turned on, Teams can keep "
+        "refusing for a while, so try again later.",
+    ),
+    "SpeakerAttributionNotAllowed": (
+        "speaker_names_disabled",
+        "Your organisation doesn't let apps read speaker names in Teams meeting transcripts.",
+    ),
+}
 
 
 def classify_entra_token_error(payload: dict[str, object]) -> str | None:
@@ -64,6 +79,16 @@ def graph_response_error(
     if request_id:
         logger.debug("Microsoft Graph request failed", extra={"request_id": request_id})
     code = _graph_error_code(response)
+    transcript_error = _TRANSCRIPT_ERRORS.get(_graph_inner_error_code(response) or "")
+    if transcript_error is not None:
+        error_code, message = transcript_error
+        return IntegrationPermissionError(
+            message,
+            provider_key=provider_key,
+            operation=operation,
+            error_code=error_code,
+            failure_disposition=IntegrationFailureDisposition.REJECTED,
+        )
     write_error = graph_write_error(
         response,
         provider_key=provider_key,
@@ -181,15 +206,21 @@ def _entra_error_code(payload: dict[str, object]) -> int | None:
     return None
 
 
-def _graph_error_code(response: httpx2.Response) -> str | None:
+def _graph_error(response: httpx2.Response) -> dict:
     try:
         payload = response.json()
     except ValueError:
-        return None
-    if not isinstance(payload, dict):
-        return None
-    error = payload.get("error")
-    if not isinstance(error, dict):
-        return None
-    code = error.get("code")
+        return {}
+    error = payload.get("error") if isinstance(payload, dict) else None
+    return error if isinstance(error, dict) else {}
+
+
+def _graph_error_code(response: httpx2.Response) -> str | None:
+    code = _graph_error(response).get("code")
+    return code if isinstance(code, str) else None
+
+
+def _graph_inner_error_code(response: httpx2.Response) -> str | None:
+    inner = _graph_error(response).get("innerError")
+    code = inner.get("code") if isinstance(inner, dict) else None
     return code if isinstance(code, str) else None

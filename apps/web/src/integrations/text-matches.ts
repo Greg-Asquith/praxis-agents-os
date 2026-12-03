@@ -3,7 +3,8 @@
 import { nodeText } from "@/components/tool-ui/untrusted-node"
 import { isNonNegativeInteger, isRecord } from "@/lib/guards"
 
-type TextMatch = { offset: number; excerpt: string }
+// A caption says where the excerpt sits, such as a timestamp and a speaker.
+type TextMatch = { caption?: string; offset: number; excerpt: string }
 
 export type TextMatches = {
   hasMore: boolean

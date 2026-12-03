@@ -33,6 +33,9 @@ export function TextMatchList({ found, query }: { found: TextMatches; query: str
               className="border-border bg-muted/20 rounded-lg border p-3 text-sm wrap-anywhere whitespace-pre-wrap"
               key={`${String(match.offset)}:${String(index)}`}
             >
+              {match.caption ? (
+                <span className="text-muted-foreground mb-1 block text-xs">{match.caption}</span>
+              ) : null}
               <MatchExcerpt excerpt={match.excerpt} query={query} />
             </li>
           ))}
