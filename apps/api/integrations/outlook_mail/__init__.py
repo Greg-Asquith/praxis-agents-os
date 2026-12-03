@@ -40,6 +40,7 @@ def oauth_config() -> OAuthClientConfig:
         client_id=outlook_mail_settings.OUTLOOK_MAIL_OAUTH_CLIENT_ID,
         client_secret=outlook_mail_settings.OUTLOOK_MAIL_OAUTH_CLIENT_SECRET,
         tenant_override=outlook_mail_settings.OUTLOOK_MAIL_OAUTH_TENANT,
+        credential=outlook_mail_settings.OUTLOOK_MAIL_OAUTH_CREDENTIAL,
     )
 
 

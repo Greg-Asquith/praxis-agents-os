@@ -240,7 +240,9 @@ or write waits at most 30 seconds, so a stalled transfer ends inside the
 
 `apps/api/services/media/` calls the renderer. The HTTP post, auth header,
 and error mapping are shared with the data science client in
-`apps/api/utils/isolated_service.py`:
+`apps/api/utils/isolated_service.py`. With `google_id_token`, the token
+comes from `core/cloud_identity/gcp_metadata.py`, and a fetch that takes
+longer than two seconds fails the call as unavailable:
 
 - `run_media_operation(workspace_id, sources, operation, staged_inputs?)`
   takes the File revisions the caller resolved for the workspace, one per

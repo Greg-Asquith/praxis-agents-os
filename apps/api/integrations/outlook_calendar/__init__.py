@@ -30,6 +30,7 @@ def oauth_config() -> OAuthClientConfig:
         client_id=outlook_calendar_settings.OUTLOOK_CALENDAR_OAUTH_CLIENT_ID,
         client_secret=outlook_calendar_settings.OUTLOOK_CALENDAR_OAUTH_CLIENT_SECRET,
         tenant_override=outlook_calendar_settings.OUTLOOK_CALENDAR_OAUTH_TENANT,
+        credential=outlook_calendar_settings.OUTLOOK_CALENDAR_OAUTH_CREDENTIAL,
     )
 
 

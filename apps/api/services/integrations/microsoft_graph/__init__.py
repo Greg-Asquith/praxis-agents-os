@@ -6,11 +6,13 @@ from .client import GRAPH_API_BASE_URL, MicrosoftGraphClient, fixed_access_token
 from .connection_client import graph_client_for_connection, graph_client_for_principal
 from .entra import (
     ENTRA_HOST,
+    EntraCredentialMode,
     authorization_url,
     entra_oauth_config,
     entra_oauth_protocol,
     resolve_entra_tenant,
     token_url,
+    validate_entra_credential_mode,
     validate_entra_tenant,
 )
 from .errors import classify_entra_token_error, graph_response_error
@@ -21,6 +23,7 @@ from .people import search_people
 __all__ = [
     "ENTRA_HOST",
     "GRAPH_API_BASE_URL",
+    "EntraCredentialMode",
     "MicrosoftGraphClient",
     "authorization_url",
     "classify_entra_token_error",
@@ -37,5 +40,6 @@ __all__ = [
     "resolve_entra_tenant",
     "search_people",
     "token_url",
+    "validate_entra_credential_mode",
     "validate_entra_tenant",
 ]

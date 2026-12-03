@@ -9,10 +9,12 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx2
 import pytest
-from pydantic import SecretStr
+from google.auth.exceptions import TransportError
+from pydantic import SecretStr, ValidationError
 
 from core.exceptions.integration import (
     IntegrationAuthError,
+    IntegrationCredentialUnavailableError,
     IntegrationNotFoundError,
     IntegrationPermissionError,
     IntegrationValidationError,
@@ -21,7 +23,7 @@ from core.settings import settings
 from integrations.outlook_calendar import PROVIDER as CALENDAR_PROVIDER
 from integrations.outlook_calendar.settings import outlook_calendar_settings
 from integrations.outlook_mail import PROVIDER as MAIL_PROVIDER
-from integrations.outlook_mail.settings import outlook_mail_settings
+from integrations.outlook_mail.settings import OutlookMailSettings, outlook_mail_settings
 from integrations.sharepoint import PROVIDER as SHAREPOINT_PROVIDER
 from integrations.sharepoint.settings import sharepoint_settings
 from services.integrations.microsoft_graph import graph_response_error
@@ -32,6 +34,7 @@ from services.integrations.oauth import (
 )
 from services.integrations.oauth.utils import code_challenge
 from services.integrations.plugin import PROVIDER_PLUGINS, IntegrationProviderPlugin
+from services.integrations.providers_view import is_auth_mode_configured
 
 TENANT_ID = "b2c4d170-11e8-43a7-943e-a758a11b48d4"
 REDIRECT_URI = "https://app.example.test/integrations/oauth/callback"
@@ -57,6 +60,7 @@ def microsoft_oauth_plugins(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             SecretStr(f"{provider_key}-secret"),
         )
         monkeypatch.setattr(provider_settings, f"{prefix}_OAUTH_TENANT", "")
+        monkeypatch.setattr(provider_settings, f"{prefix}_OAUTH_CREDENTIAL", "client_secret")
     yield
     PROVIDER_PLUGINS.clear()
     PROVIDER_PLUGINS.update(original)
@@ -175,6 +179,98 @@ async def test_token_exchange_uses_each_microsoft_application_and_fixture(
         "grant_type": "authorization_code",
         "redirect_uri": REDIRECT_URI,
     }
+
+
+async def test_federated_package_sends_a_fresh_google_id_token_and_no_secret(
+    microsoft_oauth_plugins: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    exchange_module = __import__(
+        "services.integrations.oauth.exchange_authorization_code",
+        fromlist=["request_with_retries"],
+    )
+    metadata_module = __import__("core.cloud_identity.gcp_metadata", fromlist=["id_token"])
+    sent: list[dict[str, str]] = []
+    audiences: list[str] = []
+
+    class Response:
+        def json(self) -> dict[str, str]:
+            return {"access_token": "access-token"}
+
+    async def request_with_retries(method: str, url: str, **kwargs):
+        sent.append(kwargs["data"])
+        return Response()
+
+    def fetch_id_token(_request: object, audience: str) -> str:
+        audiences.append(audience)
+        return f"google-id-token-{len(audiences)}"
+
+    monkeypatch.setattr(settings, "MICROSOFT_GRAPH_TENANT", TENANT_ID)
+    monkeypatch.setattr(outlook_mail_settings, "OUTLOOK_MAIL_OAUTH_CLIENT_SECRET", SecretStr(""))
+    monkeypatch.setattr(outlook_mail_settings, "OUTLOOK_MAIL_OAUTH_CREDENTIAL", "gcp_federated")
+    monkeypatch.setattr(exchange_module, "request_with_retries", request_with_retries)
+    monkeypatch.setattr(metadata_module.id_token, "fetch_id_token", fetch_id_token)
+
+    await exchange_authorization_code(
+        provider_key="outlook_mail",
+        code="authorization-code",
+        code_verifier="verifier",
+    )
+    await refresh_authorization_token(
+        provider_key="outlook_mail",
+        refresh_token="refresh-token",  # noqa: S106
+    )
+
+    assert audiences == ["api://AzureADTokenExchange", "api://AzureADTokenExchange"]
+    assert [body["client_assertion"] for body in sent] == [
+        "google-id-token-1",
+        "google-id-token-2",
+    ]
+    assert all("client_secret" not in body for body in sent)
+    assert is_auth_mode_configured(MAIL_PROVIDER.manifest, "oauth")
+
+
+async def test_failed_google_id_token_fetch_is_a_credential_error_without_token_text(
+    microsoft_oauth_plugins: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    metadata_module = __import__("core.cloud_identity.gcp_metadata", fromlist=["id_token"])
+
+    def fetch_id_token(_request: object, _audience: str) -> str:
+        raise TransportError("metadata answered with partial-token-text")
+
+    monkeypatch.setattr(settings, "MICROSOFT_GRAPH_TENANT", TENANT_ID)
+    monkeypatch.setattr(outlook_mail_settings, "OUTLOOK_MAIL_OAUTH_CLIENT_SECRET", SecretStr(""))
+    monkeypatch.setattr(outlook_mail_settings, "OUTLOOK_MAIL_OAUTH_CREDENTIAL", "gcp_federated")
+    monkeypatch.setattr(metadata_module.id_token, "fetch_id_token", fetch_id_token)
+
+    with pytest.raises(IntegrationCredentialUnavailableError) as exc_info:
+        await refresh_authorization_token(
+            provider_key="outlook_mail",
+            refresh_token="refresh-token",  # noqa: S106
+        )
+
+    assert "partial-token-text" not in str(exc_info.value)
+    assert exc_info.value.failure_disposition == "not_dispatched"
+
+
+@pytest.mark.parametrize(
+    ("environment", "client_secret"),
+    [("production", "outlook-mail-secret"), ("local", "")],
+)
+def test_federated_credential_rejects_a_client_secret_and_the_local_environment(
+    monkeypatch: pytest.MonkeyPatch,
+    environment: str,
+    client_secret: str,
+) -> None:
+    monkeypatch.setattr(settings, "ENVIRONMENT", environment)
+
+    with pytest.raises(ValidationError, match="OUTLOOK_MAIL_OAUTH_CREDENTIAL=gcp_federated"):
+        OutlookMailSettings(
+            _env_file=None,
+            OUTLOOK_MAIL_OAUTH_CREDENTIAL="gcp_federated",
+            OUTLOOK_MAIL_OAUTH_CLIENT_SECRET=client_secret,
+        )
 
 
 @pytest.mark.parametrize("provider_key", [PROVIDERS[0][0]])

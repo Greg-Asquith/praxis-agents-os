@@ -31,6 +31,7 @@ def oauth_config() -> OAuthClientConfig:
         client_id=sharepoint_settings.SHAREPOINT_OAUTH_CLIENT_ID,
         client_secret=sharepoint_settings.SHAREPOINT_OAUTH_CLIENT_SECRET,
         tenant_override=sharepoint_settings.SHAREPOINT_OAUTH_TENANT,
+        credential=sharepoint_settings.SHAREPOINT_OAUTH_CREDENTIAL,
     )
 
 

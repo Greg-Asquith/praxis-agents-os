@@ -2,12 +2,13 @@
 
 """Posts one operation to an isolated service built on the shared isolation driver."""
 
-import asyncio
 from dataclasses import dataclass
 from typing import Any, Literal
 
 import httpx2 as httpx
 from pydantic import SecretStr
+
+from core.cloud_identity import GcpIdTokenUnavailableError, fetch_gcp_id_token
 
 IsolatedServiceAuth = Literal["google_id_token", "shared_secret", "none"]
 
@@ -63,9 +64,7 @@ async def _auth_headers(service: IsolatedService) -> dict[str, str]:
     if service.auth == "shared_secret":
         return {"authorization": f"Bearer {service.shared_secret.get_secret_value()}"}
     try:
-        from google.auth.transport.requests import Request
-        from google.oauth2 import id_token
-    except ImportError as exc:
-        raise service.error("unavailable", f"The {service.label} isn't available.") from exc
-    token = await asyncio.to_thread(id_token.fetch_id_token, Request(), service.url)
+        token = await fetch_gcp_id_token(service.url)
+    except GcpIdTokenUnavailableError as exc:
+        raise service.error("unavailable", f"The {service.label} couldn't be reached.") from exc
     return {"authorization": f"Bearer {token}"}

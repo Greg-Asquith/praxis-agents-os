@@ -876,6 +876,29 @@ Exchange Online usually reports a mailbox over its daily limit as a bounce
 after a `202`, not as an error. The mail merge sending budget is what keeps a
 mailbox under its limit. See [Mail merge](../mail-merge.md).
 
+## Application credentials
+
+Each package's `<PREFIX>_OAUTH_CREDENTIAL` setting chooses how its Entra
+application authenticates on the code exchange and every refresh:
+
+- `client_secret` (the default) sends `<PREFIX>_OAUTH_CLIENT_SECRET`.
+- `gcp_federated` sends no secret. `microsoft_graph/federated.py` fetches a
+  Google ID token for the service account the process runs as, with the
+  audience `api://AzureADTokenExchange`, and the engine sends it as the
+  `client_assertion`. Each token request fetches its own token; nothing is
+  cached or stored.
+
+Settings validation refuses `gcp_federated` with a client secret set, and
+refuses it when `ENVIRONMENT=local`, where no Google metadata server exists.
+If Google gives no token within two seconds, the request fails before it's
+sent with `IntegrationCredentialUnavailableError`, whose message carries no
+token text. The API and the worker both refresh tokens, so the Entra
+application must trust both service accounts.
+
+The `--federate` option of the registration script and the Google Cloud
+deployment settings for this mode are pending. Until they exist, deployments
+use `client_secret`.
+
 ## Operator setup
 
 Follow the [Microsoft Entra app registration guide](../../guides/microsoft-entra-app-registration.md).

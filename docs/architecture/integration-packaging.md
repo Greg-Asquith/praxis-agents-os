@@ -243,8 +243,17 @@ request and doesn't cache, store, or log the result. The loader rejects a
 provider that sets both a client secret and a client assertion, and one
 whose protocol uses `client_secret_basic`. The provider catalogue reports
 OAuth as configured when the client ID, the redirect URI, and either
-credential are present. No provider package sets the field; wiring it for
-the Microsoft Graph packages is pending.
+credential are present.
+
+The Microsoft Graph packages set the field when their
+`<PREFIX>_OAUTH_CREDENTIAL` setting is `gcp_federated`. The assertion is a
+Google ID token for the service account the process runs as, with the
+audience `api://AzureADTokenExchange`, which the Entra application trusts
+through a federated credential. `core/cloud_identity/gcp_metadata.py`
+fetches the token and is provider-neutral; the isolated service clients use
+the same helper. The registration script option that adds the federated
+credentials and the Google Cloud deployment settings are pending, so
+deployments use `client_secret`.
 
 A mail provider's `mail_merge` definition opens a sender for one personal
 connection and names the scopes a merge needs. The sender creates a draft,

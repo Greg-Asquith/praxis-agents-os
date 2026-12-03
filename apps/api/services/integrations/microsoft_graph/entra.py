@@ -4,6 +4,7 @@
 
 import re
 from functools import partial
+from typing import Literal
 from uuid import UUID
 
 from pydantic import SecretStr
@@ -12,6 +13,9 @@ from core.settings import settings
 from services.integrations.plugin import OAuthClientConfig, OAuthProtocol
 
 from .errors import classify_entra_token_error
+from .federated import fetch_entra_client_assertion
+
+EntraCredentialMode = Literal["client_secret", "gcp_federated"]
 
 ENTRA_HOST = "https://login.microsoftonline.com"
 _DOMAIN_PATTERN = re.compile(
@@ -82,6 +86,7 @@ def entra_oauth_config(
     client_id: str,
     client_secret: SecretStr,
     tenant_override: str,
+    credential: EntraCredentialMode,
 ) -> OAuthClientConfig:
     """Build one package-owned client configuration on the shared Entra protocol."""
     configured_tenant = tenant_override or settings.MICROSOFT_GRAPH_TENANT
@@ -103,4 +108,35 @@ def entra_oauth_config(
             client_id=client_id,
             expected_tenant_id=expected_tenant_id,
         ),
+        client_assertion=fetch_entra_client_assertion if credential == "gcp_federated" else None,
     )
+
+
+def validate_entra_credential_mode(
+    *,
+    prefix: str,
+    credential: EntraCredentialMode,
+    client_secret: SecretStr,
+) -> None:
+    """Rejects a federated credential set beside a client secret or in the local environment.
+
+    Args:
+        prefix: The package's setting prefix, for example ``OUTLOOK_MAIL``.
+        credential: The package's credential mode.
+        client_secret: The package's client secret setting.
+
+    Raises:
+        ValueError: If the federated mode has a client secret, or runs where
+            no Google metadata server exists.
+    """
+    if credential != "gcp_federated":
+        return
+    if client_secret.get_secret_value():
+        raise ValueError(
+            f"{prefix}_OAUTH_CLIENT_SECRET must be empty when "
+            f"{prefix}_OAUTH_CREDENTIAL=gcp_federated"
+        )
+    if settings.ENVIRONMENT == "local":
+        raise ValueError(
+            f"{prefix}_OAUTH_CREDENTIAL=gcp_federated is not allowed when ENVIRONMENT=local"
+        )
