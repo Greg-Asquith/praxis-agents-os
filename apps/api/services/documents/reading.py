@@ -31,7 +31,8 @@ class ReadPage:
 
     Text from the file is emitted in the runtime's untrusted-content node shape,
     so the budget measures what the model receives. A page read by a script passes
-    `max_bytes` instead, and is measured in UTF-8 bytes against the sandbox value limit.
+    `max_bytes` instead, and is measured in the bytes the worker sends, with non-ASCII
+    text escaped, so it stays under the sandbox value limit and the worker's frame limit.
     """
 
     def __init__(self, args: dict[str, Any]) -> None:
@@ -76,9 +77,9 @@ class ReadPage:
         return False
 
     def _size(self, item: Any) -> int:
-        text = json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+        text = json.dumps(item, ensure_ascii=self._in_bytes, separators=(",", ":"))
         # One more for the comma that separates the item from the next.
-        return (len(text.encode()) if self._in_bytes else len(text)) + 1
+        return len(text) + 1
 
     def text(self, value: str) -> dict[str, str] | str:
         """Returns file text framed as untrusted content. Empty text stays a plain string."""

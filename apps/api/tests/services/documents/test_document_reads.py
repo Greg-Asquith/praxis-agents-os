@@ -365,6 +365,16 @@ def test_row_larger_than_a_page_is_refused_with_the_offset_that_skips_it() -> No
     assert [_content(row["note"]) for row in after["rows"]] == ["last"]
 
 
+def test_script_page_of_non_ascii_text_fits_its_budget_as_the_worker_sends_it() -> None:
+    data = b"note\n" + ("ж" * 200 + "\n").encode() * 50
+    args = {"max_bytes": 20_000, "source_ref": _SOURCE, "limit": None}
+
+    page = read_delimited_table(data, delimiter=",", args=args)
+
+    assert 0 < len(page["rows"]) < 50
+    assert len(json.dumps(page)) <= 20_000
+
+
 def test_delimited_rows_outside_the_page_add_no_columns() -> None:
     data = b"name\n" + b"wide" + b",x" * 5_000 + b"\nshort\n"
 

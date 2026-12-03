@@ -25,7 +25,10 @@ _NOT_FOUND_CODES = frozenset({"itemNotFound", "ErrorItemNotFound", "ResourceNotF
 _PERMISSION_CODES = frozenset({"accessDenied", "ErrorAccessDenied", "notAllowed"})
 _MAILBOX_UNAVAILABLE_CODES = frozenset({"MailboxNotEnabledForRESTAPI", "ErrorInvalidUser"})
 _REAUTHORIZATION_CODES = frozenset({50076, 50079, 53003, 50173, 700082, 70008, 65001, 50105})
-_CLIENT_CREDENTIAL_CODES = frozenset({7000215, 7000222})
+# A rejected client secret, then a rejected federated assertion.
+_CLIENT_CREDENTIAL_CODES = frozenset(
+    {7000215, 7000222, 70021, 700211, 700212, 700213, 700024, 700027}
+)
 _AADSTS_PREFIX = re.compile(r"^AADSTS(?P<code>\d+):")
 _WRITE_ERRORS = {
     409: ("name_exists", "A file with this name exists. Replace it or choose another name."),

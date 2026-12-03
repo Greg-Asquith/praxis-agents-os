@@ -62,10 +62,12 @@ also stays under `AGENT_CODE_MODE_VALUE_MAX_BYTES` at the default settings,
 even for four-byte characters.
 
 `read_table` is the exception inside a `run_code` script. The model never reads
-that page, so its budget is `AGENT_CODE_MODE_VALUE_MAX_BYTES`, measured in
-UTF-8 bytes after framing with 16 KiB kept for the File fields, and it has no
-row cap. A script reads most saved reports in one call and follows
-`next_offset` for the rest. The transcript keeps only the leading rows one
+that page, so its budget is `AGENT_CODE_MODE_VALUE_MAX_BYTES`, with 16 KiB
+kept for the File fields, and it has no row cap. The page is measured in the
+bytes the document worker sends: framed JSON with each non-ASCII character
+escaped. A page of non-ASCII text therefore holds fewer rows, and no page
+passes the worker's 16 MiB result limit. A script reads most saved reports in
+one call and follows `next_offset` for the rest. The transcript keeps only the leading rows one
 direct page would hold. A direct call returns 200 rows by default and 1,000 at
 most.
 

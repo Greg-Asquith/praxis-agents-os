@@ -2,7 +2,7 @@
 
 import { nodeText } from "@/components/tool-ui/untrusted-node"
 import { parseTextMatches, type TextMatches } from "@/integrations/text-matches"
-import { isNonNegativeInteger, isRecord } from "@/lib/guards"
+import { isDateTimeString, isNonNegativeInteger, isRecord } from "@/lib/guards"
 
 export type TranscriptLine =
   | { kind: "session"; label: string }
@@ -38,8 +38,8 @@ function summary(value: Record<string, unknown>): TranscriptSummary | null {
   const { detail, end, outcome, start } = value
   if (
     subject === null ||
-    typeof start !== "string" ||
-    typeof end !== "string" ||
+    !isDateTimeString(start) ||
+    !isDateTimeString(end) ||
     (outcome !== "transcript" && outcome !== "no_transcript")
   )
     return null

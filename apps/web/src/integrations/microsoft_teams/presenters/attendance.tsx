@@ -38,9 +38,7 @@ export const microsoftTeamsGetAttendancePresenter = defineIntegrationReadPresent
             exportFilename="teams-attendance.csv"
             rowNoun={PERSON_NOUN}
             rows={attendance.participants}
-            truncationNote={
-              attendance.hasMore ? "Showing the 500 people who attended longest." : null
-            }
+            truncationNote={attendance.hasMore ? "Showing the people who attended longest." : null}
           />
         )}
       </div>

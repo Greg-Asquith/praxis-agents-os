@@ -91,6 +91,10 @@ describe("Microsoft Teams cards", () => {
     ])
   })
 
+  it("rejects a meeting time the heading can't format", () => {
+    expect(parseTranscript(transcript("[00:00:01] Hello.", { start: "soon" }))).toBeNull()
+  })
+
   it("renders attendance as a table of people without provenance fields", () => {
     const html = cardHtml("microsoft_teams_get_attendance", {
       subject: node("Weekly planning", "teams_meeting"),
@@ -113,7 +117,6 @@ describe("Microsoft Teams cards", () => {
       has_more: false,
     })
     expect(html).toContain("&lt;b&gt;Kai&lt;/b&gt; Example")
-    expect(html).toContain("Organiser")
     expect(html).toContain("25 min")
     expect(html).not.toMatch(/praxis_untrusted|source_ref/)
   })

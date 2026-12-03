@@ -55,8 +55,13 @@ export function SyncedFoldersDialog({
   const checkMutation = useCheckSyncedContainerMutation()
   const stopMutation = useStopSyncedContainerMutation()
   const { data } = useQuery({
-    ...syncedContainersQueryOptions({ checking: Object.keys(requested).length > 0 }),
+    ...syncedContainersQueryOptions(),
     enabled: open,
+    // A check the person asked for updates the list when it finishes.
+    refetchInterval: (query) =>
+      syncedContainersBeingChecked(query.state.data?.items ?? [], requested).size > 0
+        ? 5_000
+        : false,
   })
   const containers = data?.items ?? []
   const checking = syncedContainersBeingChecked(containers, requested)

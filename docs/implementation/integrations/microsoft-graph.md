@@ -1078,7 +1078,10 @@ refuses it when `ENVIRONMENT=local`, where no Google metadata server exists.
 If Google gives no token within two seconds, the request fails before it's
 sent with `IntegrationCredentialUnavailableError`, whose message carries no
 token text. The API and the worker both refresh tokens, so the Entra
-application must trust both service accounts.
+application must trust both service accounts. When Entra rejects the
+assertion, for example because no federated credential matches the service
+account, the connection's status reason is `client_credential_invalid` and
+the API logs an error, as it does for a rejected client secret.
 
 `deploy/entra/register-apps.sh --federate` adds two federated credentials to
 each application, `praxis-api` and `praxis-worker`, with the issuer

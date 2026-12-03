@@ -2,7 +2,7 @@
 
 import { nodeText } from "@/components/tool-ui/untrusted-node"
 import type { DataRow } from "@/components/ui/data-table"
-import { isNonNegativeInteger, isRecord } from "@/lib/guards"
+import { isDateTimeString, isNonNegativeInteger, isRecord } from "@/lib/guards"
 
 export type TeamsAttendance = {
   /** When the meeting was scheduled to end, as an instant. */
@@ -47,8 +47,8 @@ export function parseAttendance(value: unknown): TeamsAttendance | null {
   const { detail, end, outcome, start } = value
   if (
     subject === null ||
-    typeof start !== "string" ||
-    typeof end !== "string" ||
+    !isDateTimeString(start) ||
+    !isDateTimeString(end) ||
     (outcome !== "attendance" && outcome !== "no_attendance")
   )
     return null

@@ -40,8 +40,11 @@ export function KnowledgeRoute() {
   const params = { limit: PAGE_SIZE, offset }
   const importingLabel = runningContainerImportsLabel(useRunningContainerImports())
   const [syncedFoldersOpen, setSyncedFoldersOpen] = useState(false)
-  const { data: syncedContainers } = useQuery(syncedContainersQueryOptions())
-  const hasSyncedFolders = (syncedContainers?.items.length ?? 0) > 0
+  const { data: syncedContainers } = useQuery({
+    ...syncedContainersQueryOptions(),
+    enabled: !platformManagement,
+  })
+  const hasSyncedFolders = !platformManagement && (syncedContainers?.items.length ?? 0) > 0
   const [{ data }] = useSuspenseQueries({
     queries: [
       platformManagement
