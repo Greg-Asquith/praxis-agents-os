@@ -22,7 +22,8 @@ async def find_in_transcript(
     has_more = False
     offset = 0
     for line in transcript.lines:
-        found = pattern.search(line.text)
+        # A session heading is not something anyone said.
+        found = pattern.search(line.text) if line.timestamp else None
         if found and len(matches) == limit:
             has_more = True
             break

@@ -195,8 +195,10 @@ async def test_find_returns_turn_offsets_that_the_read_accepts():
         window = await read_transcript_window(
             client, event_id="event-1", offset=match["offset"], max_bytes=65536
         )
+        heading = await find_in_transcript(client, event_id="event-1", query="session", limit=1)
 
     assert (found["count"], found["has_more"]) == (1, True)
+    assert heading["count"] == 0
     assert (match["timestamp"], match["speaker"].content) == ("00:10:00", "Kai Example")
     assert window["markdown"].content.startswith("[00:10:00] Kai Example: The BUDGET is agreed.")
 

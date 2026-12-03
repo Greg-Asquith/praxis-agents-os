@@ -21,7 +21,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 
-from models.base import Base, BaseModel, TimestampMixin, UUIDMixin
+from models.base import Base, BaseModel, CreatedAtMixin, TimestampMixin, UUIDMixin
 
 
 class KBDocument(BaseModel):
@@ -230,5 +230,87 @@ class KBChunk(Base, UUIDMixin, TimestampMixin):
             postgresql_using="hnsw",
             postgresql_ops={"embedding": "halfvec_cosine_ops"},
             postgresql_with={"m": 16, "ef_construction": 64},
+        ),
+    )
+
+
+class KBSyncedContainer(BaseModel):
+    """One provider container whose new sources a person imports automatically."""
+
+    __tablename__ = "kb_synced_containers"
+
+    workspace_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    integration_resource_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("integration_resources.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    created_by_user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # The provider's browse reference, and its SHA-256 as sorted JSON for the unique index.
+    container = Column(JSONB, nullable=False)
+    container_key = Column(String(64), nullable=False)
+    title = Column(String(500), nullable=True)
+    recursive = Column(Boolean, nullable=False, server_default=text("false"))
+    is_private = Column(Boolean, nullable=False, server_default=text("true"))
+    last_checked_at = Column(DateTime(timezone=True), nullable=True)
+    last_status = Column(String(16), nullable=False, server_default=text("'ready'"))
+
+    __table_args__ = (
+        CheckConstraint(
+            "last_status IN ('ready','access_lost','disconnected','write_access','failed')",
+            name="ck_kb_synced_containers_last_status",
+        ),
+        Index(
+            "uq_kb_synced_containers_live",
+            "workspace_id",
+            "integration_resource_id",
+            "container_key",
+            unique=True,
+            postgresql_where=text("deleted = false"),
+        ),
+        Index(
+            "ix_kb_synced_containers_scan",
+            "last_checked_at",
+            postgresql_where=text("deleted = false"),
+        ),
+    )
+
+
+class KBIntegrationSourceExclusion(Base, UUIDMixin, CreatedAtMixin):
+    """A provider source whose document its creator deleted, so a synced check skips it."""
+
+    __tablename__ = "kb_integration_source_exclusions"
+
+    workspace_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    integration_resource_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("integration_resources.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    external_id = Column(String(255), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "integration_resource_id",
+            "external_id",
+            name="uq_kb_integration_source_exclusions_source",
         ),
     )

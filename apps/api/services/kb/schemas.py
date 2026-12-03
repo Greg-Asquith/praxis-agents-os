@@ -240,8 +240,8 @@ class KBIntegrationSourceBrowseRequest(BaseModel):
     limit: int = Field(default=50, ge=1, le=200)
 
 
-class KBIntegrationContainerImportRequest(BaseModel):
-    """Import every source in one provider container, such as a folder."""
+class KBIntegrationContainer(BaseModel):
+    """One provider container, such as a folder, and how its sources are imported."""
 
     integration_resource_id: UUID
     container: dict[str, Any]
@@ -258,16 +258,45 @@ class KBIntegrationContainerImportRequest(BaseModel):
         return value
 
 
-class KBIntegrationContainerImportJob(KBIntegrationContainerImportRequest):
-    """The request as stored on its job, with the membership that made it."""
+class KBIntegrationContainerImportRequest(KBIntegrationContainer):
+    """Import every source in one provider container, and optionally keep adding new ones."""
 
-    membership_id: UUID
+    keep_in_sync: bool = False
+
+
+class KBIntegrationContainerImportJob(KBIntegrationContainer):
+    """One container import as stored on its job."""
+
+    # The membership that asked for the import. A check of a synced container has none.
+    membership_id: UUID | None = None
+    synced_container_id: UUID | None = None
 
 
 class KBIntegrationContainerImportQueued(BaseModel):
     """The background job that imports the container."""
 
     job_id: UUID
+
+
+class KBSyncedContainerRead(BaseModel):
+    """One container whose new sources the caller imports automatically."""
+
+    id: UUID
+    integration_resource_id: UUID
+    provider_key: str | None
+    resource_name: str | None
+    title: str | None
+    recursive: bool
+    is_private: bool
+    last_checked_at: datetime | None
+    last_status: str
+    created_at: datetime
+
+
+class KBSyncedContainersResponse(BaseModel):
+    """The caller's synced containers in the active workspace."""
+
+    items: list[KBSyncedContainerRead]
 
 
 class KBDocumentUpdateRequest(BaseModel):

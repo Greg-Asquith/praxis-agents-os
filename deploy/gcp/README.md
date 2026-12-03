@@ -418,11 +418,11 @@ where they're served from:
       enabled provider's console. For Notion, register the integration redirect
       URI in the public integration settings on `api.notion.com`.
 
-      For Outlook Mail, Outlook Calendar, or SharePoint, register the selected
-      Microsoft Entra applications with the repository helper. First print the
-      unique numeric ID of the API and worker service accounts, using the
-      `API_SERVICE_ACCOUNT` and `WORKER_SERVICE_ACCOUNT` addresses from the
-      environment file:
+      For Outlook Mail, Outlook Calendar, SharePoint, or Microsoft Teams,
+      register the selected Microsoft Entra applications with the repository
+      helper. First print the unique numeric ID of the API and worker service
+      accounts, using the `API_SERVICE_ACCOUNT` and `WORKER_SERVICE_ACCOUNT`
+      addresses from the environment file:
 
 ```bash
 gcloud iam service-accounts describe praxis-api@$PROJECT.iam.gserviceaccount.com --project=$PROJECT --format='value(uniqueId)'
@@ -438,6 +438,7 @@ deploy/entra/register-apps.sh \
   --outlook-mail \
   --outlook-calendar \
   --sharepoint \
+  --microsoft-teams \
   --federate API_SERVICE_ACCOUNT_ID WORKER_SERVICE_ACCOUNT_ID
 ```
 

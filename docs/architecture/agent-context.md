@@ -207,7 +207,11 @@ agent consults via retrieval.
   lock. A container import, such as a whole folder, is one background job that
   pages the provider's `browse` under the same actor context and creates one
   such document per source. It re-checks the actor's access before each page
-  and skips sources that already have a document.
+  and skips sources that already have a document. A person can keep a
+  container in sync: the source scan then queues the same job on the refresh
+  interval, so new sources become documents without another request. A
+  synced container only adds documents, belongs to the person who created it,
+  and leaves out a source whose document was deleted.
 - **Refreshable sources.** URL and integration documents enter the same sync
   lifecycle and expose the same manual **Refresh** action. The ownerless,
   bounded `kb.reconcile_sources` job scans both types on one interval and

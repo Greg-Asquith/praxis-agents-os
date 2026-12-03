@@ -12,6 +12,14 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Keep a SharePoint or OneDrive folder in sync with the Knowledge Base. When
+  you import a folder, turn on **Add New Files Automatically** and each new
+  supported file becomes its own document at the next check, with the
+  folder's privacy and subfolder choices. Checks run on the same schedule
+  that refreshes documents. **Synced Folders** on the Knowledge Base page
+  lists your folders, checks one now, or stops syncing it. Syncing only adds
+  documents: a document you delete stays deleted, and stopping removes
+  nothing. A run against a real SharePoint library is pending.
 - Read what was said in Microsoft Teams meetings. Connect Microsoft Teams on
   the integrations page and an agent can list your Teams meetings, read the
   transcript of one meeting as speaker turns with timestamps, and find where
@@ -22,8 +30,15 @@ minor release. Patch releases contain backward-compatible fixes only.
   until then the agent says which setting to change. The agent can also say
   who attended a meeting and for how long, from the attendance report Teams
   makes when the meeting ends; Teams usually shares that report only with the
-  meeting's organiser or a co-organiser. The tools follow Microsoft's published contracts and have not run against a
-  real tenant.
+  meeting's organiser or a co-organiser. The tools follow Microsoft's
+  published contracts and have not run against a real tenant.
+- Connect Microsoft services with no client secret to store or rotate. On
+  Google Cloud, each Microsoft Entra application can trust the API and worker
+  service accounts through a federated credential: set
+  `<PREFIX>_OAUTH_CREDENTIAL=gcp_federated` for Outlook Mail, Outlook
+  Calendar, SharePoint, or Microsoft Teams, and register the applications
+  with `deploy/entra/register-apps.sh --federate`. Local development keeps
+  the client secret. A run against a real tenant from Cloud Run is pending.
 - Save a default context for a workspace. In **Workspace Settings**, on the
   **Default Context** tab, owners and admins choose the accounts and Context
   Groups that every new conversation and new schedule starts with. In a team
@@ -701,6 +716,14 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Scripts handle larger reports. One `run_code` script makes up to 100 tool
+  calls (was 25) and passes values of up to 12 MiB (was 8 MiB). Inside a
+  script, one `read_table` call returns every row that fits, so most saved
+  reports are read whole instead of in pages of 1,000 rows. The conversation
+  keeps the leading rows of such a read, and a script whose results outgrow
+  the conversation keeps a summary of the later ones.
+- New presentations without a workspace template start from a Praxis Agents
+  deck instead of a neutral placeholder.
 - **Stop** reaches a run in any API or worker process within about a second,
   including a scheduled run, instead of at the run's next heartbeat (up to
   30 seconds of extra model use). Each API and worker process holds one more
@@ -902,6 +925,8 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- A reloaded conversation no longer shows notes meant only for the model,
+  such as the current time or a loaded skill, as messages.
 - Conversations reuse the provider's prompt cache from turn to turn, and
   Claude keeps its earlier reasoning. The current time is now given to the
   minute and added to the conversation when it changes, instead of

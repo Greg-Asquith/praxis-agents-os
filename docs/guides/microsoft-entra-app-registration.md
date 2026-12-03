@@ -71,7 +71,8 @@ consent. The deployment's API and worker service accounts must already exist.
    client secret for the same service.
 
 6. Add the selected provider keys to `INTEGRATIONS_ENABLED_PROVIDERS`. The keys
-   are `outlook_mail`, `outlook_calendar`, `sharepoint`, and `microsoft_teams`. Then deploy.
+   are `outlook_mail`, `outlook_calendar`, `sharepoint`, and `microsoft_teams`.
+   Then deploy.
 
 A second run compares each federated credential before making changes. If you
 delete a service account and create it again, Google gives it a different
@@ -123,10 +124,11 @@ tenant role that can manage applications and grant administrator consent.
 
 ## Permissions and consent
 
-With either credential, the script sets each application's permissions to the service's exact declared
-set. A second run compares the application before making changes. When you add
-a permission, rerun the script, grant consent, and deploy the matching code.
-Existing connections receive the permission on token refresh.
+With either credential, the script sets each application's permissions to the
+service's exact declared set. A second run compares the application before
+making changes. When you add a permission, rerun the script, grant consent, and
+deploy the matching code. Existing connections receive the permission on token
+refresh.
 
 For SharePoint writes, grant administrator consent for `Files.ReadWrite.All`
 and `Sites.ReadWrite.All` before deploying code that requests them. Reconnect

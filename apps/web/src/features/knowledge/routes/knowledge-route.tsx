@@ -1,22 +1,25 @@
 // apps/web/src/features/knowledge/routes/knowledge-route.tsx
 
-import { useTransition } from "react"
+import { useState, useTransition } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
-import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
-import { LoaderCircleIcon } from "lucide-react"
+import { useQuery, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
+import { FolderSyncIcon, LoaderCircleIcon } from "lucide-react"
 
 import { DebouncedSearchInput } from "@/components/forms/debounced-search-input"
 import { ScopeFilterMenu } from "@/components/forms/scope-filter-menu"
 import { PageHeader } from "@/components/shell/page-header"
+import { Button } from "@/components/ui/button"
 import { PaginationControls } from "@/components/ui/pagination-controls"
 import { currentUserQueryOptions } from "@/features/auth/api/get-current-user"
 import { documentsQueryOptions } from "@/features/knowledge/api/list-documents"
+import { syncedContainersQueryOptions } from "@/features/knowledge/api/list-synced-containers"
 import { platformDocumentsQueryOptions } from "@/features/knowledge/api/platform-list-documents"
 import { useRunningContainerImports } from "@/features/knowledge/api/running-container-imports"
 import { AddDocumentMenu } from "@/features/knowledge/components/add-document-menu"
 import { DocumentsTable } from "@/features/knowledge/components/documents-table"
 import { runningContainerImportsLabel } from "@/features/knowledge/components/integration-folder-import-model"
 import { KnowledgeSearchPanel } from "@/features/knowledge/components/knowledge-search-panel"
+import { SyncedFoldersDialog } from "@/features/knowledge/components/synced-folders-dialog"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { canEditWorkspace } from "@/features/workspaces/permissions"
 
@@ -36,6 +39,9 @@ export function KnowledgeRoute() {
   const offset = ((search.page ?? 1) - 1) * PAGE_SIZE
   const params = { limit: PAGE_SIZE, offset }
   const importingLabel = runningContainerImportsLabel(useRunningContainerImports())
+  const [syncedFoldersOpen, setSyncedFoldersOpen] = useState(false)
+  const { data: syncedContainers } = useQuery(syncedContainersQueryOptions())
+  const hasSyncedFolders = (syncedContainers?.items.length ?? 0) > 0
   const [{ data }] = useSuspenseQueries({
     queries: [
       platformManagement
@@ -55,9 +61,31 @@ export function KnowledgeRoute() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        actions={addAction}
+        actions={
+          hasSyncedFolders || addAction ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {hasSyncedFolders ? (
+                <Button
+                  onClick={() => {
+                    setSyncedFoldersOpen(true)
+                  }}
+                  variant="outline"
+                >
+                  <FolderSyncIcon data-icon="inline-start" />
+                  Synced Folders
+                </Button>
+              ) : null}
+              {addAction}
+            </div>
+          ) : undefined
+        }
         description="Knowledge your agents can search and cite."
         title="Knowledge Base"
+      />
+      <SyncedFoldersDialog
+        canWrite={canWrite}
+        onOpenChange={setSyncedFoldersOpen}
+        open={syncedFoldersOpen}
       />
       <KnowledgeSearchPanel />
       <div className="flex flex-wrap items-center gap-3">

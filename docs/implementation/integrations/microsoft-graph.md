@@ -29,19 +29,19 @@ selected resource.
 `MicrosoftGraphClient.get_graph_bytes(path, operation=..., max_bytes=...)`
 reads authenticated binary Graph responses, including attachment `/$value`
 endpoints. It restricts credentials to the global Graph host, refuses
-redirects, checks both declared and streamed byte counts, and retains
-immutable IDs, per-attempt pacing, read retries, and one refresh after a 401.
-`accept` picks the format where Graph offers one resource in several, as it
-does for a meeting transcript. Download errors use the same Graph error
-mapping as JSON requests, then the shared HTTP status mapping, without
-retaining provider bodies or transport exceptions. Declared and streamed size overflow raises
+redirects, checks both declared and streamed byte counts, and retains immutable
+IDs, per-attempt pacing, read retries, and one refresh after a 401. `accept`
+picks the format where Graph offers one resource in several, as it does for a
+meeting transcript. Download errors use the same Graph error mapping as JSON
+requests, then the shared HTTP status mapping, without retaining provider
+bodies or transport exceptions. Declared and streamed size overflow raises
 `IntegrationDownloadTooLargeError` with rejected disposition. Partial streams
-are discarded before retry.
-`get_bytes` remains the separate download method for pre-authenticated public
-URLs and sends no bearer token. It pins public DNS addresses, refuses redirects
-and non-200 downloads, and suppresses HTTP client diagnostics for the download
-task so signed URLs do not enter logs. Concurrent requests keep their logging.
-A download rejected with 423 reports `protected` without retaining the response.
+are discarded before retry. `get_bytes` remains the separate download method
+for pre-authenticated public URLs and sends no bearer token. It pins public DNS
+addresses, refuses redirects and non-200 downloads, and suppresses HTTP client
+diagnostics for the download task so signed URLs do not enter logs. Concurrent
+requests keep their logging. A download rejected with 423 reports `protected`
+without retaining the response.
 
 ## Frontend contracts
 
@@ -948,10 +948,10 @@ whether a meeting was transcribed.
 Meetings are addressed by calendar occurrence. A transcript tool never accepts
 a join link or an online meeting ID from the model:
 
-1. `resolve_online_meeting`, which the attendance tool shares, reads the event with UTC times and takes the join
-   link from it. A missing event reports `meeting_unavailable`, an event
-   without a Teams link reports `not_teams_meeting`, and a series master
-   reports `series_not_supported`.
+1. `resolve_online_meeting`, which the attendance tool shares, reads the event
+   with UTC times and takes the join link from it. A missing event reports
+   `meeting_unavailable`, an event without a Teams link reports
+   `not_teams_meeting`, and a series master reports `series_not_supported`.
 2. It looks up `/me/onlineMeetings` with a `JoinWebUrl` filter. No result, a
    `404`, or a refusal without a tenant-setting code reports
    `meeting_unavailable`. The meeting ID is used for the call and never
@@ -1047,20 +1047,19 @@ error code, never a name or an address.
 ### Cards
 
 The meeting list uses the calendar kit's `CalendarEventList`, with badges for
-the organiser and the attendee count and a line when the window holds more.
-The transcript and find cards show the meeting subject with its date and
-scheduled time in the viewer's time zone. The transcript card adds a heading
-per session and each turn's timestamp, speaker, and text as escaped plain text in a scrolling
-list. It reports a partial window and its position as the SharePoint file
-card does, shows **Speaker Names Unavailable** when the organisation withholds
-them, and shows the explanation when the meeting has no transcript. The find
-card uses the shared `TextMatchList`, with each match's timestamp and speaker
-as its caption. The attendance card shows the same meeting heading and a
-`DataTable` of people with their role, time in the meeting, and first join and
-last leave in the viewer's time zone; the table exports as a CSV file. Failed
-entries keep the shared error row, which is where the
-administrator message appears. Malformed results fall back to the default
-tool row.
+the organiser and the attendee count and a line when the window holds more. The
+transcript and find cards show the meeting subject with its date and scheduled
+time in the viewer's time zone. The transcript card adds a heading per session
+and each turn's timestamp, speaker, and text as escaped plain text in a
+scrolling list. It reports a partial window and its position as the SharePoint
+file card does, shows **Speaker Names Unavailable** when the organisation
+withholds them, and shows the explanation when the meeting has no transcript.
+The find card uses the shared `TextMatchList`, with each match's timestamp and
+speaker as its caption. The attendance card shows the same meeting heading and
+a `DataTable` of people with their role, time in the meeting, and first join
+and last leave in the viewer's time zone; the table exports as a CSV file.
+Failed entries keep the shared error row, which is where the administrator
+message appears. Malformed results fall back to the default tool row.
 
 ## Application credentials
 

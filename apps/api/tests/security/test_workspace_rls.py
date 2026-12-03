@@ -69,7 +69,13 @@ INDIRECT_TABLES = (
     "integration_table_scope_rules",
     "integration_context_group_members",
 )
-RLS_TABLES = (*DIRECT_TABLES, *DUAL_OWNER_TABLES, *INDIRECT_TABLES)
+# Rows that belong to one person in one workspace, with the column that names them.
+PERSONAL_TABLES = {
+    "kb_synced_containers": "created_by_user_id",
+    "kb_integration_source_exclusions": "user_id",
+}
+WORKSPACE_VISIBLE_TABLES = (*DIRECT_TABLES, *DUAL_OWNER_TABLES, *INDIRECT_TABLES)
+RLS_TABLES = (*WORKSPACE_VISIBLE_TABLES, *PERSONAL_TABLES)
 
 
 async def _reflect_table(db: AsyncSession, table_name: str) -> sa.Table:
@@ -482,7 +488,7 @@ async def test_platform_skills_are_runtime_read_only_across_workspaces(
         )
 
 
-@pytest.mark.parametrize("table_name", RLS_TABLES)
+@pytest.mark.parametrize("table_name", WORKSPACE_VISIBLE_TABLES)
 async def test_raw_select_is_blind_to_other_workspace_rows(
     table_name: str,
     db_session_factory: async_sessionmaker[AsyncSession],
@@ -513,6 +519,50 @@ async def test_raw_select_is_blind_to_other_workspace_rows(
             rows = (await runtime_db.execute(sa.select(table))).all()
             assert len(rows) == 1
             assert tuple(rows[0]._mapping[column.name] for column in table.primary_key) == a_pk
+
+
+@pytest.mark.parametrize(("table_name", "owner_column"), PERSONAL_TABLES.items())
+async def test_personal_rows_are_blind_to_other_members_and_other_workspaces(
+    table_name: str,
+    owner_column: str,
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    owner_id = uuid4()
+    workspace_a = uuid4()
+    async with get_maintenance_async_db_session_factory()() as maintenance_db:
+        async with maintenance_db.begin_nested():
+            await maintenance_db.execute(sa.text("SET LOCAL session_replication_role = replica"))
+            table = await _reflect_table(maintenance_db, table_name)
+            own_pk = await _insert_seed(
+                maintenance_db,
+                table,
+                workspace_id=workspace_a,
+                marker="own",
+                overrides={owner_column: owner_id},
+            )
+            await _insert_seed(
+                maintenance_db,
+                table,
+                workspace_id=workspace_a,
+                marker="member",
+                overrides={owner_column: uuid4()},
+            )
+            await _insert_seed(
+                maintenance_db,
+                table,
+                workspace_id=uuid4(),
+                marker="elsewhere",
+                overrides={owner_column: owner_id},
+            )
+            await maintenance_db.flush()
+            await maintenance_db.execute(sa.text("SET LOCAL session_replication_role = origin"))
+
+        async with db_session_factory() as runtime_db:
+            await set_session_tenant_context(runtime_db, workspace_id=workspace_a, user_id=owner_id)
+            rows = (await runtime_db.execute(sa.select(table))).all()
+            assert [
+                tuple(row._mapping[column.name] for column in table.primary_key) for row in rows
+            ] == [own_pk]
 
 
 async def test_user_owned_integrations_remain_visible_across_workspaces(

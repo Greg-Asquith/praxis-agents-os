@@ -394,14 +394,14 @@ the session was dropped.
 
 The completed run trace also retains the complete normalized nested result as
 **application-only presentation evidence**. Replay shows the governed value
-that the sandbox received, including every distributed resource and row, without it
-entering model context. One script retains results up to
+that the sandbox received, including every distributed resource and row,
+without it entering model context. One script retains results up to
 `AGENT_CODE_MODE_STATE_MAX_BYTES`; later results keep their trace summary and
-are marked `presentation_truncated`. Tools with a richer governed `public_result` contract
-use that complete user-only value for replay and live SSE while only
-`return_value` enters the sandbox. The settled Code Mode card separately
-renders the outer result as "Output sent to model": the bounded final
-expression, not a copy of the richer presentation values.
+are marked `presentation_truncated`. Tools with a richer governed
+`public_result` contract use that complete user-only value for replay and live
+SSE while only `return_value` enters the sandbox. The settled Code Mode card
+separately renders the outer result as "Output sent to model": the bounded
+final expression, not a copy of the richer presentation values.
 
 The web renders Code Mode rows exclusively from this metadata
 (`apps/web/src/features/conversations/components/`), and live and reloaded

@@ -53,6 +53,7 @@ class AuditResourceType(StrEnum):
     SECRET_REFERENCE = "secret_reference"
     APPLICATION_ENCRYPTION = "application_encryption"
     KB_DOCUMENT = "kb_document"
+    KB_SYNCED_CONTAINER = "kb_synced_container"
     ARTIFACT = "artifact"
     MEMORY = "memory"
     MEMORY_DREAM_RUN = "memory_dream_run"

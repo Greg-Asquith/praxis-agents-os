@@ -23,6 +23,7 @@ export const knowledgeQueryKeys = {
     parent: Record<string, unknown> | null
   }) => [...baseKnowledgeQueryKeys.workspace(), "integration-source-browse", params] as const,
   containerImports: () => [...baseKnowledgeQueryKeys.workspace(), "container-imports"] as const,
+  syncedContainers: () => [...baseKnowledgeQueryKeys.workspace(), "synced-containers"] as const,
   searches: () => [...baseKnowledgeQueryKeys.workspace(), "search"] as const,
   search: (query: string) => [...baseKnowledgeQueryKeys.workspace(), "search", query] as const,
 }

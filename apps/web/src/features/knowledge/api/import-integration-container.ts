@@ -26,6 +26,9 @@ export function useImportIntegrationContainerMutation() {
           { jobId: queued.job_id, title: payload.title },
         ]
       )
+      if (payload.keep_in_sync) {
+        void queryClient.invalidateQueries({ queryKey: knowledgeQueryKeys.syncedContainers() })
+      }
     },
   })
 }

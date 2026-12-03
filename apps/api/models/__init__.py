@@ -43,7 +43,12 @@ from models.integrations import (  # noqa: F401
     IntegrationWebhook,
 )
 from models.jobs import Job  # noqa: F401
-from models.kb import KBChunk, KBDocument  # noqa: F401
+from models.kb import (  # noqa: F401
+    KBChunk,
+    KBDocument,
+    KBIntegrationSourceExclusion,
+    KBSyncedContainer,
+)
 from models.mail_merge import MailMerge, MailMergeRecipient, MailMergeTestSend  # noqa: F401
 from models.media_generation import MediaGeneration  # noqa: F401
 from models.memory_dream_run import MemoryDreamRun  # noqa: F401

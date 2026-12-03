@@ -87,6 +87,7 @@ export function IntegrationImportDialog({
         container: workflow.containerSelection.container.reference,
         integration_resource_id: workflow.containerSelection.resourceId,
         is_private: workflow.isPrivate,
+        keep_in_sync: workflow.keepInSync,
         recursive: workflow.recursive,
         title: workflow.containerSelection.container.title.slice(0, 500),
       })
@@ -140,9 +141,13 @@ export function IntegrationImportDialog({
             errorTitle={errorTitle}
             isPending={containerMutation.isPending}
             isPrivate={workflow.isPrivate}
+            keepInSync={workflow.keepInSync}
             onBack={chooseSource}
             onIsPrivateChange={(isPrivate) => {
               dispatch({ isPrivate, type: "set-private" })
+            }}
+            onKeepInSyncChange={(keepInSync) => {
+              dispatch({ keepInSync, type: "set-keep-in-sync" })
             }}
             onRecursiveChange={(recursive) => {
               dispatch({ recursive, type: "set-recursive" })

@@ -208,10 +208,12 @@ refreshable source that is not `ready`.
 `POST /kb/documents/from-integration-container` imports every source in one
 container, such as a SharePoint folder. It takes `integration_resource_id`, a
 `container` reference from a browse result, an optional `title` for the
-notification, `recursive` (default `false`), and `is_private` (default
-`true`). It authorises as a single import does, returns `404` for a provider
-without `browse`, records one audit event, queues one
-`kb.import_integration_container` job, and returns `202` with the `job_id`.
+notification, `recursive` (default `false`), `is_private` (default `true`),
+and `keep_in_sync` (default `false`). It authorises as a single import does,
+returns `404` for a provider without `browse`, records one audit event,
+queues one `kb.import_integration_container` job, and returns `202` with the
+`job_id`. With `keep_in_sync`, the route also remembers the container; see
+[Synced containers](#synced-containers).
 
 The job runs `services/kb/integration_sources/import_container.py`, which
 needs no provider operation of its own. It pages the provider's `browse` on a
@@ -247,6 +249,80 @@ bound. A walk that stops early sets `stop_reason`: `write_access`,
 kept. A job that fails for another reason, such as a timeout, sends the same
 notification with `stop_reason` set to `failed`.
 
+### Synced containers
+
+A synced container is a container whose new sources Praxis imports without
+another request. It adds documents and never removes one. The feature needs
+no provider operation: every check runs the container import walk, so any
+provider with `browse` supports it.
+
+`kb_synced_containers` holds one row per person, workspace, resource, and
+container. The row stores the browse reference, a `container_key` (the
+SHA-256 of the reference as sorted JSON), the title, `recursive`,
+`is_private`, `last_checked_at`, and `last_status`. Row-level security shows
+a row only to its creator in its workspace, like the personal resource it
+reads through. A person can keep up to 25 containers in sync in one
+workspace.
+
+The following routes manage synced containers:
+
+| Method | Path | Result |
+| --- | --- | --- |
+| `POST` | `/kb/documents/from-integration-container` with `keep_in_sync` | Imports the container and creates the row, or updates the caller's row for the same container with the new `recursive`, `is_private`, and `title` |
+| `GET` | `/kb/synced-containers` | The caller's synced containers, each with its provider key and resource name |
+| `POST` | `/kb/synced-containers/{id}/sync` | Queues a check now and returns `202` with the `job_id` |
+| `DELETE` | `/kb/synced-containers/{id}` | Stops syncing and keeps every document |
+
+The check and stop routes return `404` for another person's row and record
+an audit event. A check needs workspace write access. Stopping needs only
+membership, because it removes nothing.
+
+A check is a `kb.import_integration_container` job with the row as its
+subject, the row's creator as the initiating user, a fixed `content_hash`,
+and no `membership_id`. The pending-job index therefore keeps at most one
+waiting check per container. Checks start in three ways:
+
+- `kb.reconcile_sources` queues a check for each live row whose
+  `last_checked_at` is empty or older than
+  `KB_SOURCE_REFRESH_INTERVAL_SECONDS`, oldest first, up to
+  `KB_SOURCE_SCAN_BATCH_SIZE` rows for each pass. Creating a row sets
+  `last_checked_at`, so the first scheduled check comes a full interval after
+  the import.
+- The check route queues one on request.
+- A walk of a synced container that ends with sources left over
+  `KB_FOLDER_IMPORT_MAX_FILES` queues the next check at once, so a large
+  container catches up without another import. A walk that created nothing,
+  or that stopped early, queues none.
+
+A check differs from an import a person starts in these ways:
+
+- It reads the container, `recursive`, and `is_private` from the row, and
+  uses the membership the creator holds when it runs. A change to the row or
+  to the person's access applies to a check that is already queued. A check
+  whose row is gone ends with no work.
+- It sends no notification when it finishes. When `last_status` moves from
+  `ready` to a stopped state, the creator receives one
+  `kb_folder_sync_paused` notification, and none while the status stays
+  there.
+
+Every walk of a synced container, including the first import, records
+`last_checked_at` and sets `last_status` to `ready` or to the walk's
+`stop_reason`. The scan retries a row in every status. A check that can't
+authorise ends before any provider request, so a reconnected account or
+restored write access recovers at the next check.
+
+A document that someone deletes stays out. For a synced container, the walk
+also treats a soft-deleted document as known and counts it in the outcome's
+`removed` field. Before `kb.sweep_deleted` hard-deletes an integration
+document, it writes the resource and `external_id` to
+`kb_integration_source_exclusions`, and the walk skips those IDs too.
+Importing that source on its own removes the exclusion. An import without
+`keep_in_sync` ignores both and can import a deleted source again.
+
+A file that moves out of a synced folder keeps its document, which still
+refreshes by its provider ID. A file that is deleted at the provider becomes
+**Source Unavailable** through the access-loss path.
+
 ### Source version
 
 `kb_documents.source_version` changes whenever a write queues fresh
@@ -261,16 +337,18 @@ edit ingests the new content. Platform documents keep their own
 
 `GET /kb/integration-sources/search`, `POST /kb/integration-sources/browse`,
 `POST /kb/integration-sources/preview`,
-`POST /kb/documents/from-integration`, and
-`POST /kb/documents/from-integration-container` are editor-gated
-provider-neutral management routes. Browse takes `integration_resource_id`, a `parent`
+`POST /kb/documents/from-integration`,
+`POST /kb/documents/from-integration-container`, and
+`POST /kb/synced-containers/{id}/sync` are editor-gated provider-neutral
+management routes. Browse takes `integration_resource_id`, a `parent`
 container reference (null for the root), a `cursor` of up to 2,000
 characters, and a `limit` from 1 to 200 (default 50). Manual refresh uses
 `POST /kb/documents/{document_id}/reprocess`. An ownerless, bounded
 `kb.reconcile_sources` maintenance job uses `services/kb/reconcile_sources.py`
 and `services/kb/ensure_reconcile_job.py` to select due URL and integration
 documents, then coalesces ordinary workspace-owned `kb.ingest_document` jobs
-with manual refreshes. Keep both job shapes unchanged so the pending-job
+with manual refreshes. The same pass queues a check for each due synced
+container. Keep both job shapes unchanged so the pending-job
 constraint continues to coalesce them; a refresh queued while one runs
 becomes a single follow-up.
 Successful and failed refresh attempts advance the source synchronisation
@@ -328,6 +406,16 @@ refetches the document list every five seconds until a notification that
 names the job arrives. `api/running-container-imports.ts` holds the running
 imports in the query cache, so reloading the page drops the line; the
 documents and the notification still arrive.
+
+The same step has **Add New Files Automatically**, off by default, which
+sends `keep_in_sync`. When the person has at least one synced container, the
+Knowledge Base page header shows **Synced Folders**. It opens a dialog with
+one row per container: its name, location, whether subfolders are included,
+its privacy, when it was last checked, and a badge with one line of help when
+its status isn't `ready`. The row menu has **Check Now**, for people who can
+add documents, and **Stop Syncing**, which asks for confirmation and says the
+documents stay. After **Check Now**, the dialog refetches the list every five
+seconds until that row's last check time changes.
 
 The copy names no provider's nouns: it says "source", "document", and
 "location", and the sync badge reads **Source Unavailable** when access is

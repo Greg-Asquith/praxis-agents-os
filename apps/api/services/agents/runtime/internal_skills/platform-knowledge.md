@@ -308,7 +308,8 @@ choose one:
 - **Add from URL**: import a web page. It refreshes automatically.
 - **Upload Document**: add a file, then click **Upload and Add**.
 - **Import from Notion** or **SharePoint**: add a page, file, or folder. It
-  refreshes automatically.
+  refreshes automatically. **Add New Files Automatically** also imports a
+  folder's new files; stop it under **Synced Folders**.
 
 A **Private** document is visible only to the person who added it and to
 agents working for them. Making a document private can't be undone. The

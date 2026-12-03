@@ -3,9 +3,11 @@
 """Import one integration source into the Knowledge Base."""
 
 from fastapi import Request
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.integration import IntegrationAuthError
+from models.kb import KBIntegrationSourceExclusion
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
 from services.audit_events import AuditAction
@@ -80,6 +82,14 @@ async def import_integration_document(
             "provider_key": provider_key,
             "source_title": preview.title[:500],
         },
+    )
+    # Importing a source by hand lets synced containers add it again after a later delete.
+    await db.execute(
+        delete(KBIntegrationSourceExclusion).where(
+            KBIntegrationSourceExclusion.workspace_id == workspace.id,
+            KBIntegrationSourceExclusion.integration_resource_id == authorized.resource.id,
+            KBIntegrationSourceExclusion.external_id == preview.external_id,
+        )
     )
     await record_document_audit(
         db,

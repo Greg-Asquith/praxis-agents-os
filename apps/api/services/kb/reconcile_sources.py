@@ -8,13 +8,14 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.settings import settings
-from models.kb import KBDocument
+from models.kb import KBDocument, KBSyncedContainer
 from services.kb.domain import (
     KB_REFRESHABLE_SOURCE_TYPES,
     KB_SYNC_ERROR,
     KB_SYNC_READY,
     KB_SYNC_UNAVAILABLE,
 )
+from services.kb.integration_sources.utils import queue_synced_container_check
 
 _RECONCILABLE_SYNC_STATUSES = (KB_SYNC_READY, KB_SYNC_ERROR, KB_SYNC_UNAVAILABLE)
 
@@ -24,7 +25,7 @@ async def reconcile_kb_sources(
     *,
     now: datetime | None = None,
 ) -> int:
-    """Enqueue one bounded batch of due refreshable sources."""
+    """Enqueue one bounded batch of due refreshable sources and one of due synced containers."""
     now_utc = now or datetime.now(UTC)
     cutoff = now_utc - timedelta(seconds=settings.KB_SOURCE_REFRESH_INTERVAL_SECONDS)
     rows = (
@@ -55,4 +56,22 @@ async def reconcile_kb_sources(
             subject_id=document_id,
             initiated_by_user_id=None,
         )
-    return len(rows)
+
+    # Every status is retried: a check that can't authorise ends before any provider request.
+    containers = (
+        await db.scalars(
+            select(KBSyncedContainer)
+            .where(
+                KBSyncedContainer.deleted.is_(False),
+                or_(
+                    KBSyncedContainer.last_checked_at.is_(None),
+                    KBSyncedContainer.last_checked_at < cutoff,
+                ),
+            )
+            .order_by(KBSyncedContainer.last_checked_at.nulls_first(), KBSyncedContainer.id)
+            .limit(settings.KB_SOURCE_SCAN_BATCH_SIZE)
+        )
+    ).all()
+    for container in containers:
+        await queue_synced_container_check(db, container)
+    return len(rows) + len(containers)

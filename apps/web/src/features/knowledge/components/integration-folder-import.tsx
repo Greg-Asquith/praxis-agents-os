@@ -16,8 +16,10 @@ export function IntegrationFolderImport({
   errorTitle,
   isPending,
   isPrivate,
+  keepInSync,
   onBack,
   onIsPrivateChange,
+  onKeepInSyncChange,
   onRecursiveChange,
   onSubmit,
   recursive,
@@ -27,13 +29,16 @@ export function IntegrationFolderImport({
   errorTitle: string
   isPending: boolean
   isPrivate: boolean
+  keepInSync: boolean
   onBack: () => void
   onIsPrivateChange: (isPrivate: boolean) => void
+  onKeepInSyncChange: (keepInSync: boolean) => void
   onRecursiveChange: (recursive: boolean) => void
   onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void
   recursive: boolean
 }) {
   const recursiveId = useId()
+  const keepInSyncId = useId()
   return (
     <form className="flex min-h-0 min-w-0 flex-col gap-4" onSubmit={onSubmit}>
       <FormAlerts error={error} errorTitle={errorTitle} validationEntries={[]} />
@@ -43,8 +48,8 @@ export function IntegrationFolderImport({
       </div>
       <p className="text-muted-foreground text-sm">
         Each supported file becomes its own document and stays up to date. The import runs in the
-        background, and a notification tells you when it finishes. A large folder can take more than
-        one import.
+        background, and a notification tells you when it finishes.
+        {keepInSync ? null : " A large folder can take more than one import."}
       </p>
       <div className="flex items-center justify-between gap-4">
         <div className="grid gap-0.5">
@@ -60,6 +65,22 @@ export function IntegrationFolderImport({
           disabled={isPending}
           id={recursiveId}
           onCheckedChange={onRecursiveChange}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <div className="grid gap-0.5">
+          <Label htmlFor={keepInSyncId}>Add New Files Automatically</Label>
+          <p className="text-muted-foreground text-xs">
+            {keepInSync
+              ? "New files added to this folder are imported automatically."
+              : "Imports the files in this folder now, once."}
+          </p>
+        </div>
+        <Switch
+          checked={keepInSync}
+          disabled={isPending}
+          id={keepInSyncId}
+          onCheckedChange={onKeepInSyncChange}
         />
       </div>
       <PrivacyField

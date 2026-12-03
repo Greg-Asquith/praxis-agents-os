@@ -139,10 +139,32 @@ export type KbIntegrationContainerImportRequest = {
   title: string
   recursive: boolean
   is_private: boolean
+  keep_in_sync: boolean
 }
 
 export type KbIntegrationContainerImportQueued = {
   job_id: string
+}
+
+export type KbSyncedContainerStatus =
+  "ready" | "access_lost" | "disconnected" | "write_access" | "failed"
+
+// A folder whose new files are imported automatically.
+export type KbSyncedContainer = {
+  id: string
+  integration_resource_id: string
+  provider_key: string | null
+  resource_name: string | null
+  title: string | null
+  recursive: boolean
+  is_private: boolean
+  last_checked_at: string | null
+  last_status: KbSyncedContainerStatus
+  created_at: string
+}
+
+export type KbSyncedContainersResponse = {
+  items: KbSyncedContainer[]
 }
 
 // A folder import this browser session started and hasn't seen finish.

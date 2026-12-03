@@ -17,11 +17,14 @@ from routes.kb.create_documents_from_integration_container import (
 from routes.kb.delete_document import router as delete_document_router
 from routes.kb.get_document import router as get_document_router
 from routes.kb.list_documents import router as list_documents_router
+from routes.kb.list_synced_containers import router as list_synced_containers_router
 from routes.kb.platform import router as platform_router
 from routes.kb.preview_integration_source import router as preview_integration_source_router
 from routes.kb.reprocess_document import router as reprocess_document_router
 from routes.kb.search import router as search_router
 from routes.kb.search_integration_sources import router as search_integration_sources_router
+from routes.kb.stop_synced_container import router as stop_synced_container_router
+from routes.kb.sync_synced_container import router as sync_synced_container_router
 from routes.kb.update_document import router as update_document_router
 
 router = APIRouter(prefix="/kb", tags=["kb"])
@@ -40,5 +43,8 @@ router.include_router(preview_integration_source_router)
 router.include_router(update_document_router)
 router.include_router(delete_document_router)
 router.include_router(reprocess_document_router)
+router.include_router(list_synced_containers_router)
+router.include_router(stop_synced_container_router)
+router.include_router(sync_synced_container_router)
 
 __all__ = ["router"]
