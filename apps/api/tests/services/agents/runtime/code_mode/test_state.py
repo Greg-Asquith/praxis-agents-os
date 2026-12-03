@@ -229,7 +229,7 @@ def test_state_that_cannot_fit_after_presentation_trimming_fails_closed() -> Non
 
 def test_effect_ledger_append_is_bounded() -> None:
     effects = ()
-    for index in range(25):
+    for index in range(CODE_MODE_STATE_EFFECT_LIMIT):
         effects = append_executed_effect(
             effects,
             nested_call_id=f"nested-{index}",

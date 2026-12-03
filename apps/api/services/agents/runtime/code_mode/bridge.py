@@ -154,6 +154,7 @@ class CodeModeBridge:
         self._manager = manager
         self._outer_tool_call_id = outer_tool_call_id
         self._max_nested_calls = max_nested_calls
+        self._presentation_bytes = 0
         self._value_max_bytes = value_max_bytes
         self._result_max_bytes = result_max_bytes
         self._call_count = call_count
@@ -274,6 +275,10 @@ class CodeModeBridge:
             execution.result,
             tool_name=RUN_CODE_TOOL_NAME,
             max_bytes=self._result_max_bytes,
+            too_large=(
+                f"the script's result exceeds the {self._result_max_bytes:,}-byte result limit. "
+                "Return a smaller summary, such as totals, counts, or the top rows"
+            ),
         )
         output: Any = execution.output
         if self._taint.tainted:
@@ -520,7 +525,7 @@ class CodeModeBridge:
             # ToolReturn metadata is persisted and streamed to the application but
             # never enters model context. Keep the complete governed nested value
             # here so replay is as transparent as the live tool-result event.
-            trace_entry["presentation_result"] = presentation_result
+            self._retain_presentation(trace_entry, presentation_result)
             self._record_effect(call=call, args_sha256=args_sha256)
             await self._ctx.deps.sink.emit(
                 ToolResultEvent(
@@ -737,12 +742,21 @@ class CodeModeBridge:
                 entry["excerpt"] = _bounded_excerpt(result)
                 self._finish_trace_timing(entry)
                 if status == "succeeded":
-                    entry["presentation_result"] = (
-                        result if presentation_result is None else presentation_result
+                    self._retain_presentation(
+                        entry, result if presentation_result is None else presentation_result
                     )
                 if decision_reason is not None:
                     entry["decision_reason"] = decision_reason
                 return
+
+    def _retain_presentation(self, entry: dict[str, Any], value: Any) -> None:
+        """Keeps a nested result for the transcript until one script's results fill the ceiling."""
+        size = len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
+        if self._presentation_bytes + size > settings.AGENT_CODE_MODE_STATE_MAX_BYTES:
+            entry["presentation_truncated"] = True
+            return
+        self._presentation_bytes += size
+        entry["presentation_result"] = value
 
     def _record_effect(self, *, call: ToolCallPart, args_sha256: str) -> None:
         definition = resolve_runtime_tool_definition(
@@ -1421,7 +1435,9 @@ def _redraft_result(reason: str) -> ToolReturn:
     )
 
 
-def _normalize_boundary_value(value: Any, *, tool_name: str, max_bytes: int) -> Any:
+def _normalize_boundary_value(
+    value: Any, *, tool_name: str, max_bytes: int, too_large: str | None = None
+) -> Any:
     try:
         normalized = _to_json_value(value)
         encoded = json.dumps(
@@ -1435,7 +1451,9 @@ def _normalize_boundary_value(value: Any, *, tool_name: str, max_bytes: int) -> 
     if len(encoded) > max_bytes:
         raise CodeModeBoundaryError(
             tool_name,
-            f"value exceeds the {max_bytes}-byte sandbox value limit",
+            too_large
+            or f"value exceeds the {max_bytes:,}-byte sandbox value limit. Ask for less in one "
+            "call, such as fewer fields or a shorter date range, and total each part in the script",
         )
     return normalized
 

@@ -17,7 +17,6 @@ from typing import Any
 
 from services.documents.reading import (
     DEFAULT_TABLE_ROWS,
-    MAX_TABLE_ROWS,
     DocumentRequestError,
     ReadPage,
     compact,
@@ -98,7 +97,7 @@ def read_sheet_table(formulas: Any, values: Any, args: dict[str, Any]) -> dict[s
     )
     header = _header_row(args, min_row, max_row)
     offset = int(args.get("offset") or 0)
-    limit = min(int(args.get("limit") or DEFAULT_TABLE_ROWS), MAX_TABLE_ROWS)
+    limit = args.get("limit", DEFAULT_TABLE_ROWS)
     columns: list[str] | None = None
     rows: list[dict[str, Any]] = []
     uncalculated: list[str] = []
@@ -129,7 +128,7 @@ def read_sheet_table(formulas: Any, values: Any, args: dict[str, Any]) -> dict[s
             continue
         index = total
         total += 1
-        if index < offset or next_offset is not None or len(rows) >= limit:
+        if index < offset or next_offset is not None or len(rows) == limit:
             continue
         extra = _trim_trailing_empty(value for value, _ in row_values[len(columns) :])
         if extra:

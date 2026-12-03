@@ -32,9 +32,7 @@ total = 0
 count = 0
 offset = 0
 while True:
-    page = await read_table(
-        file_id=reference, list_name="results.0.data.rows", offset=offset, limit=1000
-    )
+    page = await read_table(file_id=reference, list_name="results.0.data.rows", offset=offset)
     for row in page["rows"]:
         total += row["clicks"]
         count += 1
@@ -109,7 +107,9 @@ while True:
 """
 
 
-async def test_script_pages_a_saved_report_and_totals_every_row(db_session_factory, local_storage):
+async def test_script_reads_a_saved_report_in_one_call_and_totals_every_row(
+    db_session_factory, local_storage
+):
     context = await build_scenario_agent(db_session_factory)
     report = {
         "results": [
@@ -169,8 +169,8 @@ async def test_script_pages_a_saved_report_and_totals_every_row(db_session_facto
         "count": _ROWS,
         "total_rows": _ROWS,
     }
-    pages = [row for row in result.audit_rows if row.tool_name == "read_table"]
-    assert len(pages) > 1
+    # A script's read isn't cut to the model's page, so the whole report takes one call.
+    assert [row.tool_name for row in result.audit_rows].count("read_table") == 1
 
 
 async def test_script_writes_a_workbook_total_and_checks_the_read_back(

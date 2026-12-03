@@ -158,10 +158,12 @@ touched. In a script:
    wrote. Raise an error if they don't match.
 3. Return the checked figures, not the raw read-back.
 
-For saved reports and large tables, page through every row with
-`read_table` and total them in the script. A preview shows only the first
-rows; never total a preview, and never report a figure you haven't
-calculated from every row.
+For saved reports and large tables, read every row with `read_table` in a
+script and total them there. Leave out `limit`: one call in a script returns
+every row that fits, which is the whole of most saved reports. Call again
+with `offset` set to `next_offset` only when the result has one. A preview
+shows only the first rows; never total a preview, and never report a figure
+you haven't calculated from every row.
 
 ## Warnings
 

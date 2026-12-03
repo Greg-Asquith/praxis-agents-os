@@ -37,6 +37,8 @@ Choose between direct calls and a script with these rules:
 - Use run_code for three or more calls, loops over results, maths, or filtering and aggregating
   data you do not need to read.
 - Never wrap a single call in a script unless you are filtering/aggregating the result.
+- Run a report you mean to filter or total inside the script. A tool called there returns every
+  row to the script and saves no file, so you never read a saved result back.
 - Search for a deferred tool before using it, directly or in a script, so you know its arguments.
   Never guess a tool's arguments.
 
@@ -51,9 +53,10 @@ Write the script like this:
   report partial failures. A call that needs approval pauses the script until someone decides,
   then resumes where it stopped. Calls run one at a time, even under `asyncio.gather`.
 - Work with files through tools; the sandbox has no `open()` and no file access through `os` or
-  `pathlib`. `read_table` pages rows from sheets, CSV files, and saved results; `read_workbook`,
-  `read_presentation`, and `read_word_document` read Office files; the `edit_*` and `create_*`
-  document tools change and create them. Total rows in the script, and check each edit's
+  `pathlib`. `read_table` reads rows from sheets, CSV files, and saved results, and in a script
+  one call returns every row that fits, so omit `limit` and follow `next_offset`;
+  `read_workbook`, `read_presentation`, and `read_word_document` read Office files; the
+  `edit_*` and `create_*` document tools change and create them. Total rows in the script, and check each edit's
   `readback` against what you wrote. In a script, `read_file` reads large windows and
   `fetch_url` returns a page's whole text, so parse long pages and sitemaps in the script.
   `check_urls` checks the status and redirects of many URLs per call, and `inspect_page`

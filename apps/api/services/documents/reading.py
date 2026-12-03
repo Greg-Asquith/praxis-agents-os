@@ -30,11 +30,14 @@ class ReadPage:
     """Collects one page of read output within a character budget.
 
     Text from the file is emitted in the runtime's untrusted-content node shape,
-    so the budget measures what the model receives.
+    so the budget measures what the model receives. A page read by a script passes
+    `max_bytes` instead, and is measured in UTF-8 bytes against the sandbox value limit.
     """
 
     def __init__(self, args: dict[str, Any]) -> None:
-        self.max_chars = max(int(args["max_chars"]) - _ENVELOPE_CHARS, 1)
+        self._in_bytes = "max_bytes" in args
+        budget = args["max_bytes"] if self._in_bytes else args["max_chars"]
+        self.max_chars = max(int(budget) - _ENVELOPE_CHARS, 1)
         self.source_ref = str(args["source_ref"])
         self.used = 0
         self._repeated = 0
@@ -44,7 +47,7 @@ class ReadPage:
 
         `within` caps the page's total use at a lower limit for this item.
         """
-        size = _size(item)
+        size = self._size(item)
         if self.used + size > min(self.max_chars, within or self.max_chars):
             return False
         self.used += size
@@ -52,7 +55,7 @@ class ReadPage:
 
     def reserve(self, item: Any, *, too_large: str) -> None:
         """Counts output that every page repeats, such as table columns."""
-        size = _size(item)
+        size = self._size(item)
         if self.used + size > self.max_chars:
             raise DocumentRequestError(too_large)
         self.used += size
@@ -64,13 +67,18 @@ class ReadPage:
         The first item of a page is refused with `too_large` when no page could
         hold it. Otherwise it only waits for a page without first-page metadata.
         """
-        size = _size(item)
+        size = self._size(item)
         if self.used + size <= self.max_chars:
             self.used += size
             return True
         if first and size > self.max_chars - self._repeated:
             raise DocumentRequestError(too_large)
         return False
+
+    def _size(self, item: Any) -> int:
+        text = json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+        # One more for the comma that separates the item from the next.
+        return (len(text.encode()) if self._in_bytes else len(text)) + 1
 
     def text(self, value: str) -> dict[str, str] | str:
         """Returns file text framed as untrusted content. Empty text stays a plain string."""
@@ -170,8 +178,3 @@ def external_links(relationships: Iterable[tuple[str, str]], page: ReadPage) -> 
             return {"external_links": links, "external_links_truncated": True}
         links.append(item)
     return compact({"external_links": links})
-
-
-def _size(item: Any) -> int:
-    # One more for the comma that separates the item from the next.
-    return len(json.dumps(item, ensure_ascii=False, separators=(",", ":"))) + 1

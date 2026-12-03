@@ -51,8 +51,9 @@ region, call it once per series.
 1. Use real history only. Never invent, extend, smooth, or fill in values.
    If a period is missing, send `null` for it. Send `0` only when the value
    really was zero, such as a day the shop was closed.
-2. Read every row. A preview shows only the first rows; page through the
-   whole table with `read_table` before you total anything.
+2. Read every row. A preview shows only the first rows; read the whole
+   table with `read_table` in a script, following `next_offset` when the
+   result has one, before you total anything.
 3. Sort by date, and give one value per period with no skipped periods. If
    the source skips days with no sales, add those days back as `0` or `null`
    depending on what the gap means. Ask if you can't tell.

@@ -29,9 +29,9 @@ class CodeModeSettingsMixin:
         description="Monty worker-request backstop that replaces an unresponsive subprocess.",
     )
     AGENT_CODE_MODE_MAX_NESTED_CALLS: int = Field(
-        default=25,
+        default=100,
         ge=1,
-        le=25,
+        le=100,
         description="Maximum serial nested tool calls in one script execution.",
     )
     AGENT_CODE_MODE_OUTPUT_MAX_CHARS: int = Field(
@@ -40,7 +40,7 @@ class CodeModeSettingsMixin:
         description="Maximum captured print-output characters per script.",
     )
     AGENT_CODE_MODE_VALUE_MAX_BYTES: int = Field(
-        default=8 * 1024 * 1024,
+        default=12 * 1024 * 1024,
         ge=1,
         description="Maximum serialized bytes for each value crossing the Monty boundary.",
     )

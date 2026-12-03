@@ -28,7 +28,7 @@ decisions (see `governance.md` and `threat-model.md` §7).
 
 `run_code` is the only way an agent runs code. There is no provider sandbox,
 and no workspace file bytes leave the deployment to run code. A script has no
-file access. It works with files by calling tools: `read_table` pages rows
+file access. It works with files by calling tools: `read_table` reads rows
 from sheets, CSV files, and saved results; `read_workbook`,
 `read_presentation`, and `read_word_document` read Office files; and the
 `edit_*` and `create_*` document tools save a new revision or a new File.
@@ -208,9 +208,9 @@ configured in `core/settings/code_mode.py` (`AGENT_CODE_MODE_*`):
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Interpreter + cumulative wall-clock time                 | `AGENT_CODE_MODE_TIMEOUT_SECONDS` (300s), backstopped by `AGENT_CODE_MODE_REQUEST_TIMEOUT_SECONDS`, which replaces an unresponsive worker                                          |
 | Interpreter memory / recursion depth                     | `AGENT_CODE_MODE_MEMORY_MAX_BYTES` (256 MiB) / `AGENT_CODE_MODE_MAX_RECURSION_DEPTH` (100)                                                                                        |
-| Nested calls per script                                  | `AGENT_CODE_MODE_MAX_NESTED_CALLS` (25)                                                                                                                                           |
+| Nested calls per script                                  | `AGENT_CODE_MODE_MAX_NESTED_CALLS` (100)                                                                                                                                           |
 | Captured print output                                    | `AGENT_CODE_MODE_OUTPUT_MAX_CHARS` (8,000)                                                                                                                                        |
-| Each value crossing the boundary                         | `AGENT_CODE_MODE_VALUE_MAX_BYTES` (8 MiB), sized so retained integration reports cross intact; interpreter memory needs about 25 times a value's JSON size                        |
+| Each value crossing the boundary                         | `AGENT_CODE_MODE_VALUE_MAX_BYTES` (12 MiB), the largest value the default interpreter memory holds: a script that totals report rows was measured at 15 to 18 times the rows' JSON size                        |
 | Model-facing final result                                | `AGENT_CODE_MODE_RESULT_MAX_BYTES` (32 KiB) — intentionally much tighter than the boundary-value limit, so a script returns compact, decision-ready data rather than raw payloads |
 | Suspended interpreter snapshot / durable resume artifact | `AGENT_CODE_MODE_SNAPSHOT_MAX_BYTES` (12 MiB) / `AGENT_CODE_MODE_STATE_MAX_BYTES` (17 MiB), cross-validated so a valid configuration can always fit                                 |
 | Session kept between scripts                             | `AGENT_CODE_MODE_SESSION_MAX_BYTES` (8 MiB; 1,500 Meta Ads insight rows dump to about 2.5 MB), validated below the snapshot cap because a paused script's snapshot carries the session                                           |
@@ -395,7 +395,9 @@ the session was dropped.
 The completed run trace also retains the complete normalized nested result as
 **application-only presentation evidence**. Replay shows the governed value
 that the sandbox received, including every distributed resource and row, without it
-entering model context. Tools with a richer governed `public_result` contract
+entering model context. One script retains results up to
+`AGENT_CODE_MODE_STATE_MAX_BYTES`; later results keep their trace summary and
+are marked `presentation_truncated`. Tools with a richer governed `public_result` contract
 use that complete user-only value for replay and live SSE while only
 `return_value` enters the sandbox. The settled Code Mode card separately
 renders the outer result as "Output sent to model": the bounded final

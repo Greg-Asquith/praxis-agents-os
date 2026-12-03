@@ -43,7 +43,11 @@ retry budget; run usage limits bound repeated attempts. A failure on the
 resume path still degrades to recovery or a redraft result.
 Completed-run nested traces retain each complete normalised nested result as
 application-only presentation evidence, with no additional UI sampling or
-truncation. Trace entries record a wall-clock start and, once settled, the
+truncation, until one script's retained results reach
+`AGENT_CODE_MODE_STATE_MAX_BYTES`. Later results in that script keep their
+trace summary and carry `presentation_truncated`, so a script that reads far
+more than the transcript can hold doesn't keep it all in memory or in the
+conversation. Trace entries record a wall-clock start and, once settled, the
 measured execution duration; a resumed approval times only its settlement
 execution. Suspended artifacts may omit the oldest presentation values only
 to meet the aggregate state ceiling, while retaining their trace summaries

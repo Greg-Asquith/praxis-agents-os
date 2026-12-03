@@ -61,6 +61,13 @@ that skips it, so no text is cut or silently dropped. In Code Mode the budget
 also stays under `AGENT_CODE_MODE_VALUE_MAX_BYTES` at the default settings,
 even for four-byte characters.
 
+`read_table` is the exception inside a `run_code` script. The model never
+reads that page, so its budget is `AGENT_CODE_MODE_VALUE_MAX_BYTES`, measured
+in UTF-8 bytes after framing with 16 KiB kept for the File fields, and it has
+no row cap. A script reads most saved reports in one call and follows
+`next_offset` for the rest. The transcript keeps only the leading rows one direct page would hold.
+A direct call returns 200 rows by default and 1,000 at most.
+
 ### Streaming workbook reads
 
 `read_workbook` and `read_table` open `.xlsx` files with openpyxl's read-only
@@ -101,7 +108,7 @@ Only the first revision of a retained tool result (`File.is_tool_result`)
 keeps the untrusted-content nodes its source tool framed, and only nodes with
 exactly the node fields as strings. Every other JSON File, including an upload
 that contains node-shaped objects, is framed as File text with the File's own
-`source_ref`. A Code Mode script can page through every row and total it
+`source_ref`. A Code Mode script can read every row, usually in one call, and total it
 without a provider sandbox.
 
 ### Known limits

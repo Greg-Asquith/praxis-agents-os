@@ -51,12 +51,14 @@ class ReportResultBudget:
 
 
 REPORT_RESULT_GUIDANCE = (
-    " When the result contains preview=true, use data to inspect row structure and provider "
+    " To filter or total a report, call this tool inside run_code: the script gets every row "
+    "and no file is saved. When the result contains preview=true, use data to inspect row structure and provider "
     "metadata, then read file_reference for the full saved rows needed by your task. "
     "Call read_file with file_id=file_reference and offset to inspect saved rows. "
-    "For filtering, aggregation, or whole-report calculations, inside run_code, page through "
+    "For filtering, aggregation, or whole-report calculations, inside run_code, call "
     "read_table with file_id=file_reference and list_name set to a lists entry, and compute "
-    "there. Never calculate whole-report totals from preview rows. Do not repeat or split queries to recover rows already saved. "
+    "there. One call there returns every row that fits; follow next_offset when it is present. "
+    "Never calculate whole-report totals from preview rows. Do not repeat or split queries to recover rows already saved. "
     "Use each lists entry's total as its saved list length; do not fetch more source data "
     "because its shown count is smaller. Request further provider pages only when the provider's "
     "truncated or pagination metadata indicates missing source rows. If you cannot read or "

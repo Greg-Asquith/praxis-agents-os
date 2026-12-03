@@ -326,6 +326,26 @@ async def test_nested_calls_are_serial_and_counter_is_cumulative(executor: Monty
         await call(value=2)
 
 
+async def test_script_keeps_nested_results_for_the_transcript_only_up_to_the_ceiling(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def rows() -> str:
+        return "x" * 600
+
+    monkeypatch.setattr(settings, "AGENT_CODE_MODE_STATE_MAX_BYTES", 1_000)
+    toolset = FunctionToolset([Tool(rows)])
+    bridge = await _bridge(toolset)
+    call = bridge.external_lookup()["rows"]
+
+    # The script still receives both values; only the transcript copy stops growing.
+    assert [await call(), await call()] == ["x" * 600, "x" * 600]
+
+    first, second = bridge._trace
+    assert first["presentation_result"] == "x" * 600
+    assert second["presentation_truncated"] is True
+    assert "presentation_result" not in second
+
+
 @pytest.mark.parametrize(
     "code",
     [

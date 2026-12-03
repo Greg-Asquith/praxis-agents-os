@@ -17,7 +17,6 @@ from typing import Any
 
 from services.documents.reading import (
     DEFAULT_TABLE_ROWS,
-    MAX_TABLE_ROWS,
     DocumentRequestError,
     ReadPage,
     name,
@@ -159,9 +158,9 @@ def _is_account_fan_out(value: list[Any]) -> bool:
 
 def _read_records(items: list[Any], args: dict[str, Any], *, retained: bool) -> dict[str, Any]:
     offset = int(args.get("offset") or 0)
-    limit = min(int(args.get("limit") or DEFAULT_TABLE_ROWS), MAX_TABLE_ROWS)
+    limit = args.get("limit", DEFAULT_TABLE_ROWS)
     columns: list[str] = []
-    for item in islice(items, offset, offset + limit):
+    for item in islice(items, offset, None if limit is None else offset + limit):
         for key in _keys(item) if isinstance(item, dict) else ("value",):
             if key not in columns:
                 columns.append(key)
@@ -179,13 +178,14 @@ def _page(
     page = ReadPage(args)
     page.reserve(columns, too_large="The table has more columns than one read page can hold.")
     offset = int(args.get("offset") or 0)
-    limit = min(int(args.get("limit") or DEFAULT_TABLE_ROWS), MAX_TABLE_ROWS)
+    # A script's read passes no row limit, so only the page budget ends its page.
+    limit = args.get("limit", DEFAULT_TABLE_ROWS)
     selected: list[dict[str, Any]] = []
     total = 0
     next_offset = None
     for index, row in enumerate(rows):
         total += 1
-        if index < offset or next_offset is not None or len(selected) >= limit:
+        if index < offset or next_offset is not None or len(selected) == limit:
             continue
         framed = frame(row, page)
         too_large = f"Row {index} is larger than one read page. Pass offset {index + 1} to skip it."
