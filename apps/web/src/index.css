@@ -213,3 +213,20 @@
     animation: none;
   }
 }
+
+@keyframes auth-float {
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+@keyframes auth-press {
+  0%,
+  70%,
+  100% {
+    translate: 0 0;
+  }
+  78% {
+    translate: -3px -3px;
+  }
+}

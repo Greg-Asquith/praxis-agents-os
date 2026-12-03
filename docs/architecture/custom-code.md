@@ -155,3 +155,14 @@ Handle each one in this order:
 2. Otherwise make the change upstream as a general capability or a new seam.
 3. As a last resort, patch core in the deployment, and list the patch in
    `docs/custom/` so the next upstream merge accounts for it.
+
+Branding is a set of values, not code. A deployment changes only these:
+
+- `apps/web/src/config/app.ts`: `name`, `shortName`, and `logoSrc`. The
+  sign-in page, startup screen, and sidebar read them.
+- `apps/web/public/favicon.ico` and the files in `apps/web/public/icons/`.
+- The `<title>` in `apps/web/index.html`.
+- The theme variables in `apps/web/src/index.css`, for both `:root` and
+  `.dark`. Every screen, including the sign-in illustration, takes its
+  colours from them.
+- `APP_NAME` and `EMAIL_FROM_NAME` in the deployment's API environment.

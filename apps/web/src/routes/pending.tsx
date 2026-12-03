@@ -1,5 +1,6 @@
 // apps/web/src/routes/pending.tsx
 
+import { appConfig } from "@/config/app"
 import { AuthBrandMark } from "@/features/auth/components/auth-brand-panel"
 
 export function PendingRoute() {
@@ -63,9 +64,11 @@ function StartupOrbit() {
         <span className="bg-agent-8 absolute right-[7%] bottom-[14%] size-2 -translate-y-1/2 rounded-full" />
       </div>
 
-      <div className="bg-card text-primary ring-border relative flex size-16 items-center justify-center rounded-2xl text-xl font-semibold shadow-sm ring-1">
-        P
-      </div>
+      <img
+        alt={appConfig.name.charAt(0)}
+        className="ring-border relative size-16 rounded-2xl shadow-sm ring-1"
+        src={appConfig.logoSrc}
+      />
     </div>
   )
 }

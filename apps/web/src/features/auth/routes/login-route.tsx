@@ -5,6 +5,7 @@ import { getRouteApi } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
 import { LogInIcon } from "lucide-react"
 
+import { appConfig } from "@/config/app"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -62,7 +63,7 @@ export function LoginRoute() {
       description={
         twoFactorPending
           ? "Confirm this sign-in with your authenticator."
-          : "Use your Praxis account to continue."
+          : `Use your ${appConfig.shortName} account to continue.`
       }
       footer={
         twoFactorPending ? (
