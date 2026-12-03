@@ -87,19 +87,20 @@ REGION=europe-west4              # = GCP_REGION
 
       We recommend a federated credential (no client secret) for each enabled
       service. Set `OUTLOOK_MAIL_OAUTH_CREDENTIAL`,
-      `OUTLOOK_CALENDAR_OAUTH_CREDENTIAL`, or `SHAREPOINT_OAUTH_CREDENTIAL` to
-      `gcp_federated` and add no client-secret binding for that service. Its
-      Entra application trusts `API_SERVICE_ACCOUNT` and
-      `WORKER_SERVICE_ACCOUNT`, so there is no secret to store or rotate. The
-      deploy script rejects `gcp_federated` beside a client-secret binding for
-      the same service.
+      `OUTLOOK_CALENDAR_OAUTH_CREDENTIAL`, `SHAREPOINT_OAUTH_CREDENTIAL`, or
+      `MICROSOFT_TEAMS_OAUTH_CREDENTIAL` to `gcp_federated` and add no
+      client-secret binding for that service. Its Entra application trusts
+      `API_SERVICE_ACCOUNT` and `WORKER_SERVICE_ACCOUNT`, so there is no secret
+      to store or rotate. The deploy script rejects `gcp_federated` beside a
+      client-secret binding for the same service.
 
       For a service that uses a client secret, keep the default
       `client_secret` and add its binding:
       `OUTLOOK_MAIL_OAUTH_CLIENT_SECRET=praxis-outlook-mail-oauth-client-secret`,
       `OUTLOOK_CALENDAR_OAUTH_CLIENT_SECRET=praxis-outlook-calendar-oauth-client-secret`,
+      `SHAREPOINT_OAUTH_CLIENT_SECRET=praxis-sharepoint-oauth-client-secret`,
       or
-      `SHAREPOINT_OAUTH_CLIENT_SECRET=praxis-sharepoint-oauth-client-secret`.
+      `MICROSOFT_TEAMS_OAUTH_CLIENT_SECRET=praxis-microsoft-teams-oauth-client-secret`.
       For deployments that use raw Microsoft Graph settings, the environment
       file still accepts them. A secret binding takes precedence over a raw
       value for the same setting. These integration secrets stay off the

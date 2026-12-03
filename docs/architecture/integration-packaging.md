@@ -701,7 +701,8 @@ late responses cannot replace another selection. Refreshes update display
 evidence without changing the operator's decision or executable edits.
 
 The shipped providers are Gmail, Google Ads, Airtable, BigQuery, Google
-Analytics, Meta Ads, Notion, Outlook Mail, Outlook Calendar, and SharePoint.
+Analytics, Meta Ads, Notion, Outlook Mail, Outlook Calendar, SharePoint, and
+Microsoft Teams.
 Each follows the section 8 checklist. There is no sample provider in product
 code: contract and loader tests use a suite-local test provider registered
 through the loader in test code — fixtures under the test tree — with provider
@@ -750,10 +751,13 @@ when everything was built and confirmed. OAuth and event delivery remain
 pending. Live agency qualification remains
 unverified after the maintainer accepted its assumptions for implementation.
 
-Outlook Mail, Outlook Calendar, and SharePoint share the engine-owned Microsoft
-Graph seam. Each provider has an isolated Entra application, settings,
-manifest, discovery implementation, and lazy web module. These foundation
-packages expose connections and resources. Outlook Mail contributes six
+Outlook Mail, Outlook Calendar, SharePoint, and Microsoft Teams share the
+engine-owned Microsoft Graph seam. Each provider has an isolated Entra
+application, settings, manifest, discovery implementation, and lazy web module.
+These foundation packages expose connections and resources. Microsoft Teams
+connects one read-only `teams_account` resource with delegated meeting,
+transcript, and attendance permissions; its tools are pending. Outlook Mail
+contributes six
 bounded read tools, a tool that saves an attachment to Files, scoped message
 and attachment resolvers, an `outlook_message` preview, and an
 `outlook_attachment` file source. Seven approval-gated mail writes require one selected

@@ -14,9 +14,10 @@ key. Partial results must identify failed resource parents so reconciliation
 preserves their existing resources while the connection remains degraded.
 Authentication failures must propagate to credential refresh and connection
 recovery. The seam must not import provider packages. The Outlook
-Mail, Outlook Calendar, and SharePoint packages each own isolated OAuth
-settings and discovery. They expose `outlook_mailbox`, `outlook_calendar`,
-and `sharepoint_drive` resources, respectively.
+Mail, Outlook Calendar, SharePoint, and Microsoft Teams packages each own
+isolated OAuth settings and discovery. They expose `outlook_mailbox`,
+`outlook_calendar`, `sharepoint_drive`, and `teams_account` resources,
+respectively.
 The seam's `time.py` parses local date-times without offsets, accepts IANA or
 Windows zone names, bounds windows, and builds `dateTimeTimeZone` values.
 `people.py::search_people` frames each person field as an `outlook_person`
@@ -41,8 +42,10 @@ A download rejected with 423 reports `protected` without retaining the response.
 
 ## Frontend contracts
 
-The three Microsoft modules contribute isolated logos, catalogue descriptions,
-and shared administrator setup and removal guidance. Outlook Mail contributes
+The four Microsoft modules contribute isolated logos, catalogue descriptions,
+and shared administrator setup and removal guidance. Microsoft Teams adds one
+card to that guidance, about the two tenant settings transcripts need. Outlook
+Mail contributes
 registered custom read-result presenters for success, error, and partial
 fan-out results. The scalar declarative field renderer cannot display these
 structured results. Message and attachment presenters retain their rich views.
@@ -875,6 +878,28 @@ tool, through `operations/send_merge_message.py`. The sender reuses
 Exchange Online usually reports a mailbox over its daily limit as a bounce
 after a `202`, not as an error. The mail merge sending budget is what keeps a
 mailbox under its limit. See [Mail merge](../mail-merge.md).
+
+## Microsoft Teams connection
+
+The `microsoft_teams` package connects one person's Teams account through its
+own Entra application. It requests delegated permissions only:
+`Calendars.Read`, `OnlineMeetings.Read`, `OnlineMeetingTranscript.Read.All`,
+and `OnlineMeetingArtifact.Read.All`, with the sign-in permissions every
+Microsoft package requests. It requests no chat, channel, or send permission,
+and no application permission. A tool that needs another permission adds it to
+the manifest and the registration script together, and the tenant
+administrator consents again before that manifest deploys. Otherwise token
+refresh fails for existing connections.
+
+Discovery makes one `GET /me` request and creates one read-only
+`teams_account` resource, whose external ID is the user's object ID. It reads
+no meeting or transcript, so a tenant with Graph transcript access turned off
+still connects.
+
+The package contributes no tools. Listing meetings, reading and searching
+transcripts, and attendance are pending, and so is a run against a real
+tenant. `MICROSOFT_TEAMS_MAX_RANGE_DAYS` (default 31) is the window bound for
+the pending meeting list and has no effect until that tool exists.
 
 ## Application credentials
 

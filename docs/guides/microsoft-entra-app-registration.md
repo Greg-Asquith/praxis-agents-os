@@ -1,7 +1,8 @@
 # Register Microsoft Entra applications
 
 Praxis uses a separate Microsoft Entra application for Outlook Mail, Outlook
-Calendar, and SharePoint. It also keeps these applications separate from the
+Calendar, SharePoint, and Microsoft Teams. It also keeps these applications
+separate from the
 Microsoft application used for login single sign-on (SSO). This separation
 lets you add or remove one Microsoft service without changing the others.
 
@@ -50,6 +51,7 @@ consent. The deployment's API and worker service accounts must already exist.
      --outlook-mail \
      --outlook-calendar \
      --sharepoint \
+     --microsoft-teams \
      --federate API_SERVICE_ACCOUNT_ID WORKER_SERVICE_ACCOUNT_ID
    ```
 
@@ -69,7 +71,7 @@ consent. The deployment's API and worker service accounts must already exist.
    client secret for the same service.
 
 6. Add the selected provider keys to `INTEGRATIONS_ENABLED_PROVIDERS`. The keys
-   are `outlook_mail`, `outlook_calendar`, and `sharepoint`. Then deploy.
+   are `outlook_mail`, `outlook_calendar`, `sharepoint`, and `microsoft_teams`. Then deploy.
 
 A second run compares each federated credential before making changes. If you
 delete a service account and create it again, Google gives it a different
@@ -100,7 +102,8 @@ tenant role that can manage applications and grant administrator consent.
      --redirect-uri https://api.example.com/integrations/oauth/callback \
      --outlook-mail \
      --outlook-calendar \
-     --sharepoint
+     --sharepoint \
+     --microsoft-teams
    ```
 
    The script shows every proposed change and waits for you to type `yes`. It
@@ -114,7 +117,7 @@ tenant role that can manage applications and grant administrator consent.
    belongs to a different tenant.
 
 4. Add the selected provider keys to `INTEGRATIONS_ENABLED_PROVIDERS`. The keys
-   are `outlook_mail`, `outlook_calendar`, and `sharepoint`.
+   are `outlook_mail`, `outlook_calendar`, `sharepoint`, and `microsoft_teams`.
 
 5. Record each client secret's expiry date in your operations calendar.
 
@@ -131,6 +134,34 @@ SharePoint and refresh its libraries to enable writes. Connections missing
 either write permission retain read-only libraries. Writes also require your
 SharePoint account to have access to the destination and require approval in
 Praxis. The permissions remain delegated to the signed-in account.
+
+## Prepare the tenant for Microsoft Teams
+
+Microsoft Teams requests read permissions only: `Calendars.Read`,
+`OnlineMeetings.Read`, `OnlineMeetingTranscript.Read.All`, and
+`OnlineMeetingArtifact.Read.All`. They stay delegated, so each person reads
+only the meetings Microsoft already lets them read. The transcript permission
+needs administrator consent, which the script grants in a single-tenant
+deployment.
+
+Transcripts also depend on two Teams meeting settings that a Teams
+administrator changes in Teams PowerShell. Connecting works without them:
+
+1. To let applications read transcripts through Microsoft Graph, turn on
+   Graph transcript access:
+
+   ```powershell
+   Set-CsTeamsMeetingConfiguration -EnableGraphTranscriptAccess $true
+   ```
+
+2. To include speaker names in transcripts, turn on attributed transcripts:
+
+   ```powershell
+   Set-CsTeamsMeetingConfiguration -EnableAttributedTranscripts $true
+   ```
+
+The meeting, transcript, and attendance tools are pending, so the Microsoft
+Teams connection gives agents nothing to use until they ship.
 
 ## Optional: restrict who can connect
 
@@ -170,7 +201,8 @@ Microsoft Entra admin center.
    registration**.
 
 2. Name the application `Praxis Agents — Outlook Mail`, `Praxis Agents —
-   Outlook Calendar`, or `Praxis Agents — SharePoint`.
+   Outlook Calendar`, `Praxis Agents — SharePoint`, or `Praxis Agents —
+   Microsoft Teams`.
 
 3. For a single-tenant deployment, select **Accounts in this organizational
    directory only**. For a hosted multi-tenant deployment, select **Accounts in
@@ -190,6 +222,9 @@ Microsoft Entra admin center.
    - SharePoint: `openid`, `profile`, `email`, `offline_access`, `User.Read`,
      `Files.Read.All`, `Sites.Read.All`, `Files.ReadWrite.All`, and
      `Sites.ReadWrite.All`.
+   - Microsoft Teams: `openid`, `profile`, `email`, `offline_access`,
+     `User.Read`, `Calendars.Read`, `OnlineMeetings.Read`,
+     `OnlineMeetingTranscript.Read.All`, and `OnlineMeetingArtifact.Read.All`.
 
 6. For a single-tenant deployment, click **Grant admin consent for
    TENANT_NAME**.

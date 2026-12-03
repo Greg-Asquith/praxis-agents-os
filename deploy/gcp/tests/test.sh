@@ -227,6 +227,9 @@ for manifest in \
   grep -A1 'name: SHAREPOINT_OAUTH_CLIENT_ID' "$manifest" | grep -q 'value: ""'
   grep -A1 'name: SHAREPOINT_OAUTH_TENANT' "$manifest" | grep -q 'value: ""'
   grep -A1 'name: SHAREPOINT_DISCOVERY_MAX_SITES' "$manifest" | grep -q 'value: "50"'
+  grep -A1 'name: MICROSOFT_TEAMS_OAUTH_CLIENT_ID' "$manifest" | grep -q 'value: ""'
+  grep -A1 'name: MICROSOFT_TEAMS_OAUTH_CREDENTIAL' "$manifest" | grep -q 'value: "client_secret"'
+  grep -A1 'name: MICROSOFT_TEAMS_MAX_RANGE_DAYS' "$manifest" | grep -q 'value: "31"'
   grep -A1 'name: GOOGLE_VERTEX_LOCATION' "$manifest" | grep -q 'value: auto'
 done
 
@@ -269,6 +272,7 @@ grep -q 'requires removing SHAREPOINT_OAUTH_CLIENT_SECRET' "$TEST_TMP/federated-
 grep -Fq 'OUTLOOK_MAIL_OAUTH_CLIENT_SECRET' "$GCP_DIR/README.md"
 grep -Fq 'OUTLOOK_CALENDAR_OAUTH_CLIENT_SECRET' "$GCP_DIR/README.md"
 grep -Fq 'SHAREPOINT_OAUTH_CLIENT_SECRET' "$GCP_DIR/README.md"
+grep -Fq 'MICROSOFT_TEAMS_OAUTH_CLIENT_SECRET' "$GCP_DIR/README.md"
 grep -Fq -- 'apis+=(aiplatform.googleapis.com)' "$GCP_DIR/bootstrap.sh"
 grep -Fq -- '--role=roles/aiplatform.user' "$GCP_DIR/bootstrap.sh"
 test "$(grep -Fc -- '--role=roles/aiplatform.user' "$GCP_DIR/bootstrap.sh")" -eq 1

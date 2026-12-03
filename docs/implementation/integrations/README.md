@@ -18,7 +18,7 @@ Use these focused references for provider behaviour:
   app-secret setup, object listing, change history, Insights with custom
   conversion names, and approved status and budget changes.
 - [Notion](notion.md): personal grants, bounded reads, and approved writes.
-- [Microsoft Graph](microsoft-graph.md): Entra connections, discovery, Outlook tools, and SharePoint file tools.
+- [Microsoft Graph](microsoft-graph.md): Entra connections, discovery, Outlook tools, SharePoint file tools, and the Microsoft Teams connection.
 
 For Gmail and Airtable, follow the shared contracts here and the provider
 packages under `apps/api/integrations/` and `apps/web/src/integrations/`.

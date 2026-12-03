@@ -274,7 +274,7 @@ require_integer_range PAGESPEED_RUN_BUDGET 1 2000
 # Must stay below the API's 12 MiB snapshot cap, which carries the session.
 require_integer_range AGENT_CODE_MODE_SESSION_MAX_BYTES 1 12582911
 # The API refuses to start with a federated credential and a client secret for one application.
-for microsoft_prefix in OUTLOOK_MAIL OUTLOOK_CALENDAR SHAREPOINT; do
+for microsoft_prefix in OUTLOOK_MAIL OUTLOOK_CALENDAR SHAREPOINT MICROSOFT_TEAMS; do
   microsoft_credential_variable="${microsoft_prefix}_OAUTH_CREDENTIAL"
   microsoft_credential=${!microsoft_credential_variable:-client_secret}
   [[ "$microsoft_credential" == "client_secret" || "$microsoft_credential" == "gcp_federated" ]] \

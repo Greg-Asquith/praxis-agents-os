@@ -2,9 +2,15 @@
 
 import { Layers3Icon, ShieldCheckIcon, UnplugIcon } from "lucide-react"
 
-import { ConnectHelpCards } from "@/integrations/connect-help"
+import { ConnectHelpCards, type ConnectHelpItem } from "@/integrations/connect-help"
 
-export function MicrosoftConnectHelp({ provider }: { provider: { display_name: string } }) {
+export function MicrosoftConnectHelp({
+  extraItems,
+  provider,
+}: {
+  extraItems?: ConnectHelpItem[]
+  provider: { display_name: string }
+}) {
   return (
     <ConnectHelpCards
       items={[
@@ -14,7 +20,7 @@ export function MicrosoftConnectHelp({ provider }: { provider: { display_name: s
           title: "Your administrator approves access once",
         },
         {
-          body: `Connecting ${provider.display_name} doesn't connect Outlook Mail, Outlook Calendar, or SharePoint automatically. Add only the services you want agents to use.`,
+          body: `Connecting ${provider.display_name} doesn't connect your other Microsoft services automatically. Add only the services you want agents to use.`,
           icon: Layers3Icon,
           title: "Connect each service separately",
         },
@@ -37,6 +43,7 @@ export function MicrosoftConnectHelp({ provider }: { provider: { display_name: s
           icon: UnplugIcon,
           title: "Remove Microsoft access separately",
         },
+        ...(extraItems ?? []),
       ]}
     />
   )

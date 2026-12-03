@@ -22,6 +22,7 @@ Providers:
   --outlook-mail
   --outlook-calendar
   --sharepoint
+  --microsoft-teams
 
 Options:
   --multi-tenant       Accept accounts from any Microsoft Entra organization.
@@ -66,6 +67,10 @@ while (($#)); do
       ;;
     --sharepoint)
       SELECTED_PROVIDERS+=("sharepoint")
+      shift
+      ;;
+    --microsoft-teams)
+      SELECTED_PROVIDERS+=("microsoft_teams")
       shift
       ;;
     --multi-tenant)
@@ -127,6 +132,7 @@ provider_display_name() {
     outlook_mail) printf 'Outlook Mail' ;;
     outlook_calendar) printf 'Outlook Calendar' ;;
     sharepoint) printf 'SharePoint' ;;
+    microsoft_teams) printf 'Microsoft Teams' ;;
   esac
 }
 
@@ -135,6 +141,7 @@ provider_prefix() {
     outlook_mail) printf 'OUTLOOK_MAIL' ;;
     outlook_calendar) printf 'OUTLOOK_CALENDAR' ;;
     sharepoint) printf 'SHAREPOINT' ;;
+    microsoft_teams) printf 'MICROSOFT_TEAMS' ;;
   esac
 }
 
@@ -148,6 +155,9 @@ provider_scopes() {
       ;;
     sharepoint)
       printf '%s\n' openid profile email offline_access User.Read Files.Read.All Sites.Read.All Files.ReadWrite.All Sites.ReadWrite.All
+      ;;
+    microsoft_teams)
+      printf '%s\n' openid profile email offline_access User.Read Calendars.Read OnlineMeetings.Read OnlineMeetingTranscript.Read.All OnlineMeetingArtifact.Read.All
       ;;
   esac
 }
