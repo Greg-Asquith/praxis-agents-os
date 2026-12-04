@@ -19,7 +19,6 @@ class MemorySearchItem(BaseModel):
     id: str
     reference: MemoryReference
     scope: str
-    kind: str
     memory_type: str
     title: str
     content: str

@@ -3,14 +3,22 @@
 """Memory search limits and model-visible output bounds."""
 
 import json
+from uuid import uuid4
 
 from core.settings import settings
-from services.agents.runtime.tools.memory_results import build_bounded_search_output
+from services.agents.runtime.entity_references.domain import MemoryReference
+from services.agents.runtime.tools.memory_results import (
+    SearchMemoryOutput,
+    build_bounded_search_output,
+)
 
 
 def _hit(index: int) -> dict[str, object]:
     return {
         "id": f"memory-{index}",
+        "reference": MemoryReference(entity_id=uuid4(), label=f"Memory {index}").model_dump(
+            mode="json"
+        ),
         "scope": "workspace",
         "memory_type": "fact",
         "title": f"Memory {index}",
@@ -41,3 +49,4 @@ def test_structured_search_output_stays_within_its_exact_budget() -> None:
     assert output["results_truncated"] is True
     assert output["total"] < output["matches_found"]
     assert output["next_step"]
+    SearchMemoryOutput.model_validate(output)
