@@ -9,7 +9,7 @@ from itertools import islice
 from typing import Any
 
 from services.documents.precheck import OFFICE_FORMATS, PackageLimits, precheck_package
-from services.documents.reading import DocumentRequestError
+from services.documents.reading import DocumentRequestError, OcrRequiredError
 from utils.text_window import TextWindowError, utf8_window
 
 type HandlerResult = tuple[dict[str, Any], bytes | None]
@@ -142,7 +142,12 @@ def _convert_document(data: bytes, extension: str, limits: PackageLimits) -> str
     # anydoc labels legacy .xls as xlsx, so only zip packages are prechecked.
     if document_format in OFFICE_FORMATS and zipfile.is_zipfile(io.BytesIO(data)):
         precheck_package(data, limits)
-    text = anydoc.to_markdown_bytes(data, format=document_format)
+    try:
+        text = anydoc.to_markdown_bytes(data, format=document_format)
+    except anydoc.UnsupportedError as exc:
+        if document_format == "pdf" and "OCR" in str(exc):
+            raise OcrRequiredError from None
+        raise
     if not isinstance(text, str):
         raise TypeError("Markdown converter returned no text content")
     return text

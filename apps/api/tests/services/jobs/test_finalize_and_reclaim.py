@@ -12,6 +12,7 @@ from services.jobs.claim_jobs import claim_jobs
 from services.jobs.domain import JOB_STATUS_FAILED, JOB_STATUS_PENDING, JOB_STATUS_RUNNING
 from services.jobs.finalize_job import (
     SUPERSEDED_ERROR_CODE,
+    defer_job,
     finalize_job_failure,
     finalize_job_success,
 )
@@ -66,6 +67,24 @@ async def test_retry_behind_a_pending_follow_up_closes_as_superseded(
     )
 
     assert terminal is True
+    assert running.status == JOB_STATUS_FAILED
+    assert running.last_error_code == SUPERSEDED_ERROR_CODE
+    assert follow_up.status == JOB_STATUS_PENDING
+
+
+async def test_deferral_behind_a_pending_follow_up_closes_as_superseded(
+    db_session: AsyncSession,
+) -> None:
+    running = build_job(status=JOB_STATUS_RUNNING, attempts=1, payload={"same": True})
+    follow_up = build_job(payload={"same": True})
+    db_session.add_all([running, follow_up])
+    await db_session.flush()
+
+    closed = await defer_job(
+        db_session, running, lease_token=running.lease_token, delay_seconds=15, message="waiting"
+    )
+
+    assert closed is True
     assert running.status == JOB_STATUS_FAILED
     assert running.last_error_code == SUPERSEDED_ERROR_CODE
     assert follow_up.status == JOB_STATUS_PENDING

@@ -34,7 +34,7 @@ class DocumentToolsSettingsMixin:
         description="Most edit operations accepted in one document tool call.",
     )
     DOCUMENT_TOOLS_EDIT_MAX_CELLS: int = Field(
-        default=1_500_000,
+        default=1_000_000,
         ge=1,
         description="Most stored cells in a workbook that edits load; larger workbooks are refused.",
     )
@@ -49,12 +49,15 @@ class DocumentToolsSettingsMixin:
         description="Wall-clock limit for one document worker call; the worker is killed after it.",
     )
     DOCUMENT_TOOLS_WORKER_MEMORY_BYTES: int = Field(
-        default=1024 * _MIB,
+        default=768 * _MIB,
         ge=256 * _MIB,
-        description="Address-space limit for each document worker process.",
+        description=(
+            "Address-space limit for each document worker process. Workers times this, plus "
+            "headroom, must fit in the container's memory."
+        ),
     )
     DOCUMENT_TOOLS_WORKERS: int = Field(
-        default=2,
+        default=1,
         ge=1,
         description="Document worker processes kept by each API or worker process.",
     )

@@ -9,12 +9,25 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from services.jobs.domain import JobFailedError
 from services.storage.domain import SignedDownload, SignedUpload
 from utils.content import ContentScope
 from utils.validation import normalize_optional_text
 
 _SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 VIDEO_PROBE_JOB_KIND = "video.probe"
+EXTRACT_FILE_MARKDOWN_KIND = "files.extract"
+
+
+class ExtractionFailedError(JobFailedError):
+    """The file's text can't be extracted, and trying again won't change that.
+
+    The message is shown to the user, so it says what to do next.
+    """
+
+
+class ExtractionTimedOutError(Exception):
+    """The file's conversion passed its time limit; a busy host can cause that, so it retries."""
 
 
 class FileUploadRequest(BaseModel):

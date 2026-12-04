@@ -15,6 +15,7 @@ from core.settings import settings
 from models.files import File, FileRevision
 from models.jobs import Job
 from models.user import User
+from services.files.extract_revision_markdown import extract_revision_markdown
 from services.files.fail_file_processing import fail_file_processing
 from services.files.platform.utils import publish_locked_revision
 from services.files.utils import parse_extraction_payload_ids
@@ -22,7 +23,6 @@ from services.jobs.registry import job_handler
 from services.storage.domain import StorageBucket, make_storage_object_ref
 from services.storage.factory import get_storage_provider
 from utils.digests import sha256_hex
-from utils.document_markdown import convert_document_to_markdown
 
 logger = logging.getLogger(__name__)
 EXTRACT_PLATFORM_FILE_MARKDOWN_KIND = "files.extract_platform"
@@ -49,7 +49,7 @@ async def extract_platform_file_markdown(db: AsyncSession, job: Job) -> None:
         filename, content_type = file.name, revision.content_type
         object_key, size_bytes = revision.object_key, revision.size_bytes
 
-    # Failures raise, so the job retries; fail_file_processing marks the File after the last one.
+    # Failures raise as they do for workspace files; fail_file_processing marks the File.
     provider = get_storage_provider()
     source = make_storage_object_ref(StorageBucket.PLATFORM_PRIVATE, object_key)
     if size_bytes > settings.MAX_FILE_SIZE_DOCUMENT:
@@ -61,11 +61,8 @@ async def extract_platform_file_markdown(db: AsyncSession, job: Job) -> None:
         data.extend(chunk)
     if len(data) != size_bytes or sha256_hex(bytes(data)) != job.content_hash:
         raise ValueError("Platform file content differs from its revision")
-    markdown = await convert_document_to_markdown(
-        bytes(data),
-        content_type=content_type,
-        filename=filename,
-        max_bytes=settings.FILES_MAX_MARKDOWN_BYTES,
+    markdown = await extract_revision_markdown(
+        bytes(data), content_type=content_type, filename=filename, revision_id=revision_id
     )
     markdown_bytes = markdown.encode("utf-8")
     if len(markdown_bytes) > settings.FILES_MAX_MARKDOWN_BYTES:

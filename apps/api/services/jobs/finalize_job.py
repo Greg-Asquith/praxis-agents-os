@@ -106,6 +106,50 @@ async def finalize_job_failure(
     return False
 
 
+async def defer_job(
+    db: AsyncSession,
+    job: Job,
+    *,
+    lease_token: UUID,
+    delay_seconds: float,
+    message: str,
+    now: datetime | None = None,
+) -> bool:
+    """Returns the attempt to the queue after the delay and gives back the attempt it used."""
+    now_utc = now or datetime.now(UTC)
+    released = {
+        "locked_by": None,
+        "locked_at": None,
+        "lock_expires_at": None,
+        "last_error_message": sanitize_error_message(message),
+    }
+    try:
+        async with db.begin_nested():
+            return await _update_running_attempt(
+                db,
+                job,
+                lease_token=lease_token,
+                status=JOB_STATUS_PENDING,
+                attempts=max((job.attempts or 1) - 1, 0),
+                run_after=now_utc + timedelta(seconds=delay_seconds),
+                last_error_code="deferred",
+                **released,
+            )
+    except IntegrityError as exc:
+        if not is_pending_job_duplicate_error(exc):
+            raise
+        # A pending follow-up repeats this work, so the attempt closes instead of waiting.
+        return await _update_running_attempt(
+            db,
+            job,
+            lease_token=lease_token,
+            status=JOB_STATUS_FAILED,
+            finished_at=now_utc,
+            last_error_code=SUPERSEDED_ERROR_CODE,
+            **released,
+        )
+
+
 async def _update_running_attempt(
     db: AsyncSession, job: Job, *, lease_token: UUID, **values: object
 ) -> bool:

@@ -16,14 +16,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.exceptions.general import AppValidationError
 from core.settings import settings
 from models.files import FileRevision
+from models.jobs import Job
 from models.kb import KBDocument
 from services.files.contract import is_editable
-from services.files.utils import private_ref_from_key
+from services.files.domain import ExtractionFailedError
+from services.files.fail_file_processing import SLOW_FAILURE_CODES
+from services.files.utils import latest_extraction_job, private_ref_from_key
+from services.jobs.domain import IN_FLIGHT_JOB_STATUSES, JOB_STATUS_FAILED, JobDeferredError
 from services.kb.domain import (
     KB_SOURCE_INTEGRATION,
     KB_SOURCE_UPLOAD,
     KB_SOURCE_URL,
     FetchedUrl,
+    KBExtractionFailedError,
     KBSourceUnavailableError,
 )
 from services.storage.factory import get_storage_provider
@@ -48,6 +53,9 @@ _DEFINITIVE_URL_STATUS_CODES = {
     410: "not_found",
 }
 _MAX_ETAG_CHARS = 256
+# How long ingestion waits before checking an upload's extraction again.
+EXTRACTION_WAIT_SECONDS = 15.0
+_REPROCESS = "Choose Reprocess to try again."
 
 
 def require_kb_workspace_id(workspace_id: UUID | None) -> UUID:
@@ -212,3 +220,37 @@ async def get_revision_markdown(db: AsyncSession, file_revision_id: UUID) -> str
 
     data = await get_storage_provider().get_object(private_ref_from_key(object_key))
     return data.decode("utf-8", errors="replace")
+
+
+async def require_revision_extraction(db: AsyncSession, file_revision_id: UUID) -> None:
+    """Returns once the revision's text can be read.
+
+    Raises:
+        JobDeferredError: While its extraction job is queued or running.
+        KBExtractionFailedError: Once extraction has ended without text.
+    """
+    revision = await db.scalar(select(FileRevision).where(FileRevision.id == file_revision_id))
+    if (
+        revision is None
+        or revision.markdown_object_key is not None
+        or is_editable(revision.content_type)
+    ):
+        return
+    job = await latest_extraction_job(db, revision)
+    if job is not None and job.status in IN_FLIGHT_JOB_STATUSES:
+        raise JobDeferredError(
+            "Waiting for the file's text to be extracted", delay_seconds=EXTRACTION_WAIT_SECONDS
+        )
+    raise KBExtractionFailedError(_extraction_failure_message(job))
+
+
+def _extraction_failure_message(job: Job | None) -> str:
+    if job is None or job.status != JOB_STATUS_FAILED:
+        return f"This file's text isn't available. {_REPROCESS}"
+    if job.last_error_code == ExtractionFailedError.__name__ and job.last_error_message:
+        return job.last_error_message
+    if job.last_error_code in SLOW_FAILURE_CODES:
+        return f"Reading this file took too long. {_REPROCESS}"
+    reason = (job.last_error_message or "").rstrip(".")
+    detail = f": {reason}." if reason else "."
+    return f"This file's text couldn't be extracted{detail} {_REPROCESS}"

@@ -925,6 +925,18 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- **Reprocess** on a Knowledge Base upload whose text extraction failed now
+  extracts the file again, so you no longer need to delete and re-upload it.
+  While extraction is still running, the document waits as **Queued**
+  instead of using up its attempts, and when extraction fails the document
+  shows why and what to do next, such as uploading a version with
+  selectable text.
+- One large document no longer takes down every file conversion in the
+  worker. Each worker keeps one converter with a 768 MiB limit by default,
+  and the GCP deploy refuses converter settings that don't fit in the
+  container's memory. Files uploaded in bulk wait for the converter instead
+  of failing as busy, and workbook edits now stop at 1,000,000 cells so they
+  fit in that limit.
 - A reloaded conversation no longer shows notes meant only for the model,
   such as the current time or a loaded skill, as messages.
 - Conversations reuse the provider's prompt cache from turn to turn, and

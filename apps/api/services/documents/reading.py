@@ -26,6 +26,10 @@ class DocumentRequestError(Exception):
     """The request names a sheet, range, or part the file doesn't have, or can't be paged."""
 
 
+class OcrRequiredError(Exception):
+    """The PDF has no text layer, so the system can't read it."""
+
+
 class ReadPage:
     """Collects one page of read output within a character budget.
 

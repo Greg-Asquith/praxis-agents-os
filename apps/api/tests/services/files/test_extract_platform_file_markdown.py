@@ -108,7 +108,7 @@ async def test_platform_extraction_rechecks_parent_after_conversion(
     db_session_factory, local_storage, monkeypatch, change
 ):
     file, revision, job = await _draft()
-    original_convert = extraction.convert_document_to_markdown
+    original_convert = extraction.extract_revision_markdown
 
     async def change_parent(*args, **kwargs):
         async with maintenance_async_db_session() as db:
@@ -125,7 +125,7 @@ async def test_platform_extraction_rechecks_parent_after_conversion(
                 parent.current_revision_id = None
         return await original_convert(*args, **kwargs)
 
-    monkeypatch.setattr(extraction, "convert_document_to_markdown", change_parent)
+    monkeypatch.setattr(extraction, "extract_revision_markdown", change_parent)
     put = AsyncMock()
     monkeypatch.setattr(get_storage_provider(), "put_object", put)
     await _run(job)

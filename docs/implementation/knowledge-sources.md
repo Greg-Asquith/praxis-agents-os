@@ -323,6 +323,26 @@ A file that moves out of a synced folder keeps its document, which still
 refreshes by its provider ID. A file that is deleted at the provider becomes
 **Source Unavailable** through the access-loss path.
 
+### Uploads and extraction
+
+An upload document reads the Markdown that `files.extract` made for its pinned
+revision (see [Storage and files](storage-and-files.md)). Before ingestion
+marks the document `processing`, it checks that revision's extraction job:
+
+- While the job is `pending` or `running`, `kb.ingest_document` raises
+  `JobDeferredError` and checks again 15 seconds later. Waiting doesn't
+  count as an attempt, and the document stays **Queued**.
+- Once the job has failed, or no job or text remains, ingestion records the
+  reason on the document and raises `JobFailedError`, so it doesn't retry. A
+  failure that retrying can't fix keeps the File's message, such as asking
+  for a version with selectable text. Any other failure ends with "Choose
+  Reprocess to try again."
+
+`POST /kb/documents/{document_id}/reprocess` on an upload with no extracted
+text queues a fresh `files.extract` for its revision, unless one is already
+queued or running, and then queues ingestion, which waits for it. The audit
+record's `extraction_retried` says whether it did.
+
 ### Source version
 
 `kb_documents.source_version` changes whenever a write queues fresh

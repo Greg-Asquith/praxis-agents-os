@@ -136,6 +136,16 @@ if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/small-renderer-render" \
 fi
 grep -q 'MEDIA_RENDERER_MEMORY must cover' "$TEST_TMP/small-renderer.out"
 
+# Every document worker the API or worker keeps must fit in its memory.
+printf '\nDOCUMENT_TOOLS_WORKERS=2\n' | cat "$GCP_DIR/.env.example" - > "$TEST_TMP/document-workers.env"
+if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/document-workers-render" \
+  "$TEST_TMP/document-workers.env" abcdef0123456789 \
+  >"$TEST_TMP/document-workers.out" 2>&1; then
+  echo "render unexpectedly accepted document workers larger than the job memory" >&2
+  exit 1
+fi
+grep -q 'must cover DOCUMENT_TOOLS_WORKERS times' "$TEST_TMP/document-workers.out"
+
 # PageSpeed needs its key bound as a secret, and the bootstrap's key stays restricted and unprinted.
 sed 's/^PAGESPEED_ENABLED=.*$/PAGESPEED_ENABLED=true/' \
   "$GCP_DIR/.env.example" > "$TEST_TMP/pagespeed-unbound.env"

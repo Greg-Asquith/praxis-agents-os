@@ -348,7 +348,7 @@ async def test_platform_auto_publication_preserves_boundaries(
             )
         return "# Guide"
 
-    monkeypatch.setattr(extraction, "convert_document_to_markdown", convert)
+    monkeypatch.setattr(extraction, "extract_revision_markdown", convert)
     if failure == "audit":
         module = importlib.import_module("services.files.platform.utils")
         monkeypatch.setattr(

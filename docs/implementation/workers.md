@@ -35,6 +35,17 @@ beside it. A failed attempt that would retry while a follow-up is pending
 closes as `failed` with `superseded` and without running the failure hook,
 because the follow-up repeats the work. Handlers must be safe to run twice in a row.
 
+A handler can end an attempt two other ways. `JobFailedError`
+(`services/jobs/domain.py`) fails the job at once, without its remaining
+attempts, and still runs `on_final_failure`; raise it when retrying can't
+help. `JobDeferredError` returns the job to `pending` after its
+`delay_seconds`, gives back the attempt it used, and records `deferred` as
+the last error; raise it when the job is waiting on other work, as Knowledge
+Base ingestion waits for a file's extraction. A deferred job with a pending
+follow-up closes as `superseded` instead. Raise either before committing
+anything the attempt shouldn't keep, because the runner rolls back the
+handler's session first.
+
 A handler can register `on_final_failure`. `finalize_job_failure` runs it in
 the transaction that fails the job for good, in a savepoint, whether the last
 attempt raised, timed out, or lost its lease. File extraction and the video

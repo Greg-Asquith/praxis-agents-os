@@ -15,11 +15,18 @@ from sqlalchemy.sql.elements import ColumnElement
 from core.exceptions.auth import AuthorizationError
 from core.exceptions.general import AppValidationError, NotFoundError
 from models.files import File, FileFolder, FileRevision, FileUpload
+from models.jobs import Job
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
-from services.files.domain import FileRead, FileRevisionRead, VideoMetadata
+from services.files.domain import (
+    EXTRACT_FILE_MARKDOWN_KIND,
+    FileRead,
+    FileRevisionRead,
+    VideoMetadata,
+)
 from services.files.visibility import visible_file_filter, visible_file_revision_filter
 from services.gemini_files import delete_gemini_file
+from services.jobs.domain import IN_FLIGHT_JOB_STATUSES
 from services.storage.domain import StorageBucket, make_storage_object_ref
 from services.storage.factory import get_storage_provider
 from services.storage.paths import safe_filename, validate_object_key
@@ -56,6 +63,21 @@ async def lock_current_revision_file(
         )
         .with_for_update()
         .execution_options(populate_existing=True)
+    )
+
+
+async def latest_extraction_job(db: AsyncSession, revision: FileRevision) -> Job | None:
+    """Returns a revision's queued or running `files.extract` job, else its most recent one."""
+    return await db.scalar(
+        select(Job)
+        .where(
+            Job.subject_id == revision.id,
+            Job.workspace_id == revision.workspace_id,
+            Job.kind == EXTRACT_FILE_MARKDOWN_KIND,
+            Job.subject_type == "file_revision",
+        )
+        .order_by(Job.status.in_(IN_FLIGHT_JOB_STATUSES).desc(), Job.created_at.desc())
+        .limit(1)
     )
 
 

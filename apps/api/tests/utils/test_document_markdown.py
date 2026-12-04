@@ -51,6 +51,15 @@ async def test_convert_document_to_markdown_maps_corrupt_input_error() -> None:
         )
 
 
+async def test_pdf_without_a_text_layer_reports_that_it_needs_ocr() -> None:
+    with pytest.raises(DocumentConversionError) as raised:
+        await convert_document_to_markdown(
+            tiny_pdf(None), content_type="application/pdf", filename="scan.pdf", max_bytes=100_000
+        )
+
+    assert raised.value.code == "ocr_required"
+
+
 async def test_convert_document_to_markdown_sniffs_bytes_without_extension_hint() -> None:
     markdown = await convert_document_to_markdown(
         tiny_docx(),

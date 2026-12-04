@@ -28,6 +28,7 @@ from services.jobs.domain import (
     JOB_STATUS_PENDING,
     JOB_STATUS_RUNNING,
     JOB_STATUS_SUCCEEDED,
+    JobDeferredError,
 )
 from services.jobs.enqueue_job import enqueue_job
 from services.jobs.heartbeat_job_lease import heartbeat_job_lease
@@ -409,6 +410,35 @@ async def test_handler_exception_retries(
             assert job is not None
             assert job.status == JOB_STATUS_PENDING
             assert job.last_error_code == "ValueError"
+    finally:
+        JOB_HANDLERS.pop(kind, None)
+        await _clear_jobs(committed_db_session_factory)
+
+
+async def test_deferred_handler_waits_without_spending_an_attempt(
+    committed_db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    kind = f"tests.job_runner.deferred.{uuid4().hex}"
+
+    async def handler(_db: AsyncSession, _job: Job) -> None:
+        raise JobDeferredError("waiting for input", delay_seconds=600)
+
+    job_handler(kind=kind, timeout=30.0)(handler)
+    try:
+        await _clear_jobs(committed_db_session_factory)
+        async with committed_db_session_factory() as db:
+            job = await enqueue_job(db, kind=kind, max_attempts=1)
+            job_id = job.id
+            await db.commit()
+
+        await job_runner.run_once(owner_instance_id="test-worker")
+
+        async with committed_db_session_factory() as db:
+            job = await db.get(Job, job_id)
+            assert job is not None
+            assert job.status == JOB_STATUS_PENDING
+            assert job.attempts == 0
+            assert job.run_after > datetime.now(UTC) + timedelta(minutes=5)
     finally:
         JOB_HANDLERS.pop(kind, None)
         await _clear_jobs(committed_db_session_factory)

@@ -525,9 +525,16 @@ Each worker process:
 
 The pool kills a worker when a call passes `DOCUMENT_TOOLS_TIMEOUT_SECONDS`,
 when the caller is cancelled, or when the worker dies. A worker that hits
-its memory limit exits. The call fails with `DocumentWorkerError`, and the
-next call gets a fresh worker. `close_document_worker_pool()` runs in the API
-and jobs worker shutdown paths, next to the Code Mode executor. It stops
+its memory limit exits. The call fails with `DocumentWorkerLimitError`, or its
+subclass `DocumentWorkerTimeoutError` for the time limit, and the
+next call gets a fresh worker. A PDF with no text layer fails with
+`DocumentOcrRequiredError`. Markdown conversion reports both through
+`DocumentConversionError.code` and keeps the worker's reason in the message.
+The code is `too_large` for the memory limit, `timeout` for the time limit,
+`ocr_required`, `busy` when no worker came free
+within the timeout, `unavailable` when the pool couldn't run the call, or
+`unreadable` for anything else.
+`close_document_worker_pool()` runs in the API and jobs worker shutdown paths, next to the Code Mode executor. It stops
 running workers and any worker still starting, and later calls fail.
 
 macOS doesn't enforce `RLIMIT_AS`, so local development on a Mac relies on
@@ -579,16 +586,25 @@ No library resolves entities or loads external resources:
 | `DOCUMENT_TOOLS_MAX_ZIP_ENTRIES` | 5000 |
 | `DOCUMENT_TOOLS_MAX_COMPRESSION_RATIO` | 100 |
 | `DOCUMENT_TOOLS_MAX_OPERATIONS` | 500 |
-| `DOCUMENT_TOOLS_EDIT_MAX_CELLS` | 1500000 |
+| `DOCUMENT_TOOLS_EDIT_MAX_CELLS` | 1000000 |
 | `DOCUMENT_TOOLS_READ_MAX_CHARS` | 60000 |
 | `DOCUMENT_TOOLS_TIMEOUT_SECONDS` | 60 |
-| `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES` | 1 GiB |
-| `DOCUMENT_TOOLS_WORKERS` | 2 |
+| `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES` | 768 MiB |
+| `DOCUMENT_TOOLS_WORKERS` | 1 |
+
+Every worker can use its full memory limit at once, so
+`DOCUMENT_TOOLS_WORKERS` × `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES`, plus about
+256 MiB for the process itself, must fit in the container. Otherwise the
+container runs out of memory before any worker reaches its own limit, and
+every job in it fails. The GCP deploy script refuses settings that don't fit
+in `API_MEMORY` or `JOB_MEMORY`. A file too large for these limits fails
+with a message that it is too large.
 
 `openpyxl` loads a whole workbook into memory at about 100 times its
 compressed size. A full load followed by a save, as an edit needs, fits about
-1.8 million numeric cells in 1 GiB, so `DOCUMENT_TOOLS_EDIT_MAX_CELLS` stays
-below that. Larger workbooks fail with a memory error rather than slowing the
+1.8 million numeric cells in 1 GiB, or about 1.4 million in the default
+768 MiB, so `DOCUMENT_TOOLS_EDIT_MAX_CELLS` stays below that. Raise the two
+together. Larger workbooks fail with a memory error rather than slowing the
 host. Reads stream cell rows, so numeric
 workbooks read well past this size, but shared strings and styles still load
 whole. Decks and documents peak under 100 MB.

@@ -47,6 +47,10 @@ KB_DOCUMENT_TITLE_MAX_CHARS = 500
 KB_SOURCE_CONTENT_TAG_MAX_CHARS = 256
 
 
+class KBExtractionFailedError(Exception):
+    """The upload's text extraction ended without text; the message says what to do next."""
+
+
 class KBSourceUnavailableError(AppValidationError):
     """Reports that a refreshable source is definitively unavailable."""
 

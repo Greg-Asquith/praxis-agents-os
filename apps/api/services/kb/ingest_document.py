@@ -20,6 +20,7 @@ from services.integrations.plugin import (
     KnowledgeSourceDisconnectedError,
     KnowledgeSourceDocument,
 )
+from services.jobs.domain import JobFailedError
 from services.jobs.utils import sanitize_error_message
 from services.kb.annotation import annotate_chunks
 from services.kb.chunking import build_kb_chunks
@@ -37,6 +38,7 @@ from services.kb.domain import (
     KB_SYNC_ERROR,
     KB_SYNC_READY,
     KB_SYNC_UNAVAILABLE,
+    KBExtractionFailedError,
     KBSourceUnavailableError,
 )
 from services.kb.integration_sources.fetch import fetch_integration_source
@@ -48,6 +50,7 @@ from services.kb.utils import (
     get_revision_markdown,
     parse_last_modified,
     require_kb_workspace_id,
+    require_revision_extraction,
     truncate_markdown,
 )
 from services.kb.write_policy import (
@@ -78,6 +81,19 @@ async def ingest_kb_document(
 
     # A later edit changes the version, so every write below stops and leaves it to the follow-up.
     source_version = document.source_version
+    if document.source_type == KB_SOURCE_UPLOAD and document.file_revision_id is not None:
+        # Waiting for extraction defers the job without counting an attempt.
+        try:
+            await require_revision_extraction(db, document.file_revision_id)
+        except KBExtractionFailedError as exc:
+            await _record_transient_source_failure(
+                db,
+                document_id=document_id,
+                workspace_id=workspace_id,
+                source_version=source_version,
+                exc=exc,
+            )
+            raise JobFailedError(str(exc)) from exc
     document.status = KB_STATUS_PROCESSING
     document.processing_attempts = (document.processing_attempts or 0) + 1
     document.processing_error = None

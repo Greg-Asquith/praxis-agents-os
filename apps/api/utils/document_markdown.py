@@ -11,8 +11,13 @@ from services.assets.utils import normalize_content_type
 from services.documents.markdown import bound_markdown
 from services.documents.worker import (
     MARKDOWN_FORMAT,
+    DocumentOcrRequiredError,
     DocumentRequestError,
+    DocumentWorkerBusyError,
+    DocumentWorkerError,
+    DocumentWorkerLimitError,
     DocumentWorkerResult,
+    DocumentWorkerTimeoutError,
     get_document_worker_pool,
 )
 from services.storage.paths import safe_filename
@@ -32,12 +37,25 @@ _CONTENT_TYPE_EXTENSIONS = {
 }
 
 
-class DocumentConversionError(Exception):
-    """Raised when a document cannot be converted to markdown."""
+DocumentConversionCode = Literal[
+    "too_large", "timeout", "ocr_required", "unreadable", "busy", "unavailable"
+]
 
-    def __init__(self, message: str) -> None:
+
+class DocumentConversionError(Exception):
+    """Raised when a document cannot be converted to markdown.
+
+    `code` says why: `too_large` when the converter passed its memory limit, `timeout`
+    when it passed its time limit,
+    `ocr_required` for a PDF with no text layer, `busy` when no worker came free in time,
+    `unavailable` when the worker pool couldn't run the call, and `unreadable` for anything
+    else.
+    """
+
+    def __init__(self, message: str, *, code: DocumentConversionCode = "unreadable") -> None:
         super().__init__(message)
         self.message = message
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -289,5 +307,19 @@ async def _run(
     except DocumentRequestError as exc:
         # Only window reads raise request errors: the offset or size doesn't fit the content.
         raise TextWindowError(exc.message) from None
-    except AppValidationError:
-        raise DocumentConversionError("Document could not be converted to markdown") from None
+    except DocumentWorkerTimeoutError as exc:
+        raise DocumentConversionError(exc.message, code="timeout") from None
+    except DocumentWorkerLimitError as exc:
+        raise DocumentConversionError(exc.message, code="too_large") from None
+    except DocumentOcrRequiredError:
+        raise DocumentConversionError(
+            "This PDF is a scan with no text layer, so it needs OCR.", code="ocr_required"
+        ) from None
+    except DocumentWorkerBusyError as exc:
+        raise DocumentConversionError(exc.message, code="busy") from None
+    except DocumentWorkerError as exc:
+        raise DocumentConversionError(exc.message, code="unavailable") from None
+    except AppValidationError as exc:
+        raise DocumentConversionError(
+            f"Document could not be converted to markdown: {exc.message}"
+        ) from None

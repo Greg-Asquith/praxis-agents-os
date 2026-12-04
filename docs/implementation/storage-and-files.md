@@ -103,6 +103,23 @@ File `processing` while the job retries. After the last attempt fails,
 including by timeout, the job's `on_final_failure` hook
 (`services/files/fail_file_processing.py`) marks the File `error`.
 
+`services/files/extract_revision_markdown.py` converts each revision in the
+[document worker pool](document-tools.md#isolation). A PDF with no text layer
+fails with a message asking for a version with selectable text.
+
+A failure that retrying can't fix raises `ExtractionFailedError`, which fails
+the job at once, without its remaining attempts. That covers a file that is
+unreadable, password-protected, too large for the worker's memory, or has no
+text layer. Its message is the File's
+`processing_error` and says what to do next. The log keeps the worker's own
+reason. When every document worker stays in use, the job raises
+`JobDeferredError` and waits 15 seconds without using an attempt, so a large
+batch of uploads queues instead of failing. A conversion that passes its time
+limit raises `ExtractionTimedOutError` and retries, because a busy host can
+cause it; after the last attempt the File says that preparing it took too
+long. Any other error retries. Platform files (`files.extract_platform`)
+convert through the same function and fail the same ways.
+
 Gemini reads workspace video by `gs://` URI on Vertex with GCS
 (`StorageProvider.model_input_uri`), or through a Gemini Files API upload when
 the deployment uses `GOOGLE_API_KEY`. The upload's name, URI, and expiry are

@@ -7,9 +7,10 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.settings import settings
 from models.files import File, FileRevision
 from models.jobs import Job
+from services.files.domain import EXTRACT_FILE_MARKDOWN_KIND
+from services.files.extract_revision_markdown import extract_revision_markdown
 from services.files.fail_file_processing import fail_file_processing
 from services.files.utils import (
     lock_current_revision_file,
@@ -19,11 +20,8 @@ from services.files.utils import (
 )
 from services.jobs.registry import job_handler
 from services.storage.factory import get_storage_provider
-from utils.document_markdown import convert_document_to_markdown
 
 logger = logging.getLogger(__name__)
-
-EXTRACT_FILE_MARKDOWN_KIND = "files.extract"
 
 
 @job_handler(
@@ -86,14 +84,13 @@ async def extract_file_markdown(db: AsyncSession, job: Job) -> None:
         file.processing_error = None
     await db.commit()
 
-    # Failures raise, so the job retries; fail_file_processing marks the File after the last one.
+    # Failures raise. ExtractionFailedError ends the job at once, a busy worker pool defers it,
+    # and others, timeouts included, retry until the last attempt. fail_file_processing then
+    # marks the File.
     provider = get_storage_provider()
     data = await provider.get_object(private_ref_from_key(revision.object_key))
-    markdown = await convert_document_to_markdown(
-        data,
-        content_type=revision.content_type,
-        filename=file.name,
-        max_bytes=settings.FILES_MAX_MARKDOWN_BYTES,
+    markdown = await extract_revision_markdown(
+        data, content_type=revision.content_type, filename=file.name, revision_id=revision.id
     )
     markdown_ref = private_ref_from_key(
         revision_markdown_key(revision.workspace_id, revision.file_id, revision.id)

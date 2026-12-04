@@ -31,8 +31,8 @@ from services.integrations.discovery.rediscover_stale import (
 from services.integrations.discovery.sweep_stale import ensure_integrations_sweep_job
 from services.integrations.events import ensure_refresh_webhooks_job
 from services.jobs.claim_jobs import claim_jobs
-from services.jobs.domain import JOB_STATUS_RUNNING
-from services.jobs.finalize_job import finalize_job_failure, finalize_job_success
+from services.jobs.domain import JOB_STATUS_RUNNING, JobDeferredError, JobFailedError
+from services.jobs.finalize_job import defer_job, finalize_job_failure, finalize_job_success
 from services.jobs.heartbeat_job_lease import heartbeat_job_lease
 from services.jobs.log_concurrency_warnings import log_job_concurrency_warnings
 from services.jobs.reclaim_stale_jobs import reclaim_stale_jobs
@@ -267,6 +267,24 @@ async def _execute_claimed_job(job_id: UUID, *, lease_token: UUID) -> None:
                     code="handler_timeout",
                     message=f"Job handler exceeded timeout for kind '{definition.kind}'",
                 )
+            except JobDeferredError as exc:
+                heartbeat_stop.set()
+                await db.rollback()
+                await _record_job_deferral(job_id, lease_token=lease_token, deferral=exc)
+            except JobFailedError as exc:
+                heartbeat_stop.set()
+                await db.rollback()
+                logger.warning(
+                    "Generic job failed without retry",
+                    extra={"job_id": str(job_id), "kind": definition.kind, "reason": str(exc)},
+                )
+                await _record_job_failure(
+                    job_id,
+                    lease_token=lease_token,
+                    code=exc.__class__.__name__,
+                    message=str(exc) or exc.__class__.__name__,
+                    terminal=True,
+                )
             except Exception as exc:
                 heartbeat_stop.set()
                 await db.rollback()
@@ -391,6 +409,7 @@ async def _record_job_failure(
     lease_token: UUID,
     code: str,
     message: str,
+    terminal: bool = False,
 ) -> None:
     session_factory = get_maintenance_async_db_session_factory()
     async with session_factory() as db:
@@ -411,14 +430,15 @@ async def _record_job_failure(
                     extra={"job_id": str(job_id), "lease_token": str(lease_token)},
                 )
                 return
-            terminal = await finalize_job_failure(
+            finalized = await finalize_job_failure(
                 db,
                 job,
                 lease_token=lease_token,
                 code=code,
                 message=message,
+                force_terminal=terminal,
             )
-            if terminal is None:
+            if finalized is None:
                 await db.rollback()
                 _log_stale_job_result(job_id, lease_token=lease_token)
                 return
@@ -429,12 +449,44 @@ async def _record_job_failure(
                     "job_id": str(job.id),
                     "kind": job.kind,
                     "status": job.status,
-                    "terminal": terminal,
+                    "terminal": finalized,
                 },
             )
         except Exception:
             await db.rollback()
             logger.exception("Failed to record generic job failure", extra={"job_id": str(job_id)})
+
+
+async def _record_job_deferral(
+    job_id: UUID, *, lease_token: UUID, deferral: JobDeferredError
+) -> None:
+    session_factory = get_maintenance_async_db_session_factory()
+    async with session_factory() as db:
+        job = await db.scalar(
+            select(Job)
+            .where(
+                Job.id == job_id,
+                Job.status == JOB_STATUS_RUNNING,
+                Job.lease_token == lease_token,
+            )
+            .with_for_update()
+        )
+        deferred = job is not None and await defer_job(
+            db,
+            job,
+            lease_token=lease_token,
+            delay_seconds=deferral.delay_seconds,
+            message=str(deferral),
+        )
+        if not deferred:
+            await db.rollback()
+            _log_stale_job_result(job_id, lease_token=lease_token)
+            return
+        await db.commit()
+        logger.info(
+            "Generic job deferred",
+            extra={"job_id": str(job_id), "delay_seconds": deferral.delay_seconds},
+        )
 
 
 def _log_stale_job_result(job_id: UUID, *, lease_token: UUID) -> None:

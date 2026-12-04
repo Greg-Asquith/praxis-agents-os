@@ -611,6 +611,20 @@ context, and deploys it before the API and worker at its stable
   Its rights don't apply to a company whose consolidated monthly revenue was
   over $20M the previous month.
 
+## Document workers
+
+Each API instance and worker execution converts PDF and Office files to
+Markdown in `DOCUMENT_TOOLS_WORKERS` document worker processes, each limited
+to `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES`. A file that needs more memory than
+one worker has fails with a message that it is too large. The deploy script
+refuses an `API_MEMORY` or `JOB_MEMORY` smaller than the workers' total plus
+256 MiB. With the defaults, one 768 MiB worker fits the 1 GiB API and job.
+
+| Variable | Default | Applies to |
+|---|---|---|
+| `DOCUMENT_TOOLS_WORKERS` | 1 | API and worker |
+| `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES` | 805306368 (768 MiB; 256 MiB to 64 GiB) | API and worker |
+
 ## Rotate secrets and keys
 
 Rotate application and credential root keys annually. Rotate provider

@@ -46,6 +46,22 @@ class DocumentWorkerError(AppValidationError):
     """The document worker stopped before it finished the call."""
 
 
+class DocumentWorkerLimitError(DocumentWorkerError):
+    """The document worker passed its time or memory limit and was stopped."""
+
+
+class DocumentWorkerTimeoutError(DocumentWorkerLimitError):
+    """The document worker passed its wall-clock limit, which a busy host can cause."""
+
+
+class DocumentWorkerBusyError(DocumentWorkerError):
+    """Every document worker stayed in use for the whole wait."""
+
+
+class DocumentOcrRequiredError(AppValidationError):
+    """The PDF has no text layer, so the system can't read it."""
+
+
 @dataclass(frozen=True)
 class DocumentWorkerResult:
     value: dict[str, Any]
@@ -160,7 +176,9 @@ class DocumentWorkerPool:
             async with asyncio.timeout(self._timeout_seconds):
                 await self._slots.acquire()
         except TimeoutError:
-            raise DocumentWorkerError("Document processing is busy. Try again shortly.") from None
+            raise DocumentWorkerBusyError(
+                "Document processing is busy. Try again shortly."
+            ) from None
 
     async def _call(self, header: dict[str, Any], data: bytes) -> tuple[dict[str, Any], bytes]:
         worker: _WorkerProcess | None = None
@@ -172,7 +190,12 @@ class DocumentWorkerPool:
             if worker is not None:
                 self._discard(worker)
             if isinstance(exc, TimeoutError | asyncio.IncompleteReadError | ConnectionError):
-                raise DocumentWorkerError(
+                limit_error = (
+                    DocumentWorkerTimeoutError
+                    if isinstance(exc, TimeoutError)
+                    else DocumentWorkerLimitError
+                )
+                raise limit_error(
                     "Processing the document stopped because it passed the time or memory limit."
                 ) from None
             raise
@@ -238,6 +261,8 @@ def _result(response: dict[str, Any], payload: bytes, document_format: str) -> D
         raise DocumentRejectedError(message or "The file was refused.")
     if error == "request":
         raise DocumentRequestError(message or "The request doesn't match the file.")
+    if error == "ocr_required":
+        raise DocumentOcrRequiredError("The PDF has no text layer.")
     if error == "unreadable":
         raise DocumentRejectedError(f"The file couldn't be opened as a .{document_format} file.")
     raise DocumentWorkerError("The document worker couldn't run the requested operation.")

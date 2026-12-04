@@ -18,3 +18,15 @@ JOB_KIND_PATTERN = re.compile(r"^[a-z][a-z0-9_.]*$")
 def is_valid_job_kind(kind: str) -> bool:
     """Return whether a job kind follows the dotted namespace rule."""
     return bool(JOB_KIND_PATTERN.fullmatch(kind))
+
+
+class JobFailedError(Exception):
+    """Fails the job now; retrying can't help, so its remaining attempts aren't used."""
+
+
+class JobDeferredError(Exception):
+    """Returns the job to the queue after a delay without spending an attempt."""
+
+    def __init__(self, message: str, *, delay_seconds: float) -> None:
+        super().__init__(message)
+        self.delay_seconds = delay_seconds

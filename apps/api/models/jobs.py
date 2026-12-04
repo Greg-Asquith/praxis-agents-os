@@ -90,6 +90,7 @@ class Job(Base, UUIDMixin, TimestampMixin):
         ),
         Index("ix_jobs_workspace_status", "workspace_id", "status"),
         Index("ix_jobs_concurrency_user_status", "concurrency_user_id", "status"),
+        Index("ix_jobs_subject", "subject_id", "kind"),
         # Pending only, so a re-enqueue while a job runs queues one follow-up.
         Index(
             "uq_jobs_pending",

@@ -5,12 +5,15 @@
 from uuid import UUID, uuid4
 
 from fastapi import Request
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.general import ConflictError
+from models.files import FileRevision
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
 from services.audit_events import AuditAction
+from services.files.retry_revision_extraction import retry_revision_extraction
 from services.jobs.enqueue_job import enqueue_job
 from services.kb.documents.utils import (
     get_mutable_document,
@@ -20,6 +23,7 @@ from services.kb.documents.utils import (
 )
 from services.kb.domain import (
     KB_REFRESHABLE_SOURCE_TYPES,
+    KB_SOURCE_UPLOAD,
     KB_STATUS_PENDING,
     KB_STATUS_PROCESSING,
     KB_SYNC_PENDING,
@@ -68,6 +72,19 @@ async def reprocess_document(
         document.source_sync_status = KB_SYNC_PENDING
     document.processing_error = None
     document.processing_attempts = 0
+    # Ingestion waits for an extraction queued here, as it does after an upload.
+    extraction_retried = False
+    if document.source_type == KB_SOURCE_UPLOAD and document.file_revision_id is not None:
+        revision = await db.scalar(
+            select(FileRevision).where(
+                FileRevision.id == document.file_revision_id,
+                FileRevision.workspace_id == workspace.id,
+            )
+        )
+        if revision is not None:
+            extraction_retried = await retry_revision_extraction(
+                db, revision=revision, initiated_by_user_id=actor.id
+            )
     await enqueue_job(
         db,
         kind="kb.ingest_document",
@@ -83,7 +100,11 @@ async def reprocess_document(
         actor=actor,
         document=document,
         action=AuditAction.EXECUTE,
-        details={"operation": "reprocess", "source_type": document.source_type},
+        details={
+            "operation": "reprocess",
+            "source_type": document.source_type,
+            "extraction_retried": extraction_retried,
+        },
     )
     await db.refresh(document)
     return KBDocumentRead.from_document(document)
