@@ -236,7 +236,7 @@ export function DefaultContextSelect({
                         <span className="truncate">{displayName}</span>
                         {isPersonal ? (
                           <Badge className="h-auto px-1.5 py-0 text-[0.65rem]" variant="secondary">
-                            Personal — only you can use this
+                            Personal (only you can use this)
                           </Badge>
                         ) : null}
                       </span>
