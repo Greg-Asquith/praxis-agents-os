@@ -43,8 +43,8 @@ async function listAuditEvents({
       limit,
       needs_attention: needsAttention,
       offset,
-      occurred_after: toApiDateTime(occurredAfter),
-      occurred_before: toApiDateTime(occurredBefore),
+      occurred_after: occurredAfter,
+      occurred_before: occurredBefore,
       search,
       system_only: systemOnly,
       tool_provider: toolProvider,
@@ -63,8 +63,4 @@ export function auditEventsQueryOptions(params: ListAuditEventsParams = {}) {
 
 export function useAuditEventsQuery(params: ListAuditEventsParams = {}) {
   return useQuery(auditEventsQueryOptions(params))
-}
-
-function toApiDateTime(value: string | undefined) {
-  return value ? new Date(value).toISOString() : undefined
 }

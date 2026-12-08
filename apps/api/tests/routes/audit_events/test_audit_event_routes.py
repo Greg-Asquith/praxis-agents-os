@@ -297,6 +297,13 @@ async def test_audit_event_log_view_filters_select_the_right_events(
         resource_type=AuditResourceType.INTEGRATION_CONNECTION,
         status=AuditStatus.FAILURE,
     )
+    outside_read = await _seed_audit_event(
+        db_session,
+        workspace=workspace,
+        actor=None,
+        action=AuditAction.READ,
+        resource_type=AuditResourceType.ARTIFACT_SHARE,
+    )
     await db_session.commit()
 
     async def matching_ids(**params: str) -> set[str]:
@@ -320,6 +327,7 @@ async def test_audit_event_log_view_filters_select_the_right_events(
     assert await matching_ids(actor_kind="automatic") == {
         str(routine_upkeep.id),
         str(failed_upkeep.id),
+        str(outside_read.id),
     }
     assert await matching_ids(system_only="true", actor_kind="agent") == {str(platform_call.id)}
     assert await matching_ids(needs_attention="true") == {
@@ -331,6 +339,7 @@ async def test_audit_event_log_view_filters_select_the_right_events(
         str(integration_call.id),
         str(platform_call.id),
         str(failed_upkeep.id),
+        str(outside_read.id),
     }
 
 

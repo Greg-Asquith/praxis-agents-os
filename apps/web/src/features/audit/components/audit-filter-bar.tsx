@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { CircleAlertIcon, RotateCcwIcon, SearchIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { DateRangePicker, formatDay } from "@/components/ui/date-range-picker"
+import { DateRangePicker } from "@/components/ui/date-range-picker"
 import { FilterMenu } from "@/components/ui/filter-menu"
 import { Input } from "@/components/ui/input"
 import {
@@ -25,6 +25,7 @@ import {
   type AuditFilters,
 } from "@/features/audit/audit-filters"
 import { SECURITY_EVENT_TYPES } from "@/features/audit/types"
+import { formatDay } from "@/lib/days"
 import { titleCaseToken } from "@/lib/format"
 
 const ALL_FILTER_VALUE = "__all__"
@@ -112,7 +113,14 @@ export function AuditFilterBar({
       <FilterMenu
         ariaLabel="Date range"
         onChange={(range) => {
-          const days = range === "custom" ? auditRangeDays(filters.range) : null
+          const previous = filters.range
+          // Choosing the same range again keeps a custom range's days.
+          if (range === previous) return
+          // Custom Range starts from the days on screen, or the last 30 after All Time.
+          const days =
+            range === "custom" && previous !== "custom"
+              ? auditRangeDays(previous === "all" ? "30" : previous)
+              : null
           updateFilter({ range, customFrom: days?.from ?? "", customTo: days?.to ?? "" })
         }}
         options={AUDIT_DATE_RANGE_OPTIONS}

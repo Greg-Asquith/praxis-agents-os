@@ -132,9 +132,11 @@ export function AuditEventsTable({
     return (
       <EmptyState
         description={
-          hasFilters
-            ? "Try a wider date range, or clear the filters."
-            : "Choose a longer date range to see older events."
+          isFetching
+            ? "Fetching the latest events."
+            : hasFilters
+              ? "Try a wider date range, or clear the filters."
+              : "Choose a longer date range to see older events."
         }
         icon={<FileClockIcon className="size-5" />}
         size="compact"

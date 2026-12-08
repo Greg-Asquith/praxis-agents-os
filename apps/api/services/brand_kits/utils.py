@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
+from fastapi import Request
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,12 +27,15 @@ from services.agents.models.domain import (
     ResolvedModel,
 )
 from services.assets.utils import normalize_content_type
+from services.audit_events import AuditAction, AuditResourceType
+from services.audit_events.workspace_events import record_workspace_audit_event
 from services.brand_kits.domain import BrandKitChoice, RunBrandMode
 from services.brand_kits.schemas import (
     BrandColour,
     BrandFont,
     BrandGuideLogo,
     BrandKitContent,
+    BrandKitCreateRequest,
     BrandKitFileRead,
     BrandKitLogoInput,
     BrandKitLogoRead,
@@ -39,6 +43,7 @@ from services.brand_kits.schemas import (
     BrandKitUpdateRequest,
     BrandRules,
     BrandVoice,
+    ExtractionStatus,
 )
 from services.files.create_file_with_revision import (
     FileRevisionWriteResult,
@@ -108,9 +113,15 @@ async def reading_brand_kit(db: AsyncSession, job: Job, *, lock: bool = False) -
     return await db.scalar(statement)
 
 
-async def require_brand_kit_capacity(db: AsyncSession, *, workspace_id: UUID) -> None:
+async def require_brand_kit_capacity(
+    db: AsyncSession, *, workspace_id: UUID, lock: bool = True
+) -> None:
     """Locks the workspace, so two requests can't both take its last place."""
-    await db.execute(select(Workspace.id).where(Workspace.id == workspace_id).with_for_update())
+    if lock:
+        # Key share still makes two of these wait in turn, without blocking other inserts.
+        await db.execute(
+            select(Workspace.id).where(Workspace.id == workspace_id).with_for_update(key_share=True)
+        )
     count = await db.scalar(
         select(func.count()).select_from(BrandKit).where(BrandKit.workspace_id == workspace_id)
     )
@@ -162,6 +173,60 @@ def name_taken_error() -> ConflictError:
     )
 
 
+async def add_brand_kit(
+    db: AsyncSession,
+    *,
+    request: Request,
+    actor: User,
+    workspace: Workspace,
+    payload: BrandKitCreateRequest,
+    extraction_status: ExtractionStatus | None = None,
+) -> BrandKit:
+    """Adds a kit and its logos to the workspace, with the audit record of its creation."""
+    await require_brand_kit_capacity(db, workspace_id=workspace.id)
+    if payload.source_file_id is not None:
+        await require_source_file(
+            db,
+            file_id=payload.source_file_id,
+            scope=ContentScope.WORKSPACE,
+            workspace_id=workspace.id,
+        )
+    kit = BrandKit(
+        scope=ContentScope.WORKSPACE,
+        workspace_id=workspace.id,
+        name=payload.name,
+        status=payload.status,
+        source_file_id=payload.source_file_id,
+        extraction_status=extraction_status,
+        created_by_user_id=actor.id,
+        updated_by_user_id=actor.id,
+        **content_columns(payload),
+    )
+    # One savepoint, so a refused logo leaves no kit behind.
+    try:
+        async with db.begin_nested():
+            db.add(kit)
+            await db.flush([kit])
+            await replace_logos(db, kit=kit, logos=payload.logos)
+    except IntegrityError as exc:
+        conflict = brand_kit_name_conflict(exc)
+        if conflict is not None:
+            raise conflict from exc
+        raise
+    await record_workspace_audit_event(
+        db,
+        request=request,
+        workspace_id=workspace.id,
+        action=AuditAction.CREATE,
+        resource_type=AuditResourceType.BRAND_KIT,
+        resource_id=kit.id,
+        actor=actor,
+        details={"brand_kit_name": kit.name, "status": kit.status},
+    )
+    await db.refresh(kit)
+    return kit
+
+
 def content_columns(content: BrandKitContent | BrandKitUpdateRequest) -> dict[str, Any]:
     """Column values for the content fields the request sets."""
     values: dict[str, Any] = {}
@@ -189,7 +254,8 @@ async def apply_brand_kit_update(
         if getattr(payload, field) is not None:
             values[field] = getattr(payload, field)
     if "source_file_id" in payload.model_fields_set:
-        if payload.source_file_id is not None:
+        # An unchanged guide isn't checked again, so a kit stays editable as its guide grows.
+        if payload.source_file_id not in (None, kit.source_file_id):
             await require_source_file(
                 db, file_id=payload.source_file_id, scope=scope, workspace_id=kit.workspace_id
             )
@@ -220,9 +286,17 @@ def require_not_reading(kit: BrandKit) -> None:
 async def require_source_file(
     db: AsyncSession, *, file_id: UUID, scope: ContentScope, workspace_id: UUID | None
 ) -> None:
-    if await _owned_file(db, file_id=file_id, scope=scope, workspace_id=workspace_id) is None:
+    file = await _owned_file(db, file_id=file_id, scope=scope, workspace_id=workspace_id)
+    # A move loads the guide into memory to copy it.
+    if (
+        file is None
+        or normalize_content_type(file.content_type) not in GUIDE_CONTENT_TYPES
+        or file.size_bytes > GUIDE_MAX_BYTES
+    ):
         raise AppValidationError(
-            "The brand guide must be one of this workspace's Files", field="source_file_id"
+            f"The brand guide must be a PDF or PowerPoint File from this workspace, up to "
+            f"{_megabytes(GUIDE_MAX_BYTES)}",
+            field="source_file_id",
         )
 
 
@@ -374,9 +448,7 @@ def require_readable_guide(revision: FileRevision) -> None:
     if content_type not in GUIDE_CONTENT_TYPES:
         raise AppValidationError("Choose a PDF or PowerPoint brand guide.", field="file_id")
     resolved = resolve_extraction_model()
-    if content_type != PDF:
-        return
-    limit = _guide_max_bytes(resolved, revision)
+    limit = _guide_max_bytes(resolved, revision) if content_type == PDF else GUIDE_MAX_BYTES
     if revision.size_bytes > limit:
         raise AppValidationError(
             f"This brand guide is {_megabytes(revision.size_bytes)}. The system can read guides up to "

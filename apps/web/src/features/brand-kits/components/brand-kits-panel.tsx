@@ -61,7 +61,7 @@ export function BrandKitsPanel() {
   const { data } = useSuspenseQuery(brandKitsQueryOptions())
   // Super admins also see the master kit while it's a draft.
   const masterQuery = useQuery({ ...masterBrandKitQueryOptions(), enabled: user.is_super_admin })
-  const master = user.is_super_admin ? (masterQuery.data ?? null) : data.master
+  const master = user.is_super_admin ? (masterQuery.data ?? data.master) : data.master
   const canEdit = canEditWorkspace(workspace.current_user_role)
   const canMove = canManageWorkspace(workspace.current_user_role)
   const saveMutation = useSaveBrandKitMutation()

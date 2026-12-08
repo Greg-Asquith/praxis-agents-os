@@ -7,6 +7,10 @@ import { PaletteIcon } from "lucide-react"
 import { ToolHeading } from "@/components/tool-ui/tool-heading"
 import { ToolResultCard } from "@/components/tool-ui/result-card"
 import { Badge } from "@/components/ui/badge"
+import {
+  FONT_ROLE_LABELS,
+  LOGO_VARIANT_LABELS,
+} from "@/features/brand-kits/components/brand-kit-form-model"
 import { BrandSwatches } from "@/features/brand-kits/components/brand-swatches"
 import {
   brandPalette,
@@ -14,12 +18,23 @@ import {
 } from "@/features/conversations/components/tools/brand/brand-palette"
 import type {
   BrandKitToolKit,
+  BrandKitToolMode,
   BrandKitToolResult,
 } from "@/features/conversations/native-tools/brand-kit-tools"
 import { FileThumbnail } from "@/features/files/components/file-thumbnail"
 import { titleCaseToken } from "@/lib/format"
 
-const FONT_ROLE_LABELS: Record<string, string> = { heading: "Headings", body: "Body" }
+// Font roles in a retained result aren't checked against the editor's set.
+const fontRoleLabels: Record<string, string> = FONT_ROLE_LABELS
+
+const NO_KIT_SUMMARIES: Record<BrandKitToolMode, string> = {
+  kit: "No Brand Kit in use",
+  ask: "No brand chosen yet, so the agent asks which to use",
+  none: "No brand, as chosen for this conversation",
+  unattended: "Several brands and none chosen, so the agent works without one",
+  no_kits: "This workspace has no confirmed Brand Kits",
+  unknown: "No Brand Kit in use",
+}
 
 export function BrandKitRow({
   defaultOpen,
@@ -62,7 +77,7 @@ export function BrandKitRow({
 function summaryText(result: BrandKitToolResult, isUse: boolean) {
   if (result.kit) return isUse ? `${result.kit.name} from now on` : result.kit.name
   if (isUse) return "No brand from now on"
-  return "No brand chosen yet, so the agent will ask"
+  return NO_KIT_SUMMARIES[result.mode]
 }
 
 function kitDetails(kit: BrandKitToolKit, isUse: boolean) {
@@ -101,10 +116,10 @@ function KitSheet({ kit, palette }: { kit: BrandKitToolKit; palette: PaletteGrou
           </Row>
         ))}
         {fontGroups.map(([role, fonts]) => (
-          <Row key={role} label={FONT_ROLE_LABELS[role] ?? titleCaseToken(role, "Other")}>
+          <Row key={role} label={fontRoleLabels[role] ?? titleCaseToken(role, "Other")}>
             <span className="flex flex-wrap gap-x-1">
               {fonts.map((font, index) => (
-                <span key={font.family}>
+                <span key={`${font.family}-${String(index)}`}>
                   <span style={{ fontFamily: `"${font.family}", var(--font-sans)` }}>
                     {font.family}
                   </span>
@@ -131,8 +146,11 @@ function KitSheet({ kit, palette }: { kit: BrandKitToolKit; palette: PaletteGrou
         <Row label="Logos">
           {kit.logos.length > 0 ? (
             <ul className="flex flex-wrap gap-3">
-              {kit.logos.map((logo) => (
-                <li className="flex w-20 min-w-0 flex-col items-center gap-1" key={logo.fileId}>
+              {kit.logos.map((logo, index) => (
+                <li
+                  className="flex w-20 min-w-0 flex-col items-center gap-1"
+                  key={`${logo.fileId}-${String(index)}`}
+                >
                   <FileThumbnail
                     file={{
                       id: logo.fileId,
@@ -142,7 +160,7 @@ function KitSheet({ kit, palette }: { kit: BrandKitToolKit; palette: PaletteGrou
                     }}
                   />
                   <span className="text-muted-foreground max-w-full truncate text-xs">
-                    {titleCaseToken(logo.variant, "")}
+                    {LOGO_VARIANT_LABELS[logo.variant]}
                   </span>
                 </li>
               ))}
@@ -193,8 +211,8 @@ function Row({ children, label }: { children: ReactNode; label: string }) {
 function Lines({ items }: { items: string[] }) {
   return (
     <ul className="flex flex-col gap-0.5">
-      {items.map((item) => (
-        <li key={item}>{item}</li>
+      {items.map((item, index) => (
+        <li key={`${item}-${String(index)}`}>{item}</li>
       ))}
     </ul>
   )

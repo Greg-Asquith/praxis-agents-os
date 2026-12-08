@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  addLogo,
   buildBrandKitPayload,
   editColour,
   initialBrandKitFormState,
@@ -87,6 +88,14 @@ describe("brand kit form model", () => {
     expect(unfilledGuideLogos(kit.guide_logos, state.logos).map((slot) => slot.variant)).toEqual([
       "on_dark",
     ])
+  })
+
+  it("keeps both logos when two are added one after the other", () => {
+    const first = addLogo(initialBrandKitFormState(kit), { id: "file-2", name: "mark.png" })
+    const second = addLogo(first, { id: "file-3", name: "dark.png" })
+
+    expect(second.logos.map((logo) => logo.fileId)).toEqual(["file-1", "file-2", "file-3"])
+    expect(new Set(second.logos.map((logo) => logo.key)).size).toBe(3)
   })
 
   it("flags a colour that isn't hex", () => {

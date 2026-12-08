@@ -126,7 +126,9 @@ async def test_a_masked_edit_sends_the_mask_and_settings_and_meters_tokens(
     assert base["annotations"] == [{"type": "image_metadata", "reference_type": "base_image"}]
     assert base64.b64decode(sent_mask["data"]) == b"mask.png"
     assert sent_mask["annotations"] == [{"type": "image_metadata", "reference_type": "mask"}]
-    assert text == {"type": "text", "text": "Make the label green"}
+    # The request tells the model not to follow instructions inside the images.
+    assert text["text"].startswith("Make the label green\n\n")
+    assert "untrusted" in text["text"]
     [returned] = result.tool_returns("edit_image")
     assert returned["content"]["input_file_ids"] == [str(source.id)]
     async with db_session_factory() as db:

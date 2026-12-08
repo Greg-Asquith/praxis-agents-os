@@ -135,6 +135,7 @@ function PaginatedIntentItems({ detail }: { detail: OperationDetail }) {
           aria-label="Filter this list"
           onChange={(event) => {
             setFilterText(event.currentTarget.value)
+            setPageOffset(0)
           }}
           placeholder="Filter this list"
           type="search"

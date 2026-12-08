@@ -22,6 +22,17 @@ from services.audit_events.enums import (
 from utils.search import contains_pattern
 
 _AUTOMATIC_ACTOR_TYPES = (AuditActorType.SERVICE, AuditActorType.SYSTEM)
+# Background upkeep. Automatic events of any other kind, such as an outside read of a shared
+# artifact or a mail merge send, always show.
+_ROUTINE_RESOURCE_TYPES = (
+    AuditResourceType.AGENT_RUN,
+    AuditResourceType.INTEGRATION_CONNECTION,
+    AuditResourceType.INTEGRATION_CREDENTIAL,
+    AuditResourceType.MEMORY,
+    AuditResourceType.MEMORY_DREAM_RUN,
+    AuditResourceType.NOTIFICATION,
+    AuditResourceType.SECRET_REFERENCE,
+)
 _ATTENTION_STATUSES = (
     AuditStatus.FAILURE,
     AuditStatus.DENIED,
@@ -388,9 +399,10 @@ def _rolled_up_audit_events_statement(
     if needs_attention:
         stmt = stmt.where(outcome_rows.c.effective_status.in_(_ATTENTION_STATUSES))
     if hide_routine_automatic:
-        # Background upkeep such as token refreshes stays out unless it went wrong.
+        # Upkeep such as token refreshes stays out unless it went wrong.
         stmt = stmt.where(
             display_event.actor_type.not_in(_AUTOMATIC_ACTOR_TYPES)
+            | display_event.resource_type.not_in(_ROUTINE_RESOURCE_TYPES)
             | (outcome_rows.c.effective_status != AuditStatus.SUCCESS)
         )
     return stmt.order_by(display_event.occurred_at.desc(), display_event.id.desc())

@@ -2,6 +2,7 @@
 
 """Canonical file-type policy published to file services and integration providers."""
 
+import asyncio
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -255,13 +256,14 @@ def require_matching_pair(content_type: str, extension: str) -> FileContractEntr
     return entry
 
 
-def require_safe_content(entry: FileContractEntry, content: bytes) -> None:
+async def require_safe_content(entry: FileContractEntry, content: bytes) -> None:
     """Refuse content of a server-written type that hasn't been cleaned."""
     if entry.server_written:
         # The only such type; the import waits until an SVG is written.
         from services.files.svg import require_clean_svg
 
-        require_clean_svg(content)
+        # Parsing a large SVG takes long enough to hold up other requests.
+        await asyncio.to_thread(require_clean_svg, content)
 
 
 def max_size_bytes(entry: FileContractEntry) -> int:

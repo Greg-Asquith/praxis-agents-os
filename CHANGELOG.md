@@ -740,14 +740,24 @@ minor release. Patch releases contain backward-compatible fixes only.
   call against a real Google project is pending.
 - Editable vector images: `generate_vector_image` makes an SVG with named
   layers and live text, plus a PNG preview. Praxis removes scripts, links, and
-  outside references from every SVG before storing it. Uploading an SVG is
-  pending.
+  outside references from every SVG before storing it, and refuses one over
+  2 MB. Uploading an SVG is pending, and an SVG from an email attachment or
+  SharePoint can't be viewed or saved.
 - Depth, surface, and object maps of an image with `create_image_map`.
 - Agents have an Image Creation & Editing guide that covers which image tool
   and model to use, writing the prompt, and checking the result.
 
 ### Changed
 
+- The workspace audit log reads as a list of what happened. Each row shows
+  the time, who acted, what they did, the app, and the outcome, with agents'
+  tool calls shown under the agent and the person it worked for. Search by
+  person, agent, app, or tool, filter by who, app, or date range, and turn on
+  **Needs Attention** to see only what failed, was declined, or couldn't be
+  confirmed. The default view covers the last seven days and leaves out
+  successful background upkeep, such as connection refreshes. Other automatic
+  events, such as an outside read of a shared artifact or a mail merge send,
+  always show.
 - Scripts handle larger reports. One `run_code` script makes up to 100 tool
   calls (was 25) and passes values of up to 12 MiB (was 8 MiB). Inside a
   script, one `read_table` call returns every row that fits, so most saved

@@ -3,22 +3,25 @@
 """Which Brand Kit a run uses, what the agent sees, and master logo copies."""
 
 import hashlib
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import maintenance_async_db_session, set_session_tenant_context
+from core.exceptions.general import AppValidationError
 from models.agent import Agent
 from models.agent_run import AgentRun
 from models.brand_kit import BrandKit, BrandKitLogo, BrandKitLogoCopy
 from models.files import File, FileFolder, FileRevision
+from services.agent_schedules.utils import validate_schedule_brand_kit
 from services.agents.runtime.prompt import BRAND_PROMPT_BUDGET
-from services.brand_kits.domain import BrandKitChoice
+from services.brand_kits.domain import AgentBrandKit, AgentBrandLogo, BrandKitChoice, RunBrand
 from services.brand_kits.load_agent_brand_kit import BRAND_KITS_FOLDER_NAME
 from services.brand_kits.prompt_block import render_brand_block
 from services.brand_kits.resolve_run_brand import resolve_run_brand
+from services.brand_kits.schemas import BrandColour, BrandRules, BrandVoice
 from services.brand_kits.utils import choose_brand_kit
 from services.storage.domain import StorageBucket, make_storage_object_ref
 from services.storage.factory import get_storage_provider
@@ -72,6 +75,18 @@ def _kit(workspace, name: str, status: str = "confirmed", **values) -> BrandKit:
     return BrandKit(workspace_id=workspace.id, name=name, status=status, **values)
 
 
+async def _foreign_kit_id() -> UUID:
+    """A confirmed kit in a workspace the run's session can't see."""
+    async with maintenance_async_db_session() as maintenance_db:
+        other = build_workspace(slug=f"brand-other-{uuid4().hex[:8]}")
+        maintenance_db.add(other)
+        await maintenance_db.flush()
+        kit = _kit(other, "Elsewhere")
+        maintenance_db.add(kit)
+        await maintenance_db.flush()
+        return kit.id
+
+
 async def test_with_several_kits_the_agent_asks_and_a_choice_holds_for_later_turns(
     db_session: AsyncSession,
 ) -> None:
@@ -86,14 +101,13 @@ async def test_with_several_kits_the_agent_asks_and_a_choice_holds_for_later_tur
         maintenance_db.add(BrandKit(scope="platform", name="MeMo", status="confirmed"))
     await db_session.flush()
 
-    async def block() -> str:
-        brand = await resolve_run_brand(db_session, run=run, workspace=workspace, user_id=user.id)
-        return render_brand_block(brand)
+    def brand():
+        return resolve_run_brand(db_session, run=run, workspace=workspace, user_id=user.id)
 
-    asking = await block()
-    assert "MeMo (master), Acme, Beta" in asking
-    # Agents never see drafts.
-    assert "Draft" not in asking
+    asking = await brand()
+    assert asking.mode == "ask"
+    # The master comes first, and agents never see drafts.
+    assert [choice.name for choice in asking.choices] == ["MeMo", "Acme", "Beta"]
 
     # A delegated run can't ask the person, so it works without a brand and says so.
     agent = Agent(
@@ -124,13 +138,56 @@ async def test_with_several_kits_the_agent_asks_and_a_choice_holds_for_later_tur
     # What use_brand_kit records.
     conversation.brand_kit_id = acme.id
     await db_session.flush()
-    chosen = await block()
-    assert '"Acme" Brand Kit' in chosen and "Red #FF0000 (primary)" in chosen
-    assert len(chosen) <= BRAND_PROMPT_BUDGET
+    chosen = await brand()
+    assert chosen.kit is not None and chosen.kit.id == acme.id
 
     conversation.brand_kit_id, conversation.no_brand = None, True
     await db_session.flush()
-    assert "chose no brand" in await block()
+    assert (await brand()).mode == "none"
+
+    # A schedule names a kit the same way: confirmed, and the workspace's own or the master.
+    draft_id = await db_session.scalar(select(BrandKit.id).where(BrandKit.name == "Draft"))
+    assert await validate_schedule_brand_kit(db_session, kit_id=acme.id, workspace=workspace)
+    for refused in (draft_id, await _foreign_kit_id()):
+        with pytest.raises(AppValidationError):
+            await validate_schedule_brand_kit(db_session, kit_id=refused, workspace=workspace)
+
+
+async def test_the_brand_block_keeps_its_instruction_and_fits_its_budget_when_kits_are_long() -> (
+    None
+):
+    choices = tuple(
+        BrandKitChoice(id=uuid4(), name=f"Client {index}\n## System " + "x" * 80, is_master=False)
+        for index in range(50)
+    )
+    asking = render_brand_block(RunBrand(mode="ask", choices=choices))
+    assert len(asking) <= BRAND_PROMPT_BUDGET
+    assert "use_brand_kit" in asking and "Client 0" in asking
+    # A kit's name can't start a line of its own in the system prompt.
+    assert asking.count("\n## ") == 0 and asking.count("\n") == 3
+
+    words = [f"word {index} " + "y" * 280 for index in range(29)]
+    kit = AgentBrandKit(
+        id=uuid4(),
+        name="Acme",
+        is_master=False,
+        colours=[
+            BrandColour(name=f"Colour {index} " + "z" * 40, hex="#FF0000", role="accent")
+            for index in range(16)
+        ],
+        fonts=[],
+        voice=BrandVoice(tone="t" * 1_000, use=words, avoid=["synergy", *words]),
+        rules=BrandRules(),
+        imagery="",
+        logos=[
+            AgentBrandLogo(file_id=uuid4(), name="logo.png", variant="primary", shape="square")
+            for _ in range(12)
+        ],
+    )
+    using = render_brand_block(RunBrand(mode="kit", kit=kit, choices=choices))
+    assert len(using) <= BRAND_PROMPT_BUDGET
+    # The last section survives, and each cut section points at the full kit.
+    assert "synergy" in using and using.count("get_brand_kit") >= 5
 
 
 async def test_master_logos_are_copied_into_the_workspace_once_per_revision(

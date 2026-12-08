@@ -1,5 +1,6 @@
 // apps/web/src/features/workspaces/routes/workspace-settings-route.tsx
 
+import type { ReactNode } from "react"
 import { useSearch } from "@tanstack/react-router"
 
 import { PageHeader } from "@/components/shell/page-header"
@@ -17,12 +18,56 @@ import { MembersTable } from "@/features/workspaces/components/members-table"
 import { WorkspaceSettingsForm } from "@/features/workspaces/components/workspace-settings-form"
 import { WorkspaceRoleBadge } from "@/features/workspaces/components/workspace-role-badge"
 import { canEditWorkspace, canManageWorkspace } from "@/features/workspaces/permissions"
+import type { WorkspaceSettingsTab } from "@/features/workspaces/search"
+
+type SettingsTab = {
+  value: WorkspaceSettingsTab
+  label: string
+  visible: boolean
+  content: ReactNode
+}
 
 export function WorkspaceSettingsRoute() {
   const { workspace } = useActiveWorkspace()
   const canManage = canManageWorkspace(workspace.current_user_role)
   const canEdit = canEditWorkspace(workspace.current_user_role)
   const { tab } = useSearch({ from: "/app/workspace-settings" })
+
+  const tabs: SettingsTab[] = [
+    { value: "details", label: "Details", visible: true, content: <WorkspaceSettingsForm /> },
+    { value: "members", label: "Members", visible: true, content: <MembersTable /> },
+    {
+      value: "invitations",
+      label: "Invitations",
+      visible: canManage,
+      content: <InvitationsTable />,
+    },
+    {
+      value: "default-context",
+      label: "Default Context",
+      visible: true,
+      content: <DefaultContextSettings />,
+    },
+    { value: "brand-kits", label: "Brand Kits", visible: true, content: <BrandKitsPanel /> },
+    { value: "tools", label: "Tools", visible: canManage, content: <ToolSettingsPanel /> },
+    {
+      value: "classifiers",
+      label: "Classifiers",
+      visible: canManage,
+      content: <ClassifiersSettingsPanel />,
+    },
+    {
+      value: "do-not-email",
+      label: "Do Not Email",
+      visible: canEdit,
+      content: <DoNotEmailPanel canRemove={canManage} />,
+    },
+    { value: "usage", label: "AI Usage", visible: canManage, content: <UsageSettingsPanel /> },
+    { value: "audit", label: "Audit Log", visible: canManage, content: <AuditSettingsPanel /> },
+  ]
+  const visibleTabs = tabs.filter((item) => item.visible)
+  // A tab this role can't open falls back to Details.
+  const initialTab = visibleTabs.some((item) => item.value === tab) ? tab : "details"
 
   return (
     <div className="flex flex-col gap-6">
@@ -32,64 +77,22 @@ export function WorkspaceSettingsRoute() {
         title="Workspace Settings"
       />
 
-      <Tabs defaultValue={tab ?? "details"}>
+      <Tabs defaultValue={initialTab}>
         <TabsList
           className="max-w-full justify-start overflow-x-auto overflow-y-hidden"
           variant="line"
         >
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="members">Members</TabsTrigger>
-          {canManage ? <TabsTrigger value="invitations">Invitations</TabsTrigger> : null}
-          <TabsTrigger value="default-context">Default Context</TabsTrigger>
-          <TabsTrigger value="brand-kits">Brand Kits</TabsTrigger>
-          {canManage ? <TabsTrigger value="tools">Tools</TabsTrigger> : null}
-          {canManage ? <TabsTrigger value="classifiers">Classifiers</TabsTrigger> : null}
-          {canEdit ? <TabsTrigger value="do-not-email">Do Not Email</TabsTrigger> : null}
-          {canManage ? <TabsTrigger value="usage">AI Usage</TabsTrigger> : null}
-          {canManage ? <TabsTrigger value="audit">Audit Log</TabsTrigger> : null}
+          {visibleTabs.map((item) => (
+            <TabsTrigger key={item.value} value={item.value}>
+              {item.label}
+            </TabsTrigger>
+          ))}
         </TabsList>
-        <TabsContent value="details">
-          <WorkspaceSettingsForm />
-        </TabsContent>
-        <TabsContent value="default-context">
-          <DefaultContextSettings />
-        </TabsContent>
-        <TabsContent value="brand-kits">
-          <BrandKitsPanel />
-        </TabsContent>
-        <TabsContent value="members">
-          <MembersTable />
-        </TabsContent>
-        {canManage ? (
-          <TabsContent value="invitations">
-            <InvitationsTable />
+        {visibleTabs.map((item) => (
+          <TabsContent key={item.value} value={item.value}>
+            {item.content}
           </TabsContent>
-        ) : null}
-        {canManage ? (
-          <TabsContent value="tools">
-            <ToolSettingsPanel />
-          </TabsContent>
-        ) : null}
-        {canManage ? (
-          <TabsContent value="classifiers">
-            <ClassifiersSettingsPanel />
-          </TabsContent>
-        ) : null}
-        {canEdit ? (
-          <TabsContent value="do-not-email">
-            <DoNotEmailPanel canRemove={canManage} />
-          </TabsContent>
-        ) : null}
-        {canManage ? (
-          <TabsContent value="usage">
-            <UsageSettingsPanel />
-          </TabsContent>
-        ) : null}
-        {canManage ? (
-          <TabsContent value="audit">
-            <AuditSettingsPanel />
-          </TabsContent>
-        ) : null}
+        ))}
       </Tabs>
     </div>
   )

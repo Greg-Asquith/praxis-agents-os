@@ -3,6 +3,7 @@
 """Load a confirmed kit as agents see it, with master kit logos copied into the workspace."""
 
 import logging
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import delete, select
@@ -73,38 +74,42 @@ async def _master_logos(
     db: AsyncSession, *, workspace: Workspace, kit_id: UUID, user_id: UUID
 ) -> list[AgentBrandLogo]:
     """Creative tools take only the workspace's own Files, so each revision is copied once."""
-    rows = await db.execute(
-        select(BrandKitLogo, FileRevision, File)
-        .join(FileRevision, FileRevision.id == BrandKitLogo.file_revision_id)
-        .join(File, File.id == BrandKitLogo.file_id)
-        .where(BrandKitLogo.kit_id == kit_id)
-        .order_by(BrandKitLogo.position)
+    rows = (
+        await db.execute(
+            select(BrandKitLogo, FileRevision, File)
+            .join(FileRevision, FileRevision.id == BrandKitLogo.file_revision_id)
+            .join(File, File.id == BrandKitLogo.file_id)
+            .where(BrandKitLogo.kit_id == kit_id)
+            .order_by(BrandKitLogo.position)
+        )
+    ).all()
+    copies = await _existing_copies(
+        db, workspace_id=workspace.id, revision_ids=[revision.id for _, revision, _ in rows]
     )
     logos: list[AgentBrandLogo] = []
     for logo, revision, source in rows:
-        try:
-            copy = await _logo_copy(
-                db, workspace=workspace, revision=revision, source=source, user_id=user_id
-            )
-        except Exception:
-            # A logo that can't be copied is left out; the rest of the kit still applies.
-            logger.exception(
-                "Could not copy a master Brand Kit logo into the workspace",
-                extra={"workspace_id": str(workspace.id), "revision_id": str(revision.id)},
-            )
-            continue
+        copy = copies.get(revision.id)
+        if copy is None:
+            try:
+                copy = await _copy_logo(
+                    db, workspace=workspace, revision=revision, source=source, user_id=user_id
+                )
+            except Exception:
+                # A logo that can't be copied is left out; the rest of the kit still applies.
+                logger.exception(
+                    "Could not copy a master Brand Kit logo into the workspace",
+                    extra={"workspace_id": str(workspace.id), "revision_id": str(revision.id)},
+                )
+                continue
         logos.append(
             AgentBrandLogo(file_id=copy.id, name=copy.name, variant=logo.variant, shape=logo.shape)
         )
     return logos
 
 
-async def _logo_copy(
+async def _copy_logo(
     db: AsyncSession, *, workspace: Workspace, revision: FileRevision, source: File, user_id: UUID
 ) -> File:
-    existing = await _existing_copy(db, workspace_id=workspace.id, revision_id=revision.id)
-    if existing is not None:
-        return existing
     try:
         async with db.begin_nested():
             # A person may have deleted an earlier copy; the next use makes a new one.
@@ -133,23 +138,27 @@ async def _logo_copy(
             await db.flush()
     except IntegrityError:
         # Another run copied it first.
-        existing = await _existing_copy(db, workspace_id=workspace.id, revision_id=revision.id)
-        if existing is None:
+        copies = await _existing_copies(db, workspace_id=workspace.id, revision_ids=[revision.id])
+        if revision.id not in copies:
             raise
-        return existing
+        return copies[revision.id]
     return result.file
 
 
-async def _existing_copy(db: AsyncSession, *, workspace_id: UUID, revision_id: UUID) -> File | None:
-    return await db.scalar(
-        select(File)
-        .join(BrandKitLogoCopy, BrandKitLogoCopy.file_id == File.id)
+async def _existing_copies(
+    db: AsyncSession, *, workspace_id: UUID, revision_ids: Sequence[UUID]
+) -> dict[UUID, File]:
+    """The workspace's live copies, by the master revision each was made from."""
+    rows = await db.execute(
+        select(BrandKitLogoCopy.source_revision_id, File)
+        .join(File, File.id == BrandKitLogoCopy.file_id)
         .where(
             BrandKitLogoCopy.workspace_id == workspace_id,
-            BrandKitLogoCopy.source_revision_id == revision_id,
+            BrandKitLogoCopy.source_revision_id.in_(revision_ids),
             File.deleted.is_(False),
         )
     )
+    return dict(rows.tuples().all())
 
 
 async def _brand_kits_folder(db: AsyncSession, *, workspace_id: UUID, user_id: UUID) -> FileFolder:

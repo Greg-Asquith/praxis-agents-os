@@ -13,8 +13,7 @@ it. People manage kits in **Workspace Settings > Brand Kits**
 
 Agents use a conversation's confirmed kit through the `brand` prompt block and
 two tools (see [The conversation's kit](#the-conversations-kit)). Creative tools
-applying the kit by default and Office templates per kit are pending in
-[plan 368](../plans/workspace/368-brand-kit.md).
+applying the kit by default and Office templates per kit are pending.
 
 ## Records
 
@@ -29,9 +28,12 @@ applying the kit by default and Office templates per kit are pending in
 - Each logo row pins a File revision. Editing the File later doesn't change the
   kit until someone picks **Use Latest** in the editor, which saves the logo
   without a revision so the service pins the newest one. A logo must be a PNG,
-  JPEG, or WebP File owned by the kit's own workspace. Files can't be SVG.
-- `source_file_id` names the brand guide the kit was read from. Deleting the
-  File clears it; purging a logo File removes the logo from the kit.
+  JPEG, or WebP File owned by the kit's own workspace. SVG logos aren't
+  accepted.
+- `source_file_id` names the brand guide the kit was read from. When it's set
+  or changed, it must be a PDF or PowerPoint File of the kit's own workspace,
+  up to 50 MB, because moving a kit copies its guide. Deleting the File clears
+  it; purging a logo File removes the logo from the kit.
 - Deleting a kit leaves its logo and guide Files in place.
 - `extraction_status` is `reading` while a model reads the kit's brand guide,
   `failed` with a plain `extraction_error` if it couldn't, and empty otherwise.
@@ -44,8 +46,8 @@ applying the kit by default and Office templates per kit are pending in
 **Create From Brand Guide** takes a PDF or PowerPoint File, uploaded or picked
 from Files, and a brand name. `POST /brand-kits/from-guide`
 (`services/brand_kits/create_brand_kit_from_guide.py`) refuses, before it makes
-a kit, a guide of another type, a PDF larger than the model can read, and a
-deployment whose `BRAND_KIT_EXTRACTION_PROVIDER` and `BRAND_KIT_EXTRACTION_MODEL`
+a kit, a guide of another type, a PDF larger than the model can read, a
+PowerPoint over 50 MB, and a deployment whose `BRAND_KIT_EXTRACTION_PROVIDER` and `BRAND_KIT_EXTRACTION_MODEL`
 don't name an active vision model in the catalogue. It then creates a draft kit
 with `extraction_status = 'reading'`, pointing at the guide, and queues a
 `brand_kits.extract` job.
@@ -91,7 +93,10 @@ Row-level security lets every workspace read the master kit and its logos once
 the kit is `confirmed`, and no tenant session write them. Super admins manage it
 through `GET`, `PUT`, and `DELETE /brand-kits/platform`, which run in a
 maintenance session after `require_super_admin`, with an audit record that has
-no workspace. `PUT` replaces the whole kit. In the web app, super admins see a
+no workspace. `PUT` replaces the whole kit and requires `status`, so a save that leaves it
+out can't return a confirmed kit to draft and hide it from every workspace. Two
+first saves at once: one creates the kit and the other gets a conflict. In the
+web app, super admins see a
 draft master kit and **Set Up Master Kit** on every workspace's Brand Kits tab;
 everyone else sees the confirmed master kit, read-only, marked **Master**.
 
@@ -119,18 +124,36 @@ there to ask during a scheduled run. `agent_schedules.brand_kit_id` holds a
 schedule's kit, and leaving it empty uses steps 2 to 4. A kit that is deleted,
 moved, or no longer confirmed falls back to the automatic choice. Moving a kit
 clears it from the old workspace's conversations and schedules. Delegated runs
-use the choice of the run they started from.
+use the choice of the run they started from, and can't change it:
+`use_brand_kit` refuses in a delegated run and tells the agent to work with the
+brand it was given.
 
 The `brand` prompt block (`prompt_block.py`) comes after `active_context`,
 with a budget of 1,500 characters (`BRAND_PROMPT_BUDGET`). For a kit it gives
 the name, colours, fonts, logo File IDs with variant and shape, and voice; when
-the agent must ask, it lists the kit names, master first. It's empty when the
-workspace has no confirmed kits. It changes only when the choice does, so the
-prompt cache holds. Two auto-mounted tools, both deferred:
+the agent must ask, it gives the instruction first and then the kit names,
+master first. It's empty when the workspace has no confirmed kits.
+
+`render_brand_block` keeps the block within the budget itself, so the prompt
+assembler never cuts it. The kit's sections share the space left after the
+opening instruction evenly, and a section or kit list that doesn't fit ends
+with how many items are left out and a pointer to `get_brand_kit`. Whitespace
+and line breaks in a kit's own text are collapsed to single spaces, so a name
+or a word list can't add lines or headings to the system prompt.
+
+The block is the same from turn to turn while the choice, the kit's content,
+the master kit's pinned logos, and the workspace's list of confirmed kits stay
+the same. A change to any of them changes the block, and the next turn's
+prompt cache misses from there.
+
+Two auto-mounted tools, both deferred:
 
 - `get_brand_kit` returns a confirmed kit in full, including rules and imagery,
   and lists every kit the workspace can use. Without `kit_id` it returns the
-  conversation's kit.
+  conversation's kit. Its `mode` says where the conversation stands, whichever
+  kit was asked for: `kit` when it uses one, `ask` when the person must choose,
+  `none` when they chose no brand, `unattended` when nobody chose and nobody is
+  there to ask, and `null` when the workspace has no confirmed kit to use.
 - `use_brand_kit` records a kit, or `null` for no brand, on the conversation
   without approval, because it changes only what the agent uses. It returns the
   kit in full, so the rest of the turn can use it before the next turn's prompt
@@ -179,6 +202,14 @@ stay as ordinary Files in the old workspace. A logo whose File was deleted is
 dropped from the kit instead of copied. The move is refused when the target
 workspace already uses the kit's name or already holds 50 kits.
 
+The name and the limit are checked twice: once before the copies, so a move
+that can't land copies nothing, and again after them under the target
+workspace's lock. Creating a kit takes the same lock, `FOR NO KEY UPDATE` on
+the workspace row, which makes creates and moves into one workspace wait in
+turn without blocking other inserts that reference the workspace. A rename in
+the target workspace doesn't take the lock, so a name taken that way is caught
+at the unique constraint and returned as the same conflict.
+
 Known limit: the copies' storage objects are written before the transaction
 commits, so a failed commit can leave unreferenced objects in the target
 workspace's storage.
@@ -188,12 +219,18 @@ workspace's storage.
 - `tests/security/test_workspace_rls.py`: workspace isolation for the kit,
   logo, and logo copy tables, and the master kit's read-only, confirmed-only
   visibility.
-- `tests/services/brand_kits/`: the editor role, logo ownership and type,
-  revision pinning, moving, and reading a guide: the draft and its usage, the PowerPoint text's
-  untrusted frame, refusals before any call, and no confirming while reading.
+- `tests/services/brand_kits/`: the editor role on every write, logo ownership
+  and type, the guide's type, revision pinning, moving, and reading a guide:
+  the draft and its usage, the PowerPoint text's untrusted frame, refusals
+  before any call, no confirming while reading, and a kit left editable when
+  its guide can't be read.
 - `tests/services/brand_kits/test_conversation_brand_kits.py`: the choice
-  order, the `brand` block asking with the master listed and drafts hidden, a
-  delegated run not asking, a choice holding for later turns, and master logos
+  order, asking with the master listed and drafts hidden, a delegated run not
+  asking, a choice holding for later turns, the kits a schedule can name, the
+  `brand` block keeping its instruction within the budget, and master logos
   copied once per revision.
+- `tests/services/brand_kits/test_brand_kit_tools.py`: `use_brand_kit`
+  recording only a confirmed kit of the workspace or no brand, `get_brand_kit`
+  reporting `mode`, and the refusal in a delegated run.
 - `evals/brand_guide_reading.py`: the opt-in live injection case.
 - `tests/routes/brand_kits/`: the super admin gate on the master kit.

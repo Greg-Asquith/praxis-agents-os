@@ -6,13 +6,13 @@ from fastapi import APIRouter, Request
 
 from core.dependencies import CurrentUserDep
 from services.brand_kits import save_master_brand_kit as save_service
-from services.brand_kits.schemas import BrandKitCreateRequest, BrandKitRead
+from services.brand_kits.schemas import BrandKitRead, MasterBrandKitRequest
 
 router = APIRouter()
 
 
 @router.put("/platform")
 async def save_master_brand_kit(
-    request: Request, actor: CurrentUserDep, payload: BrandKitCreateRequest
+    request: Request, actor: CurrentUserDep, payload: MasterBrandKitRequest
 ) -> BrandKitRead:
     return await save_service(request=request, actor=actor, payload=payload)

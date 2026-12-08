@@ -1,7 +1,7 @@
 // apps/web/src/features/conversations/components/tools/files/image-pieces-row.tsx
 
 import { useQuery } from "@tanstack/react-query"
-import { EyeIcon, EyeOffIcon, LayersIcon, Loader2Icon, ScissorsIcon } from "lucide-react"
+import { EyeIcon, EyeOffIcon, ImageOffIcon, Loader2Icon } from "lucide-react"
 import { useState } from "react"
 
 import { ToolResultCard } from "@/components/tool-ui/result-card"
@@ -9,6 +9,7 @@ import { ToolHeading } from "@/components/tool-ui/tool-heading"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ActivityStatusBadge } from "@/features/conversations/components/tool-rows/tool-activity-status"
+import { imageToolDisplay } from "@/features/conversations/components/tools/files/image-tool-display"
 import { FileEntityRow } from "@/features/conversations/components/tools/files/file-entity-row"
 import type { ToolActivity } from "@/features/conversations/message-parts"
 import {
@@ -31,6 +32,7 @@ export function ImagePiecesRow({ activity }: { activity: ToolActivity }) {
     return null
   }
   const layered = activity.name === SPLIT_IMAGE_LAYERS_TOOL_NAME
+  const display = imageToolDisplay(activity.name)
   const noun = layered ? "Layer" : "Cut-Out"
   const countLabel = `${String(result.images.length)} ${pluralize(result.images.length, noun)}`
 
@@ -52,11 +54,7 @@ export function ImagePiecesRow({ activity }: { activity: ToolActivity }) {
         { label: "Source Image", value: result.input_name },
         { label: layered ? "Layers" : "Cut-Outs", value: countLabel },
       ]}
-      heading={
-        <ToolHeading icon={layered ? LayersIcon : ScissorsIcon}>
-          {layered ? "Split Image into Layers" : "Cut Out Objects"}
-        </ToolHeading>
-      }
+      heading={<ToolHeading icon={display.icon}>{display.heading}</ToolHeading>}
       trailing={<ActivityStatusBadge status={activity.status} />}
     >
       <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-start">
@@ -72,7 +70,11 @@ export function ImagePiecesRow({ activity }: { activity: ToolActivity }) {
             {result.images
               .filter((image) => !hidden.has(image.file_id))
               .map((image) => (
-                <PieceImage className="absolute inset-0" image={image} key={image.file_id} />
+                <PieceImage
+                  className="absolute inset-0 size-full"
+                  image={image}
+                  key={image.file_id}
+                />
               ))}
           </div>
         ) : (
@@ -137,14 +139,26 @@ function PieceImage({ className, image }: { className: string; image: ImagePiece
   const previewQuery = useQuery(filePreviewQueryOptions(image.file_id))
   const previewUrl = previewQuery.data?.preview.url
   if (!previewUrl) {
-    return previewQuery.isPending ? (
-      <span className={cn("flex items-center justify-center", className)}>
-        <Loader2Icon
-          aria-label={`Loading ${image.label}`}
-          className="text-muted-foreground size-5 animate-spin motion-reduce:animate-none"
-        />
+    return (
+      <span
+        className={cn(
+          "text-muted-foreground flex flex-col items-center justify-center gap-1.5 text-xs",
+          className
+        )}
+      >
+        {previewQuery.isPending ? (
+          <Loader2Icon
+            aria-label={`Loading ${image.label}`}
+            className="size-5 animate-spin motion-reduce:animate-none"
+          />
+        ) : (
+          <>
+            <ImageOffIcon className="size-5" />
+            Preview unavailable
+          </>
+        )}
       </span>
-    ) : null
+    )
   }
   return (
     <img

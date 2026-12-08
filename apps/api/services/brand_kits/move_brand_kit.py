@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import Request
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import maintenance_async_db_session
@@ -21,6 +22,7 @@ from services.audit_events import AuditAction, AuditResourceType
 from services.audit_events.workspace_events import record_workspace_audit_event
 from services.brand_kits.schemas import BrandKitMoveRequest, BrandKitRead
 from services.brand_kits.utils import (
+    brand_kit_name_conflict,
     brand_kit_reads,
     copy_revision_to_workspace,
     get_workspace_brand_kit,
@@ -59,11 +61,8 @@ async def move_brand_kit(
             maintenance_db, workspace_id=workspace.id, kit_id=kit_id, lock=True
         )
         require_not_reading(kit)
-        if await maintenance_db.scalar(
-            select(BrandKit.id).where(BrandKit.workspace_id == target.id, BrandKit.name == kit.name)
-        ):
-            raise name_taken_error()
-        await require_brand_kit_capacity(maintenance_db, workspace_id=target.id)
+        # Checked without the lock first, so a move that can't land copies nothing.
+        await _require_room(maintenance_db, kit=kit, target=target, lock=False)
 
         logos = await maintenance_db.execute(
             select(BrandKitLogo, FileRevision, File)
@@ -86,6 +85,8 @@ async def move_brand_kit(
             logo.file_id, logo.file_revision_id = copy.file.id, copy.revision.id
             logo.workspace_id = target.id
         kit.source_file_id = await _copy_guide(maintenance_db, kit=kit, target=target, actor=actor)
+        # Locked only now, so the target workspace isn't held while the Files are copied.
+        await _require_room(maintenance_db, kit=kit, target=target, lock=True)
         kit.workspace_id = target.id
         kit.updated_by_user_id = actor.id
         # Conversations and schedules in the old workspace lose the kit.
@@ -93,7 +94,14 @@ async def move_brand_kit(
             await maintenance_db.execute(
                 update(model).where(model.brand_kit_id == kit.id).values(brand_kit_id=None)
             )
-        await maintenance_db.flush()
+        try:
+            await maintenance_db.flush()
+        except IntegrityError as exc:
+            # A rename in the target workspace doesn't take its lock.
+            conflict = brand_kit_name_conflict(exc)
+            if conflict is not None:
+                raise conflict from exc
+            raise
 
         for workspace_id, direction in ((workspace.id, "out"), (target.id, "in")):
             await record_workspace_audit_event(
@@ -114,6 +122,14 @@ async def move_brand_kit(
         await maintenance_db.refresh(kit)
         reads = await brand_kit_reads(maintenance_db, [kit], can_edit=True)
     return reads[0]
+
+
+async def _require_room(db: AsyncSession, *, kit: BrandKit, target: Workspace, lock: bool) -> None:
+    await require_brand_kit_capacity(db, workspace_id=target.id, lock=lock)
+    if await db.scalar(
+        select(BrandKit.id).where(BrandKit.workspace_id == target.id, BrandKit.name == kit.name)
+    ):
+        raise name_taken_error()
 
 
 async def _require_manager(db: AsyncSession, *, actor: User, workspace_id: UUID) -> Workspace:

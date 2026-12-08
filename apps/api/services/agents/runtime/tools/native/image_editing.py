@@ -13,7 +13,6 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 from pydantic_ai import ModelRetry, RunContext
 
-from core.exceptions.general import AppValidationError
 from core.settings import settings
 from services.agents.models.domain import PROVIDER_OPENAI
 from services.agents.runtime.context import RuntimeDeps
@@ -27,6 +26,7 @@ from services.agents.runtime.tools import (
     ToolPresentation,
 )
 from services.agents.runtime.tools.media_inputs import load_workspace_media_inputs
+from services.agents.runtime.tools.native.image_files import save_tool_image, saved_image_fields
 from services.agents.runtime.tools.native.image_generation import (
     TRANSPARENT_BACKGROUND_FIELD,
     ImageSize,
@@ -40,7 +40,6 @@ from services.agents.runtime.tools.native.image_generation import (
     run_native_image_generation,
 )
 from services.agents.runtime.tools.registry import runtime_tool
-from services.files import write_generated_image
 from services.files.contract import FileCategory
 from services.files.resolve_chat_attachments import IMAGE_MEDIA_TYPES
 from services.media.catalogue import available_media_models
@@ -231,41 +230,16 @@ async def edit_image(
         transparent=transparent_background,
         mask=mask,
     )
-    try:
-        stored = await write_generated_image(
-            ctx.deps.db,
-            workspace=ctx.deps.workspace,
-            agent=ctx.deps.agent,
-            prompt=normalized_prompt,
-            content=image.data,
-            media_type=image.media_type,
-            source="native_image_editing",
-            input_file_ids=tuple(item.file_id for item in input_media),
-            input_revision_ids=tuple(item.revision_id for item in input_media),
-            conversation_id=ctx.deps.conversation.id,
-            requested_by_user_id=ctx.deps.user.id,
-            provider_task_id=(image.vendor_metadata or {}).get("provider_task_id"),
-        )
-    except AppValidationError as exc:
-        raise ModelRetry(exc.message) from exc
+    stored = await save_tool_image(
+        ctx, image, name=normalized_prompt, source="native_image_editing", inputs=input_media
+    )
 
     return EditImageOutput(
         prompt=normalized_prompt,
         input_file_ids=[str(item.file_id) for item in input_media],
         input_revision_ids=[str(item.revision_id) for item in input_media],
         input_names=[item.name for item in input_media],
-        name=stored.name,
-        file_id=str(stored.file_id),
-        revision_id=str(stored.revision_id),
-        reference=FileReference(
-            entity_id=stored.file_id,
-            label=stored.name,
-            description=f"Image · {stored.width}x{stored.height} · {stored.size_bytes:,} bytes",
-        ),
-        width=stored.width,
-        height=stored.height,
-        size_bytes=stored.size_bytes,
-        media_type=stored.content_type,
+        **saved_image_fields(stored),
         model=choice.model.id,
         model_provider=choice.spec.provider,
         image_model=choice.spec.model,

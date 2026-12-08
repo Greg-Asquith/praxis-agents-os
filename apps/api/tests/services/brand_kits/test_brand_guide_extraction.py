@@ -29,8 +29,10 @@ from services.brand_kits import (
 )
 from services.brand_kits.extract_brand_kit import extract_brand_kit
 from services.brand_kits.schemas import BrandKitFromGuideRequest, BrandKitUpdateRequest
+from services.brand_kits.utils import EXTRACT_BRAND_KIT_JOB_KIND
 from services.files.create_file_with_revision import create_file_with_revision
 from services.files.revision_actor import FileRevisionActor
+from services.jobs.registry import get_job_handler
 from tests.factories import build_user, build_workspace, build_workspace_membership
 
 pytestmark = pytest.mark.asyncio
@@ -177,13 +179,15 @@ async def test_a_guide_the_model_cant_read_is_refused_before_any_kit_or_call(
 ) -> None:
     actor, workspace, membership, guide = await _setup(db_session)
     monkeypatch.setattr(settings, "BRAND_KIT_EXTRACTION_MODEL", "no-such-model")
-    with pytest.raises(AppValidationError, match="isn't set up"):
+    with pytest.raises(AppValidationError) as no_model:
         await _from_guide(db_session, actor, workspace, membership, guide.id)
+    assert no_model.value.field == "file_id"
 
     monkeypatch.setattr(settings, "BRAND_KIT_EXTRACTION_MODEL", "gpt-6-luna")
     monkeypatch.setattr(brand_kit_utils, "GUIDE_MAX_BYTES", len(PDF) - 1)
-    with pytest.raises(AppValidationError, match="can read guides up to"):
+    with pytest.raises(AppValidationError) as too_large:
         await _from_guide(db_session, actor, workspace, membership, guide.id)
+    assert too_large.value.field == "file_id"
 
     kits = await db_session.scalar(
         select(func.count()).select_from(BrandKit).where(BrandKit.workspace_id == workspace.id)
@@ -206,3 +210,28 @@ async def test_a_kit_cant_be_confirmed_while_its_guide_is_being_read(
             kit_id=created.id,
             payload=BrandKitUpdateRequest(status="confirmed"),
         )
+
+
+async def test_a_guide_that_cant_be_read_leaves_the_kit_for_a_person_to_fill_in(
+    db_session: AsyncSession, local_storage: None
+) -> None:
+    actor, workspace, membership, guide = await _setup(db_session)
+    created = await _from_guide(db_session, actor, workspace, membership, guide.id)
+    job = await db_session.scalar(select(Job).where(Job.subject_id == created.id))
+    handler = get_job_handler(EXTRACT_BRAND_KIT_JOB_KIND)
+    assert job is not None and handler is not None and handler.on_final_failure is not None
+
+    await handler.on_final_failure(db_session, job)
+
+    kit = await db_session.get(BrandKit, created.id, populate_existing=True)
+    assert kit is not None and kit.extraction_status == "failed"
+    edited = await update_brand_kit(
+        db_session,
+        request=REQUEST,
+        actor=actor,
+        workspace=workspace,
+        membership=membership,
+        kit_id=created.id,
+        payload=BrandKitUpdateRequest(imagery="Natural light."),
+    )
+    assert edited.extraction_status is None

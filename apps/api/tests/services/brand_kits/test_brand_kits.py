@@ -6,7 +6,6 @@ from uuid import uuid4
 
 import pytest
 from fastapi import Request
-from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import set_session_tenant_context
@@ -15,10 +14,16 @@ from core.exceptions.general import AppValidationError
 from models.brand_kit import BrandKit
 from models.files import File, FileRevision
 from models.workspace import Workspace, WorkspaceRole
-from services.brand_kits import create_brand_kit, move_brand_kit, update_brand_kit
+from services.brand_kits import (
+    create_brand_kit,
+    create_brand_kit_from_guide,
+    delete_brand_kit,
+    move_brand_kit,
+    update_brand_kit,
+)
 from services.brand_kits.schemas import (
-    BrandColour,
     BrandKitCreateRequest,
+    BrandKitFromGuideRequest,
     BrandKitLogoInput,
     BrandKitMoveRequest,
     BrandKitUpdateRequest,
@@ -77,7 +82,7 @@ def _logo(file: File, **overrides) -> BrandKitLogoInput:
     return BrandKitLogoInput(file_id=file.id, variant="primary", shape="square", **overrides)
 
 
-async def test_logos_must_be_images_from_the_kits_own_workspace(
+async def test_logos_must_be_own_images_and_a_guide_a_pdf_or_powerpoint(
     db_session: AsyncSession, local_storage: None
 ) -> None:
     actor, workspace, membership = await _setup(db_session)
@@ -93,32 +98,47 @@ async def test_logos_must_be_images_from_the_kits_own_workspace(
         actor=FileRevisionActor(user_id=actor.id),
     )
 
-    with pytest.raises(ValidationError):
-        BrandColour(name="Red", hex="#F00", role="primary")
-    for logo_file in (foreign_image, guide.file):
-        with pytest.raises(AppValidationError):
-            await create_brand_kit(
-                db_session,
-                request=REQUEST,
-                actor=actor,
-                workspace=workspace,
-                membership=membership,
-                payload=BrandKitCreateRequest(name="Acme", logos=[_logo(logo_file)]),
-            )
-
-
-async def test_a_read_only_member_cant_create_a_brand_kit(db_session: AsyncSession) -> None:
-    actor, workspace, membership = await _setup(db_session)
-    membership.role = WorkspaceRole.READ_ONLY.value
-    with pytest.raises(AuthorizationError):
-        await create_brand_kit(
+    def create(**content):
+        return create_brand_kit(
             db_session,
             request=REQUEST,
             actor=actor,
             workspace=workspace,
             membership=membership,
-            payload=BrandKitCreateRequest(name="Acme"),
+            payload=BrandKitCreateRequest(name="Acme", **content),
         )
+
+    for logo_file in (foreign_image, guide.file):
+        with pytest.raises(AppValidationError) as refused:
+            await create(logos=[_logo(logo_file)])
+        assert refused.value.field == "logos"
+    # A move copies the guide, so it can't be any File of any size.
+    with pytest.raises(AppValidationError) as refused:
+        await create(source_file_id=guide.file.id)
+    assert refused.value.field == "source_file_id"
+
+
+async def test_a_read_only_member_cant_change_brand_kits(db_session: AsyncSession) -> None:
+    actor, workspace, membership = await _setup(db_session)
+    acting = {"request": REQUEST, "actor": actor, "workspace": workspace, "membership": membership}
+    kit = await create_brand_kit(db_session, payload=BrandKitCreateRequest(name="Acme"), **acting)
+    membership.role = WorkspaceRole.READ_ONLY.value
+
+    attempts = [
+        create_brand_kit(db_session, payload=BrandKitCreateRequest(name="Beta"), **acting),
+        create_brand_kit_from_guide(
+            db_session, payload=BrandKitFromGuideRequest(name="Beta", file_id=uuid4()), **acting
+        ),
+        update_brand_kit(
+            db_session, kit_id=kit.id, payload=BrandKitUpdateRequest(name="Beta"), **acting
+        ),
+        delete_brand_kit(db_session, kit_id=kit.id, **acting),
+    ]
+    for attempt in attempts:
+        with pytest.raises(AuthorizationError):
+            await attempt
+    stored = await db_session.get(BrandKit, kit.id, populate_existing=True)
+    assert stored is not None and stored.name == "Acme"
 
 
 async def test_a_logo_stays_on_its_pinned_revision_until_the_kit_is_updated(

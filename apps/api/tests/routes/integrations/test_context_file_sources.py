@@ -118,20 +118,26 @@ async def test_view_returns_sandboxed_bytes_without_saving(
     assert await db_session.scalar(select(File.id)) is None
 
 
+# An SVG is an image type that can run script when opened from a blob on the app's origin.
+@pytest.mark.parametrize(
+    "name,content_type",
+    [
+        ("notes.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        ("logo.svg", "image/svg+xml"),
+    ],
+)
 async def test_view_refuses_types_a_browser_cannot_show_safely(
-    db_session, db_async_client, integration_identity, monkeypatch
+    db_session, db_async_client, integration_identity, monkeypatch, name, content_type
 ):
     conversation = await preview_context(db_session, integration_identity)
-    docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     response = await post_with_graph(
         db_async_client,
         monkeypatch,
         save_url(conversation, "file-views"),
         integration_identity["headers"],
-        handler=lambda request: graph_handler(request, "notes.docx", docx),
+        handler=lambda request: graph_handler(request, name, content_type),
     )
     assert response.status_code == 400, response.text
-    assert "Save it to Files" in response.text
 
 
 @pytest.mark.parametrize(

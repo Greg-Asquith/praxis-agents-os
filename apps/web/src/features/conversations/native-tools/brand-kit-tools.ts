@@ -13,6 +13,11 @@ const LOGO_VARIANTS: ReadonlySet<BrandLogoVariant> = new Set([
   "on_light",
 ])
 const LOGO_SHAPES: ReadonlySet<BrandLogoShape> = new Set(["square", "landscape"])
+const RUN_BRAND_MODES = new Set(["kit", "ask", "none", "unattended"] as const)
+
+// How the run settled its brand. no_kits: the workspace has no confirmed kits.
+// unknown: the result doesn't say, as in results kept from before the field existed.
+export type BrandKitToolMode = "kit" | "ask" | "none" | "unattended" | "no_kits" | "unknown"
 
 export type BrandKitToolKit = {
   id: string
@@ -28,6 +33,7 @@ export type BrandKitToolKit = {
 
 export type BrandKitToolResult = {
   kit: BrandKitToolKit | null
+  mode: BrandKitToolMode
   // Only get_brand_kit lists the other kits.
   kits: { id: string; name: string; isMaster: boolean }[]
 }
@@ -118,6 +124,11 @@ function parseKit(value: unknown): BrandKitToolKit | null {
   }
 }
 
+function parseMode(value: unknown): BrandKitToolMode {
+  if (value === null) return "no_kits"
+  return isOneOf(RUN_BRAND_MODES, value) ? value : "unknown"
+}
+
 export function brandKitToolResult(value: unknown): BrandKitToolResult | null {
   const result = unwrap(value)
   if (!isRecord(result) || !("kit" in result)) return null
@@ -125,5 +136,5 @@ export function brandKitToolResult(value: unknown): BrandKitToolResult | null {
   const kit = rawKit === null ? null : parseKit(rawKit)
   if (rawKit !== null && !kit) return null
   const kits = result["kits"] === undefined ? [] : mapAll(result["kits"], parseKitSummary)
-  return kits ? { kit, kits } : null
+  return kits ? { kit, mode: parseMode(result["mode"]), kits } : null
 }

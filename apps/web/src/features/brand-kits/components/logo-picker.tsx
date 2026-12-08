@@ -1,10 +1,9 @@
 // apps/web/src/features/brand-kits/components/logo-picker.tsx
 
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ImagePlusIcon, UploadIcon } from "lucide-react"
+import { ImagePlusIcon } from "lucide-react"
 
-import { DebouncedSearchInput } from "@/components/forms/debounced-search-input"
 import { Button } from "@/components/ui/button"
 import {
   Popover,
@@ -14,12 +13,11 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { filesQueryOptions } from "@/features/files/api/list-files"
+import { filesQueryKeys, filesQueryOptions } from "@/features/files/api/list-files"
 import { platformFilesQueryOptions } from "@/features/files/api/platform-list-files"
 import { platformUploadFileMutationOptions } from "@/features/files/api/platform-upload-file"
-import { FileThumbnail } from "@/features/files/components/file-thumbnail"
+import { FileChoiceList } from "@/features/files/components/file-choice-list"
 import type { WorkspaceFile } from "@/features/files/types"
-import { getErrorMessage } from "@/lib/api/errors"
 import { uploadWorkspaceFile } from "@/lib/api/workspace-file-upload"
 
 const LOGO_ACCEPT = "image/png,image/jpeg,image/webp"
@@ -34,11 +32,14 @@ type LogoPickerProps = {
 export function LogoPicker({ disabled, platform, onPick }: LogoPickerProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const inputRef = useRef<HTMLInputElement | null>(null)
   const queryClient = useQueryClient()
   const platformUpload = useMutation(platformUploadFileMutationOptions(queryClient))
-  const workspaceUpload = useMutation({ mutationFn: (file: File) => uploadWorkspaceFile(file) })
+  const workspaceUpload = useMutation({
+    mutationFn: (file: File) => uploadWorkspaceFile(file),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: filesQueryKeys.all })
+    },
+  })
   const upload = platform ? platformUpload : workspaceUpload
   const searchParam = search ? { search } : {}
   const workspaceFilesQuery = useQuery({
@@ -59,19 +60,6 @@ export function LogoPicker({ disabled, platform, onPick }: LogoPickerProps) {
     setOpen(false)
   }
 
-  async function uploadLogo(files: FileList | null) {
-    const file = files?.[0]
-    if (!file) return
-    setError(null)
-    try {
-      pick(await upload.mutateAsync(file))
-    } catch (uploadError) {
-      setError(getErrorMessage(uploadError))
-    } finally {
-      if (inputRef.current) inputRef.current.value = ""
-    }
-  }
-
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger
@@ -87,55 +75,25 @@ export function LogoPicker({ disabled, platform, onPick }: LogoPickerProps) {
             Upload a PNG, JPEG, or WebP image, or choose one from Files.
           </PopoverDescription>
         </PopoverHeader>
-        <input
+        <FileChoiceList
           accept={LOGO_ACCEPT}
-          aria-label="Choose a Logo Image"
-          className="sr-only"
-          onChange={(event) => {
-            void uploadLogo(event.currentTarget.files)
+          emptyText="No images found."
+          files={images}
+          inputLabel="Choose a Logo Image"
+          isError={filesQuery.isError}
+          isPending={filesQuery.isPending}
+          isUploading={upload.isPending}
+          loadingText="Loading images…"
+          onChoose={pick}
+          onSearchChange={setSearch}
+          onUpload={async (file) => {
+            pick(await upload.mutateAsync(file))
           }}
-          ref={inputRef}
-          type="file"
+          search={search}
+          searchLabel="Search Images"
+          searchPlaceholder="Search images"
+          uploadLabel="Upload Image"
         />
-        <Button
-          disabled={upload.isPending}
-          onClick={() => {
-            inputRef.current?.click()
-          }}
-          type="button"
-          variant="secondary"
-        >
-          <UploadIcon data-icon="inline-start" />
-          {upload.isPending ? "Uploading" : "Upload Image"}
-        </Button>
-        {error ? <p className="text-destructive text-sm">{error}</p> : null}
-        <DebouncedSearchInput
-          ariaLabel="Search Images"
-          onChange={setSearch}
-          placeholder="Search images"
-          value={search}
-        />
-        <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-          {filesQuery.isPending ? (
-            <p className="text-muted-foreground px-1 text-sm">Loading images…</p>
-          ) : images.length === 0 ? (
-            <p className="text-muted-foreground px-1 text-sm">No images found.</p>
-          ) : (
-            images.map((file) => (
-              <button
-                className="hover:bg-muted focus-visible:ring-ring flex items-center gap-2 rounded-md p-1.5 text-left text-sm outline-none focus-visible:ring-2"
-                key={file.id}
-                onClick={() => {
-                  pick(file)
-                }}
-                type="button"
-              >
-                <FileThumbnail file={file} size="sm" />
-                <span className="truncate">{file.name}</span>
-              </button>
-            ))
-          )}
-        </div>
       </PopoverContent>
     </Popover>
   )

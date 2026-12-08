@@ -1,7 +1,7 @@
 // apps/web/src/features/usage/usage-range.ts
 
-import type { DayRange } from "@/components/ui/date-range-picker"
 import type { UsageRange } from "@/features/usage/types"
+import type { DayRange } from "@/lib/days"
 
 export type UsagePeriod = "7" | "30" | "90" | "custom"
 

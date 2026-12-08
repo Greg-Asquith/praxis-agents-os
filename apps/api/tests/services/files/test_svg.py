@@ -20,7 +20,7 @@ from tests.support.storage import reset_storage_provider_cache
 
 _HOSTILE = b"""<?xml version="1.0"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-     viewBox="0 0 200 100" onload="alert(1)">
+     viewBox="0 0 200 100" onload="alert(1)" xml:base="https://evil.example/">
   <script>alert(1)</script>
   <style>@import url(https://evil.example/x.css);</style>
   <g id="headline" onclick="steal()"><text x="10" y="20" style="fill:#fff">Sale</text></g>
@@ -30,6 +30,8 @@ _HOSTILE = b"""<?xml version="1.0"?>
   <image href="data:image/svg+xml;base64,PHN2Zz4=" width="5" height="5"/>
   <image xlink:href="data:image/png;base64,iVBORw0KGgo=" width="5" height="5"/>
   <rect fill="url(#fade)" style="background:url(https://evil.example/t.gif)" width="5" height="5"/>
+  <rect style="fill:image('https://evil.example/i.png')" width="5" height="5"/>
+  <text>two&#13;lines</text>
   <use xlink:href="https://evil.example/sprite.svg#a"/>
   <animate attributeName="href" to="javascript:alert(1)"/>
   <linearGradient id="fade"><stop offset="0" stop-color="red"/></linearGradient>
@@ -68,8 +70,13 @@ def test_cleaning_removes_everything_that_runs_or_loads_and_keeps_the_drawing() 
         b"<html xmlns='http://www.w3.org/1999/xhtml'><script>1</script></html>",
         b'<!DOCTYPE svg [<!ENTITY x "boom">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>',
         b'<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>',
+        # Serialising recurses once per level, so deep nesting has to stop here.
+        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">'
+        + b"<g>" * 2000
+        + b"</g>" * 2000
+        + b"</svg>",
     ],
-    ids=["not-svg", "entity", "no-size"],
+    ids=["not-svg", "entity", "no-size", "too-deep"],
 )
 def test_content_that_is_not_a_sized_svg_is_refused(content: bytes) -> None:
     with pytest.raises(AppValidationError):

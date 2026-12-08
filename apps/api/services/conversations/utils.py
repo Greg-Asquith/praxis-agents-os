@@ -267,6 +267,11 @@ def shared_conversation_predicate(workspace: Workspace) -> ColumnElement[bool]:
     )
 
 
+def readable_conversation_predicate(user_id: UUID, workspace: Workspace) -> ColumnElement[bool]:
+    """Selects the chats a person can read: their own and the workspace's shared ones."""
+    return or_(Conversation.user_id == user_id, shared_conversation_predicate(workspace))
+
+
 async def get_conversation_for_read(
     db: AsyncSession,
     *,
@@ -283,7 +288,7 @@ async def get_conversation_for_read(
         Conversation.id == conversation_id,
         Conversation.workspace_id == workspace.id,
         Conversation.deleted.is_(False),
-        or_(Conversation.user_id == actor.id, shared_conversation_predicate(workspace)),
+        readable_conversation_predicate(actor.id, workspace),
     )
     if lock:
         statement = statement.with_for_update().execution_options(populate_existing=True)

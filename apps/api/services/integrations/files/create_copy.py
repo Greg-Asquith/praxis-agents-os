@@ -42,6 +42,8 @@ async def create_copy(
     resolved by name only for agents, so a person's copy lands at the Files root.
     """
     contract = contract_for_content_type(content_type)
+    if contract.server_written:
+        raise AppValidationError("This file type can't be saved to Files", field="content_type")
     name = safe_filename(name)[:255]
     extension = PurePosixPath(name).suffix.lower()
     if extension not in contract.extensions:

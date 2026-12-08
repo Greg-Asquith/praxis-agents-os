@@ -473,13 +473,23 @@ the browser as an image.
 
 Attachment views (`POST .../file-views`) send original provider bytes to the
 browser without re-encoding, so the type is the control. The route returns only
-image, video, audio, and PDF types that the Files contract lists, which
-excludes SVG and HTML, and sends the contract's content type with `nosniff`,
+image, video, audio, and PDF types that the Files contract lists. That
+excludes HTML, and the route refuses SVG, which the contract lists only for
+content Praxis has cleaned. It sends the contract's content type with `nosniff`,
 `no-store`, and a `sandbox` Content Security Policy. The client fetches the
 bytes into a blob. Images, video, and audio render in media elements, which
 run no script; a PDF opens in a new tab with no opener. Bytes are never
 stored and never enter model context. A new viewable type needs the same
 check: it must not be able to run script from a blob URL on the app's origin.
+
+A stored SVG File is the one image type that is also a document. Only the
+server writes one, after `services/files/svg.py` reduces it to an allowlist of
+drawing elements with no scripts, event handlers, links, style sheets, or
+references outside the file, within fixed size, element, and depth limits.
+Storage refuses SVG content that cleaning would change, uploads of SVG are
+refused, and the web app shows an SVG File in an `<img>` element only. The
+markup `read_file` returns to a model is the cleaned text. See
+[SVG Files](../implementation/storage-and-files.md#svg-files).
 
 Hostile-HTML coverage lives in `tests/routes/integrations/test_preview_routes.py`
 (script, event handler, form, meta refresh, `javascript:` link, nested iframe)

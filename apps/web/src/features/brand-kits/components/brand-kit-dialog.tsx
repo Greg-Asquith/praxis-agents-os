@@ -1,10 +1,9 @@
 // apps/web/src/features/brand-kits/components/brand-kit-dialog.tsx
 
-import { useMemo, useState, type ReactNode } from "react"
-import { ChevronDownIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { useState, type ReactNode } from "react"
+import { ChevronDownIcon, PlusIcon } from "lucide-react"
 
 import { FormAlerts } from "@/components/forms/form-alerts"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -16,46 +15,38 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import {
-  COLOUR_ROLE_LABELS,
-  FONT_ROLE_LABELS,
-  LOGO_SHAPE_LABELS,
-  LOGO_VARIANT_LABELS,
   MAX_BRAND_COLOURS,
   MAX_BRAND_FONTS,
   MAX_BRAND_LOGOS,
+  addColour,
+  addFont,
+  addLogo,
   buildBrandKitPayload,
   colourFieldId,
-  editColour,
   fontFieldId,
   initialBrandKitFormState,
   lines,
-  nextKey,
-  normaliseHex,
+  patchColour,
+  patchFont,
+  patchLogo,
+  removeColour,
+  removeFont,
+  removeLogo,
   unfilledGuideLogos,
   validateBrandKitFormState,
   type BrandKitFormState,
-  type ColourDraft,
-  type FontDraft,
-  type LogoDraft,
 } from "@/features/brand-kits/components/brand-kit-form-model"
+import {
+  ColourRow,
+  FontRow,
+  GuideLogoSlot,
+  LogoRow,
+} from "@/features/brand-kits/components/brand-kit-rows"
 import { BrandSwatchRow } from "@/features/brand-kits/components/brand-swatches"
 import { LogoPicker } from "@/features/brand-kits/components/logo-picker"
-import type {
-  BrandGuideLogo,
-  BrandKit,
-  BrandKitPayload,
-  BrandKitStatus,
-} from "@/features/brand-kits/types"
-import { FileThumbnail } from "@/features/files/components/file-thumbnail"
+import type { BrandKit, BrandKitPayload, BrandKitStatus } from "@/features/brand-kits/types"
 import { getErrorMessage } from "@/lib/api/errors"
 import { pluralize } from "@/lib/format"
 import { buildFieldErrors } from "@/lib/forms"
@@ -79,58 +70,28 @@ export function BrandKitDialog({
   const [state, setState] = useState<BrandKitFormState>(() => initialBrandKitFormState(kit))
   const [formError, setFormError] = useState<string | null>(null)
   const [showValidation, setShowValidation] = useState(false)
-  const validationEntries = useMemo(() => validateBrandKitFormState(state), [state])
+  const [submittedStatus, setSubmittedStatus] = useState<BrandKitStatus | null>(null)
+  const validationEntries = validateBrandKitFormState(state)
   const visibleEntries = showValidation ? validationEntries : []
   const fieldErrors = buildFieldErrors(visibleEntries)
-  const latestRevisions = useMemo(
-    () => new Map((kit?.logos ?? []).map((logo) => [logo.revision_id, logo.is_latest])),
-    [kit]
+  const latestRevisions = new Map(
+    (kit?.logos ?? []).map((logo) => [logo.revision_id, logo.is_latest])
   )
   const confirmed = kit?.status === "confirmed"
   const guideSlots = unfilledGuideLogos(kit?.guide_logos ?? [], state.logos)
-  // Opens Logos when the guide lists versions for the person to add.
+  // Set once on mount, so adding the guide's last logo doesn't close Logos.
   const [logosOpen] = useState(() => guideSlots.length > 0)
+  const savingStatus = isPending ? submittedStatus : null
 
   function update(patch: Partial<BrandKitFormState>) {
     setState((current) => ({ ...current, ...patch }))
-  }
-
-  function updateColour(key: number, patch: Partial<ColourDraft>) {
-    update({
-      colours: state.colours.map((item) => (item.key === key ? editColour(item, patch) : item)),
-    })
-  }
-
-  function updateFont(key: number, patch: Partial<FontDraft>) {
-    update({ fonts: state.fonts.map((item) => (item.key === key ? { ...item, ...patch } : item)) })
-  }
-
-  function addLogo(
-    file: { id: string; name: string },
-    placement: Pick<LogoDraft, "variant" | "shape">
-  ) {
-    update({
-      logos: [
-        ...state.logos,
-        {
-          key: nextKey(state.logos),
-          fileId: file.id,
-          fileName: file.name,
-          revisionId: null,
-          ...placement,
-        },
-      ],
-    })
-  }
-
-  function updateLogo(key: number, patch: Partial<LogoDraft>) {
-    update({ logos: state.logos.map((item) => (item.key === key ? { ...item, ...patch } : item)) })
   }
 
   async function save(status: BrandKitStatus) {
     setFormError(null)
     setShowValidation(true)
     if (validationEntries.length > 0) return
+    setSubmittedStatus(status)
     try {
       await onSubmit(buildBrandKitPayload(state, status))
       onOpenChange(false)
@@ -150,7 +111,7 @@ export function BrandKitDialog({
             {master
               ? "Your company's own brand. Every workspace can use it, and only super admins can change it."
               : "The colours, fonts, logos, and voice agents use when they make work for this brand."}
-            {kit?.source_file && !confirmed
+            {kit?.source_file && !confirmed && kit.extraction_status !== "failed"
               ? ` Praxis read this draft from ${kit.source_file.name}. Check each value against the guide before you confirm it.`
               : null}
           </DialogDescription>
@@ -191,18 +152,7 @@ export function BrandKitDialog({
               <Button
                 disabled={state.colours.length >= MAX_BRAND_COLOURS}
                 onClick={() => {
-                  update({
-                    colours: [
-                      ...state.colours,
-                      {
-                        key: nextKey(state.colours),
-                        name: "",
-                        hex: "#000000",
-                        role: "accent",
-                        estimated: false,
-                      },
-                    ],
-                  })
+                  setState(addColour)
                 }}
                 size="sm"
                 type="button"
@@ -222,10 +172,10 @@ export function BrandKitDialog({
                 error={fieldErrors[colourFieldId(colour.key)]}
                 key={colour.key}
                 onChange={(patch) => {
-                  updateColour(colour.key, patch)
+                  setState((current) => patchColour(current, colour.key, patch))
                 }}
                 onRemove={() => {
-                  update({ colours: state.colours.filter((item) => item.key !== colour.key) })
+                  setState((current) => removeColour(current, colour.key))
                 }}
               />
             ))}
@@ -236,17 +186,7 @@ export function BrandKitDialog({
               <Button
                 disabled={state.fonts.length >= MAX_BRAND_FONTS}
                 onClick={() => {
-                  update({
-                    fonts: [
-                      ...state.fonts,
-                      {
-                        key: nextKey(state.fonts),
-                        family: "",
-                        role: state.fonts.length === 0 ? "heading" : "body",
-                        fallback: "",
-                      },
-                    ],
-                  })
+                  setState(addFont)
                 }}
                 size="sm"
                 type="button"
@@ -268,10 +208,10 @@ export function BrandKitDialog({
                 font={font}
                 key={font.key}
                 onChange={(patch) => {
-                  updateFont(font.key, patch)
+                  setState((current) => patchFont(current, font.key, patch))
                 }}
                 onRemove={() => {
-                  update({ fonts: state.fonts.filter((item) => item.key !== font.key) })
+                  setState((current) => removeFont(current, font.key))
                 }}
               />
             ))}
@@ -282,10 +222,7 @@ export function BrandKitDialog({
               <LogoPicker
                 disabled={state.logos.length >= MAX_BRAND_LOGOS}
                 onPick={(file) => {
-                  addLogo(file, {
-                    variant: state.logos.length === 0 ? "primary" : "mark",
-                    shape: "landscape",
-                  })
+                  setState((current) => addLogo(current, file))
                 }}
                 platform={master}
               />
@@ -306,10 +243,10 @@ export function BrandKitDialog({
                 key={logo.key}
                 logo={logo}
                 onChange={(patch) => {
-                  updateLogo(logo.key, patch)
+                  setState((current) => patchLogo(current, logo.key, patch))
                 }}
                 onRemove={() => {
-                  update({ logos: state.logos.filter((item) => item.key !== logo.key) })
+                  setState((current) => removeLogo(current, logo.key))
                 }}
               />
             ))}
@@ -318,7 +255,9 @@ export function BrandKitDialog({
                 disabled={state.logos.length >= MAX_BRAND_LOGOS}
                 key={`${slot.variant}-${slot.shape}-${String(index)}`}
                 onPick={(file) => {
-                  addLogo(file, { variant: slot.variant, shape: slot.shape })
+                  setState((current) =>
+                    addLogo(current, file, { variant: slot.variant, shape: slot.shape })
+                  )
                 }}
                 platform={master}
                 slot={slot}
@@ -422,7 +361,7 @@ export function BrandKitDialog({
           ) : (
             <>
               <Button disabled={isPending} form="brand-kit-form" type="submit" variant="outline">
-                Save Draft
+                {savingStatus === "draft" ? "Saving" : "Save Draft"}
               </Button>
               <Button
                 disabled={isPending}
@@ -431,7 +370,7 @@ export function BrandKitDialog({
                 }}
                 type="button"
               >
-                {isPending ? "Saving" : "Confirm Kit"}
+                {savingStatus === "confirmed" ? "Saving" : "Confirm Kit"}
               </Button>
             </>
           )}
@@ -469,249 +408,6 @@ function Section({
         {children}
       </div>
     </details>
-  )
-}
-
-function ColourRow({
-  colour,
-  error,
-  onChange,
-  onRemove,
-}: {
-  colour: ColourDraft
-  error: string | undefined
-  onChange: (patch: Partial<ColourDraft>) => void
-  onRemove: () => void
-}) {
-  const id = colourFieldId(colour.key)
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          aria-label="Pick Colour"
-          className="size-8 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5"
-          onChange={(event) => {
-            onChange({ hex: event.currentTarget.value.toUpperCase() })
-          }}
-          type="color"
-          value={normaliseHex(colour.hex) ?? "#000000"}
-        />
-        <Input
-          aria-invalid={error ? true : undefined}
-          aria-label="Colour Name"
-          className="min-w-32 flex-1"
-          id={id}
-          maxLength={60}
-          onChange={(event) => {
-            onChange({ name: event.currentTarget.value })
-          }}
-          placeholder="Ocean Blue"
-          value={colour.name}
-        />
-        <Input
-          aria-invalid={error ? true : undefined}
-          aria-label="Hex Value"
-          className="w-28 font-mono"
-          maxLength={7}
-          onChange={(event) => {
-            onChange({ hex: event.currentTarget.value })
-          }}
-          value={colour.hex}
-        />
-        {colour.estimated ? (
-          <Badge title="Read from a swatch in the brand guide. Check it." variant="warning">
-            Estimated
-          </Badge>
-        ) : null}
-        <LabelSelect
-          ariaLabel="Colour Role"
-          labels={COLOUR_ROLE_LABELS}
-          onChange={(role) => {
-            onChange({ role })
-          }}
-          value={colour.role}
-        />
-        <RemoveButton label="Remove Colour" onRemove={onRemove} />
-      </div>
-      {error ? <FieldError>{error}</FieldError> : null}
-    </div>
-  )
-}
-
-function FontRow({
-  error,
-  font,
-  onChange,
-  onRemove,
-}: {
-  error: string | undefined
-  font: FontDraft
-  onChange: (patch: Partial<FontDraft>) => void
-  onRemove: () => void
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          aria-invalid={error ? true : undefined}
-          aria-label="Font"
-          className="min-w-36 flex-1"
-          id={fontFieldId(font.key)}
-          maxLength={80}
-          onChange={(event) => {
-            onChange({ family: event.currentTarget.value })
-          }}
-          placeholder="Brand Sans"
-          value={font.family}
-        />
-        <LabelSelect
-          ariaLabel="Font Role"
-          labels={FONT_ROLE_LABELS}
-          onChange={(role) => {
-            onChange({ role })
-          }}
-          value={font.role}
-        />
-        <Input
-          aria-label="Fallback Font"
-          className="min-w-32 flex-1"
-          maxLength={80}
-          onChange={(event) => {
-            onChange({ fallback: event.currentTarget.value })
-          }}
-          placeholder="Fallback, such as Arial"
-          value={font.fallback}
-        />
-        <RemoveButton label="Remove Font" onRemove={onRemove} />
-      </div>
-      {error ? <FieldError>{error}</FieldError> : null}
-    </div>
-  )
-}
-
-function LogoRow({
-  isLatest,
-  logo,
-  onChange,
-  onRemove,
-}: {
-  isLatest: boolean
-  logo: LogoDraft
-  onChange: (patch: Partial<LogoDraft>) => void
-  onRemove: () => void
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <FileThumbnail
-        file={{ id: logo.fileId, category: "image", processing_status: "ready" }}
-        size="sm"
-      />
-      <span className="flex min-w-32 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm">{logo.fileName}</span>
-        {!isLatest ? (
-          <span className="flex items-center gap-2">
-            <Badge variant="warning">Newer Version in Files</Badge>
-            <Button
-              onClick={() => {
-                onChange({ revisionId: null })
-              }}
-              size="xs"
-              type="button"
-              variant="link"
-            >
-              Use Latest
-            </Button>
-          </span>
-        ) : null}
-      </span>
-      <LabelSelect
-        ariaLabel="Logo Variant"
-        labels={LOGO_VARIANT_LABELS}
-        onChange={(variant) => {
-          onChange({ variant })
-        }}
-        value={logo.variant}
-      />
-      <LabelSelect
-        ariaLabel="Logo Shape"
-        labels={LOGO_SHAPE_LABELS}
-        onChange={(shape) => {
-          onChange({ shape })
-        }}
-        value={logo.shape}
-      />
-      <RemoveButton label="Remove Logo" onRemove={onRemove} />
-    </div>
-  )
-}
-
-function GuideLogoSlot({
-  disabled,
-  onPick,
-  platform,
-  slot,
-}: {
-  disabled: boolean
-  onPick: (file: { id: string; name: string }) => void
-  platform: boolean
-  slot: BrandGuideLogo
-}) {
-  const details = [slot.description, slot.page ? `page ${String(slot.page)}` : ""]
-    .filter(Boolean)
-    .join(", ")
-  return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2">
-      <span className="flex min-w-32 flex-1 flex-col gap-0.5">
-        <span className="text-sm">
-          {LOGO_VARIANT_LABELS[slot.variant]}, {LOGO_SHAPE_LABELS[slot.shape]}
-        </span>
-        <span className="text-muted-foreground truncate text-xs">
-          In the guide{details ? `: ${details}` : ""}
-        </span>
-      </span>
-      <LogoPicker disabled={disabled} onPick={onPick} platform={platform} />
-    </div>
-  )
-}
-
-function LabelSelect<Value extends string>({
-  ariaLabel,
-  labels,
-  onChange,
-  value,
-}: {
-  ariaLabel: string
-  labels: Record<Value, string>
-  onChange: (value: Value) => void
-  value: Value
-}) {
-  const entries = Object.entries(labels) as [Value, string][]
-  return (
-    <Select
-      onValueChange={(next) => {
-        if (next) onChange(next)
-      }}
-      value={value}
-    >
-      <SelectTrigger aria-label={ariaLabel} className="w-auto min-w-28">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="start">
-        {entries.map(([option, label]) => (
-          <SelectItem key={option} label={label} value={option}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
-
-function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void }) {
-  return (
-    <Button aria-label={label} onClick={onRemove} size="icon-sm" type="button" variant="ghost">
-      <Trash2Icon />
-    </Button>
   )
 }
 

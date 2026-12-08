@@ -37,7 +37,7 @@ async def read_brand_guide(
         retries=1,
     )
     prompt = [
-        f"Read this brand guide, {file.name}, into a Brand Kit draft.",
+        "Read this brand guide into a Brand Kit draft.",
         await _guide_content(resolved, file, revision),
     ]
 

@@ -161,7 +161,7 @@ function AuditEventFields({ event, view }: { event: AuditEvent; view: AuditEvent
             <DetailField label="Recorded" value={formatDateTime(event.created_at)} />
           </dl>
           {args === undefined ? null : <JsonBlock label="Arguments" value={args} />}
-          <JsonBlock label="Raw event data" value={event.details} />
+          <JsonBlock label="Raw Event Data" value={event.details} />
         </div>
       </details>
     </div>

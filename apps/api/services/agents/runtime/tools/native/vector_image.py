@@ -13,7 +13,6 @@ from pydantic import BaseModel, Field
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.native_tools import ImageAspectRatio
 
-from core.exceptions.general import AppValidationError
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import FileReference
 from services.agents.runtime.tools import (
@@ -25,9 +24,9 @@ from services.agents.runtime.tools import (
     ToolPresentation,
 )
 from services.agents.runtime.tools.native.google_images import run_google_image
+from services.agents.runtime.tools.native.image_files import save_tool_image, saved_image_fields
 from services.agents.runtime.tools.native.image_generation import resolve_image_model
 from services.agents.runtime.tools.registry import runtime_tool
-from services.files import write_generated_image
 from services.files.svg import SVG_CONTENT_TYPE
 from services.media.catalogue import available_media_models, media_catalogue
 
@@ -163,41 +162,17 @@ async def generate_vector_image(
             "generate_image for a flat image."
         )
     preview = next((image for image in images if image.media_type != SVG_CONTENT_TYPE), None)
-    saved = {
-        "workspace": ctx.deps.workspace,
-        "agent": ctx.deps.agent,
-        "prompt": normalized_prompt,
-        "source": "native_vector_image",
-        "conversation_id": ctx.deps.conversation.id,
-        "requested_by_user_id": ctx.deps.user.id,
-    }
-    try:
-        stored = await write_generated_image(
-            ctx.deps.db, content=vector.data, media_type=vector.media_type, **saved
-        )
-        stored_preview = (
-            await write_generated_image(
-                ctx.deps.db, content=preview.data, media_type=preview.media_type, **saved
-            )
-            if preview is not None
-            else None
-        )
-    except AppValidationError as exc:
-        raise ModelRetry(exc.message) from exc
+    stored = await save_tool_image(
+        ctx, vector, name=normalized_prompt, source="native_vector_image"
+    )
+    stored_preview = (
+        await save_tool_image(ctx, preview, name=normalized_prompt, source="native_vector_image")
+        if preview is not None
+        else None
+    )
     return GenerateVectorImageOutput(
         prompt=normalized_prompt,
-        name=stored.name,
-        file_id=str(stored.file_id),
-        revision_id=str(stored.revision_id),
-        reference=FileReference(
-            entity_id=stored.file_id,
-            label=stored.name,
-            description=f"Vector image · {stored.width}x{stored.height}",
-        ),
-        width=stored.width,
-        height=stored.height,
-        size_bytes=stored.size_bytes,
-        media_type=stored.content_type,
+        **saved_image_fields(stored, kind="Vector image"),
         preview_file_id=str(stored_preview.file_id) if stored_preview else None,
         preview_name=stored_preview.name if stored_preview else None,
         model=choice.model.id,

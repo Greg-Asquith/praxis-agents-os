@@ -7,13 +7,13 @@ import { isRecord } from "@/lib/guards"
 export const WRITE_FILE_TOOL_NAME = "write_file"
 export const READ_FILE_TOOL_NAME = "read_file"
 export const LIST_FILES_TOOL_NAME = "list_files"
-const IMAGE_TOOL_NAME = "generate_image"
+export const IMAGE_TOOL_NAME = "generate_image"
 export const EDIT_IMAGE_TOOL_NAME = "edit_image"
 export const VIDEO_TO_IMAGE_TOOL_NAME = "generate_image_from_video"
 export const TRANSCRIBE_VIDEO_TOOL_NAME = "transcribe_video"
 export const UPSCALE_IMAGE_TOOL_NAME = "upscale_image"
 export const SPLIT_IMAGE_LAYERS_TOOL_NAME = "split_image_layers"
-const CUT_OUT_OBJECTS_TOOL_NAME = "cut_out_objects"
+export const CUT_OUT_OBJECTS_TOOL_NAME = "cut_out_objects"
 export const IMAGE_MAP_TOOL_NAME = "create_image_map"
 export const VECTOR_IMAGE_TOOL_NAME = "generate_vector_image"
 
@@ -89,6 +89,8 @@ export type GenerateImageToolResult = {
   height: number
   media_type: string
   name: string
+  // The PNG File saved beside a generated SVG.
+  preview?: { file_id: string; name: string }
   revision_id: string
   size_bytes: number
   width: number
@@ -240,6 +242,9 @@ export function generateImageResult(value: unknown): GenerateImageToolResult | n
     height: value["height"],
     media_type: value["media_type"],
     name: value["name"],
+    ...(typeof value["preview_file_id"] === "string" && typeof value["preview_name"] === "string"
+      ? { preview: { file_id: value["preview_file_id"], name: value["preview_name"] } }
+      : {}),
     revision_id: value["revision_id"],
     size_bytes: value["size_bytes"],
     width: value["width"],

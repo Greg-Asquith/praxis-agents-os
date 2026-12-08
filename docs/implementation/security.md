@@ -201,8 +201,11 @@ event, so writers keep recording the same fields. The following rules apply:
 - The list accepts `search`, `actor_kind` (`person`, `agent`, or `automatic`),
   `system_only`, `needs_attention`, and `hide_routine_automatic`. The default
   view covers the last seven days and sets `hide_routine_automatic`, which
-  drops successful background upkeep by service and system actors, such as
-  token refreshes. Failed upkeep stays visible.
+  drops successful background upkeep by service and system actors: connection
+  and credential refreshes, secret reads, memory maintenance, notifications,
+  and run bookkeeping. Failed upkeep stays visible, and so does every other
+  automatic event, such as an outside read of a shared artifact or a mail
+  merge send.
 - `search` matches the names the log shows: a person's name or email address,
   an agent's name, a tool's label, and an app's display name, as well as the
   stored summary. It doesn't match the reworded action of an event that has no

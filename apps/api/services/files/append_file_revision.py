@@ -56,7 +56,7 @@ async def append_file_revision(
         )
     contract = contract_for_content_type(file.content_type)
     require_written_size(contract, len(content))
-    require_safe_content(contract, content)
+    await require_safe_content(contract, content)
     revision_id = uuid4()
     object_key = revision_object_key(workspace.id, file.id, revision_id, file.extension)
     content_hash = sha256_hex(content)

@@ -29,7 +29,6 @@ from pydantic_ai.messages import (
 from pydantic_ai.native_tools import ImageAspectRatio
 from pydantic_ai.usage import RunUsage, UsageLimits
 
-from core.exceptions.general import AppValidationError
 from core.settings import settings
 from services.agents.models import build_model
 from services.agents.models.domain import PROVIDER_OPENAI, ResolvedModel
@@ -43,10 +42,10 @@ from services.agents.runtime.tools import (
     ToolFieldPresentation,
     ToolPresentation,
 )
+from services.agents.runtime.tools.native.image_files import save_tool_image, saved_image_fields
 from services.agents.runtime.tools.registry import runtime_tool
 from services.ai_usage.domain import PURPOSE_IMAGE_GENERATION, AIUsageEventData
 from services.ai_usage.run_metered_helper import run_metered_helper
-from services.files import write_generated_image
 from services.media.catalogue import (
     PROCESSED_IN,
     MediaModel,
@@ -404,35 +403,13 @@ async def generate_image(
         size=size,
         transparent=transparent_background,
     )
-    try:
-        stored = await write_generated_image(
-            ctx.deps.db,
-            workspace=ctx.deps.workspace,
-            agent=ctx.deps.agent,
-            prompt=normalized_prompt,
-            content=image.data,
-            media_type=image.media_type,
-            conversation_id=ctx.deps.conversation.id,
-            requested_by_user_id=ctx.deps.user.id,
-            provider_task_id=(image.vendor_metadata or {}).get("provider_task_id"),
-        )
-    except AppValidationError as exc:
-        raise ModelRetry(exc.message) from exc
+    stored = await save_tool_image(
+        ctx, image, name=normalized_prompt, source="native_image_generation"
+    )
 
     return GenerateImageOutput(
         prompt=normalized_prompt,
-        name=stored.name,
-        file_id=str(stored.file_id),
-        revision_id=str(stored.revision_id),
-        reference=FileReference(
-            entity_id=stored.file_id,
-            label=stored.name,
-            description=f"Image · {stored.width}x{stored.height} · {stored.size_bytes:,} bytes",
-        ),
-        width=stored.width,
-        height=stored.height,
-        size_bytes=stored.size_bytes,
-        media_type=stored.content_type,
+        **saved_image_fields(stored),
         model=choice.model.id,
         model_provider=choice.spec.provider,
         image_model=choice.spec.model,

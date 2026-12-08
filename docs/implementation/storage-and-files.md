@@ -520,7 +520,9 @@ stores one only after cleaning it. `services/files/svg.py` parses the SVG with
 elements. It removes scripts, style sheets, links, `foreignObject`, animation,
 event handler attributes, and every reference outside the file. An `image`
 element keeps only an embedded PNG, JPEG, or WebP. Paints, clips, masks, and
-filters keep only references to elements in the same file.
+filters keep only references to elements in the same file. Cleaning refuses
+an SVG over 2 MB, one with more than 20,000 elements, and one nested more than
+64 levels deep, and runs off the event loop.
 
 The file contract marks `image/svg+xml` as `server_written`. Three boundaries
 enforce that:
@@ -532,9 +534,12 @@ enforce that:
   without passing through the API.
 - A File can't be created from an SVG object already in storage.
 
+Provider bytes are never cleaned, so an SVG email attachment or SharePoint
+file can't be viewed in the conversation or saved to Files.
+
 Only `generate_vector_image` writes SVG Files. The web app shows one as an
-image, never as inline markup. Image tools and chat attachments list their own
-raster types and don't accept SVG. `read_file` returns an SVG's markup as
+image, never as inline markup. Image tools, video tools, and chat attachments
+take raster images only and refuse an SVG. `read_file` returns an SVG's markup as
 text, because models can't take an SVG as a picture. Uploading an SVG is
 pending.
 

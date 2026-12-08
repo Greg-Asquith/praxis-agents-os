@@ -14,7 +14,6 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 from pydantic_ai import ModelRetry, RunContext
 
-from core.exceptions.general import AppValidationError
 from core.settings import settings
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import FileReference
@@ -30,13 +29,13 @@ from services.agents.runtime.tools.media_inputs import (
     VIDEO_MODEL_TOOL_TIMEOUT_SECONDS,
     load_workspace_video_input,
 )
+from services.agents.runtime.tools.native.image_files import save_tool_image, saved_image_fields
 from services.agents.runtime.tools.native.image_generation import (
     resolve_image_model,
     run_native_image_generation,
 )
 from services.agents.runtime.tools.registry import runtime_tool
 from services.agents.runtime.tools.video.utils import progress
-from services.files import write_generated_image
 from services.media.catalogue import available_media_models
 
 
@@ -155,40 +154,16 @@ async def generate_image_from_video(
         usage_details=choice.usage_details,
         route=choice.route,
     )
-    try:
-        stored = await write_generated_image(
-            ctx.deps.db,
-            workspace=ctx.deps.workspace,
-            agent=ctx.deps.agent,
-            prompt=normalized_prompt,
-            content=image.data,
-            media_type=image.media_type,
-            source="native_video_to_image",
-            input_file_ids=(input_media.file_id,),
-            input_revision_ids=(input_media.revision_id,),
-            conversation_id=ctx.deps.conversation.id,
-            requested_by_user_id=ctx.deps.user.id,
-        )
-    except AppValidationError as exc:
-        raise ModelRetry(exc.message) from exc
+    stored = await save_tool_image(
+        ctx, image, name=normalized_prompt, source="native_video_to_image", inputs=(input_media,)
+    )
 
     return VideoToImageOutput(
         prompt=normalized_prompt,
         input_file_id=str(input_media.file_id),
         input_revision_id=str(input_media.revision_id),
         input_name=input_media.name,
-        name=stored.name,
-        file_id=str(stored.file_id),
-        revision_id=str(stored.revision_id),
-        reference=FileReference(
-            entity_id=stored.file_id,
-            label=stored.name,
-            description=f"Image · {stored.width}x{stored.height} · {stored.size_bytes:,} bytes",
-        ),
-        width=stored.width,
-        height=stored.height,
-        size_bytes=stored.size_bytes,
-        media_type=stored.content_type,
+        **saved_image_fields(stored),
         model_provider=choice.spec.provider,
         model=choice.spec.model,
     )

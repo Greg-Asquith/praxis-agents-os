@@ -33,6 +33,7 @@ from services.ai_usage.domain import (
 )
 from services.files.contract import FileCategory
 from services.files.domain import VideoMetadata
+from services.files.svg import SVG_CONTENT_TYPE
 from services.files.utils import format_duration, revision_video_metadata
 from services.media.domain import MediaRendererError, Transcript, TranscriptionError
 from services.media.get_video_shot_cuts import get_video_shot_cuts
@@ -105,7 +106,8 @@ async def workspace_image(
 ) -> tuple[File, FileRevision]:
     """Returns the current revision of one of the workspace's own images."""
     file, revision = await current_file_revision(ctx, internal_entity_id(file_id))
-    if file.category != FileCategory.IMAGE.value:
+    # An SVG is an image File that the renderer and the video models can't take.
+    if file.category != FileCategory.IMAGE.value or revision.content_type == SVG_CONTENT_TYPE:
         raise ModelRetry(f"{tool_name} images must be PNG, JPEG, or WebP workspace Files.")
     if revision.workspace_id != ctx.deps.workspace.id:
         raise ModelRetry(f"{tool_name} can only use this workspace's own images.")

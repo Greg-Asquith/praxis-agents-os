@@ -39,7 +39,8 @@ async def view_integration_file(
     try:
         download = await definition.download(db, file_request)
         contract = contract_for_content_type(download.content_type)
-        if (
+        # A server-written type such as SVG is only safe once cleaned, and these bytes aren't.
+        if contract.server_written or (
             contract.category not in VIEWABLE_CATEGORIES
             and contract.content_type not in VIEWABLE_CONTENT_TYPES
         ):

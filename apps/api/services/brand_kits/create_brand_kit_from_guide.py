@@ -10,7 +10,6 @@ from core.exceptions.general import AppValidationError
 from models.files import File, FileRevision
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
-from services.brand_kits.create_brand_kit import create_brand_kit
 from services.brand_kits.schemas import (
     BrandKitCreateRequest,
     BrandKitFromGuideRequest,
@@ -18,7 +17,8 @@ from services.brand_kits.schemas import (
 )
 from services.brand_kits.utils import (
     EXTRACT_BRAND_KIT_JOB_KIND,
-    get_workspace_brand_kit,
+    add_brand_kit,
+    brand_kit_reads,
     require_brand_kit_editor,
     require_readable_guide,
 )
@@ -53,17 +53,14 @@ async def create_brand_kit_from_guide(
     # Refused here, so a guide the model can't read never becomes a kit stuck reading.
     require_readable_guide(revision)
 
-    created = await create_brand_kit(
+    kit = await add_brand_kit(
         db,
         request=request,
         actor=actor,
         workspace=workspace,
-        membership=membership,
         payload=BrandKitCreateRequest(name=payload.name, source_file_id=payload.file_id),
+        extraction_status="reading",
     )
-    kit = await get_workspace_brand_kit(db, workspace_id=workspace.id, kit_id=created.id)
-    kit.extraction_status = "reading"
-    await db.flush([kit])
     await enqueue_job(
         db,
         kind=EXTRACT_BRAND_KIT_JOB_KIND,
@@ -73,4 +70,4 @@ async def create_brand_kit_from_guide(
         payload={"revision_id": str(revision.id)},
         initiated_by_user_id=actor.id,
     )
-    return created.model_copy(update={"extraction_status": "reading"})
+    return (await brand_kit_reads(db, [kit], can_edit=True))[0]

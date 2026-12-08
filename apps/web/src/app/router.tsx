@@ -30,6 +30,7 @@ import { integrationResourcesQueryOptions } from "@/features/integrations/api/li
 import { integrationConnectionsQueryOptions } from "@/features/integrations/api/list-connections"
 import { integrationProvidersQueryOptions } from "@/features/integrations/api/list-providers"
 import { validateFilesSearch } from "@/features/files/search"
+import { validateWorkspaceSettingsSearch } from "@/features/workspaces/search"
 import { modelCatalogQueryOptions } from "@/features/models/api/list-model-catalog"
 import { memoriesQueryOptions } from "@/features/memories/api/list-memories"
 import {
@@ -483,8 +484,7 @@ const scheduleDetailRoute = createRoute({
 const workspaceSettingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/workspace-settings",
-  validateSearch: (search): { tab?: string } =>
-    typeof search["tab"] === "string" ? { tab: search["tab"] } : {},
+  validateSearch: validateWorkspaceSettingsSearch,
   component: lazyRouteComponent(
     () => import("@/features/workspaces/routes/workspace-settings-route"),
     "WorkspaceSettingsRoute"

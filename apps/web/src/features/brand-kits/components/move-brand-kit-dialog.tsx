@@ -82,9 +82,11 @@ export function MoveBrandKitDialog({
             </SelectContent>
           </Select>
           <FieldDescription>
-            {targets.length === 0 && !workspacesQuery.isPending
-              ? "You need to be an owner or admin of another workspace to move a kit there."
-              : "Lists the workspaces where you're an owner or admin."}
+            {workspacesQuery.isError
+              ? "Your workspaces couldn't be loaded. Close this and try again."
+              : targets.length === 0 && !workspacesQuery.isPending
+                ? "You need to be an owner or admin of another workspace to move a kit there."
+                : "Lists the workspaces where you're an owner or admin."}
           </FieldDescription>
         </Field>
         <DialogFooter>

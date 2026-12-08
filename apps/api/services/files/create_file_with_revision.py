@@ -56,7 +56,7 @@ async def create_file_with_revision(
     actor.validate()
     contract = require_matching_pair(content_type, extension)
     require_written_size(contract, len(content))
-    require_safe_content(contract, content)
+    await require_safe_content(contract, content)
     folder_id = await target_folder_id(
         db, workspace=workspace, folder_id=folder_id, resolved_folder=resolved_folder
     )

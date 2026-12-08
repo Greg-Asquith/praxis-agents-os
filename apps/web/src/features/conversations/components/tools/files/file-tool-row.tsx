@@ -6,7 +6,6 @@ import {
   FilePlus2Icon,
   FilesIcon,
   ImageIcon,
-  LayersIcon,
   SearchIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -21,6 +20,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { ApprovalDecisionBlock } from "@/features/conversations/components/tool-rows/approval-decision-block"
 import { FileEntityRow } from "@/features/conversations/components/tools/files/file-entity-row"
+import { imageToolDisplay } from "@/features/conversations/components/tools/files/image-tool-display"
 import { ImagePiecesRow } from "@/features/conversations/components/tools/files/image-pieces-row"
 import { MessageAttachmentCard } from "@/features/conversations/components/messages/message-attachment-card"
 import { MediaInputPreview } from "@/features/conversations/components/tools/files/media-input-preview"
@@ -39,7 +39,6 @@ import {
   fileEntityFromRuntimeFile,
   fileEntityFromWriteResult,
   generateImageResult,
-  IMAGE_MAP_TOOL_NAME,
   isImageOutputTool,
   isImagePiecesTool,
   listFilesResult,
@@ -53,9 +52,6 @@ import {
   TRANSCRIBE_VIDEO_TOOL_NAME,
   writeFileResult,
   WRITE_FILE_TOOL_NAME,
-  SPLIT_IMAGE_LAYERS_TOOL_NAME,
-  UPSCALE_IMAGE_TOOL_NAME,
-  VECTOR_IMAGE_TOOL_NAME,
   VIDEO_TO_IMAGE_TOOL_NAME,
 } from "@/features/conversations/native-tools/file-tools"
 import { approvalFallbackFields } from "@/components/tool-ui/approval-fallback-fields"
@@ -130,17 +126,17 @@ export function FileToolRow({
         fields={visibleFields}
         iconToken={ui?.icon ?? "image"}
         label={label}
-        prompt={imageApprovalPrompt(activity.name)}
-        title={ui?.approval_title ?? imageToolHeading(activity.name)}
+        prompt={imageToolDisplay(activity.name).approvalPrompt}
+        title={ui?.approval_title ?? imageToolDisplay(activity.name).heading}
       >
         <div className="flex min-w-0 flex-col gap-3">
           <MediaInputPreview
             args={activity.args}
-            {...(activity.name === EDIT_IMAGE_TOOL_NAME ? {} : { field: "file_id" })}
+            field={activity.name === EDIT_IMAGE_TOOL_NAME ? "file_ids" : "file_id"}
             kind={mediaKind}
           />
           <Badge className="w-fit" variant="secondary">
-            {imageApprovalBadge(activity.name)}
+            {imageToolDisplay(activity.name).approvalBadge}
           </Badge>
         </div>
       </ApprovalDecisionBlock>
@@ -287,7 +283,9 @@ function GenerateImageRow({ activity }: Pick<FileToolRowProps, "activity">) {
         { label: "Dimensions", value: `${String(result.width)} x ${String(result.height)}` },
         { label: "Size", value: formatBytes(result.size_bytes) },
       ]}
-      heading={<ToolHeading icon={ImageIcon}>{imageToolHeading(activity.name)}</ToolHeading>}
+      heading={
+        <ToolHeading icon={ImageIcon}>{imageToolDisplay(activity.name).heading}</ToolHeading>
+      }
       trailing={<ActivityStatusBadge status={activity.status} />}
     >
       <MessageAttachmentCard
@@ -298,6 +296,17 @@ function GenerateImageRow({ activity }: Pick<FileToolRowProps, "activity">) {
           sizeBytes: result.size_bytes,
         }}
       />
+      {result.preview ? (
+        <FileEntityRow
+          file={{
+            category: "image",
+            contentType: "image/png",
+            fileId: result.preview.file_id,
+            name: result.preview.name,
+            processingStatus: "ready",
+          }}
+        />
+      ) : null}
     </ToolResultCard>
   )
 }
@@ -539,110 +548,8 @@ function filePendingState(name: string) {
       waitingLabel: "Waiting to read file…",
     }
   }
-  if (name === UPSCALE_IMAGE_TOOL_NAME) {
-    return {
-      heading: imageToolHeading(name),
-      icon: ImageIcon,
-      runningLabel: "Upscaling image…",
-      waitingLabel: "Waiting to upscale image…",
-    }
-  }
-  if (name === IMAGE_MAP_TOOL_NAME) {
-    return {
-      heading: imageToolHeading(name),
-      icon: ImageIcon,
-      runningLabel: "Creating image map…",
-      waitingLabel: "Waiting to create image map…",
-    }
-  }
-  if (isImagePiecesTool(name)) {
-    const layered = name === SPLIT_IMAGE_LAYERS_TOOL_NAME
-    return {
-      heading: imageToolHeading(name),
-      icon: LayersIcon,
-      runningLabel: layered ? "Splitting image into layers…" : "Cutting out objects…",
-      waitingLabel: layered ? "Waiting to split image…" : "Waiting to cut out objects…",
-    }
-  }
-  if (isImageOutputTool(name)) {
-    return {
-      heading: imageToolHeading(name),
-      icon: ImageIcon,
-      runningLabel: name === EDIT_IMAGE_TOOL_NAME ? "Editing image…" : "Generating image…",
-      waitingLabel:
-        name === EDIT_IMAGE_TOOL_NAME ? "Waiting to edit image…" : "Waiting to generate image…",
-    }
+  if (isImageOutputTool(name) || isImagePiecesTool(name)) {
+    return imageToolDisplay(name)
   }
   return null
-}
-
-function imageApprovalBadge(name: string) {
-  if (name === EDIT_IMAGE_TOOL_NAME) {
-    return "Creates Edited Image"
-  }
-  if (name === UPSCALE_IMAGE_TOOL_NAME) {
-    return "Creates Larger Image"
-  }
-  if (name === IMAGE_MAP_TOOL_NAME) {
-    return "Creates Image Map"
-  }
-  if (name === VECTOR_IMAGE_TOOL_NAME) {
-    return "Creates SVG and PNG Preview"
-  }
-  if (isImagePiecesTool(name)) {
-    return name === SPLIT_IMAGE_LAYERS_TOOL_NAME
-      ? "Creates 3 to 6 Images"
-      : "Creates One Image per Object"
-  }
-  return "Creates New Image"
-}
-
-function imageToolHeading(name: string) {
-  if (name === EDIT_IMAGE_TOOL_NAME) {
-    return "Edit Image"
-  }
-  if (name === UPSCALE_IMAGE_TOOL_NAME) {
-    return "Upscale Image"
-  }
-  if (name === IMAGE_MAP_TOOL_NAME) {
-    return "Create Image Map"
-  }
-  if (name === VECTOR_IMAGE_TOOL_NAME) {
-    return "Generate Vector Image"
-  }
-  if (name === SPLIT_IMAGE_LAYERS_TOOL_NAME) {
-    return "Split Image into Layers"
-  }
-  if (isImagePiecesTool(name)) {
-    return "Cut Out Objects"
-  }
-  if (name === VIDEO_TO_IMAGE_TOOL_NAME) {
-    return "Generate Image from Video"
-  }
-  return "Generate Image"
-}
-
-function imageApprovalPrompt(name: string) {
-  if (name === EDIT_IMAGE_TOOL_NAME) {
-    return "The agent wants to edit a workspace image and save the result to workspace Files. Review the source image and prompt before approving."
-  }
-  if (name === UPSCALE_IMAGE_TOOL_NAME) {
-    return "The agent wants to enlarge a workspace image and save the result to workspace Files. Review the source image and size before approving."
-  }
-  if (name === IMAGE_MAP_TOOL_NAME) {
-    return "The agent wants to make a depth, surface, or object map of a workspace image and save it to workspace Files. Review the source image before approving."
-  }
-  if (name === VECTOR_IMAGE_TOOL_NAME) {
-    return "The agent wants to generate an editable SVG with a PNG preview and save both to workspace Files. Review the prompt before approving."
-  }
-  if (name === SPLIT_IMAGE_LAYERS_TOOL_NAME) {
-    return "The agent wants to split a workspace image into separate layers and save each to workspace Files. Review the source image before approving."
-  }
-  if (isImagePiecesTool(name)) {
-    return "The agent wants to cut objects out of a workspace image and save each to workspace Files. Review the source image and objects before approving."
-  }
-  if (name === VIDEO_TO_IMAGE_TOOL_NAME) {
-    return "The agent wants to create an image from a workspace video and save it to workspace Files. Review the source video and prompt before approving."
-  }
-  return "The agent wants to generate a new image and save it to workspace Files. Review the prompt before approving."
 }

@@ -6,6 +6,7 @@ A raster image is identified from its bytes. An SVG is cleaned first, so what
 is stored holds no scripts or outside references.
 """
 
+import asyncio
 import logging
 import re
 import struct
@@ -83,7 +84,7 @@ async def write_generated_image(
         )
     declared_type = media_type.split(";", 1)[0].strip().lower()
     if declared_type == SVG_CONTENT_TYPE:
-        content, width, height = clean_svg(content)
+        content, width, height = await asyncio.to_thread(clean_svg, content)
         detected_type, extension = SVG_CONTENT_TYPE, ".svg"
     else:
         detected_type, extension, width, height = generated_image_metadata(content)

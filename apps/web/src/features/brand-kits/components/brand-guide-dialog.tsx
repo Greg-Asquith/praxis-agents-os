@@ -1,10 +1,9 @@
 // apps/web/src/features/brand-kits/components/brand-guide-dialog.tsx
 
-import { useRef, useState } from "react"
-import { useMutation, useQuery } from "@tanstack/react-query"
-import { FileTextIcon, UploadIcon } from "lucide-react"
+import { useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { FileTextIcon } from "lucide-react"
 
-import { DebouncedSearchInput } from "@/components/forms/debounced-search-input"
 import { FormAlerts } from "@/components/forms/form-alerts"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,10 +17,10 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useCreateBrandKitFromGuideMutation } from "@/features/brand-kits/api/create-brand-kit-from-guide"
-import { filesQueryOptions } from "@/features/files/api/list-files"
+import { filesQueryKeys, filesQueryOptions } from "@/features/files/api/list-files"
+import { FileChoiceList } from "@/features/files/components/file-choice-list"
 import { getErrorMessage } from "@/lib/api/errors"
 import { uploadWorkspaceFile } from "@/lib/api/workspace-file-upload"
-import { cn } from "@/lib/utils"
 
 const PDF = "application/pdf"
 const POWERPOINT = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -35,10 +34,13 @@ export function BrandGuideDialog({ onOpenChange }: { onOpenChange: (open: boolea
   const [search, setSearch] = useState("")
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const inputRef = useRef<HTMLInputElement | null>(null)
+  const queryClient = useQueryClient()
   const createMutation = useCreateBrandKitFromGuideMutation()
   const upload = useMutation({
     mutationFn: (file: File) => uploadWorkspaceFile(file, setProgress),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: filesQueryKeys.all })
+    },
   })
   const filesQuery = useQuery(
     filesQueryOptions({
@@ -56,9 +58,8 @@ export function BrandGuideDialog({ onOpenChange }: { onOpenChange: (open: boolea
     if (!name.trim()) setName(file.name.replace(/\.[^.]+$/, ""))
   }
 
-  async function uploadGuide(files: FileList | null) {
-    const file = files?.[0]
-    if (!file) return
+  // Upload errors show in the form's alert, so this never rejects.
+  async function uploadGuide(file: File) {
     setError(null)
     try {
       choose(await upload.mutateAsync(file))
@@ -66,7 +67,6 @@ export function BrandGuideDialog({ onOpenChange }: { onOpenChange: (open: boolea
       setError(getErrorMessage(uploadError))
     } finally {
       setProgress(null)
-      if (inputRef.current) inputRef.current.value = ""
     }
   }
 
@@ -112,62 +112,28 @@ export function BrandGuideDialog({ onOpenChange }: { onOpenChange: (open: boolea
 
           <Field>
             <FieldLabel>Brand Guide</FieldLabel>
-            <input
+            <FileChoiceList
               accept={`${PDF},${POWERPOINT},.pdf,.pptx`}
-              aria-label="Choose a Brand Guide"
-              className="sr-only"
-              onChange={(event) => {
-                void uploadGuide(event.currentTarget.files)
-              }}
-              ref={inputRef}
-              type="file"
-            />
-            <Button
               disabled={pending}
-              onClick={() => {
-                inputRef.current?.click()
-              }}
-              type="button"
-              variant="secondary"
-            >
-              <UploadIcon data-icon="inline-start" />
-              {progress !== null
-                ? `Uploading ${String(Math.round(progress * 100))}%`
-                : upload.isPending
-                  ? "Uploading"
-                  : "Upload Guide"}
-            </Button>
-            <DebouncedSearchInput
-              ariaLabel="Search Files"
-              onChange={setSearch}
-              placeholder="Or search Files for a guide"
-              value={search}
+              emptyText="No PDF or PowerPoint Files."
+              files={guides}
+              inputLabel="Choose a Brand Guide"
+              isError={filesQuery.isError}
+              isPending={filesQuery.isPending}
+              isUploading={upload.isPending}
+              listClassName="max-h-48"
+              loadingText="Loading Files…"
+              onChoose={choose}
+              onSearchChange={setSearch}
+              onUpload={uploadGuide}
+              renderIcon={() => <FileTextIcon className="text-muted-foreground size-4 shrink-0" />}
+              search={search}
+              searchLabel="Search Files"
+              searchPlaceholder="Or search Files for a guide"
+              selectedId={guide?.id ?? null}
+              uploadLabel="Upload Guide"
+              uploadProgress={progress}
             />
-            <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
-              {filesQuery.isPending ? (
-                <p className="text-muted-foreground px-1 text-sm">Loading Files…</p>
-              ) : guides.length === 0 ? (
-                <p className="text-muted-foreground px-1 text-sm">No PDF or PowerPoint Files.</p>
-              ) : (
-                guides.map((file) => (
-                  <button
-                    aria-pressed={guide?.id === file.id}
-                    className={cn(
-                      "hover:bg-muted focus-visible:ring-ring flex items-center gap-2 rounded-md p-1.5 text-left text-sm outline-none focus-visible:ring-2",
-                      guide?.id === file.id && "bg-muted font-medium"
-                    )}
-                    key={file.id}
-                    onClick={() => {
-                      choose(file)
-                    }}
-                    type="button"
-                  >
-                    <FileTextIcon className="text-muted-foreground size-4 shrink-0" />
-                    <span className="truncate">{file.name}</span>
-                  </button>
-                ))
-              )}
-            </div>
             <FieldDescription>
               {guide ? `Reading ${guide.name}.` : "A PDF works best, because it keeps the colours."}
             </FieldDescription>

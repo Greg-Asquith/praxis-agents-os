@@ -103,7 +103,7 @@ export function initialBrandKitFormState(kit: BrandKit | null): BrandKitFormStat
   }
 }
 
-export function nextKey(items: readonly { key: number }[]) {
+function nextKey(items: readonly { key: number }[]) {
   return Math.max(-1, ...items.map((item) => item.key)) + 1
 }
 
@@ -125,6 +125,90 @@ export function normaliseHex(value: string): string | null {
 export function editColour(colour: ColourDraft, patch: Partial<ColourDraft>): ColourDraft {
   const next = { ...colour, ...patch }
   return patch.hex !== undefined && patch.hex !== colour.hex ? { ...next, estimated: false } : next
+}
+
+export function addColour(state: BrandKitFormState): BrandKitFormState {
+  const colour: ColourDraft = {
+    key: nextKey(state.colours),
+    name: "",
+    hex: "#000000",
+    role: "accent",
+    estimated: false,
+  }
+  return { ...state, colours: [...state.colours, colour] }
+}
+
+export function patchColour(
+  state: BrandKitFormState,
+  key: number,
+  patch: Partial<ColourDraft>
+): BrandKitFormState {
+  return {
+    ...state,
+    colours: state.colours.map((item) => (item.key === key ? editColour(item, patch) : item)),
+  }
+}
+
+export function removeColour(state: BrandKitFormState, key: number): BrandKitFormState {
+  return { ...state, colours: state.colours.filter((item) => item.key !== key) }
+}
+
+export function addFont(state: BrandKitFormState): BrandKitFormState {
+  const font: FontDraft = {
+    key: nextKey(state.fonts),
+    family: "",
+    role: state.fonts.length === 0 ? "heading" : "body",
+    fallback: "",
+  }
+  return { ...state, fonts: [...state.fonts, font] }
+}
+
+export function patchFont(
+  state: BrandKitFormState,
+  key: number,
+  patch: Partial<FontDraft>
+): BrandKitFormState {
+  return {
+    ...state,
+    fonts: state.fonts.map((item) => (item.key === key ? { ...item, ...patch } : item)),
+  }
+}
+
+export function removeFont(state: BrandKitFormState, key: number): BrandKitFormState {
+  return { ...state, fonts: state.fonts.filter((item) => item.key !== key) }
+}
+
+/** Adds a logo. Without a placement, the first logo is the primary and later ones are marks. */
+export function addLogo(
+  state: BrandKitFormState,
+  file: { id: string; name: string },
+  placement?: Pick<LogoDraft, "variant" | "shape">
+): BrandKitFormState {
+  const logo: LogoDraft = {
+    key: nextKey(state.logos),
+    fileId: file.id,
+    fileName: file.name,
+    revisionId: null,
+    variant: state.logos.length === 0 ? "primary" : "mark",
+    shape: "landscape",
+    ...placement,
+  }
+  return { ...state, logos: [...state.logos, logo] }
+}
+
+export function patchLogo(
+  state: BrandKitFormState,
+  key: number,
+  patch: Partial<LogoDraft>
+): BrandKitFormState {
+  return {
+    ...state,
+    logos: state.logos.map((item) => (item.key === key ? { ...item, ...patch } : item)),
+  }
+}
+
+export function removeLogo(state: BrandKitFormState, key: number): BrandKitFormState {
+  return { ...state, logos: state.logos.filter((item) => item.key !== key) }
 }
 
 /** The logo versions the brand guide shows that the kit has no logo for yet. */

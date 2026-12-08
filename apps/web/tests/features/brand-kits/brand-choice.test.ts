@@ -2,7 +2,7 @@
 
 import { expect, it } from "vitest"
 
-import { automaticBrandLabel } from "@/features/brand-kits/brand-choice"
+import { automaticBrandKit } from "@/features/brand-kits/brand-choice"
 import type { BrandKit, BrandKitListResponse } from "@/features/brand-kits/types"
 
 function kit(id: string, scope: BrandKit["scope"] = "workspace"): BrandKit {
@@ -29,9 +29,9 @@ function kit(id: string, scope: BrandKit["scope"] = "workspace"): BrandKit {
 
 const master = kit("m", "platform")
 
-it("labels Automatic with the kit the server will pick", () => {
-  const label = (options: BrandKitListResponse) => automaticBrandLabel(options)
-  expect(label({ master, kits: [] })).toBe("Automatic · Kit m")
-  expect(label({ master, kits: [kit("a")] })).toBe("Automatic · Kit a")
-  expect(label({ master, kits: [kit("a"), kit("b")] })).toBe("Automatic · No Brand")
+it("picks the kit the server uses when none is named", () => {
+  const pick = (options: BrandKitListResponse) => automaticBrandKit(options)?.id ?? null
+  expect(pick({ master, kits: [] })).toBe("m")
+  expect(pick({ master, kits: [kit("a")] })).toBe("a")
+  expect(pick({ master, kits: [kit("a"), kit("b")] })).toBeNull()
 })

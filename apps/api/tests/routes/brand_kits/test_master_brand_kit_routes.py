@@ -19,6 +19,7 @@ pytestmark = pytest.mark.asyncio
 URL = "/api/v1/brand-kits/"
 MASTER = {
     "name": "Praxis",
+    "status": "draft",
     "colours": [{"name": "Ink", "hex": "#101820", "role": "text"}],
 }
 

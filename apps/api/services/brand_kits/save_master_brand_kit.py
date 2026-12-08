@@ -3,13 +3,19 @@
 """Create or replace the deployment's master kit. Super admins only."""
 
 from fastapi import Request
+from sqlalchemy.exc import IntegrityError
 
 from core.database import maintenance_async_db_session
+from core.exceptions.general import ConflictError
 from models.brand_kit import BrandKit
 from models.user import User
 from services.audit_events import AuditAction, AuditResourceType
 from services.audit_events.workspace_events import record_workspace_audit_event
-from services.brand_kits.schemas import BrandKitCreateRequest, BrandKitRead, BrandKitUpdateRequest
+from services.brand_kits.schemas import (
+    BrandKitRead,
+    BrandKitUpdateRequest,
+    MasterBrandKitRequest,
+)
 from services.brand_kits.utils import (
     apply_brand_kit_update,
     brand_kit_reads,
@@ -19,7 +25,7 @@ from utils.content import ContentScope
 
 
 async def save_master_brand_kit(
-    *, request: Request, actor: User, payload: BrandKitCreateRequest
+    *, request: Request, actor: User, payload: MasterBrandKitRequest
 ) -> BrandKitRead:
     """Platform rows are written only through the maintenance role, after the route's check."""
     async with maintenance_async_db_session() as maintenance_db:
@@ -34,7 +40,14 @@ async def save_master_brand_kit(
                 created_by_user_id=actor.id,
             )
             maintenance_db.add(kit)
-            await maintenance_db.flush([kit])
+            try:
+                await maintenance_db.flush([kit])
+            except IntegrityError as exc:
+                # Two first saves at once: the second finds no row to lock.
+                raise ConflictError(
+                    "Someone else just set up the master kit. Reload and try again.",
+                    conflicting_resource="brand_kit",
+                ) from exc
         # Every field is set, so the whole kit is replaced.
         replacement = BrandKitUpdateRequest.model_validate(payload.model_dump())
         changed_fields = await apply_brand_kit_update(

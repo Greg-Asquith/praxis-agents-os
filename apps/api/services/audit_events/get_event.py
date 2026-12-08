@@ -4,7 +4,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.general import NotFoundError
@@ -45,7 +45,7 @@ async def _readable_run_conversation_id(
 ) -> UUID | None:
     """Return the run's conversation only when the reader could open it."""
     # Imported here because the conversations package imports this one.
-    from services.conversations.utils import shared_conversation_predicate
+    from services.conversations.utils import readable_conversation_predicate
 
     try:
         parsed_run_id = UUID(run_id or "")
@@ -59,6 +59,6 @@ async def _readable_run_conversation_id(
             AgentRun.workspace_id == workspace.id,
             Conversation.workspace_id == workspace.id,
             Conversation.deleted.is_(False),
-            or_(Conversation.user_id == actor.id, shared_conversation_predicate(workspace)),
+            readable_conversation_predicate(actor.id, workspace),
         )
     )

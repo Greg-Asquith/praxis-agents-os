@@ -15,7 +15,7 @@ from models.agent_memories import AgentMemory
 from models.conversation import Conversation
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
-from services.conversations.utils import shared_conversation_predicate
+from services.conversations.utils import readable_conversation_predicate
 from services.memories.domain import MEMORY_SCOPE_USER, MEMORY_SCOPE_WORKSPACE
 from services.workspaces.utils import EDITOR_ROLES, MANAGER_ROLES
 
@@ -46,7 +46,7 @@ def visible_source_conversation(
         Conversation.workspace_id == workspace.id,
         Conversation.deleted.is_(False),
         workspace.status == "active",
-        or_(Conversation.user_id == user_id, shared_conversation_predicate(workspace)),
+        readable_conversation_predicate(user_id, workspace),
     )
 
 

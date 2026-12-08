@@ -18,10 +18,10 @@ export function BrandSwatches({
   if (colours.length === 0) return null
   return (
     <span aria-hidden className={cn("flex shrink-0 items-center -space-x-1", className)}>
-      {colours.slice(0, limit).map((colour) => (
+      {colours.slice(0, limit).map((colour, index) => (
         <span
           className="border-background size-3 rounded-full border"
-          key={`${colour.name}-${colour.hex}`}
+          key={`${colour.hex}-${String(index)}`}
           style={{ backgroundColor: colour.hex }}
         />
       ))}
@@ -30,7 +30,7 @@ export function BrandSwatches({
 }
 
 // Every colour as a square, for the kit list and the editor, where a value may be half typed.
-export function BrandSwatchRow({ colours }: { colours: readonly { hex: string; name: string }[] }) {
+export function BrandSwatchRow({ colours }: { colours: readonly SwatchColour[] }) {
   if (colours.length === 0) return <span>No colours yet</span>
   return (
     <span className="flex items-center gap-1">

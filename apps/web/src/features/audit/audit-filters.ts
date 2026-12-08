@@ -1,7 +1,7 @@
 // apps/web/src/features/audit/audit-filters.ts
 
-import { formatDay, parseDay, type DayRange } from "@/components/ui/date-range-picker"
 import type { ListAuditEventsParams } from "@/features/audit/api/list-audit-events"
+import { formatDay, parseDay, type DayRange } from "@/lib/days"
 
 export type AuditFilterOption = { label: string; value: string }
 
@@ -39,9 +39,9 @@ export function isAuditFilterEmpty(filters: AuditFilters) {
 }
 
 // The days a range covers today, which is where Custom Range starts from.
-export function auditRangeDays(range: AuditDateRange, now = new Date()): DayRange {
+export function auditRangeDays(range: "today" | "7" | "30", now = new Date()): DayRange {
   const first = new Date(now)
-  first.setDate(first.getDate() - (range === "today" ? 0 : range === "7" ? 7 : 30))
+  first.setDate(first.getDate() - (range === "today" ? 0 : Number(range)))
   return { from: formatDay(first), to: formatDay(now) }
 }
 

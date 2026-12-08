@@ -7,9 +7,7 @@ import type { DateRange } from "react-day-picker"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-
-// Calendar days as YYYY-MM-DD, with both days included.
-export type DayRange = { from: string; to: string }
+import { formatDay, parseDay, type DayRange } from "@/lib/days"
 
 // A button naming the chosen days that opens a calendar to pick a new first and last day.
 export function DateRangePicker({
@@ -66,15 +64,4 @@ export function DateRangePicker({
       </PopoverContent>
     </Popover>
   )
-}
-
-export function parseDay(day: string) {
-  const [year = 0, month = 1, date = 1] = day.split("-").map(Number)
-  return new Date(year, month - 1, date)
-}
-
-export function formatDay(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  return `${String(date.getFullYear())}-${month}-${day}`
 }

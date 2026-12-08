@@ -8,8 +8,7 @@ from uuid import UUID
 
 from services.brand_kits.schemas import BrandColour, BrandFont, BrandRules, BrandVoice
 
-# kit: use it. ask: several kits and nobody chose. none: the person chose no brand.
-# unattended: several kits, nobody chose, and nobody is there to ask.
+# ask and unattended: several kits and nobody chose, with or without a person to ask.
 RunBrandMode = Literal["kit", "ask", "none", "unattended"]
 
 
@@ -52,6 +51,3 @@ class RunBrand:
     kit: AgentBrandKit | None = None
     # Every confirmed kit the workspace can use, the master first.
     choices: tuple[BrandKitChoice, ...] = field(default_factory=tuple)
-
-
-NO_RUN_BRAND = RunBrand()

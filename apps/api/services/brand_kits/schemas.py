@@ -31,14 +31,10 @@ MAX_LIST_ITEMS = 30
 MAX_DESCRIPTION_CHARS = 1_000
 
 
-def _upper(value: str) -> str:
-    return value.upper()
-
-
 HexColour = Annotated[
     str,
     StringConstraints(strip_whitespace=True, pattern=r"^#[0-9A-Fa-f]{6}$"),
-    AfterValidator(_upper),
+    AfterValidator(str.upper),
 ]
 KitName = Annotated[
     str,
@@ -115,6 +111,11 @@ class BrandKitContent(_Strict):
 class BrandKitCreateRequest(BrandKitContent):
     name: KitName
     status: BrandKitStatus = "draft"
+
+
+class MasterBrandKitRequest(BrandKitCreateRequest):
+    # Required, so a save that leaves it out can't quietly hide a confirmed master kit.
+    status: BrandKitStatus
 
 
 class BrandKitUpdateRequest(_Strict):
