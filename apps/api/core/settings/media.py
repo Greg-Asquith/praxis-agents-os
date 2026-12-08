@@ -58,7 +58,7 @@ class MediaSettingsMixin:
         description="Speech-to-Text multi-region for Chirp 3 transcription on Vertex deployments.",
     )
     DEFAULT_IMAGE_GENERATION_MODEL: str = Field(
-        default="nano-banana-2.1",
+        default="nano-banana-3",
         description=(
             "Media catalogue ID of the image model used when an agent names none. When this "
             "deployment can't call it, the first available catalogue model is used."

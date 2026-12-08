@@ -166,7 +166,7 @@ async def test_generate_image_approval_shows_default_model_and_runs_the_chosen_o
     assert "A blue fox" in json.dumps(state.message_history, default=str)
     [call_id] = state.pending_tool_call_ids
     display = state.deferred_tool_requests.metadata[call_id]["display_args"]
-    assert display["model"] == "nano-banana-2.1"
+    assert display["model"] == "nano-banana-3"
     assert openai_image_requests == []
 
     resumed = await run_scenario(

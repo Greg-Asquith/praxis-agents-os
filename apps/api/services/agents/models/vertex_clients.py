@@ -31,7 +31,9 @@ _clients: dict[tuple[str, str, int, float], "Client"] = {}
 _anthropic_clients: dict[tuple[str, str, int, float], "AsyncAnthropicVertex"] = {}
 _clients_lock = Lock()
 # Media models that aren't agent choices, served from the global endpoint only.
-_GLOBAL_MEDIA_MODELS = frozenset({"gemini-nano-banana-2.1", "gemini-omni-1.2-flash"})
+_GLOBAL_MEDIA_MODELS = frozenset(
+    {"gemini-nano-banana-2.1", "gemini-nano-banana-3", "gemini-omni-1.2-flash"}
+)
 
 
 def google_vertex_location(model: str | None = None) -> str:

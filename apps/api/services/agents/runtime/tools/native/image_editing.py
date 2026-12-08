@@ -4,7 +4,8 @@
 
 OpenAI receives one source image and the unchanged prompt directly. Google
 preserves ordered multi-image input and can return JPEG when PNG is requested;
-persistence detects the actual bytes.
+persistence detects the actual bytes. A mask limits the edit to its white area
+on models that take one.
 """
 
 from typing import Annotated
@@ -27,9 +28,14 @@ from services.agents.runtime.tools import (
 )
 from services.agents.runtime.tools.media_inputs import load_workspace_media_inputs
 from services.agents.runtime.tools.native.image_generation import (
+    TRANSPARENT_BACKGROUND_FIELD,
+    ImageSize,
+    check_image_options,
     image_model_description,
     image_model_display_args,
     image_model_option_labels,
+    image_size_description,
+    image_size_field,
     resolve_image_model,
     run_native_image_generation,
 )
@@ -112,6 +118,14 @@ class EditImageOutput(BaseModel):
                 options=tuple(_EDIT_MODEL_LABELS),
                 option_labels=_EDIT_MODEL_LABELS,
             ),
+            ToolFieldPresentation(
+                key="mask_file_id",
+                label="Mask",
+                format="entity",
+                entity_kind="file",
+            ),
+            image_size_field("edit_image"),
+            TRANSPARENT_BACKGROUND_FIELD,
         ),
         result_fields=(
             ToolFieldPresentation(
@@ -144,6 +158,28 @@ async def edit_image(
         Annotated[str, Field(json_schema_extra={"enum": list(_EDIT_MODEL_LABELS)})] | None,
         Field(description=image_model_description("edit_image")),
     ] = None,
+    mask_file_id: Annotated[
+        FileReference | None,
+        Field(
+            description=(
+                "Optional black and white PNG mask with the same pixel size as the first "
+                "image. Only the white area changes; the rest is kept exactly. Only models "
+                "that list edits kept inside a mask take one."
+            )
+        ),
+    ] = None,
+    size: Annotated[
+        ImageSize | None, Field(description=image_size_description("edit_image"))
+    ] = None,
+    transparent_background: Annotated[
+        bool,
+        Field(
+            description=(
+                "Make the result's background transparent, such as removing the background "
+                "from a product photo. Only models that list transparent backgrounds can."
+            )
+        ),
+    ] = False,
 ) -> EditImageOutput:
     """Edit one governed workspace image and persist the result."""
     normalized_prompt = prompt.strip()
@@ -157,17 +193,28 @@ async def edit_image(
             f"{choice.model.label} edits at most {max_inputs} source image"
             f"{'' if max_inputs == 1 else 's'} at a time. Pass fewer or choose another model."
         )
+    check_image_options(choice, size=size, transparent_background=transparent_background)
+    if mask_file_id is not None and not choice.model.limits.mask_edits:
+        raise ModelRetry(
+            f"{choice.model.label} can't keep an edit inside a mask. "
+            "Omit mask_file_id or choose another model."
+        )
     if choice.spec.provider == PROVIDER_OPENAI:
         normalized_prompt = prompt
-    input_media = await load_workspace_media_inputs(
+    # The mask loads with the sources, so one size limit covers them all.
+    loaded = await load_workspace_media_inputs(
         ctx,
-        file_ids,
+        [*file_ids, *([mask_file_id] if mask_file_id is not None else [])],
         category=FileCategory.IMAGE,
         allowed_media_types=IMAGE_MEDIA_TYPES,
         tool_name="edit_image",
         kind_label="image",
         max_total_bytes=settings.NATIVE_IMAGE_EDITING_MAX_INPUT_BYTES,
     )
+    input_media = loaded[: len(file_ids)]
+    mask = loaded[-1].content if mask_file_id is not None else None
+    if mask is not None and mask.media_type != "image/png":
+        raise ModelRetry("The mask must be a PNG image.")
     await ctx.deps.db.commit()
     image = await run_native_image_generation(
         deps=ctx.deps,
@@ -179,6 +226,9 @@ async def edit_image(
         output_format="png",
         usage_details=choice.usage_details,
         route=choice.route,
+        size=size,
+        transparent=transparent_background,
+        mask=mask,
     )
     try:
         stored = await write_generated_image(

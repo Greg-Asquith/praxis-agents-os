@@ -7,6 +7,7 @@ import {
   fileEntityFromRuntimeFile,
   fileEntityFromWriteResult,
   generateImageResult,
+  imagePiecesResult,
   listFilesResult,
   readFileContentResult,
 } from "@/features/conversations/native-tools/file-tools"
@@ -111,6 +112,31 @@ const fileTextSlice = {
   total_bytes: 12,
   truncated: false,
 }
+
+describe("image pieces", () => {
+  const layer = {
+    file_id: "layer-1",
+    label: "Background",
+    media_type: "image/png",
+    name: "poster-background.png",
+    size_bytes: 2048,
+  }
+
+  it("keeps the layers in the order the tool saved them", () => {
+    const result = imagePiecesResult({
+      images: [layer, { ...layer, file_id: "layer-2", label: "Layer 1" }],
+      input_name: "poster.png",
+    })
+
+    expect(result?.images.map((image) => image.label)).toEqual(["Background", "Layer 1"])
+  })
+
+  it("rejects a result with a malformed layer instead of showing a partial stack", () => {
+    expect(
+      imagePiecesResult({ images: [layer, { label: "Layer 1" }], input_name: "poster.png" })
+    ).toBeNull()
+  })
+})
 
 describe("file content decoding", () => {
   it.each([

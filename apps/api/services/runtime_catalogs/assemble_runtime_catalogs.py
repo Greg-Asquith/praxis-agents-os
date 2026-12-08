@@ -151,6 +151,8 @@ def _assemble_runtime_catalogs() -> None:
         classifier,
         image_editing,
         image_generation,
+        image_layers,
+        image_upscaling,
         video_to_image,
         web_search,
     )
@@ -193,6 +195,8 @@ def _assemble_runtime_catalogs() -> None:
         generate_video,
         image_editing,
         image_generation,
+        image_layers,
+        image_upscaling,
         inspect_page,
         kb,
         list_files,

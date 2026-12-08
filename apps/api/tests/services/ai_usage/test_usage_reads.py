@@ -455,6 +455,44 @@ async def test_summary_prices_direct_2_5_images_by_token_modality(
 
 
 @pytest.mark.asyncio
+async def test_summary_prices_nano_banana_3_images_and_thinking_at_their_own_rates(
+    db_session: AsyncSession,
+) -> None:
+    workspace = build_workspace(slug=f"image-nb3-cost-{uuid4().hex}")
+    db_session.add(workspace)
+    await db_session.flush()
+    db_session.add(
+        _event(
+            workspace.id,
+            datetime(2026, 12, 8, 12, tzinfo=UTC),
+            purpose="image_generation",
+            provider="google",
+            model="gemini-nano-banana-3",
+            input_tokens=1000,
+            output_tokens=1980,
+            details={
+                "action": "generate",
+                "image_model": "gemini-nano-banana-3",
+                "image_size": "2k",
+                "output_text_tokens": 300,
+            },
+        )
+    )
+    await db_session.flush()
+
+    summary = await get_usage_summary(
+        db_session,
+        workspace_id=workspace.id,
+        from_=datetime(2026, 12, 8, tzinfo=UTC),
+        to=datetime(2026, 12, 9, tzinfo=UTC),
+    )
+
+    # 1,000 input at $1.50, a 2K image's 1,680 tokens at $30, and 300 thinking at $7.50.
+    assert summary.totals.estimated_cost_usd == Decimal("0.05415")
+    assert summary.pricing_coverage.priced_image_generations == 1
+
+
+@pytest.mark.asyncio
 async def test_summary_prices_provider_billed_images_by_the_reported_charge(
     db_session: AsyncSession,
 ) -> None:

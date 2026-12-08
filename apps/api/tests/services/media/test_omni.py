@@ -104,7 +104,7 @@ async def test_a_sweep_read_waits_on_a_running_call_and_returns_a_finished_clip(
     async def client(_model):
         yield SimpleNamespace(interactions=SimpleNamespace(get=get))
 
-    monkeypatch.setattr(omni, "_client", client)
+    monkeypatch.setattr(omni, "interactions_client", client)
     backend = omni.OmniBackend()
 
     assert await backend.fetch("gemini-omni-1.2-flash", "interaction-1", max_bytes=1024) is None
@@ -123,7 +123,7 @@ async def test_start_sends_one_background_stored_generation(monkeypatch) -> None
     async def client(_model):
         yield SimpleNamespace(interactions=SimpleNamespace(create=create))
 
-    monkeypatch.setattr(omni, "_client", client)
+    monkeypatch.setattr(omni, "interactions_client", client)
     request = VideoGenerationRequest(
         provider_model="gemini-omni-1.2-flash",
         prompt="A paper boat on a pond at dusk.",
@@ -152,7 +152,7 @@ async def test_references_go_before_the_prompt_with_no_task(monkeypatch) -> None
         sent.append(kwargs)
         return SimpleNamespace(id="interaction-1")
 
-    monkeypatch.setattr(omni, "_client", _fake_client(create))
+    monkeypatch.setattr(omni, "interactions_client", _fake_client(create))
     request = VideoGenerationRequest(
         provider_model="gemini-omni-1.2-flash",
         prompt="The cup from the first image on the table from the second.",
@@ -194,7 +194,7 @@ async def test_an_edit_chains_without_a_task_or_uploads_with_one(monkeypatch) ->
         sent.append(kwargs)
         return SimpleNamespace(id=f"interaction-{len(sent)}")
 
-    monkeypatch.setattr(omni, "_client", _fake_client(create))
+    monkeypatch.setattr(omni, "interactions_client", _fake_client(create))
     backend = omni.OmniBackend()
 
     await backend.start_edit(
@@ -233,7 +233,7 @@ async def test_a_chain_google_no_longer_holds_is_reported_as_expired(monkeypatch
         request = httpx.Request("POST", "https://aiplatform.googleapis.com/v1beta1/interactions")
         raise APIStatusError(message, response=httpx.Response(status, request=request), body=None)
 
-    monkeypatch.setattr(omni, "_client", _fake_client(create))
+    monkeypatch.setattr(omni, "interactions_client", _fake_client(create))
 
     for _ in range(2):
         with pytest.raises(ChainExpiredError):

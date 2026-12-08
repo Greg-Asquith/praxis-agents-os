@@ -109,7 +109,7 @@ class OmniBackend:
         timeout_seconds: float,
         max_bytes: int,
     ) -> GeneratedVideo:
-        async with _client(provider_model) as client:
+        async with interactions_client(provider_model) as client:
             try:
                 async with asyncio.timeout(timeout_seconds):
                     interaction = await _poll(client, external_id)
@@ -128,7 +128,7 @@ class OmniBackend:
     ) -> GeneratedVideo | None:
         from google.genai._interactions import APIError
 
-        async with _client(provider_model) as client:
+        async with interactions_client(provider_model) as client:
             try:
                 interaction = await client.interactions.get(id=external_id)
             except APIError:
@@ -158,7 +158,7 @@ async def _create(provider_model: str, **body: Any) -> str:
     """Sends one paid background request, stored so a later edit can chain from it."""
     from google.genai._interactions import APIError, APIStatusError
 
-    async with _client(provider_model) as client:
+    async with interactions_client(provider_model) as client:
         try:
             interaction = await client.interactions.create(
                 model=provider_model, store=True, background=True, **body
@@ -175,12 +175,14 @@ async def _create(provider_model: str, **body: Any) -> str:
 
 
 @asynccontextmanager
-async def _client(provider_model: str) -> AsyncIterator["AsyncClient"]:
+async def interactions_client(
+    provider_model: str, *, timeout_ms: int = _REQUEST_TIMEOUT_MS
+) -> AsyncIterator["AsyncClient"]:
     from google.genai import Client
     from google.genai.types import HttpOptions, HttpRetryOptions
 
     # No retries: a retried create is a second paid clip. Polling handles its own failures.
-    options = HttpOptions(timeout=_REQUEST_TIMEOUT_MS, retry_options=HttpRetryOptions(attempts=0))
+    options = HttpOptions(timeout=timeout_ms, retry_options=HttpRetryOptions(attempts=0))
     if settings.GOOGLE_VERTEX_AI:
         client = Client(
             vertexai=True,

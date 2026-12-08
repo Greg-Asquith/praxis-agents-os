@@ -5,6 +5,32 @@
 # is priced in services/ai_usage/pricing.py. Order sets the fallback default.
 
 [[models]]
+id = "nano-banana-3"
+label = "Nano Banana 3"
+tasks = ["text_to_image", "edit_image", "upscale_image", "split_image_layers", "cut_out_objects"]
+lab = "Google"
+# Vertex serves this model from the global endpoint only.
+processing = "global"
+strengths = "cheap, fast, and good at photoreal scenes, with transparent backgrounds, output up to 8K, edits kept inside a mask, and editing from up to 14 reference images"
+indemnified = true
+
+[models.limits]
+aspect_ratios = ["21:9", "16:9", "4:3", "3:2", "1:1", "9:16", "3:4", "2:3", "5:4", "4:5", "4:1", "1:4", "8:1", "1:8"]
+max_input_images = 14
+image_sizes = ["1K", "2K", "4K", "8K"]
+transparent_background = true
+mask_edits = true
+
+[[models.routes]]
+route = "google"
+model = "gemini-nano-banana-3"
+interactions = true
+# Standard tier: 1,120 output tokens at 1K, 1,680 at 2K, 3,780 at 4K, and 11,340 at 8K, at
+# $30 per million (checked 2026-12-08). https://ai.google.dev/gemini-api/docs/pricing
+usd_per_image = "0.0336"
+usd_per_image_by_size = { "1K" = "0.0336", "2K" = "0.0504", "4K" = "0.1134", "8K" = "0.3402" }
+
+[[models]]
 id = "nano-banana-2.1"
 label = "Nano Banana 2.1"
 tasks = ["text_to_image", "edit_image"]

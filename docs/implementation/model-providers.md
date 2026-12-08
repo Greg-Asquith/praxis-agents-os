@@ -478,8 +478,8 @@ process-owned Google client per project, location, and retry policy.
 `GOOGLE_VERTEX_LOCATION=auto` uses catalogue defaults: every catalogued Gemini chat
 model uses `eu`, and embeddings retain `global`. Explicit locations must appear in the Gemini model's supported
 locations. Clients use the SDK's multi-region hostname for `eu` and `us`.
-The image-only `gemini-nano-banana-2.1` model uses `global` for `auto`
-and accepts explicit `global`. Its location validation lives
+The image-only `gemini-nano-banana-3` and `gemini-nano-banana-2.1` models use
+`global` for `auto` and accept explicit `global`. Their location validation lives
 in the Vertex client module without adding it to ordinary agent choices.
 Image availability and execution both reject unsupported locations before
 client construction. A direct Google API key does not override Vertex routing.

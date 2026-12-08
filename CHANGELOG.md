@@ -729,6 +729,15 @@ minor release. Patch releases contain backward-compatible fixes only.
   offer it, enable it in Model Garden and add `meta:muse-ember-1.1` to
   `VERTEX_PARTNER_MODELS`. A run against a real Google Cloud project is
   pending.
+- Nano Banana 3 as the default image model, at the same price as Nano Banana
+  2.1 for a 1K image. Agents can now choose a size up to 8K, make a
+  transparent background, and keep an edit inside a mask. Three new tools
+  enlarge an image (`upscale_image`), split one into layers
+  (`split_image_layers`), and cut named objects out of one
+  (`cut_out_objects`). Layers show as a stacked preview where you can show or
+  hide each one. `DEFAULT_IMAGE_GENERATION_MODEL` now defaults to
+  `nano-banana-3`; set it to `nano-banana-2.1` to keep the previous model. A
+  call against a real Google project and layered SVG output are pending.
 
 ### Changed
 

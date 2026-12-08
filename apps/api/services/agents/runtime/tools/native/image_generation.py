@@ -3,8 +3,9 @@
 """Governed image generation with the media catalogue's image models.
 
 The catalogue names each model and the route serving it. OpenAI receives the
-supplied prompt directly through its Images API. Google retains its Pydantic AI
-image capability and normalised BinaryImage output.
+supplied prompt directly through its Images API. Google routes marked
+``interactions`` use its Interactions API, which carries the size, background,
+and mask settings; other Google calls keep the Pydantic AI image capability.
 """
 
 from collections.abc import Mapping, Sequence
@@ -58,7 +59,12 @@ from services.media.catalogue import (
 )
 from utils.validation import normalize_optional_text
 
-ImageTask = Literal["text_to_image", "edit_image"]
+ImageTask = Literal[
+    "text_to_image", "edit_image", "upscale_image", "split_image_layers", "cut_out_objects"
+]
+ImageSize = Literal["1K", "2K", "4K", "8K"]
+# An estimate: an 8K image can pass 40 MB, so it's refused before the paid call on a lower limit.
+_MIN_FILE_LIMIT_FOR_8K = 48 * 1024 * 1024
 
 DEFAULT_GOOGLE_IMAGE_QUALITY = "standard"
 DEFAULT_GOOGLE_IMAGE_SIZE = "1k"
@@ -163,6 +169,72 @@ def resolve_image_model(model: str | None, task: ImageTask) -> ImageModelChoice:
     )
 
 
+def check_image_options(
+    choice: ImageModelChoice, *, size: str | None, transparent_background: bool
+) -> None:
+    """Refuse an output size or background the chosen model can't produce."""
+    limits = choice.model.limits
+    if size is not None and size not in limits.image_sizes:
+        offered = ", ".join(limits.image_sizes)
+        raise ModelRetry(
+            f"{choice.model.label} supports sizes {offered}. Choose one of those or omit size."
+            if offered
+            else f"{choice.model.label} has one output size. Omit size or choose another model."
+        )
+    if size == "8K" and settings.MAX_FILE_SIZE_IMAGE < _MIN_FILE_LIMIT_FOR_8K:
+        raise ModelRetry(
+            "This deployment's image file limit is too low to save an 8K image. Choose 4K."
+        )
+    if transparent_background and not limits.transparent_background:
+        raise ModelRetry(
+            f"{choice.model.label} can't make a transparent background. "
+            "Omit transparent_background or choose another model."
+        )
+
+
+def image_size_description(task: MediaTask) -> str:
+    """Describe the `size` argument with each available model's sizes and prices."""
+    offers = "; ".join(
+        f"{model.id} "
+        + ", ".join(
+            f"{size} (about ${route.price_per_image(task, size):.2f})"
+            for size in model.limits.image_sizes
+        )
+        for model in available_media_models(task)
+        if model.limits.image_sizes and (route := available_route(model, task))
+    )
+    return (
+        "Optional output size, where the chosen model offers one. Omit for its smallest, "
+        f"which suits screens; choose a larger one for print or close crops. {offers or 'None'}."
+    )
+
+
+def image_size_field(task: MediaTask) -> ToolFieldPresentation:
+    """Build the approval card's size choice, limited to the chosen model's sizes."""
+    models = tuple(
+        model
+        for model in media_catalogue().models
+        if task in model.tasks and model.limits.image_sizes
+    )
+    return ToolFieldPresentation(
+        key="size",
+        label="Size",
+        editable=True,
+        options=tuple(dict.fromkeys(size for model in models for size in model.limits.image_sizes)),
+        options_by_field="model",
+        options_by_value={model.id: model.limits.image_sizes for model in models},
+        secondary=True,
+    )
+
+
+TRANSPARENT_BACKGROUND_FIELD = ToolFieldPresentation(
+    key="transparent_background",
+    label="Transparent Background",
+    format="boolean",
+    editable=True,
+    secondary=True,
+)
+
 _GENERATE_MODEL_LABELS = image_model_option_labels("text_to_image")
 _ASPECT_RATIOS_BY_MODEL = "; ".join(
     f"{model.id} {', '.join(model.limits.aspect_ratios)}"
@@ -250,6 +322,8 @@ class GenerateImageOutput(BaseModel):
                 options_by_value={model.id: model.limits.aspect_ratios for model in _IMAGE_MODELS},
                 secondary=True,
             ),
+            image_size_field("text_to_image"),
+            TRANSPARENT_BACKGROUND_FIELD,
         ),
         result_fields=(
             ToolFieldPresentation(
@@ -284,6 +358,18 @@ async def generate_image(
         | None,
         Field(description=image_model_description("text_to_image")),
     ] = None,
+    size: Annotated[
+        ImageSize | None, Field(description=image_size_description("text_to_image"))
+    ] = None,
+    transparent_background: Annotated[
+        bool,
+        Field(
+            description=(
+                "Make the background transparent, for a logo, sticker, or product cut-out. "
+                "Only models that list transparent backgrounds can."
+            )
+        ),
+    ] = False,
 ) -> GenerateImageOutput:
     """Generate one image and persist it as a workspace File."""
     normalized_prompt = prompt.strip()
@@ -297,6 +383,7 @@ async def generate_image(
             f"{choice.model.label} supports aspect ratios {', '.join(ratios)}. "
             "Choose one of those, omit aspect_ratio, or choose another model."
         )
+    check_image_options(choice, size=size, transparent_background=transparent_background)
     if choice.spec.provider == PROVIDER_OPENAI:
         normalized_prompt = prompt
     image = await run_native_image_generation(
@@ -306,6 +393,8 @@ async def generate_image(
         model_spec=choice.spec,
         usage_details=choice.usage_details,
         route=choice.route,
+        size=size,
+        transparent=transparent_background,
     )
     try:
         stored = await write_generated_image(
@@ -353,6 +442,9 @@ async def run_native_image_generation(
     output_format: Literal["png", "webp", "jpeg"] | None = None,
     usage_details: Mapping[str, str] | None = None,
     route: MediaModelRoute | None = None,
+    size: str | None = None,
+    transparent: bool = False,
+    mask: BinaryContent | None = None,
 ) -> BinaryImage:
     """Generate one image through the selected provider."""
     if action == "edit" and not input_media:
@@ -398,6 +490,26 @@ async def run_native_image_generation(
             "Google Vertex image editing accepts at most 7 MB per source image. "
             "Resize the source image and try again."
         )
+    if route is not None and route.interactions:
+        from services.agents.runtime.tools.native.google_images import run_google_image
+
+        images = await run_google_image(
+            deps=deps,
+            prompt=prompt,
+            model=model_spec.model,
+            action="edit" if action == "edit" else "generate",
+            aspect_ratio=aspect_ratio,
+            size=size,
+            transparent=transparent,
+            input_media=[media for media in input_media if isinstance(media, BinaryContent)],
+            mask=mask,
+            usage_details=usage_details or {},
+        )
+        if len(images) > 1:
+            raise ModelRetry(
+                "The image provider returned multiple images, so none were saved. Try again."
+            )
+        return images[0]
     capability = ImageGeneration(
         native=True,
         local=False,

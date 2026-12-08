@@ -11,11 +11,66 @@ const IMAGE_TOOL_NAME = "generate_image"
 export const EDIT_IMAGE_TOOL_NAME = "edit_image"
 export const VIDEO_TO_IMAGE_TOOL_NAME = "generate_image_from_video"
 export const TRANSCRIBE_VIDEO_TOOL_NAME = "transcribe_video"
+export const UPSCALE_IMAGE_TOOL_NAME = "upscale_image"
+export const SPLIT_IMAGE_LAYERS_TOOL_NAME = "split_image_layers"
+const CUT_OUT_OBJECTS_TOOL_NAME = "cut_out_objects"
 
 export function isImageOutputTool(name: string) {
   return (
-    name === IMAGE_TOOL_NAME || name === EDIT_IMAGE_TOOL_NAME || name === VIDEO_TO_IMAGE_TOOL_NAME
+    name === IMAGE_TOOL_NAME ||
+    name === EDIT_IMAGE_TOOL_NAME ||
+    name === VIDEO_TO_IMAGE_TOOL_NAME ||
+    name === UPSCALE_IMAGE_TOOL_NAME
   )
+}
+
+// Tools that save several images made from one, such as layers or cut-outs.
+export function isImagePiecesTool(name: string) {
+  return name === SPLIT_IMAGE_LAYERS_TOOL_NAME || name === CUT_OUT_OBJECTS_TOOL_NAME
+}
+
+export type ImagePiece = {
+  file_id: string
+  label: string
+  media_type: string
+  name: string
+  size_bytes: number
+}
+
+export type ImagePiecesToolResult = {
+  images: ImagePiece[]
+  input_name: string
+}
+
+export function imagePiecesResult(value: unknown): ImagePiecesToolResult | null {
+  if (!isRecord(value) || typeof value["input_name"] !== "string") {
+    return null
+  }
+  const images = value["images"]
+  if (!Array.isArray(images) || images.length === 0) {
+    return null
+  }
+  const pieces = images.flatMap((image): ImagePiece[] =>
+    isRecord(image) &&
+    typeof image["file_id"] === "string" &&
+    typeof image["label"] === "string" &&
+    typeof image["media_type"] === "string" &&
+    typeof image["name"] === "string" &&
+    typeof image["size_bytes"] === "number"
+      ? [
+          {
+            file_id: image["file_id"],
+            label: image["label"],
+            media_type: image["media_type"],
+            name: image["name"],
+            size_bytes: image["size_bytes"],
+          },
+        ]
+      : []
+  )
+  return pieces.length === images.length
+    ? { images: pieces, input_name: value["input_name"] }
+    : null
 }
 
 export type WriteFileToolResult = {

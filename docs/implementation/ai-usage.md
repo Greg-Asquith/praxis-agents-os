@@ -131,6 +131,12 @@ The following contracts apply in this area:
   3.1 Flash Image, and Nano Banana 2.1 output estimates are added to mainline
   helper-model token cost. Unavailable image-model input remains disclosed
   rather than guessed.
+- Nano Banana 3 calls record the input, output, and thinking tokens Google
+  reports. From 8 December 2026 they're priced at $1.50 per million input
+  tokens, $30 per million image output tokens, and $7.50 per million text and
+  thinking tokens, following Google's
+  [standard pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-nano-banana-3).
+  A call that returns several images, such as layers, is one usage row.
 - Nano Banana 2.1 uses an effective-dated 1K image-output estimate of $0.0336
   from 6 October 2026, following Google's
   [standard pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-nano-banana-2.1).

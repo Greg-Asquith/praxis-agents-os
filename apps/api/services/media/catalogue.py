@@ -24,6 +24,9 @@ MediaTask = Literal[
     "text_to_image",
     "edit_image",
     "vector_image",
+    "upscale_image",
+    "split_image_layers",
+    "cut_out_objects",
     "text_to_video",
     "image_to_video",
     "reference_to_video",
@@ -32,7 +35,16 @@ MediaTask = Literal[
 ]
 MediaRoute = Literal["google", "openai", "runway", "replicate"]
 
-IMAGE_TASKS: frozenset[MediaTask] = frozenset({"text_to_image", "edit_image", "vector_image"})
+IMAGE_TASKS: frozenset[MediaTask] = frozenset(
+    {
+        "text_to_image",
+        "edit_image",
+        "vector_image",
+        "upscale_image",
+        "split_image_layers",
+        "cut_out_objects",
+    }
+)
 _DEFAULT_SETTINGS = {
     "text_to_image": "DEFAULT_IMAGE_GENERATION_MODEL",
     "text_to_video": "DEFAULT_VIDEO_GENERATION_MODEL",
@@ -58,6 +70,11 @@ class MediaLimits(_Record):
     # Below the tools' own prompt limit, for models that take shorter prompts.
     max_prompt_chars: int | None = Field(default=None, ge=1)
     max_input_images: int | None = Field(default=None, ge=1)
+    # Output sizes an image model offers, smallest first; the first is its default.
+    image_sizes: tuple[str, ...] = ()
+    transparent_background: bool = False
+    # Edits bounded by a black and white mask image.
+    mask_edits: bool = False
     durations_seconds: tuple[int, ...] = ()
     resolutions: tuple[str, ...] = ()
     # Uploaded clips an edit takes, by length and frame rate.
@@ -80,6 +97,10 @@ class MediaModelRoute(_Record):
     # Provider model IDs that differ by task, such as OpenAI's separate edit model.
     task_models: dict[MediaTask, str] = Field(default_factory=dict)
     usd_per_image: Decimal | None = Field(default=None, gt=0)
+    # Image models priced by output size; usd_per_image is the default size's.
+    usd_per_image_by_size: dict[str, Decimal] = Field(default_factory=dict)
+    # Google's Interactions API, which carries the size, background, and task settings.
+    interactions: bool = False
     usd_per_second: Decimal | None = Field(default=None, gt=0)
     # Video models priced by output resolution; usd_per_second is the default resolution's.
     usd_per_second_by_resolution: dict[str, Decimal] = Field(default_factory=dict)
@@ -105,6 +126,10 @@ class MediaModelRoute(_Record):
         if price is None:
             raise ValueError(f"The {self.route} route has no price for {task}.")
         return price
+
+    def price_per_image(self, task: MediaTask, size: str | None) -> Decimal:
+        """Return the per-image price at one output size."""
+        return self.usd_per_image_by_size.get(size or "") or self.price(task)
 
     def price_per_second(self, resolution: str) -> Decimal:
         """Return the per-second price at one output resolution."""
@@ -160,6 +185,9 @@ class MediaModel(_Record):
                 raise ValueError(f"{self.id} names a model for tasks it lacks: {sorted(unknown)}.")
             by_resolution = route.usd_per_second_by_resolution
             if by_resolution and (unpriced := set(self.limits.resolutions) - set(by_resolution)):
+                raise ValueError(f"{self.id} has no price at {sorted(unpriced)}.")
+            by_size = route.usd_per_image_by_size
+            if by_size and (unpriced := set(self.limits.image_sizes) - set(by_size)):
                 raise ValueError(f"{self.id} has no price at {sorted(unpriced)}.")
             if route.route == "runway" and not self._runway_sizes_complete(route):
                 raise ValueError(f"{self.id} needs a Runway ratio for each of its aspect ratios.")

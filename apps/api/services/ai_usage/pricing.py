@@ -68,6 +68,8 @@ class ImageTokenPrice:
     text_input_usd_per_mtok: Decimal
     image_input_usd_per_mtok: Decimal
     image_output_usd_per_mtok: Decimal
+    # Zero where the provider's text output isn't billed.
+    text_output_usd_per_mtok: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True)
@@ -376,14 +378,27 @@ IMAGE_OUTPUT_PRICES: tuple[ImageOutputPrice, ...] = (
 
 # The direct Images API bills text and image tokens separately and reports no cache hits.
 # https://developers.openai.com/api/docs/pricing#image-generation
-IMAGE_TOKEN_PRICES: tuple[ImageTokenPrice, ...] = tuple(
-    ImageTokenPrice("openai", model, released, Decimal(5), Decimal(8), Decimal(30))
-    for model, released in (
-        ("gpt-image-2.5-flare", date(2026, 9, 8)),
-        ("gpt-image-2.5-sunburst", date(2026, 9, 8)),
-        ("gpt-image-2.6-flare", date(2026, 11, 4)),
-        ("gpt-image-2.6-sunburst", date(2026, 11, 4)),
-    )
+IMAGE_TOKEN_PRICES: tuple[ImageTokenPrice, ...] = (
+    *(
+        ImageTokenPrice("openai", model, released, Decimal(5), Decimal(8), Decimal(30))
+        for model, released in (
+            ("gpt-image-2.5-flare", date(2026, 9, 8)),
+            ("gpt-image-2.5-sunburst", date(2026, 9, 8)),
+            ("gpt-image-2.6-flare", date(2026, 11, 4)),
+            ("gpt-image-2.6-sunburst", date(2026, 11, 4)),
+        )
+    ),
+    # Standard tier, checked 2026-12-08: input, image output, then text and thinking output.
+    # https://ai.google.dev/gemini-api/docs/pricing#gemini-nano-banana-3
+    ImageTokenPrice(
+        "google",
+        "gemini-nano-banana-3",
+        date(2026, 12, 8),
+        Decimal("1.5"),
+        Decimal("1.5"),
+        Decimal(30),
+        Decimal("7.5"),
+    ),
 )
 
 
@@ -512,6 +527,7 @@ def find_image_token_price(
         text_input_usd_per_mtok=price.text_input_usd_per_mtok * factor,
         image_input_usd_per_mtok=price.image_input_usd_per_mtok * factor,
         image_output_usd_per_mtok=price.image_output_usd_per_mtok * factor,
+        text_output_usd_per_mtok=price.text_output_usd_per_mtok * factor,
     )
 
 

@@ -112,7 +112,7 @@ async def _persist_source(
 @pytest.mark.parametrize(
     ("tool_name", "image_model"),
     [
-        ("edit_image", "gemini-nano-banana-2.1"),
+        ("edit_image", "gemini-nano-banana-3"),
         ("generate_image_from_video", "gemini-nano-banana-2.1"),
     ],
 )

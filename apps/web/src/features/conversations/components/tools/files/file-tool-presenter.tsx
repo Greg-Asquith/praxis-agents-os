@@ -3,7 +3,9 @@
 import { FileToolRow } from "@/features/conversations/components/tools/files/file-tool-row"
 import {
   generateImageResult,
+  imagePiecesResult,
   isImageOutputTool,
+  isImagePiecesTool,
   listFilesResult,
   LIST_FILES_TOOL_NAME,
   readFileContentResult,
@@ -42,6 +44,7 @@ function fileToolRowMatches(activity: ToolActivity) {
   if (
     (activity.name === LIST_FILES_TOOL_NAME ||
       isImageOutputTool(activity.name) ||
+      isImagePiecesTool(activity.name) ||
       activity.name === WRITE_FILE_TOOL_NAME ||
       activity.name === READ_FILE_TOOL_NAME) &&
     activity.status !== "completed"
@@ -53,6 +56,9 @@ function fileToolRowMatches(activity: ToolActivity) {
   }
   if (isImageOutputTool(activity.name)) {
     return generateImageResult(activity.result) !== null
+  }
+  if (isImagePiecesTool(activity.name)) {
+    return imagePiecesResult(activity.result) !== null
   }
   if (activity.name === WRITE_FILE_TOOL_NAME) {
     return writeFileResult(activity.result) !== null

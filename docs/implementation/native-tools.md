@@ -108,6 +108,7 @@ that can't do its task fails startup.
 
 | ID | Route and provider model | Estimate | Processed |
 | --- | --- | --- | --- |
+| `nano-banana-3` | `google`: `gemini-nano-banana-3` | $0.034 per 1K image, $0.05 at 2K, $0.11 at 4K, $0.34 at 8K (billed by token) | Globally |
 | `nano-banana-2.1` | `google`: `gemini-nano-banana-2.1`; `runway`: `nano_banana_2.1` | $0.034 per 1K image on Google, $0.04 on Runway | Globally |
 | `gpt-image-2.6` | `openai`: `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` for edits | About $0.043 per 1024 × 1024 output at medium quality | Globally |
 | `gpt-image-2.5` | `openai`: `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst` for edits | About $0.013 per 1024 × 1024 output at medium quality | Globally |
@@ -132,14 +133,14 @@ catalogue, doesn't list the task, or has no configured route is refused before
 any provider call.
 
 When `model` is omitted, the tool uses `DEFAULT_IMAGE_GENERATION_MODEL`
-(`nano-banana-2.1` by default) if it's available, otherwise the first available
+(`nano-banana-3` by default) if it's available, otherwise the first available
 model in catalogue order. `generate_video` and `edit_video` do the same with
 `DEFAULT_VIDEO_GENERATION_MODEL` (`omni-1.2-flash`, which also edits); see
 [video tools](video-tools.md#generation). Routing between models is pending.
 
 The approval card shows **Image Model** with the model that will run, filled
 in by the tool's approval display arguments when the agent named none. Each
-choice reads, for example, "Nano Banana 2.1 · About $0.03 per image ·
+choice reads, for example, "Nano Banana 3 · About $0.03 per image ·
 Processed globally", and changing it changes the cost shown. Generation's
 **Aspect Ratio** choices follow the selected model. Usage rows keep the
 route's provider and model and add `media_model` and `lab` to their details.
@@ -149,7 +150,8 @@ the call's estimated cost (see [video tools](video-tools.md#generation)), and
 a test keeps a 10 second 720p Omni estimate within half a cent of the billed
 token price. Usage reads price the calls
 themselves in `services/ai_usage/pricing.py`: GPT Image by its text and
-image tokens, Nano Banana per image, and Runway by the charge it reports for
+image tokens, Nano Banana 3 by its input, image, and thinking tokens, Nano
+Banana 2.1 per image, and Runway by the charge it reports for
 each task (see [AI usage](ai-usage.md)). Both GPT Image versions produce
 raster images in Praxis.
 
@@ -162,7 +164,9 @@ PNG, WebP, or JPEG bytes in an audited workspace File, and defaults to
 `auto`. `edit_image` uses the current revision of a workspace image with
 OpenAI or Google and limits combined raw source bytes with
 `NATIVE_IMAGE_EDITING_MAX_INPUT_BYTES` (64 MiB by default) and the model's
-`max_input_images` (14 for Nano Banana, 1 for GPT Image);
+`max_input_images` (14 for Nano Banana, 1 for GPT Image). See
+[Nano Banana 3](#nano-banana-3) for its sizes, backgrounds, masks, and the
+tools that upscale an image or take one apart;
 `generate_image_from_video` uses Google only and reads the video through the
 shared video input (see [Video tools](video-tools.md#gemini-video-input)): by
 `gs://` URI on Vertex with GCS storage, through a Files API upload on the
@@ -241,8 +245,8 @@ inputs before requesting the provider. Mocked contract tests cover direct
 Google and Vertex image references separately. These results do not qualify
 live provider availability.
 
-Google generation, editing, and video input use Nano Banana 2.1
-(`gemini-nano-banana-2.1`) through the same provider factory as chat.
+Nano Banana 2.1 (`gemini-nano-banana-2.1`) generation and editing, and all
+video input, go through the same provider factory as chat.
 Vertex requires an explicit project
 and Application Default Credentials. `GOOGLE_VERTEX_LOCATION=auto` retains
 the image model's `global` default. Explicit `global` is supported.
@@ -259,6 +263,66 @@ lacks. The model factory supplies an image profile with function tools and
 structured output disabled. Thinking stays enabled with Google's default
 `medium` level. The helper retains the default 1K output resolution.
 Live verification of Nano Banana 2.1 project access remains pending.
+
+### Nano Banana 3
+
+Google released Nano Banana 3 (`gemini-nano-banana-3`) on 8 December 2026. It
+is the default image model, at the same token rates as Nano Banana 2.1, which
+stays in the catalogue. Vertex serves it from `global` only. The details below
+follow Google's
+[model page](https://aistudio.google.com/docs/models/gemini-nano-banana-3) and
+[image generation guide](https://ai.google.dev/gemini-api/docs/image-generation),
+read on 8 December 2026.
+
+Its catalogue route sets `interactions = true`, so Praxis calls it through
+Google's Interactions API in
+`services/agents/runtime/tools/native/google_images.py`, not the Pydantic AI
+helper. Each call is one paid request with no retry, a 10 minute timeout, and
+nothing stored on Google's side. The installed `google-genai` 2.34 drops
+request fields it doesn't know, and Pydantic AI pins the SDK below the release
+that has them, so the upscale task and mask annotations are merged into the
+request body as sent.
+
+| Capability | How an agent uses it |
+| --- | --- |
+| Output size | `size` on `generate_image` and `edit_image`: `1K` (default), `2K`, `4K`, or `8K` |
+| Transparent background | `transparent_background` on `generate_image` and `edit_image` |
+| Edit inside a mask | `mask_file_id` on `edit_image`: a black and white PNG the size of the first image; only the white area changes |
+| Upscaling | `upscale_image`: one image to `2K`, `4K`, or `8K`, keeping its shape |
+| Layers | `split_image_layers`: three to six transparent PNG Files, the filled-in background first, then each element back to front |
+| Cut-outs | `cut_out_objects`: one transparent PNG File for each named object, up to 8 |
+| Wide and tall shapes | Aspect ratios `4:1`, `1:4`, `8:1`, and `1:8` |
+
+The catalogue lists a model's `image_sizes`, `transparent_background`, and
+`mask_edits` under its limits, and a route's `usd_per_image_by_size`. A size,
+background, or mask the chosen model lacks is refused before any provider
+call. The approval card's **Size** choices follow the selected model. The
+three new tools are available when a catalogue model lists their task, which
+only Nano Banana 3 does.
+
+Opaque images at 4K and 8K are requested as JPEG, and everything else as PNG.
+`MAX_FILE_SIZE_IMAGE` (10 MB by default) still limits each saved File. An 8K
+request is refused before the call unless that limit is at least 48 MiB, which
+is an estimate of an 8K image's size and not a measured value. Layers and
+cut-outs stop at 4K. Every layer and cut-out File records the source image's
+file and revision in its audit event. If a later image in a set fails to
+save, the earlier ones stay in Files.
+
+The conversation shows layers as a stacked preview with a show or hide control
+for each layer, and cut-outs as a grid, both on a check pattern that marks
+transparent areas.
+
+These parts are pending:
+
+- A call against a real Google project. Mocked transport tests cover the
+  request and response shapes only.
+- The mask annotations, the upscale limits, and the Vertex request path, which
+  come from summaries of Google's pages and not from text read directly.
+- Layered SVG output. Files accepts no SVG; storing one needs a sanitiser that
+  removes scripts, event handlers, and external references.
+- Search grounding, depth and surface maps, and custom pixel sizes.
+- `generate_image_from_video`, which still uses Nano Banana 2.1.
+- Batch pricing, which Praxis doesn't use.
 
 Google image helpers do not regenerate an image after output validation fails.
 Provider errors return safe tool failures, moderation refusals request a revised

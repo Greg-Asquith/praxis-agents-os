@@ -211,13 +211,14 @@ def bucket_price(bucket: UsageBucket) -> ModelPrice | None:
 
 
 def image_token_cost(bucket: UsageBucket, price: ImageTokenPrice) -> Decimal:
-    """Price image input above the text rate and image output, leaving text output unbilled."""
+    """Price image input above the text rate, and image output apart from text output."""
     image_input = min(bucket.input_image_tokens, bucket.input_tokens)
-    image_output = max(0, bucket.output_tokens - bucket.output_text_tokens)
+    text_output = min(bucket.output_text_tokens, bucket.output_tokens)
     return (
         Decimal(bucket.input_tokens - image_input) * price.text_input_usd_per_mtok
         + Decimal(image_input) * price.image_input_usd_per_mtok
-        + Decimal(image_output) * price.image_output_usd_per_mtok
+        + Decimal(bucket.output_tokens - text_output) * price.image_output_usd_per_mtok
+        + Decimal(text_output) * price.text_output_usd_per_mtok
     ) / _MILLION
 
 

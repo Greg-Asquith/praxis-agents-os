@@ -6,6 +6,7 @@ import {
   FilePlus2Icon,
   FilesIcon,
   ImageIcon,
+  LayersIcon,
   SearchIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -20,6 +21,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { ApprovalDecisionBlock } from "@/features/conversations/components/tool-rows/approval-decision-block"
 import { FileEntityRow } from "@/features/conversations/components/tools/files/file-entity-row"
+import { ImagePiecesRow } from "@/features/conversations/components/tools/files/image-pieces-row"
 import { MessageAttachmentCard } from "@/features/conversations/components/messages/message-attachment-card"
 import { MediaInputPreview } from "@/features/conversations/components/tools/files/media-input-preview"
 import { ActivityStatusBadge } from "@/features/conversations/components/tool-rows/tool-activity-status"
@@ -38,6 +40,7 @@ import {
   fileEntityFromWriteResult,
   generateImageResult,
   isImageOutputTool,
+  isImagePiecesTool,
   listFilesResult,
   LIST_FILES_TOOL_NAME,
   readFileContentResult,
@@ -49,6 +52,8 @@ import {
   TRANSCRIBE_VIDEO_TOOL_NAME,
   writeFileResult,
   WRITE_FILE_TOOL_NAME,
+  SPLIT_IMAGE_LAYERS_TOOL_NAME,
+  UPSCALE_IMAGE_TOOL_NAME,
   VIDEO_TO_IMAGE_TOOL_NAME,
 } from "@/features/conversations/native-tools/file-tools"
 import { approvalFallbackFields } from "@/components/tool-ui/approval-fallback-fields"
@@ -105,13 +110,14 @@ export function FileToolRow({
   }
   if (
     activity.status === "awaiting_approval" &&
-    isImageOutputTool(activity.name) &&
+    (isImageOutputTool(activity.name) || isImagePiecesTool(activity.name)) &&
     approvalDecision
   ) {
     const fields = ui?.arg_fields ?? []
-    const mediaKind = activity.name === EDIT_IMAGE_TOOL_NAME ? "image" : "video"
-    const visibleFields = fields.filter((field) =>
-      mediaKind === "image" ? field.key !== "file_ids" : field.key !== "file_id"
+    const mediaKind = activity.name === VIDEO_TO_IMAGE_TOOL_NAME ? "video" : "image"
+    // The source images show as previews above, so their fields aren't repeated.
+    const visibleFields = fields.filter(
+      (field) => field.key !== "file_ids" && field.key !== "file_id"
     )
     return (
       <ApprovalDecisionBlock
@@ -126,9 +132,13 @@ export function FileToolRow({
         title={ui?.approval_title ?? imageToolHeading(activity.name)}
       >
         <div className="flex min-w-0 flex-col gap-3">
-          <MediaInputPreview args={activity.args} kind={mediaKind} />
+          <MediaInputPreview
+            args={activity.args}
+            {...(activity.name === EDIT_IMAGE_TOOL_NAME ? {} : { field: "file_id" })}
+            kind={mediaKind}
+          />
           <Badge className="w-fit" variant="secondary">
-            {activity.name === EDIT_IMAGE_TOOL_NAME ? "Creates Edited Image" : "Creates New Image"}
+            {imageApprovalBadge(activity.name)}
           </Badge>
         </div>
       </ApprovalDecisionBlock>
@@ -157,6 +167,9 @@ export function FileToolRow({
   }
   if (isImageOutputTool(activity.name)) {
     return <GenerateImageRow activity={activity} />
+  }
+  if (isImagePiecesTool(activity.name)) {
+    return <ImagePiecesRow activity={activity} />
   }
   if (activity.name === WRITE_FILE_TOOL_NAME) {
     return <WriteFileRow activity={activity} defaultOpen={defaultOpen} />
@@ -524,6 +537,23 @@ function filePendingState(name: string) {
       waitingLabel: "Waiting to read file…",
     }
   }
+  if (name === UPSCALE_IMAGE_TOOL_NAME) {
+    return {
+      heading: imageToolHeading(name),
+      icon: ImageIcon,
+      runningLabel: "Upscaling image…",
+      waitingLabel: "Waiting to upscale image…",
+    }
+  }
+  if (isImagePiecesTool(name)) {
+    const layered = name === SPLIT_IMAGE_LAYERS_TOOL_NAME
+    return {
+      heading: imageToolHeading(name),
+      icon: LayersIcon,
+      runningLabel: layered ? "Splitting image into layers…" : "Cutting out objects…",
+      waitingLabel: layered ? "Waiting to split image…" : "Waiting to cut out objects…",
+    }
+  }
   if (isImageOutputTool(name)) {
     return {
       heading: imageToolHeading(name),
@@ -536,9 +566,33 @@ function filePendingState(name: string) {
   return null
 }
 
+function imageApprovalBadge(name: string) {
+  if (name === EDIT_IMAGE_TOOL_NAME) {
+    return "Creates Edited Image"
+  }
+  if (name === UPSCALE_IMAGE_TOOL_NAME) {
+    return "Creates Larger Image"
+  }
+  if (isImagePiecesTool(name)) {
+    return name === SPLIT_IMAGE_LAYERS_TOOL_NAME
+      ? "Creates 3 to 6 Images"
+      : "Creates One Image per Object"
+  }
+  return "Creates New Image"
+}
+
 function imageToolHeading(name: string) {
   if (name === EDIT_IMAGE_TOOL_NAME) {
     return "Edit Image"
+  }
+  if (name === UPSCALE_IMAGE_TOOL_NAME) {
+    return "Upscale Image"
+  }
+  if (name === SPLIT_IMAGE_LAYERS_TOOL_NAME) {
+    return "Split Image into Layers"
+  }
+  if (isImagePiecesTool(name)) {
+    return "Cut Out Objects"
   }
   if (name === VIDEO_TO_IMAGE_TOOL_NAME) {
     return "Generate Image from Video"
@@ -549,6 +603,15 @@ function imageToolHeading(name: string) {
 function imageApprovalPrompt(name: string) {
   if (name === EDIT_IMAGE_TOOL_NAME) {
     return "The agent wants to edit a workspace image and save the result to workspace Files. Review the source image and prompt before approving."
+  }
+  if (name === UPSCALE_IMAGE_TOOL_NAME) {
+    return "The agent wants to enlarge a workspace image and save the result to workspace Files. Review the source image and size before approving."
+  }
+  if (name === SPLIT_IMAGE_LAYERS_TOOL_NAME) {
+    return "The agent wants to split a workspace image into separate layers and save each to workspace Files. Review the source image before approving."
+  }
+  if (isImagePiecesTool(name)) {
+    return "The agent wants to cut objects out of a workspace image and save each to workspace Files. Review the source image and objects before approving."
   }
   if (name === VIDEO_TO_IMAGE_TOOL_NAME) {
     return "The agent wants to create an image from a workspace video and save it to workspace Files. Review the source video and prompt before approving."

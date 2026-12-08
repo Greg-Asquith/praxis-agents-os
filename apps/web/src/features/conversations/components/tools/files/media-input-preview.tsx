@@ -101,10 +101,8 @@ function mediaReferences(args: unknown, kind: MediaKind, field?: string): MediaR
   if (!isRecord(args)) {
     return []
   }
-  const values = field ? args[field] : kind === "image" ? args["file_ids"] : [args["file_id"]]
-  if (!Array.isArray(values)) {
-    return []
-  }
+  const named = field ? args[field] : kind === "image" ? args["file_ids"] : args["file_id"]
+  const values = Array.isArray(named) ? named : [named]
   return values.flatMap((value) => {
     if (!isRecord(value) || typeof value["entity_id"] !== "string") {
       return []
