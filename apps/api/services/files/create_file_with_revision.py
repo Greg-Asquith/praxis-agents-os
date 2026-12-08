@@ -11,7 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.files import File, FileFolder, FileRevision, FileUpload
 from models.workspace import Workspace
 from services.files.add_first_revision import add_first_revision
-from services.files.contract import require_matching_pair, require_written_size
+from services.files.contract import (
+    require_matching_pair,
+    require_safe_content,
+    require_written_size,
+)
 from services.files.revision_actor import FileRevisionActor
 from services.files.utils import (
     private_ref_from_key,
@@ -52,6 +56,7 @@ async def create_file_with_revision(
     actor.validate()
     contract = require_matching_pair(content_type, extension)
     require_written_size(contract, len(content))
+    require_safe_content(contract, content)
     folder_id = await target_folder_id(
         db, workspace=workspace, folder_id=folder_id, resolved_folder=resolved_folder
     )

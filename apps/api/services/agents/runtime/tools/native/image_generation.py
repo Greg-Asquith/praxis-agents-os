@@ -60,7 +60,14 @@ from services.media.catalogue import (
 from utils.validation import normalize_optional_text
 
 ImageTask = Literal[
-    "text_to_image", "edit_image", "upscale_image", "split_image_layers", "cut_out_objects"
+    "text_to_image",
+    "edit_image",
+    "upscale_image",
+    "split_image_layers",
+    "cut_out_objects",
+    "map_image",
+    "video_to_image",
+    "vector_image",
 ]
 ImageSize = Literal["1K", "2K", "4K", "8K"]
 # An estimate: an 8K image can pass 40 MB, so it's refused before the paid call on a lower limit.
@@ -273,7 +280,8 @@ class GenerateImageOutput(BaseModel):
     description=(
         "Generate one new image and save it to workspace Files using an image "
         "model. The UI displays the saved image automatically; do not construct Markdown, data, "
-        "or attachment URLs for it. Image editing is not supported."
+        "or attachment URLs for it. To change an existing image, use edit_image. For the "
+        "workflow, call load_capability with internal-image-creation-and-editing."
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_INTERNAL,
@@ -497,11 +505,11 @@ async def run_native_image_generation(
             deps=deps,
             prompt=prompt,
             model=model_spec.model,
-            action="edit" if action == "edit" else "generate",
+            action=action,
             aspect_ratio=aspect_ratio,
             size=size,
             transparent=transparent,
-            input_media=[media for media in input_media if isinstance(media, BinaryContent)],
+            input_media=input_media,
             mask=mask,
             usage_details=usage_details or {},
         )

@@ -737,7 +737,14 @@ minor release. Patch releases contain backward-compatible fixes only.
   (`cut_out_objects`). Layers show as a stacked preview where you can show or
   hide each one. `DEFAULT_IMAGE_GENERATION_MODEL` now defaults to
   `nano-banana-3`; set it to `nano-banana-2.1` to keep the previous model. A
-  call against a real Google project and layered SVG output are pending.
+  call against a real Google project is pending.
+- Editable vector images: `generate_vector_image` makes an SVG with named
+  layers and live text, plus a PNG preview. Praxis removes scripts, links, and
+  outside references from every SVG before storing it. Uploading an SVG is
+  pending.
+- Depth, surface, and object maps of an image with `create_image_map`.
+- Agents have an Image Creation & Editing guide that covers which image tool
+  and model to use, writing the prompt, and checking the result.
 
 ### Changed
 

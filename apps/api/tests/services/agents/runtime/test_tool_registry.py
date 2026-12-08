@@ -304,6 +304,8 @@ def test_first_party_tool_egress_classifications_are_exhaustive() -> None:
         "upscale_image": "none",
         "split_image_layers": "none",
         "cut_out_objects": "none",
+        "create_image_map": "none",
+        "generate_vector_image": "none",
         "edit_presentation": "none",
         "edit_word_document": "none",
         "edit_workbook": "none",

@@ -511,6 +511,33 @@ from tenant File caches. The management API retains explicit draft creation,
 publication, and withdrawal for other callers. There is no separate management
 popover. Uploads outside the Shared tab retain workspace ownership.
 
+
+### SVG Files
+
+An SVG is a document that can run scripts and load other resources, so Files
+stores one only after cleaning it. `services/files/svg.py` parses the SVG with
+`defusedxml`, which refuses entities, and keeps an allowlist of drawing
+elements. It removes scripts, style sheets, links, `foreignObject`, animation,
+event handler attributes, and every reference outside the file. An `image`
+element keeps only an embedded PNG, JPEG, or WebP. Paints, clips, masks, and
+filters keep only references to elements in the same file.
+
+The file contract marks `image/svg+xml` as `server_written`. Three boundaries
+enforce that:
+
+- `create_file_with_revision` and `append_file_revision` refuse SVG content
+  that cleaning would change, so every server write path stores cleaned
+  content only.
+- Upload requests for SVG are refused, because a direct upload reaches storage
+  without passing through the API.
+- A File can't be created from an SVG object already in storage.
+
+Only `generate_vector_image` writes SVG Files. The web app shows one as an
+image, never as inline markup. Image tools and chat attachments list their own
+raster types and don't accept SVG. `read_file` returns an SVG's markup as
+text, because models can't take an SVG as a picture. Uploading an SVG is
+pending.
+
 ## Runtime file references
 
 User-facing workspace File links use the stable Markdown target

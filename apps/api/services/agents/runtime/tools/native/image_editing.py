@@ -76,7 +76,8 @@ class EditImageOutput(BaseModel):
     description=(
         "Edit one current workspace image revision and save the result to workspace Files. "
         "The UI displays the saved image automatically; do not construct Markdown, data, or "
-        "attachment URLs for it."
+        "attachment URLs for it. For the workflow, call load_capability with "
+        "internal-image-creation-and-editing."
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_INTERNAL,

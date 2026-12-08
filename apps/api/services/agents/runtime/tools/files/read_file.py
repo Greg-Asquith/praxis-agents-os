@@ -29,6 +29,7 @@ from services.agents.runtime.tools.files.utils import (
 from services.agents.runtime.tools.registry import runtime_tool
 from services.files.attachment_text import markdown_for_revision
 from services.files.contract import FileCategory
+from services.files.svg import SVG_CONTENT_TYPE
 from services.files.utils import file_revision_ref
 from services.storage.factory import get_storage_provider
 from utils.document_markdown import DocumentConversionError
@@ -135,6 +136,16 @@ async def read_file(
             offset=offset,
             max_bytes=normalized_limit,
             metadata=file_metadata(file, revision, source=source),
+        )
+
+    if file.content_type == SVG_CONTENT_TYPE:
+        # Models can't take an SVG as a picture, so they read its markup.
+        data = await get_storage_provider().get_object(file_revision_ref(revision))
+        return _text_window(
+            data.decode("utf-8", errors="replace"),
+            offset=offset,
+            max_bytes=normalized_limit,
+            metadata=file_metadata(file, revision, source="svg"),
         )
 
     if file.category == FileCategory.IMAGE.value:

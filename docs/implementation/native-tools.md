@@ -167,7 +167,7 @@ OpenAI or Google and limits combined raw source bytes with
 `max_input_images` (14 for Nano Banana, 1 for GPT Image). See
 [Nano Banana 3](#nano-banana-3) for its sizes, backgrounds, masks, and the
 tools that upscale an image or take one apart;
-`generate_image_from_video` uses Google only and reads the video through the
+`generate_image_from_video` uses Nano Banana 3 and reads the video through the
 shared video input (see [Video tools](video-tools.md#gemini-video-input)): by
 `gs://` URI on Vertex with GCS storage, through a Files API upload on the
 Gemini API, and otherwise inline up to `NATIVE_VIDEO_TO_IMAGE_MAX_INPUT_BYTES`
@@ -245,8 +245,8 @@ inputs before requesting the provider. Mocked contract tests cover direct
 Google and Vertex image references separately. These results do not qualify
 live provider availability.
 
-Nano Banana 2.1 (`gemini-nano-banana-2.1`) generation and editing, and all
-video input, go through the same provider factory as chat.
+Nano Banana 2.1 (`gemini-nano-banana-2.1`) generation and editing go through
+the same provider factory as chat.
 Vertex requires an explicit project
 and Application Default Credentials. `GOOGLE_VERTEX_LOCATION=auto` retains
 the image model's `global` default. Explicit `global` is supported.
@@ -291,14 +291,22 @@ request body as sent.
 | Upscaling | `upscale_image`: one image to `2K`, `4K`, or `8K`, keeping its shape |
 | Layers | `split_image_layers`: three to six transparent PNG Files, the filled-in background first, then each element back to front |
 | Cut-outs | `cut_out_objects`: one transparent PNG File for each named object, up to 8 |
+| Depth, surface, and object maps | `create_image_map`: one PNG map with the source's framing |
+| Layered SVG | `generate_vector_image`: one editable SVG with named layers and live text, plus a PNG preview |
+| Image from a video | `generate_image_from_video`, with the video sent by URI or inline |
 | Wide and tall shapes | Aspect ratios `4:1`, `1:4`, `8:1`, and `1:8` |
 
 The catalogue lists a model's `image_sizes`, `transparent_background`, and
 `mask_edits` under its limits, and a route's `usd_per_image_by_size`. A size,
 background, or mask the chosen model lacks is refused before any provider
 call. The approval card's **Size** choices follow the selected model. The
-three new tools are available when a catalogue model lists their task, which
+tools in the table are available when a catalogue model lists their task, which
 only Nano Banana 3 does.
+
+`generate_vector_image` asks for Google's `svg_layering` task. Praxis cleans
+the returned SVG before storing it and saves the PNG as a second File; see
+[SVG Files](storage-and-files.md#svg-files). A response without an SVG saves
+nothing.
 
 Opaque images at 4K and 8K are requested as JPEG, and everything else as PNG.
 `MAX_FILE_SIZE_IMAGE` (10 MB by default) still limits each saved File. An 8K
@@ -316,12 +324,13 @@ These parts are pending:
 
 - A call against a real Google project. Mocked transport tests cover the
   request and response shapes only.
-- The mask annotations, the upscale limits, and the Vertex request path, which
-  come from summaries of Google's pages and not from text read directly.
-- Layered SVG output. Files accepts no SVG; storing one needs a sanitiser that
-  removes scripts, event handlers, and external references.
-- Search grounding, depth and surface maps, and custom pixel sizes.
-- `generate_image_from_video`, which still uses Nano Banana 2.1.
+- The mask annotations, the upscale limits, the layered SVG request and
+  response, video input, and the Vertex request path, which come from
+  summaries of Google's pages and not from text read directly.
+- The colours Google uses in depth, surface, and object maps. The tool asks
+  for each map by name and stores what comes back.
+- Search grounding and custom pixel sizes.
+- A layered SVG made from an existing image.
 - Batch pricing, which Praxis doesn't use.
 
 Google image helpers do not regenerate an image after output validation fails.
@@ -332,6 +341,18 @@ does not establish a workspace File until storage succeeds.
 Malformed JSON or invalid base64 can fail inside the Google SDK before it
 exposes response usage. Those invocations retain the attempted request with
 unavailable token counters. The helper does not replay them to recover usage.
+
+### Image skill
+
+The internal skill `runtime/internal_skills/image-creation-and-editing.md`
+(**Image Creation & Editing**) holds the working rules: which tool returns
+the kind of file a person needs, agreeing the brief, using a Brand Kit,
+writing the prompt, editing with references and masks, layers and cut-outs,
+size and upscaling, choosing a model, checking a result with `read_file`,
+cost, untrusted content, and reporting. `generate_image` and `edit_image`
+point to it, and tool descriptions carry the hard limits. A change to what an
+agent can do with images updates the skill in the same change. Evals for the
+skill are pending.
 
 Offline adapter tests cover every native family by transport, including Google
 Vertex credentials, regions, media, grounding, and response parsing. Anthropic

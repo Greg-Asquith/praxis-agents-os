@@ -4,13 +4,9 @@
 
 The shared video input sends the revision by ``gs://`` URI on Vertex with GCS
 storage, or through a Files API upload on the Gemini API. Otherwise the video
-is inline and bounded by ``NATIVE_VIDEO_TO_IMAGE_MAX_INPUT_BYTES``. Gemini
-image output and explicit safety refusals use the same normalized seams as
-``generate_image``.
-
-An inline MP4 conditions Gemini 3.1 Flash Image output. Google can return
-image-only JPEG bytes despite the PNG request, which the shared persistence
-boundary detects from the payload.
+is inline and bounded by ``NATIVE_VIDEO_TO_IMAGE_MAX_INPUT_BYTES``. The call
+uses the catalogue's model for the task, with the same output and refusal
+handling as ``generate_image``.
 """
 
 from typing import Annotated
@@ -20,7 +16,6 @@ from pydantic_ai import ModelRetry, RunContext
 
 from core.exceptions.general import AppValidationError
 from core.settings import settings
-from services.agents.models.domain import PROVIDER_GOOGLE, ResolvedModel
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import FileReference
 from services.agents.runtime.tools import (
@@ -36,16 +31,13 @@ from services.agents.runtime.tools.media_inputs import (
     load_workspace_video_input,
 )
 from services.agents.runtime.tools.native.image_generation import (
-    image_model_spec,
+    resolve_image_model,
     run_native_image_generation,
 )
 from services.agents.runtime.tools.registry import runtime_tool
 from services.agents.runtime.tools.video.utils import progress
 from services.files import write_generated_image
-from services.media.catalogue import media_route_configured
-from utils.validation import normalize_optional_text
-
-DEFAULT_NATIVE_VIDEO_TO_IMAGE_MODEL = "gemini-nano-banana-2.1"
+from services.media.catalogue import available_media_models
 
 
 class VideoToImageOutput(BaseModel):
@@ -67,11 +59,6 @@ class VideoToImageOutput(BaseModel):
     model: str
 
 
-def configured_video_to_image_provider() -> bool:
-    """Return whether this deployment can call Google's video-to-image model."""
-    return media_route_configured(PROVIDER_GOOGLE, DEFAULT_NATIVE_VIDEO_TO_IMAGE_MODEL)
-
-
 @runtime_tool(
     name="generate_image_from_video",
     provider="native",
@@ -91,7 +78,7 @@ def configured_video_to_image_provider() -> bool:
     takes_ctx=True,
     timeout=VIDEO_MODEL_TOOL_TIMEOUT_SECONDS,
     output_model=VideoToImageOutput,
-    availability_check=configured_video_to_image_provider,
+    availability_check=lambda: bool(available_media_models("video_to_image")),
     presentation=ToolPresentation(
         icon="image",
         running_label="Generating an Image from Video",
@@ -140,17 +127,13 @@ async def generate_image_from_video(
         FileReference,
         Field(description="Current workspace video to use as source material."),
     ],
-    model: Annotated[
-        str | None,
-        Field(description="Optional Google helper model id. Omit to use the supported default."),
-    ] = None,
 ) -> VideoToImageOutput:
     """Generate one image from a governed workspace video and persist it."""
     normalized_prompt = prompt.strip()
     if not normalized_prompt:
         raise ModelRetry("generate_image_from_video requires a non-empty prompt.")
 
-    model_spec = resolve_video_to_image_model(model=model)
+    choice = resolve_image_model(None, "video_to_image")
     stage = progress(ctx)
     await stage("Preparing Video")
     input_media = await load_workspace_video_input(
@@ -165,10 +148,12 @@ async def generate_image_from_video(
         deps=ctx.deps,
         prompt=normalized_prompt,
         aspect_ratio=None,
-        model_spec=model_spec,
+        model_spec=choice.spec,
         action="video_to_image",
         input_media=(input_media.content,),
         output_format="png",
+        usage_details=choice.usage_details,
+        route=choice.route,
     )
     try:
         stored = await write_generated_image(
@@ -204,19 +189,6 @@ async def generate_image_from_video(
         height=stored.height,
         size_bytes=stored.size_bytes,
         media_type=stored.content_type,
-        model_provider=PROVIDER_GOOGLE,
-        model=model_spec.model,
+        model_provider=choice.spec.provider,
+        model=choice.spec.model,
     )
-
-
-def resolve_video_to_image_model(*, model: str | None = None) -> ResolvedModel:
-    """Resolve the single supported Google video-to-image helper model."""
-    requested_model = normalize_optional_text(model) or DEFAULT_NATIVE_VIDEO_TO_IMAGE_MODEL
-    if requested_model != DEFAULT_NATIVE_VIDEO_TO_IMAGE_MODEL:
-        raise ModelRetry(
-            "generate_image_from_video currently supports gemini-nano-banana-2.1. "
-            "Omit model to use it."
-        )
-    if not configured_video_to_image_provider():
-        raise ModelRetry("Google image models aren't set up on this deployment.")
-    return image_model_spec(PROVIDER_GOOGLE, requested_model)

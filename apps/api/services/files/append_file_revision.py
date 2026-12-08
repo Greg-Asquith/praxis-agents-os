@@ -9,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.exceptions.general import ConflictError
 from models.files import FileRevision
 from models.workspace import Workspace
-from services.files.contract import contract_for_content_type, require_written_size
+from services.files.contract import (
+    contract_for_content_type,
+    require_safe_content,
+    require_written_size,
+)
 from services.files.create_file_with_revision import FileRevisionWriteResult
 from services.files.queue_video_probe import queue_video_probe
 from services.files.revision_actor import FileRevisionActor
@@ -50,7 +54,9 @@ async def append_file_revision(
             conflicting_resource="file",
             details={"current_revision_id": str(file.current_revision_id)},
         )
-    require_written_size(contract_for_content_type(file.content_type), len(content))
+    contract = contract_for_content_type(file.content_type)
+    require_written_size(contract, len(content))
+    require_safe_content(contract, content)
     revision_id = uuid4()
     object_key = revision_object_key(workspace.id, file.id, revision_id, file.extension)
     content_hash = sha256_hex(content)

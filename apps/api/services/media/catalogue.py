@@ -27,6 +27,8 @@ MediaTask = Literal[
     "upscale_image",
     "split_image_layers",
     "cut_out_objects",
+    "map_image",
+    "video_to_image",
     "text_to_video",
     "image_to_video",
     "reference_to_video",
@@ -43,6 +45,8 @@ IMAGE_TASKS: frozenset[MediaTask] = frozenset(
         "upscale_image",
         "split_image_layers",
         "cut_out_objects",
+        "map_image",
+        "video_to_image",
     }
 )
 _DEFAULT_SETTINGS = {

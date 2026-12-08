@@ -167,7 +167,7 @@ async def _confirm_upload(
             "Upload token does not match the declared content type", field="upload_token"
         )
     provider = get_storage_provider()
-    allowed_types = {entry.content_type for entry in FILE_CONTRACT}
+    allowed_types = {entry.content_type for entry in FILE_CONTRACT if not entry.server_written}
     source_stored = await provider.stat_object(ref)
     if source_stored is None:
         stored = validate_stored_object(

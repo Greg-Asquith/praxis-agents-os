@@ -93,6 +93,8 @@ Reusable _procedural_ knowledge: how an agent should perform a class of task.
   not to forecast, and explaining the range and backtest.
   `video-creation-and-editing` covers the reels workflow: agreeing the brief,
   finding moments before cutting, finishing, checking clips, and reporting.
+  `image-creation-and-editing` covers choosing an image tool and model,
+  writing the prompt, checking results, cost, and reporting.
 - **Agent authoring.** Agents find and read skills with `search_skills` and
   `load_skill`. Auto-mounted `create_skill` creates a workspace skill,
   or a platform skill when the user ticks the required share option on the

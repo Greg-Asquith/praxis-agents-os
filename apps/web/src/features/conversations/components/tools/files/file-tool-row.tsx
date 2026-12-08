@@ -39,6 +39,7 @@ import {
   fileEntityFromRuntimeFile,
   fileEntityFromWriteResult,
   generateImageResult,
+  IMAGE_MAP_TOOL_NAME,
   isImageOutputTool,
   isImagePiecesTool,
   listFilesResult,
@@ -54,6 +55,7 @@ import {
   WRITE_FILE_TOOL_NAME,
   SPLIT_IMAGE_LAYERS_TOOL_NAME,
   UPSCALE_IMAGE_TOOL_NAME,
+  VECTOR_IMAGE_TOOL_NAME,
   VIDEO_TO_IMAGE_TOOL_NAME,
 } from "@/features/conversations/native-tools/file-tools"
 import { approvalFallbackFields } from "@/components/tool-ui/approval-fallback-fields"
@@ -545,6 +547,14 @@ function filePendingState(name: string) {
       waitingLabel: "Waiting to upscale image…",
     }
   }
+  if (name === IMAGE_MAP_TOOL_NAME) {
+    return {
+      heading: imageToolHeading(name),
+      icon: ImageIcon,
+      runningLabel: "Creating image map…",
+      waitingLabel: "Waiting to create image map…",
+    }
+  }
   if (isImagePiecesTool(name)) {
     const layered = name === SPLIT_IMAGE_LAYERS_TOOL_NAME
     return {
@@ -573,6 +583,12 @@ function imageApprovalBadge(name: string) {
   if (name === UPSCALE_IMAGE_TOOL_NAME) {
     return "Creates Larger Image"
   }
+  if (name === IMAGE_MAP_TOOL_NAME) {
+    return "Creates Image Map"
+  }
+  if (name === VECTOR_IMAGE_TOOL_NAME) {
+    return "Creates SVG and PNG Preview"
+  }
   if (isImagePiecesTool(name)) {
     return name === SPLIT_IMAGE_LAYERS_TOOL_NAME
       ? "Creates 3 to 6 Images"
@@ -587,6 +603,12 @@ function imageToolHeading(name: string) {
   }
   if (name === UPSCALE_IMAGE_TOOL_NAME) {
     return "Upscale Image"
+  }
+  if (name === IMAGE_MAP_TOOL_NAME) {
+    return "Create Image Map"
+  }
+  if (name === VECTOR_IMAGE_TOOL_NAME) {
+    return "Generate Vector Image"
   }
   if (name === SPLIT_IMAGE_LAYERS_TOOL_NAME) {
     return "Split Image into Layers"
@@ -606,6 +628,12 @@ function imageApprovalPrompt(name: string) {
   }
   if (name === UPSCALE_IMAGE_TOOL_NAME) {
     return "The agent wants to enlarge a workspace image and save the result to workspace Files. Review the source image and size before approving."
+  }
+  if (name === IMAGE_MAP_TOOL_NAME) {
+    return "The agent wants to make a depth, surface, or object map of a workspace image and save it to workspace Files. Review the source image before approving."
+  }
+  if (name === VECTOR_IMAGE_TOOL_NAME) {
+    return "The agent wants to generate an editable SVG with a PNG preview and save both to workspace Files. Review the prompt before approving."
   }
   if (name === SPLIT_IMAGE_LAYERS_TOOL_NAME) {
     return "The agent wants to split a workspace image into separate layers and save each to workspace Files. Review the source image before approving."

@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic_ai import ModelRetry, ToolFailed
-from pydantic_ai.messages import BinaryContent, BinaryImage
+from pydantic_ai.messages import BinaryContent, BinaryImage, UploadedFile, VideoUrl
 from pydantic_ai.usage import RunUsage
 
 from core.settings import settings
@@ -28,7 +28,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-GoogleImageAction = Literal["generate", "edit", "upscale", "split_layers", "cut_out"]
+GoogleImageAction = Literal[
+    "generate", "edit", "upscale", "split_layers", "cut_out", "map", "video_to_image", "vector"
+]
+GoogleImageInput = BinaryContent | VideoUrl | UploadedFile
 
 # Google asks for at least five minutes for 8K, layers, and dense layouts.
 _REQUEST_TIMEOUT_MS = 600_000
@@ -51,16 +54,18 @@ async def run_google_image(
     aspect_ratio: str | None = None,
     size: str | None = None,
     transparent: bool = False,
-    input_media: Sequence[BinaryContent] = (),
+    input_media: Sequence[GoogleImageInput] = (),
     mask: BinaryContent | None = None,
     usage_details: Mapping[str, str],
 ) -> list[BinaryImage]:
     """Send one paid request and return every image it made, in the order Google returned them."""
-    lossless = transparent or action in ("split_layers", "cut_out") or size not in _JPEG_SIZES
-    response_format: dict[str, Any] = {
-        "type": "image",
-        "mime_type": "image/png" if lossless else "image/jpeg",
-    }
+    lossless = (
+        transparent or action in ("split_layers", "cut_out", "map") or size not in _JPEG_SIZES
+    )
+    response_format: dict[str, Any] = {"type": "image"}
+    # A layered SVG comes back as the SVG and a PNG preview, so no single type is asked for.
+    if action != "vector":
+        response_format["mime_type"] = "image/png" if lossless else "image/jpeg"
     if size is not None:
         response_format["image_size"] = size
     # Google refuses an aspect ratio on an upscale, which keeps the source's shape.
@@ -76,6 +81,9 @@ async def run_google_image(
     extra_body: dict[str, Any] = {}
     if action == "upscale":
         extra_body["generation_config"] = {"image_config": {"task": "upscale"}}
+    if action == "vector":
+        extra_body["generation_config"] = {"image_config": {"task": "svg_layering"}}
+        extra_body["response_modalities"] = ["text", "image"]
     if mask is not None:
         extra_body["input"] = [
             {"type": "user_input", "content": _parts(prompt, action, input_media, mask)}
@@ -134,16 +142,16 @@ async def run_google_image(
 def _parts(
     prompt: str,
     action: GoogleImageAction,
-    input_media: Sequence[BinaryContent],
+    input_media: Sequence[GoogleImageInput],
     mask: BinaryContent | None,
 ) -> list[dict[str, Any]]:
-    parts = [_image_part(media) for media in input_media]
+    parts = [_media_part(media) for media in input_media]
     if mask is not None:
         parts[0]["annotations"] = [{"type": "image_metadata", "reference_type": "base_image"}]
         parts.insert(
             1,
             {
-                **_image_part(mask),
+                **_media_part(mask),
                 "annotations": [{"type": "image_metadata", "reference_type": "mask"}],
             },
         )
@@ -153,9 +161,15 @@ def _parts(
     return parts
 
 
-def _image_part(media: BinaryContent) -> dict[str, Any]:
+def _media_part(media: GoogleImageInput) -> dict[str, Any]:
+    kind = "video" if media.media_type.startswith("video/") else "image"
+    # A workspace video goes by its `gs://` or Files API URI; anything else is inline.
+    if isinstance(media, VideoUrl):
+        return {"type": kind, "uri": media.url, "mime_type": media.media_type}
+    if isinstance(media, UploadedFile):
+        return {"type": kind, "uri": media.file_id, "mime_type": media.media_type}
     return {
-        "type": "image",
+        "type": kind,
         "data": base64.b64encode(media.data).decode(),
         "mime_type": media.media_type,
     }

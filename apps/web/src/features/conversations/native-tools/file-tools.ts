@@ -14,13 +14,17 @@ export const TRANSCRIBE_VIDEO_TOOL_NAME = "transcribe_video"
 export const UPSCALE_IMAGE_TOOL_NAME = "upscale_image"
 export const SPLIT_IMAGE_LAYERS_TOOL_NAME = "split_image_layers"
 const CUT_OUT_OBJECTS_TOOL_NAME = "cut_out_objects"
+export const IMAGE_MAP_TOOL_NAME = "create_image_map"
+export const VECTOR_IMAGE_TOOL_NAME = "generate_vector_image"
 
 export function isImageOutputTool(name: string) {
   return (
     name === IMAGE_TOOL_NAME ||
     name === EDIT_IMAGE_TOOL_NAME ||
     name === VIDEO_TO_IMAGE_TOOL_NAME ||
-    name === UPSCALE_IMAGE_TOOL_NAME
+    name === UPSCALE_IMAGE_TOOL_NAME ||
+    name === IMAGE_MAP_TOOL_NAME ||
+    name === VECTOR_IMAGE_TOOL_NAME
   )
 }
 

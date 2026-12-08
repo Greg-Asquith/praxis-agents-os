@@ -34,6 +34,8 @@ class FileContractEntry:
     ingestible: bool
     # Raises the limit for workspace uploads that go straight to storage.
     upload_max_size_setting: str | None = None
+    # Content the server cleans before it writes it; an upload would reach storage uncleaned.
+    server_written: bool = False
 
 
 FILE_CONTRACT: tuple[FileContractEntry, ...] = (
@@ -158,6 +160,15 @@ FILE_CONTRACT: tuple[FileContractEntry, ...] = (
         ingestible=False,
     ),
     FileContractEntry(
+        category=FileCategory.IMAGE,
+        content_type="image/svg+xml",
+        extensions=(".svg",),
+        max_size_setting="MAX_FILE_SIZE_IMAGE",
+        editable=False,
+        ingestible=False,
+        server_written=True,
+    ),
+    FileContractEntry(
         category=FileCategory.VIDEO,
         content_type="video/mp4",
         extensions=(".mp4",),
@@ -242,6 +253,15 @@ def require_matching_pair(content_type: str, extension: str) -> FileContractEntr
     if normalized_extension not in entry.extensions:
         raise AppValidationError("File extension does not match file type", field="extension")
     return entry
+
+
+def require_safe_content(entry: FileContractEntry, content: bytes) -> None:
+    """Refuse content of a server-written type that hasn't been cleaned."""
+    if entry.server_written:
+        # The only such type; the import waits until an SVG is written.
+        from services.files.svg import require_clean_svg
+
+        require_clean_svg(content)
 
 
 def max_size_bytes(entry: FileContractEntry) -> int:

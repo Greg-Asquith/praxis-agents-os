@@ -1,6 +1,10 @@
 # apps/api/services/files/write_generated_image.py
 
-"""Persist one provider-generated image as a governed workspace file."""
+"""Persist one provider-generated image as a governed workspace file.
+
+A raster image is identified from its bytes. An SVG is cleaned first, so what
+is stored holds no scripts or outside references.
+"""
 
 import logging
 import re
@@ -24,6 +28,7 @@ from services.files.create_conversation_file_references import (
 from services.files.create_file_with_revision import create_file_with_revision
 from services.files.get_files_usage import get_files_usage
 from services.files.revision_actor import FileRevisionActor
+from services.files.svg import SVG_CONTENT_TYPE, clean_svg
 
 logger = logging.getLogger(__name__)
 
@@ -76,8 +81,13 @@ async def write_generated_image(
                 "max_bytes": settings.MAX_FILE_SIZE_IMAGE,
             },
         )
-    detected_type, extension, width, height = generated_image_metadata(content)
-    if media_type.split(";", 1)[0].strip().lower() != detected_type:
+    declared_type = media_type.split(";", 1)[0].strip().lower()
+    if declared_type == SVG_CONTENT_TYPE:
+        content, width, height = clean_svg(content)
+        detected_type, extension = SVG_CONTENT_TYPE, ".svg"
+    else:
+        detected_type, extension, width, height = generated_image_metadata(content)
+    if declared_type != detected_type:
         logger.warning(
             "Generated image media type did not match its bytes",
             extra={"declared_media_type": media_type, "detected_media_type": detected_type},

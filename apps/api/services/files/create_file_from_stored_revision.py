@@ -33,6 +33,8 @@ async def create_file_from_stored_revision(
     actor.validate()
     extension = PurePosixPath(reservation.object_key).suffix
     contract = require_matching_pair(reservation.content_type, extension)
+    if contract.server_written:
+        raise ValueError("Server-written file types can't come from a stored object")
     if stored.ref != private_ref_from_key(reservation.object_key):
         raise ValueError("The stored object must be the reservation's object")
     require_reservation_match(

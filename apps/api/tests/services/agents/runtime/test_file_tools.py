@@ -433,6 +433,22 @@ async def test_read_file_hides_unknown_file(db_session: AsyncSession) -> None:
         )
 
 
+async def test_read_file_returns_an_svg_as_markup_not_a_picture(
+    db_session: AsyncSession,
+    local_storage_settings: None,
+) -> None:
+    context = await _runtime_file_context(db_session)
+    svg_file, _revision = await _persist_image_file(
+        db_session, context=context, content=b'<svg><g id="title"/></svg>'
+    )
+    svg_file.content_type = "image/svg+xml"
+
+    output = await read_file(_run_context(db_session, context), file_id=svg_file.id)
+
+    assert output["source"] == "svg"
+    assert output["content"] == '<svg><g id="title"/></svg>'
+
+
 async def _runtime_file_context(db: AsyncSession) -> RuntimeFileTestContext:
     user = build_user(email=f"runtime-files-{uuid4().hex}@example.com")
     workspace = build_workspace(slug=f"runtime-files-{uuid4().hex[:8]}")

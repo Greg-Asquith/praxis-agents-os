@@ -4,6 +4,7 @@
 
 import base64
 import json
+from uuid import UUID
 
 import httpx2 as httpx
 import pytest
@@ -13,8 +14,10 @@ from sqlalchemy import select
 from core.settings import settings
 from models.ai_usage_event import AIUsageEvent
 from models.audit_event import AuditEvent
-from models.files import File
+from models.files import File, FileRevision
 from services.agents.runtime.entity_references.domain import FileReference
+from services.files.utils import private_ref_from_key
+from services.storage.factory import get_storage_provider
 from tests.support.google_native import mock_google_native
 from tests.support.media import persist_image
 from tests.support.scenario import (
@@ -195,6 +198,74 @@ async def test_an_upscale_sends_the_image_alone_and_keeps_its_shape(
         "image_size": "4K",
     }
     assert result.tool_returns("upscale_image")[0]["content"]["input_file_id"] == str(source.id)
+
+
+async def test_an_image_map_is_requested_lossless_and_saved_with_its_source(
+    db_session_factory, monkeypatch
+) -> None:
+    context = await build_scenario_agent(db_session_factory, tool_names=["create_image_map"])
+    source = await persist_image(
+        db_session_factory,
+        workspace_id=context.workspace_id,
+        user_id=context.user_id,
+        name="room.png",
+    )
+
+    async with mock_google_native(monkeypatch, lambda _request: _interaction(1)) as requests:
+        result = await _run(
+            db_session_factory, context, "create_image_map", {"file_id": _ref(source)}
+        )
+
+    body = json.loads(requests[0].content)
+    assert body["response_format"] == {"type": "image", "mime_type": "image/png"}
+    image, text = body["input"][0]["content"]
+    assert base64.b64decode(image["data"]) == b"room.png"
+    assert "depth map" in text["text"]
+    [returned] = result.tool_returns("create_image_map")
+    assert (returned["content"]["kind"], returned["content"]["input_file_id"]) == (
+        "depth",
+        str(source.id),
+    )
+
+
+async def test_a_vector_image_is_cleaned_before_it_is_stored(
+    db_session_factory, monkeypatch
+) -> None:
+    context = await build_scenario_agent(db_session_factory, tool_names=["generate_vector_image"])
+    svg = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 32" onload="alert(1)">'
+        b'<script>alert(1)</script><g id="title"><text x="2" y="20">Sale</text></g></svg>'
+    )
+    blocks = [
+        {"type": "image", "mime_type": "image/svg+xml", "data": base64.b64encode(svg).decode()},
+        {
+            "type": "image",
+            "mime_type": "image/png",
+            "data": base64.b64encode(_ONE_PIXEL_PNG).decode(),
+        },
+    ]
+    response = _interaction(0, steps=[{"type": "model_output", "content": blocks}])
+
+    async with mock_google_native(monkeypatch, lambda _request: response) as requests:
+        result = await _run(
+            db_session_factory, context, "generate_vector_image", {"prompt": "A sale badge"}
+        )
+
+    body = json.loads(requests[0].content)
+    assert body["generation_config"] == {"image_config": {"task": "svg_layering"}}
+    [returned] = result.tool_returns("generate_vector_image")
+    content = returned["content"]
+    assert (content["media_type"], content["width"], content["height"]) == (
+        "image/svg+xml",
+        64,
+        32,
+    )
+    assert content["preview_file_id"] is not None
+    async with db_session_factory() as db:
+        revision = await db.get_one(FileRevision, UUID(content["revision_id"]))
+    stored = await get_storage_provider().get_object(private_ref_from_key(revision.object_key))
+    assert b"script" not in stored and b"onload" not in stored
+    assert b'<g id="title"><text x="2" y="20">Sale</text></g>' in stored
 
 
 async def test_settings_a_model_lacks_are_refused_before_any_provider_call(

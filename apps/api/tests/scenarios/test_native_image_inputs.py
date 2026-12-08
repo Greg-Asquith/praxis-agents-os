@@ -4,11 +4,13 @@
 
 import asyncio
 import base64
+import json
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 
+import httpx2 as httpx
 import pytest
 from pydantic import SecretStr
 from pydantic_ai.messages import BinaryImage, UploadedFile
@@ -113,7 +115,7 @@ async def _persist_source(
     ("tool_name", "image_model"),
     [
         ("edit_image", "gemini-nano-banana-3"),
-        ("generate_image_from_video", "gemini-nano-banana-2.1"),
+        ("generate_image_from_video", "gemini-nano-banana-3"),
     ],
 )
 async def test_input_media_tool_auto_path_persists_source_provenance(
@@ -316,18 +318,34 @@ async def test_vertex_video_reaches_gemini_by_its_workspace_uri(
     )
     source, revision = await _video_source(db_session_factory, context)
 
-    async with mock_google_native(monkeypatch, vertex=True) as requests:
+    image = {
+        "type": "image",
+        "mime_type": "image/png",
+        "data": base64.b64encode(_ONE_PIXEL_PNG).decode(),
+    }
+    interaction = httpx.Response(
+        200,
+        json={
+            "id": "interaction-1",
+            "status": "completed",
+            "steps": [{"type": "model_output", "content": [image]}],
+        },
+    )
+    async with mock_google_native(monkeypatch, lambda _request: interaction, vertex=True) as sent:
         result = await run_scenario(
             db_session_factory,
             context,
             model=scripted_model(turns=[_video_call(source, "vertex-video"), "Done."]),
         )
 
-    assert result.run.status == "completed"
-    [request] = requests
-    body = request.content.decode()
-    assert f"gs://praxis-test-{context.workspace_id}/{revision.object_key}" in body
-    assert "inlineData" not in body
+    [request] = sent
+    video, _text = json.loads(request.content)["input"][0]["content"]
+    assert video == {
+        "type": "video",
+        "uri": f"gs://praxis-test-{context.workspace_id}/{revision.object_key}",
+        "mime_type": "video/mp4",
+    }
+    assert len(result.tool_returns("generate_image_from_video")) == 1
 
 
 async def _cache_upload(db_session_factory, revision_id, *, name: str, expires_at: datetime):

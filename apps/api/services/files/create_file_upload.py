@@ -79,6 +79,8 @@ async def _create_upload(
     if not extension:
         raise AppValidationError("Filename must include a supported extension", field="filename")
     entry = require_matching_pair(payload.content_type, extension)
+    if entry.server_written:
+        raise AppValidationError("This file type can't be uploaded yet", field="content_type")
     # Platform publication reads the whole revision into memory.
     size_limit = max_size_bytes(entry) if workspace is None else upload_max_size_bytes(entry)
     if payload.size_bytes > size_limit:

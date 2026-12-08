@@ -7,7 +7,7 @@
 [[models]]
 id = "nano-banana-3"
 label = "Nano Banana 3"
-tasks = ["text_to_image", "edit_image", "upscale_image", "split_image_layers", "cut_out_objects"]
+tasks = ["text_to_image", "edit_image", "upscale_image", "split_image_layers", "cut_out_objects", "map_image", "video_to_image", "vector_image"]
 lab = "Google"
 # Vertex serves this model from the global endpoint only.
 processing = "global"
