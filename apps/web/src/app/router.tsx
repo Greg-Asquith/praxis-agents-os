@@ -483,6 +483,8 @@ const scheduleDetailRoute = createRoute({
 const workspaceSettingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/workspace-settings",
+  validateSearch: (search): { tab?: string } =>
+    typeof search["tab"] === "string" ? { tab: search["tab"] } : {},
   component: lazyRouteComponent(
     () => import("@/features/workspaces/routes/workspace-settings-route"),
     "WorkspaceSettingsRoute"

@@ -39,6 +39,7 @@ class AuditResourceType(StrEnum):
     TOOL = "tool"
     AGENT_SCHEDULE = "agent_schedule"
     AGENT_SCHEDULE_RUN = "agent_schedule_run"
+    BRAND_KIT = "brand_kit"
     CLASSIFIER = "classifier"
     EMAIL_SUPPRESSION = "email_suppression"
     MAIL_MERGE = "mail_merge"

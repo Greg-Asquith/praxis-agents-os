@@ -52,6 +52,9 @@ Legend: ✓ allowed, — denied. All non-_(enforced)_ cells are
 | Create artifacts via agents _(enforced)_                                                        | —         | ✓      | ✓     | ✓     |
 | Edit published platform Artifacts directly or through agents _(enforced)_                       | —         | ✓      | ✓     | ✓     |
 | Create/revoke artifact share links _(enforced)_                                                 | —         | ✓      | ✓     | ✓     |
+| View Brand Kits and the confirmed master kit _(enforced: any member)_                           | ✓         | ✓      | ✓     | ✓     |
+| Create, edit, or delete Brand Kits _(enforced: EDITOR)_                                         | —         | ✓      | ✓     | ✓     |
+| Move a Brand Kit to another workspace _(enforced: MANAGER in both workspaces)_                  | —         | —      | ✓     | ✓     |
 | View audit log _(enforced: MANAGER)_                                                            | —         | —      | ✓     | ✓     |
 | View and add to the Do Not Email list _(enforced: EDITOR)_                                      | —         | ✓      | ✓     | ✓     |
 | Remove an address from the Do Not Email list _(enforced: MANAGER)_                              | —         | —      | ✓     | ✓     |

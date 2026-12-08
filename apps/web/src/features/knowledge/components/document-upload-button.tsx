@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { UploadIcon } from "lucide-react"
 
 import { FormAlerts } from "@/components/forms/form-alerts"
@@ -152,7 +153,15 @@ export function DocumentUploadButton({
           {file?.name ?? "Choose a Document"}
         </Button>
         <p className="text-muted-foreground text-xs">
-          Upload text, PDF, Office, HTML, JSON, or CSV content.
+          Upload text, PDF, Office, HTML, JSON, or CSV content. For a brand guide, add a{" "}
+          <Link
+            className="text-link underline-offset-4 hover:underline"
+            search={{ tab: "brand-kits" }}
+            to="/workspace-settings"
+          >
+            Brand Kit
+          </Link>{" "}
+          instead, so agents keep its colours, fonts, and logos.
         </p>
       </div>
       <div className="grid gap-2">

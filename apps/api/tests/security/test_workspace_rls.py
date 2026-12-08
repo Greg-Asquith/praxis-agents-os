@@ -39,6 +39,8 @@ DIRECT_TABLES = (
     "kb_documents",
     "kb_chunks",
     "skills",
+    "brand_kits",
+    "brand_kit_logos",
     "classifiers",
     "media_generations",
     "memory_dream_runs",
@@ -102,6 +104,8 @@ def _required_value(
         ("agent_memories", "source"): "interactive",
         ("agent_memories", "created_by"): "user",
         ("agent_runs", "trigger"): "interactive",
+        ("brand_kit_logos", "variant"): "primary",
+        ("brand_kit_logos", "shape"): "square",
         ("agent_schedules", "schedule_type"): "once",
         ("artifact_revisions", "revision_kind"): "create",
         ("artifacts", "artifact_type"): "markdown",
@@ -483,6 +487,70 @@ async def test_platform_skills_are_runtime_read_only_across_workspaces(
             )
             != "Runtime mutation"
         )
+
+
+async def test_master_brand_kit_is_read_only_and_hidden_from_tenants_until_confirmed(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_a = uuid4()
+    workspace_b = uuid4()
+    kit_id = uuid4()
+    logo_id = uuid4()
+    async with get_maintenance_async_db_session_factory()() as maintenance_db:
+        async with maintenance_db.begin_nested():
+            await maintenance_db.execute(sa.text("SET LOCAL session_replication_role = replica"))
+            kits = await _reflect_table(maintenance_db, "brand_kits")
+            logos = await _reflect_table(maintenance_db, "brand_kit_logos")
+            platform = {"scope": "platform", "workspace_id": None}
+            await _insert_seed(
+                maintenance_db,
+                kits,
+                workspace_id=workspace_a,
+                marker="master",
+                overrides={"id": kit_id, "status": "draft", **platform},
+            )
+            await _insert_seed(
+                maintenance_db,
+                logos,
+                workspace_id=workspace_a,
+                marker="master",
+                overrides={"id": logo_id, "kit_id": kit_id, **platform},
+            )
+            await maintenance_db.flush()
+            await maintenance_db.execute(sa.text("SET LOCAL session_replication_role = origin"))
+
+        async def visible(workspace_id: UUID) -> tuple[object, object]:
+            async with db_session_factory() as runtime_db:
+                await set_session_tenant_context(runtime_db, workspace_id=workspace_id)
+                return (
+                    await runtime_db.scalar(sa.select(kits.c.id).where(kits.c.id == kit_id)),
+                    await runtime_db.scalar(sa.select(logos.c.id).where(logos.c.id == logo_id)),
+                )
+
+        assert await visible(workspace_a) == (None, None)
+        await maintenance_db.execute(
+            sa.update(kits).where(kits.c.id == kit_id).values(status="confirmed")
+        )
+        await maintenance_db.flush()
+        for workspace_id in (workspace_a, workspace_b):
+            assert await visible(workspace_id) == (kit_id, logo_id)
+
+        async with db_session_factory() as runtime_db:
+            await set_session_tenant_context(runtime_db, workspace_id=workspace_a)
+            with pytest.raises(DBAPIError):
+                async with runtime_db.begin_nested():
+                    await runtime_db.execute(
+                        sa.insert(kits).values(
+                            **_seed_values(
+                                kits, workspace_id=workspace_a, marker="blocked", overrides=platform
+                            )
+                        )
+                    )
+            renamed = await runtime_db.execute(
+                sa.update(kits).where(kits.c.id == kit_id).values(name="Runtime rename")
+            )
+            removed = await runtime_db.execute(sa.delete(logos).where(logos.c.id == logo_id))
+            assert (renamed.rowcount, removed.rowcount) == (0, 0)
 
 
 @pytest.mark.parametrize("table_name", WORKSPACE_VISIBLE_TABLES)
