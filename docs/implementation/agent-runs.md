@@ -104,6 +104,9 @@ The following contracts apply in this area:
   connection. Changing the default never changes an existing conversation,
   schedules don't fall back to it, and delegated runs keep the root run's
   selection.
+- Each run resolves its Brand Kit as it starts: the kit `use_brand_kit`
+  recorded on the conversation, the schedule's `brand_kit_id`, or the
+  automatic choice. See [Brand Kits](brand-kits.md#the-conversations-kit).
 - Context Group membership derives from `Workspace.is_personal`: shared
   workspace groups accept only connections owned by that workspace; personal
   workspace groups also accept the current actor's user-owned connections.

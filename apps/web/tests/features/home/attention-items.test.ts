@@ -132,6 +132,7 @@ function schedule(health: ScheduleHealth, name: string): AgentSchedule {
     default_prompt: "Send the latest digest.",
     execution_params: null,
     active_context: null,
+    brand_kit_id: null,
     is_active: true,
     last_run_at: "2026-08-26T08:00:00Z",
     next_run_at: "2026-08-26T09:00:00Z",

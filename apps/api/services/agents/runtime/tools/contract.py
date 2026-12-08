@@ -171,6 +171,7 @@ VALID_TOOL_ICONS = frozenset(
         "chart",
         "code",
         "workflow",
+        "palette",
     }
 )
 

@@ -25,6 +25,9 @@ from utils.tokens import estimate_tokens
 
 logger = logging.getLogger(__name__)
 
+# The kit's name, colours, fonts, logos, and voice; rules and imagery come from get_brand_kit.
+BRAND_PROMPT_BUDGET = 1_500
+
 DELEGATION_INSTRUCTIONS = f"""\
 ## Delegation
 
@@ -152,6 +155,7 @@ def runtime_prompt_blocks(
     conversation_context_block: str = "",
     available_files: Sequence[AvailableFile] = (),
     active_context_block: str = "",
+    brand_block: str = "",
     completion_contract_block: str = "",
 ) -> list[PromptBlock]:
     """Return the canonical ordered prompt blocks for one runtime agent."""
@@ -175,6 +179,7 @@ def runtime_prompt_blocks(
             active_context_block,
             budget=settings.AGENT_PROMPT_ACTIVE_CONTEXT_BUDGET,
         ),
+        PromptBlock("brand", brand_block, budget=BRAND_PROMPT_BUDGET),
         PromptBlock(
             "planning",
             PLANNING_INSTRUCTIONS,

@@ -21,6 +21,7 @@ from services.agent_schedules.utils import (
     normalize_schedule_name,
     require_active_agent_for_schedule,
     validate_schedule_active_context,
+    validate_schedule_brand_kit,
 )
 from services.audit_events import AuditAction, AuditResourceType
 from services.audit_events.workspace_events import record_workspace_audit_event
@@ -71,6 +72,9 @@ async def create_schedule(
         default_prompt=normalize_default_prompt(payload.default_prompt),
         execution_params=payload.execution_params,
         active_context=active_context,
+        brand_kit_id=await validate_schedule_brand_kit(
+            db, kit_id=payload.brand_kit_id, workspace=workspace
+        ),
         is_active=payload.is_active,
         next_run_at=calculate_next_run(config) if payload.is_active else None,
     )

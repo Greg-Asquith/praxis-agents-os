@@ -67,6 +67,7 @@ def build_runtime_agent(
     completion_contract: ScheduleCompletionContract | None = None,
     available_files: Sequence[AvailableFile] = (),
     active_context: ResolvedActiveContext | None = None,
+    brand_block: str = "",
     skipped_tool_names: list[str] | None = None,
     workspace: object | None = None,
     disabled_tool_names: frozenset[str] = frozenset(),
@@ -88,6 +89,7 @@ def build_runtime_agent(
         completion_contract_block=completion_contract_block,
         available_files=available_files,
         active_context=active_context,
+        brand_block=brand_block,
         chars_per_token=model_context.chars_per_token,
     )
 
@@ -158,6 +160,7 @@ def _runtime_instructions(
     completion_contract_block: str = "",
     available_files: Sequence[AvailableFile] = (),
     active_context: ResolvedActiveContext | None = None,
+    brand_block: str = "",
     chars_per_token: float = 4.0,
 ) -> str:
     from services.integrations.context.prompt_block import render_active_context_block
@@ -172,6 +175,7 @@ def _runtime_instructions(
             active_context_block=(
                 render_active_context_block(active_context) if active_context is not None else ""
             ),
+            brand_block=brand_block,
         ),
         chars_per_token=chars_per_token,
     )

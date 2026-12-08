@@ -122,6 +122,7 @@ def _assemble_runtime_catalogs() -> None:
 
     from services.agents.runtime.tools import (
         artifacts,
+        brand_kits,
         charting,
         code_mode,
         completion,
@@ -172,6 +173,7 @@ def _assemble_runtime_catalogs() -> None:
         artifacts,
         ask_url,
         ask_video,
+        brand_kits,
         charting,
         check_urls,
         classifier,

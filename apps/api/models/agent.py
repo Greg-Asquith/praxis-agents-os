@@ -214,6 +214,13 @@ class AgentSchedule(BaseModel):
     # Active Context for scheduled runs.
     # Format: {targets: [{type: 'resource', integration_resource_id: uuid}, ...]}
     active_context = Column(JSONB, nullable=True)
+    # The Brand Kit its runs use. Empty means the automatic choice, with no one to ask.
+    brand_kit_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("brand_kits.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     # Schedule state
     is_active = Column(Boolean, default=True, nullable=False, server_default=text("true"))

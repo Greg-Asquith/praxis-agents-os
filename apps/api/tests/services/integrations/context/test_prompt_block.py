@@ -52,6 +52,7 @@ def test_active_context_block_precedes_files_and_preserves_law_when_truncated() 
         "conversation_context",
         "memory",
         "active_context",
+        "brand",
         "planning",
         "approvals",
         "formatting",

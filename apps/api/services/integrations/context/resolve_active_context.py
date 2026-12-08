@@ -23,10 +23,10 @@ from models.integrations import IntegrationConnection, IntegrationResource
 from models.user import User
 from models.workspace import Workspace
 from services.agent_runs.domain import (
-    RUN_TRIGGER_DELEGATED,
     RUN_TRIGGER_INTERACTIVE,
     RUN_TRIGGER_SCHEDULED,
 )
+from services.agent_runs.load_root_run import load_root_run
 from services.integrations.context.domain import (
     EMPTY_ACTIVE_CONTEXT,
     ResolvedActiveContext,
@@ -55,7 +55,7 @@ async def resolve_active_context(
     workspace: Workspace,
 ) -> ResolvedActiveContext:
     """Resolve the root principal's saved selection without failing a run."""
-    root_run = await _load_root_run(db, run=run, workspace_id=workspace.id)
+    root_run = await load_root_run(db, run=run, workspace_id=workspace.id)
     if root_run is None:
         return EMPTY_ACTIVE_CONTEXT
 
@@ -114,33 +114,6 @@ async def resolve_active_context_targets(
             )
         ),
     )
-
-
-async def _load_root_run(
-    db: AsyncSession,
-    *,
-    run: AgentRun,
-    workspace_id: UUID,
-) -> AgentRun | None:
-    current = run
-    remaining = max(int(run.delegation_depth or 0), 0)
-    while current.trigger == RUN_TRIGGER_DELEGATED:
-        if current.parent_run_id is None or remaining == 0:
-            logger.warning(
-                "Delegated run has no resolvable root for active context",
-                extra={"agent_run_id": str(run.id)},
-            )
-            return None
-        parent = await db.get(AgentRun, current.parent_run_id)
-        if parent is None or parent.workspace_id != workspace_id:
-            logger.warning(
-                "Delegated run parent is unavailable for active context",
-                extra={"agent_run_id": str(run.id)},
-            )
-            return None
-        current = parent
-        remaining -= 1
-    return current
 
 
 async def _load_selection(

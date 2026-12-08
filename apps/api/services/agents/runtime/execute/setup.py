@@ -68,6 +68,8 @@ from services.agents.runtime.usage_limits import (
     SavedUsageLimits,
     intersect_usage_limits,
 )
+from services.brand_kits.prompt_block import render_brand_block
+from services.brand_kits.resolve_run_brand import resolve_run_brand
 from services.conversation_summaries.load_history_summary import load_history_summary
 from services.files import build_attachment_user_content, resolve_chat_attachments
 from services.integrations.context import resolve_active_context
@@ -214,6 +216,7 @@ async def prepare_runtime(
             extra={"agent_run_id": str(run.id)},
         )
         active_context = EMPTY_ACTIVE_CONTEXT
+    brand_block = await _brand_block(db, run=run, workspace=workspace, user_id=user.id)
     prepared_prompt = await assemble_user_prompt(
         db,
         workspace=workspace,
@@ -262,6 +265,7 @@ async def prepare_runtime(
         completion_tool_names=completion_tool_names,
         available_files=available_files,
         active_context=active_context,
+        brand_block=brand_block,
         workspace_definitions=workspace_definitions,
         tool_defaults=tool_defaults,
         inherited_usage_limits=inherited_usage_limits,
@@ -293,6 +297,22 @@ async def prepare_runtime(
         built_agent=built_agent,
         deps=deps,
     )
+
+
+async def _brand_block(
+    db: AsyncSession, *, run: AgentRun, workspace: Workspace, user_id: UUID
+) -> str:
+    """The run's Brand Kit block; a failure leaves the run without a brand."""
+    try:
+        async with db.begin_nested():
+            brand = await resolve_run_brand(db, run=run, workspace=workspace, user_id=user_id)
+    except Exception:
+        logger.exception(
+            "Brand Kit resolution failed; continuing without a brand",
+            extra={"agent_run_id": str(run.id)},
+        )
+        return ""
+    return render_brand_block(brand)
 
 
 async def add_recalled_memories(
@@ -376,6 +396,7 @@ async def build_agent_for_run(
     active_context: ResolvedActiveContext,
     workspace_definitions: Sequence[RuntimeToolDefinition],
     tool_defaults: WorkspaceToolDefaults,
+    brand_block: str = "",
     inherited_usage_limits: EffectiveUsageLimits | None = None,
     request_grant: RequestGrant | None = None,
 ) -> BuiltRuntimeAgent:
@@ -410,6 +431,7 @@ async def build_agent_for_run(
         completion_contract_block=completion_contract_block,
         available_files=available_files,
         active_context=active_context,
+        brand_block=brand_block,
         exclude_run_id=run.id if message_history is not None else None,
     )
     runtime_agent = build_runtime_agent(
@@ -424,6 +446,7 @@ async def build_agent_for_run(
         completion_contract=completion_contract,
         available_files=available_files,
         active_context=active_context,
+        brand_block=brand_block,
         skipped_tool_names=skipped_tool_names,
         workspace=workspace,
         disabled_tool_names=tool_defaults.disabled,
@@ -470,6 +493,7 @@ async def _prepare_history_compaction(
     completion_contract_block: str,
     available_files: Sequence[AvailableFile],
     active_context: ResolvedActiveContext,
+    brand_block: str,
     exclude_run_id: UUID | None,
 ) -> HistoryCompaction:
     max_turns = settings.AGENT_HISTORY_MAX_TURNS
@@ -485,6 +509,7 @@ async def _prepare_history_compaction(
         completion_contract_block=completion_contract_block,
         available_files=available_files,
         active_context=active_context,
+        brand_block=brand_block,
         chars_per_token=model_context.chars_per_token,
     )
     budget = history_token_budget(

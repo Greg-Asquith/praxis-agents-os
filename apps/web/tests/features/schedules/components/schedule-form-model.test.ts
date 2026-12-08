@@ -15,6 +15,7 @@ import type { AgentSchedule } from "@/features/schedules/types"
 function validState(overrides: Partial<ScheduleFormState> = {}): ScheduleFormState {
   return {
     activeContext: null,
+    brandKitId: null,
     agentId: "agent-1",
     completionCriteria: "",
     completionReportRequired: false,
@@ -55,6 +56,7 @@ const schedule: AgentSchedule = {
   default_prompt: "Run once.",
   execution_params: null,
   active_context: null,
+  brand_kit_id: null,
   is_active: false,
   last_run_at: null,
   next_run_at: null,
@@ -69,6 +71,7 @@ describe("initialScheduleFormState", () => {
     expect(initialScheduleFormState(null)).toEqual({
       activeContext: null,
       agentId: "",
+      brandKitId: null,
       completionCriteria: "",
       completionReportRequired: false,
       cronExpression: DEFAULT_CRON_EXPRESSION,
@@ -90,6 +93,7 @@ describe("initialScheduleFormState", () => {
     expect(initialScheduleFormState(schedule)).toEqual({
       activeContext: null,
       agentId: "agent-1",
+      brandKitId: null,
       completionCriteria: "",
       completionReportRequired: false,
       cronExpression: DEFAULT_CRON_EXPRESSION,
@@ -214,6 +218,7 @@ describe("buildSchedulePayload", () => {
     expect(buildSchedulePayload(validState(), "create")).toEqual({
       agent_id: "agent-1",
       active_context: null,
+      brand_kit_id: null,
       name: "Weekly launch report",
       schedule_type: "cron",
       cron_expression: DEFAULT_CRON_EXPRESSION,

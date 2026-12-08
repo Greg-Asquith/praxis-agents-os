@@ -5,13 +5,15 @@
 from uuid import UUID
 
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import maintenance_async_db_session
 from core.exceptions.auth import AuthorizationError
 from core.exceptions.general import AppValidationError
+from models.agent import AgentSchedule
 from models.brand_kit import BrandKit, BrandKitLogo
+from models.conversation import Conversation
 from models.files import File, FileRevision
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
@@ -80,6 +82,11 @@ async def move_brand_kit(
             )
         kit.workspace_id = target.id
         kit.updated_by_user_id = actor.id
+        # Conversations and schedules in the old workspace lose the kit.
+        for model in (Conversation, AgentSchedule):
+            await maintenance_db.execute(
+                update(model).where(model.brand_kit_id == kit.id).values(brand_kit_id=None)
+            )
         await maintenance_db.flush()
 
         for workspace_id, direction in ((workspace.id, "out"), (target.id, "in")):

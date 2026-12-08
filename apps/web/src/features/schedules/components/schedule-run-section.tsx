@@ -19,6 +19,7 @@ import { agentSelectLabel } from "@/features/agents/components/agent-select-form
 import { AgentSelectItem } from "@/features/agents/components/agent-select-item"
 import type { Agent } from "@/features/agents/types"
 import type { IntegrationContextGroup, IntegrationResource } from "@/features/integrations/types"
+import { ScheduleBrandField } from "@/features/schedules/components/schedule-brand-field"
 import { ScheduleContextField } from "@/features/schedules/components/schedule-context-field"
 import type {
   ScheduleFormFieldSetter,
@@ -145,6 +146,13 @@ export function ScheduleRunSection({
           }}
           resources={resources}
           value={state.activeContext?.targets ?? []}
+        />
+
+        <ScheduleBrandField
+          onChange={(brandKitId) => {
+            setField("brandKitId", brandKitId)
+          }}
+          value={state.brandKitId}
         />
       </FieldGroup>
     </FormSection>

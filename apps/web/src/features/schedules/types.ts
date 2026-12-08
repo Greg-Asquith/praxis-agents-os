@@ -67,6 +67,8 @@ export type AgentSchedule = {
   default_prompt: string | null
   execution_params: ScheduleExecutionParams | null
   active_context: ActiveContextTargets | null
+  // Null is Automatic.
+  brand_kit_id: string | null
   is_active: boolean
   last_run_at: string | null
   next_run_at: string | null
@@ -101,6 +103,7 @@ export type ScheduleCreateRequest = {
   default_prompt: string
   execution_params?: ScheduleExecutionParams | null
   active_context?: ActiveContextTargets | null
+  brand_kit_id?: string | null
   is_active?: boolean
 }
 

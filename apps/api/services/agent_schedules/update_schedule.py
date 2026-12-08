@@ -32,6 +32,7 @@ from services.agent_schedules.utils import (
     normalize_schedule_name,
     set_if_changed,
     validate_schedule_active_context,
+    validate_schedule_brand_kit,
 )
 from services.audit_events import AuditAction, AuditResourceType
 from services.audit_events.workspace_events import record_workspace_audit_event
@@ -85,6 +86,12 @@ async def update_schedule(
             workspace=workspace,
         )
         set_if_changed(schedule, "active_context", active_context, changed_fields)
+
+    if "brand_kit_id" in payload.model_fields_set:
+        brand_kit_id = await validate_schedule_brand_kit(
+            db, kit_id=payload.brand_kit_id, workspace=workspace
+        )
+        set_if_changed(schedule, "brand_kit_id", brand_kit_id, changed_fields)
 
     if "is_active" in payload.model_fields_set:
         if payload.is_active is None:

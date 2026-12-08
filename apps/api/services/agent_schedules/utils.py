@@ -14,6 +14,7 @@ from models.agent import Agent, AgentSchedule, AgentScheduleRun
 from models.user import User
 from models.workspace import Workspace
 from services.agent_schedules.domain import ScheduleConfig, normalize_schedule_config
+from services.brand_kits.utils import list_brand_kit_choices
 from services.integrations.context.schemas import ActiveContextTargets
 from services.integrations.context.utils import validate_active_context_targets
 
@@ -146,6 +147,16 @@ async def validate_schedule_active_context(
         workspace=workspace,
     )
     return selection.model_dump(mode="json")
+
+
+async def validate_schedule_brand_kit(
+    db: AsyncSession, *, kit_id: UUID | None, workspace: Workspace
+) -> UUID | None:
+    if kit_id is not None and kit_id not in {
+        choice.id for choice in await list_brand_kit_choices(db, workspace_id=workspace.id)
+    }:
+        raise AppValidationError("Choose a confirmed Brand Kit", field="brand_kit_id")
+    return kit_id
 
 
 def normalize_schedule_from_row(

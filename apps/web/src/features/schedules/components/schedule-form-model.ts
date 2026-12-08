@@ -34,6 +34,7 @@ type ScheduleTimingPayload = Omit<SchedulePreviewRequest, "preview_count">
 export type ScheduleFormState = {
   activeContext: ActiveContextTargets | null
   agentId: string
+  brandKitId: string | null
   completionCriteria: string
   completionReportRequired: boolean
   maxRequests: string
@@ -69,6 +70,7 @@ export function initialScheduleFormState(
         ? { targets: defaultActiveContext }
         : null,
     agentId: schedule?.agent_id ?? "",
+    brandKitId: schedule?.brand_kit_id ?? null,
     completionCriteria: scheduleCompletionCriteria(schedule?.execution_params).join("\n"),
     completionReportRequired: schedule?.execution_params?.completion_contract?.required === true,
     maxRequests: scheduleBudgetValue(schedule?.execution_params?.completion_contract?.max_requests),
@@ -269,6 +271,7 @@ export function buildSchedulePayload(
       ...basePayload,
       active_context: state.activeContext,
       agent_id: state.agentId,
+      brand_kit_id: state.brandKitId,
     }
   }
 
@@ -283,6 +286,7 @@ export function buildSchedulePayload(
   return {
     ...basePayload,
     ...(activeContextChanged ? { active_context: state.activeContext } : {}),
+    ...(state.brandKitId !== initialState.brandKitId ? { brand_kit_id: state.brandKitId } : {}),
   }
 }
 
@@ -291,6 +295,7 @@ export function isScheduleFormDirty(current: ScheduleFormState, initial: Schedul
     activeContextTargetsKey(current.activeContext?.targets ?? []) !==
       activeContextTargetsKey(initial.activeContext?.targets ?? []) ||
     current.agentId !== initial.agentId ||
+    current.brandKitId !== initial.brandKitId ||
     current.completionCriteria !== initial.completionCriteria ||
     current.completionReportRequired !== initial.completionReportRequired ||
     current.cronExpression !== initial.cronExpression ||

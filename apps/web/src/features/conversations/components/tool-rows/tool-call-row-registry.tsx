@@ -3,6 +3,7 @@
 import { artifactToolPresenter } from "@/features/conversations/components/tools/files/artifact-tool-presenter"
 import { askUrlToolPresenter } from "@/features/conversations/components/tools/web/ask-url-tool-presenter"
 import { checkUrlsToolPresenter } from "@/features/conversations/components/tools/web/check-urls-tool-presenter"
+import { brandKitPresenter } from "@/features/conversations/components/tools/brand/brand-kit-presenter"
 import { chartToolPresenter } from "@/features/conversations/components/tools/analysis/chart-tool-presenter"
 import { classifierToolPresenter } from "@/features/conversations/components/tools/analysis/classifier-tool-presenter"
 import { codeModeWorkflowPresenter } from "@/features/conversations/components/tools/code-mode/code-mode-presenter"
@@ -44,6 +45,7 @@ const TOOL_ROW_PRESENTERS: ToolRowPresenter[] = [
   classifierToolPresenter,
   chartToolPresenter,
   forecastToolPresenter,
+  brandKitPresenter,
   askUrlToolPresenter,
   fetchUrlToolPresenter,
   checkUrlsToolPresenter,

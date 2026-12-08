@@ -28,7 +28,12 @@ from services.files.create_file_with_revision import create_file_with_revision
 from services.files.revision_actor import FileRevisionActor
 from services.files.utils import file_revision_ref
 from services.storage.factory import get_storage_provider
-from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.factories import (
+    build_conversation,
+    build_user,
+    build_workspace,
+    build_workspace_membership,
+)
 
 pytestmark = pytest.mark.asyncio
 
@@ -156,6 +161,9 @@ async def test_moving_needs_a_manager_in_both_workspaces_and_copies_the_files(
         membership=membership,
         payload=BrandKitCreateRequest(name="Acme", status="confirmed", logos=[_logo(image)]),
     )
+    conversation = build_conversation(user=actor, workspace=source, brand_kit_id=kit.id)
+    db_session.add(conversation)
+    await db_session.flush()
 
     def move():
         return move_brand_kit(
@@ -184,3 +192,5 @@ async def test_moving_needs_a_manager_in_both_workspaces_and_copies_the_files(
     await set_session_tenant_context(db_session, workspace_id=source.id, user_id=actor.id)
     original = await db_session.get(File, image.id, populate_existing=True)
     assert original is not None and not original.deleted
+    await db_session.refresh(conversation)
+    assert conversation.brand_kit_id is None

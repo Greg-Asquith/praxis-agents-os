@@ -73,6 +73,11 @@ class Conversation(BaseModel):
     active_agent_id = Column(UUID(as_uuid=True), ForeignKey("agents.id"), nullable=True)
     agent_slug = Column(String(128), nullable=True, index=True)
     agent_state = Column(JSONB, nullable=True)
+    # The Brand Kit someone picked. Neither set means the run chooses one automatically.
+    brand_kit_id = Column(
+        UUID(as_uuid=True), ForeignKey("brand_kits.id", ondelete="SET NULL"), nullable=True
+    )
+    no_brand = Column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     owner = relationship("User", foreign_keys=[user_id], back_populates="conversations")
     creator = relationship("User", foreign_keys=[created_by])
@@ -101,6 +106,9 @@ class Conversation(BaseModel):
         ),
         CheckConstraint("status IN ('active', 'archived')", name="conversations_status_check"),
         CheckConstraint(
+            "NOT (no_brand AND brand_kit_id IS NOT NULL)", name="conversations_brand_choice_check"
+        ),
+        CheckConstraint(
             "source IN ("
             f"'{CONVERSATION_SOURCE_DIRECT}', "
             f"'{CONVERSATION_SOURCE_SCHEDULED}', "
@@ -110,6 +118,7 @@ class Conversation(BaseModel):
             name="conversations_source_check",
         ),
         Index("ix_conversations_user_created", "user_id", "created_at"),
+        Index("ix_conversations_brand_kit_id", "brand_kit_id"),
         Index("ix_conversations_workspace_created", "workspace_id", "created_at"),
         Index("ix_conversations_last_message", "last_message_at"),
         Index("ix_conversations_unread", "unread"),

@@ -125,6 +125,7 @@ class AgentScheduleRead(BaseModel):
     default_prompt: str | None = None
     execution_params: dict[str, Any] | None = None
     active_context: ActiveContextTargets | None = None
+    brand_kit_id: UUID | None = None
     is_active: bool
     last_run_at: datetime | None = None
     next_run_at: datetime | None = None
@@ -159,6 +160,7 @@ class AgentScheduleRead(BaseModel):
                 "default_prompt": schedule.default_prompt,
                 "execution_params": schedule.execution_params,
                 "active_context": schedule.active_context,
+                "brand_kit_id": schedule.brand_kit_id,
                 "is_active": schedule.is_active,
                 "last_run_at": schedule.last_run_at,
                 "next_run_at": schedule.next_run_at if schedule.is_active else None,
@@ -191,6 +193,8 @@ class AgentScheduleCreateRequest(BaseModel):
     default_prompt: str = Field(max_length=20000)
     execution_params: dict[str, Any] | None = None
     active_context: ActiveContextTargets | None = None
+    # Empty: the workspace's only kit or the master kit, else no brand.
+    brand_kit_id: UUID | None = None
     is_active: bool = True
 
     @field_validator("name")
@@ -230,6 +234,7 @@ class AgentScheduleUpdateRequest(BaseModel):
     default_prompt: str | None = Field(default=None, max_length=20000)
     execution_params: dict[str, Any] | None = None
     active_context: ActiveContextTargets | None = None
+    brand_kit_id: UUID | None = None
     is_active: bool | None = None
 
     @field_validator("name")

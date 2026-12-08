@@ -122,3 +122,25 @@ class BrandKitLogo(Base, UUIDMixin, CreatedAtMixin):
         Index("ix_brand_kit_logos_file_revision_id", "file_revision_id"),
         Index("ix_brand_kit_logos_workspace_id", "workspace_id"),
     )
+
+
+class BrandKitLogoCopy(Base, UUIDMixin, CreatedAtMixin):
+    """A workspace's copy of one master kit logo revision, made the first time it's used."""
+
+    __tablename__ = "brand_kit_logo_copies"
+
+    workspace_id = Column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    source_revision_id = Column(
+        UUID(as_uuid=True), ForeignKey("file_revisions.id", ondelete="CASCADE"), nullable=False
+    )
+    file_id = Column(UUID(as_uuid=True), ForeignKey("files.id", ondelete="CASCADE"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "source_revision_id", name="uq_brand_kit_logo_copies_source"
+        ),
+        Index("ix_brand_kit_logo_copies_source_revision_id", "source_revision_id"),
+        Index("ix_brand_kit_logo_copies_file_id", "file_id"),
+    )

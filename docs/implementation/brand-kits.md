@@ -11,8 +11,10 @@ deployment can also have one **master kit**: the brand of the company that runs
 it. People manage kits in **Workspace Settings > Brand Kits**
 (`/workspace-settings?tab=brand-kits`).
 
-Agents don't use kits yet. The conversation's kit, creative tool defaults, and
-Office templates are pending in [plan 368](../plans/workspace/368-brand-kit.md).
+Agents use a conversation's confirmed kit through the `brand` prompt block and
+two tools (see [The conversation's kit](#the-conversations-kit)). Creative tools
+applying the kit by default and Office templates per kit are pending in
+[plan 368](../plans/workspace/368-brand-kit.md).
 
 ## Records
 
@@ -91,6 +93,66 @@ no workspace. `PUT` replaces the whole kit. In the web app, super admins see a
 draft master kit and **Set Up Master Kit** on every workspace's Brand Kits tab;
 everyone else sees the confirmed master kit, read-only, marked **Master**.
 
+## The conversation's kit
+
+`services/brand_kits/resolve_run_brand.py` picks a run's kit when the run
+starts, among confirmed kits only (`choose_brand_kit` in `utils.py`):
+
+1. the kit the agent recorded on the conversation with `use_brand_kit`, after
+   the person said which brand, or for a scheduled run, the kit its schedule
+   names;
+2. otherwise, when the workspace has no confirmed kits of its own, the
+   confirmed master kit;
+3. otherwise, the workspace's only confirmed kit;
+4. otherwise none. In a person's conversation the agent asks which brand
+   before its first creative step; a scheduled or event run works without a
+   brand and says so in its result.
+
+There's no Brand picker in the conversation: the agent asks only when it needs
+a brand, and a person who wants another brand, or none, says so.
+`conversations.brand_kit_id` and `conversations.no_brand` hold what
+`use_brand_kit` recorded (`core_0097`); with neither set, the run chooses
+automatically. The schedule form has a **Brand** field, because nobody is
+there to ask during a scheduled run. `agent_schedules.brand_kit_id` holds a schedule's
+kit, and leaving it empty uses steps 2 to 4. A kit that is deleted, moved, or
+no longer confirmed falls back to the automatic choice. Moving a kit clears it
+from the old workspace's conversations and schedules. Delegated runs use the
+choice of the run they started from.
+
+The `brand` prompt block (`prompt_block.py`) comes after `active_context`,
+with a budget of 1,500 characters (`BRAND_PROMPT_BUDGET`). For a kit it gives
+the name, colours, fonts, logo File IDs with variant and shape, and voice; when
+the agent must ask, it lists the kit names, master first. It's empty when the
+workspace has no confirmed kits. It changes only when the choice does, so the
+prompt cache holds. Two auto-mounted tools, both deferred:
+
+- `get_brand_kit` returns a confirmed kit in full, including rules and imagery,
+  and lists every kit the workspace can use. Without `kit_id` it returns the
+  conversation's kit.
+- `use_brand_kit` records a kit, or `null` for no brand, on the conversation
+  without approval, because it changes only what the agent uses. It returns the
+  kit in full, so the rest of the turn can use it before the next turn's prompt
+  shows it.
+
+Both tools have their own card in the conversation. It shows what the agent
+will follow: a strip of the kit's colours, the colours by role with repeated
+hex values merged, heading and body fonts, tone, words to use and avoid, rules,
+imagery, and logos, with a link to Brand Kits. Colours reach agents without
+their `estimated` flag.
+
+### Master kit logos in a workspace
+
+Creative tools take only the workspace's own image Files. The first time a run
+in a workspace uses the master kit, `load_agent_brand_kit.py` copies each logo's
+pinned revision into a workspace **Brand Kits** File folder and records it in
+`brand_kit_logo_copies`, keyed by workspace and source revision. Later runs use
+the copy. When a super admin pins a new revision, the next use copies it. If a
+person deletes a copy, the next use makes a new one. A logo that can't be
+copied is left out of that run's kit; the run goes on.
+
+Known limit: two runs copying the same logo at once can leave one unreferenced
+storage object.
+
 ## Routes and roles
 
 | Route | Who |
@@ -120,10 +182,14 @@ workspace's storage.
 
 ## Tests
 
-- `tests/security/test_workspace_rls.py`: workspace isolation for both tables,
-  and the master kit's read-only, confirmed-only visibility.
+- `tests/security/test_workspace_rls.py`: workspace isolation for the kit,
+  logo, and logo copy tables, and the master kit's read-only, confirmed-only
+  visibility.
 - `tests/services/brand_kits/`: logo ownership and type, revision pinning,
   moving, and reading a guide: the draft and its usage, the PowerPoint text's
   untrusted frame, refusals before any call, and no confirming while reading.
+- `tests/services/brand_kits/test_conversation_brand_kits.py`: the choice
+  order, the `brand` block asking with the master listed and drafts hidden, a
+  choice holding for later turns, and master logos copied once per revision.
 - `evals/brand_guide_reading.py`: the opt-in live injection case.
 - `tests/routes/brand_kits/`: the super admin gate on the master kit.

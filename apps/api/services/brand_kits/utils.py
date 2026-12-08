@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,7 @@ from services.agents.models.domain import (
     ResolvedModel,
 )
 from services.assets.utils import normalize_content_type
+from services.brand_kits.domain import BrandKitChoice, RunBrandMode
 from services.brand_kits.schemas import (
     BrandColour,
     BrandFont,
@@ -365,3 +366,47 @@ def guide_storage_uri(resolved: ResolvedModel, revision: FileRevision) -> str | 
 
 def _megabytes(size: int) -> str:
     return f"{size / (1024 * 1024):.0f} MB"
+
+
+async def list_brand_kit_choices(
+    db: AsyncSession, *, workspace_id: UUID
+) -> tuple[BrandKitChoice, ...]:
+    """Every confirmed kit the workspace can use, the master first, then by name."""
+    rows = await db.execute(
+        select(BrandKit.id, BrandKit.name, BrandKit.scope)
+        .where(
+            BrandKit.status == "confirmed",
+            or_(
+                BrandKit.scope == ContentScope.PLATFORM,
+                BrandKit.workspace_id == workspace_id,
+            ),
+        )
+        .order_by((BrandKit.scope == ContentScope.PLATFORM).desc(), func.lower(BrandKit.name))
+    )
+    return tuple(
+        BrandKitChoice(id=row.id, name=row.name, is_master=row.scope == ContentScope.PLATFORM)
+        for row in rows
+    )
+
+
+def choose_brand_kit(
+    choices: Sequence[BrandKitChoice],
+    *,
+    kit_id: UUID | None,
+    no_brand: bool,
+    attended: bool,
+) -> tuple[RunBrandMode | None, BrandKitChoice | None]:
+    """A chosen kit, else the master where the workspace has none, else its only kit."""
+    if no_brand:
+        return "none", None
+    chosen = next((choice for choice in choices if choice.id == kit_id), None)
+    if chosen is not None:
+        return "kit", chosen
+    own = [choice for choice in choices if not choice.is_master]
+    if not own:
+        master = next((choice for choice in choices if choice.is_master), None)
+        return ("kit", master) if master is not None else (None, None)
+    if len(own) == 1:
+        return "kit", own[0]
+    # A default would quietly put the wrong client's brand on the work.
+    return ("ask" if attended else "unattended"), None

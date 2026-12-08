@@ -41,6 +41,7 @@ DIRECT_TABLES = (
     "skills",
     "brand_kits",
     "brand_kit_logos",
+    "brand_kit_logo_copies",
     "classifiers",
     "media_generations",
     "memory_dream_runs",

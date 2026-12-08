@@ -394,3 +394,7 @@ should never be described as memory.
   document**.
 - For learned information that must persist across conversations, use a
   **Memory**.
+- For a client's colours, fonts, logos, and voice that creative work must
+  follow, use a **Brand Kit**. The conversation's confirmed kit reaches the
+  agent through the budgeted `brand` prompt block after `active_context`, and
+  in full through `get_brand_kit`. See [Brand Kits](../implementation/brand-kits.md).
