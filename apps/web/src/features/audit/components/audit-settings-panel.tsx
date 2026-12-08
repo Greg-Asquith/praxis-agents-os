@@ -1,6 +1,6 @@
 // apps/web/src/features/audit/components/audit-settings-panel.tsx
 
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { FileClockIcon, ShieldAlertIcon } from "lucide-react"
 
@@ -10,36 +10,33 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { currentUserQueryOptions } from "@/features/auth/api/get-current-user"
 import { useAuditEventsQuery } from "@/features/audit/api/list-audit-events"
 import { useSecurityEventsQuery } from "@/features/audit/api/list-security-events"
+import {
+  SYSTEM_APP_LABEL,
+  type AuditPresentationContext,
+} from "@/features/audit/audit-event-presentation"
+import {
+  auditQueryFilters,
+  EMPTY_AUDIT_FILTERS,
+  isAuditFilterEmpty,
+  SYSTEM_APP_FILTER,
+  type AuditFilters,
+} from "@/features/audit/audit-filters"
 import { AuditEventDetail } from "@/features/audit/components/audit-event-detail"
 import { AuditEventsTable } from "@/features/audit/components/audit-events-table"
 import {
   AuditFilterBar,
   SecurityFilterBar,
-  type AuditFilters,
   type SecurityFilters,
 } from "@/features/audit/components/audit-filter-bar"
 import { SecurityEventDetail } from "@/features/audit/components/security-event-detail"
 import { SecurityEventsTable } from "@/features/audit/components/security-events-table"
+import { useIntegrationProvidersQuery } from "@/features/integrations/api/list-providers"
+import { useToolLabels } from "@/features/tools/use-tool-labels"
 import { useWorkspaceMembershipsQuery } from "@/features/workspaces/api/list-memberships"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { getErrorMessage } from "@/lib/api/errors"
-import {
-  auditProviderFilterOptions,
-  auditToolFilterOptions,
-} from "@/features/audit/audit-filter-options"
-import { useToolCatalogQuery } from "@/features/tools/api/list-tool-catalog"
 
 const PAGE_SIZE = 50
-const EMPTY_AUDIT_FILTERS: AuditFilters = {
-  action: "",
-  actorUserId: "",
-  occurredAfter: "",
-  occurredBefore: "",
-  resourceType: "",
-  status: "",
-  toolName: "",
-  toolProvider: "",
-}
 const EMPTY_SECURITY_FILTERS: SecurityFilters = {
   endpoint: "",
   eventType: "",
@@ -75,70 +72,94 @@ export function AuditSettingsPanel() {
 function AuditEventsPanel() {
   const { workspace } = useActiveWorkspace()
   const membershipsQuery = useWorkspaceMembershipsQuery(workspace.id)
+  const { data: providers } = useIntegrationProvidersQuery()
+  const toolLabelFor = useToolLabels()
   const [filters, setFilters] = useState<AuditFilters>(EMPTY_AUDIT_FILTERS)
   const [offset, setOffset] = useState(0)
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null)
-  const queryParams = useMemo(
+  const memberships = membershipsQuery.data.memberships
+  const presentationContext = useMemo<AuditPresentationContext>(
     () => ({
-      action: filters.action || undefined,
-      actorUserId: filters.actorUserId || undefined,
-      limit: PAGE_SIZE,
-      offset,
-      occurredAfter: filters.occurredAfter || undefined,
-      occurredBefore: filters.occurredBefore || undefined,
-      resourceType: filters.resourceType || undefined,
-      status: filters.status || undefined,
-      toolName: filters.toolName || undefined,
-      toolProvider: filters.toolProvider || undefined,
+      appNames: new Map(
+        providers.map((provider) => [provider.provider_key, provider.display_name])
+      ),
+      memberNames: new Map(
+        memberships.map((membership) => [
+          membership.user_id,
+          membership.user_display_name ?? membership.user_email ?? "Unknown Person",
+        ])
+      ),
+      toolLabelFor,
     }),
+    [memberships, providers, toolLabelFor]
+  )
+  const whoOptions = useMemo(
+    () => [
+      { label: "Everyone", value: "" },
+      { label: "People Only", value: "person" },
+      { label: "Agents Only", value: "agent" },
+      { label: "Automatic Updates", value: "automatic" },
+      ...[...presentationContext.memberNames].map(([value, label]) => ({ label, value })),
+    ],
+    [presentationContext]
+  )
+  const appOptions = useMemo(
+    () => [
+      { label: "All Apps", value: "" },
+      { label: SYSTEM_APP_LABEL, value: SYSTEM_APP_FILTER },
+      ...providers.map((provider) => ({
+        label: provider.display_name,
+        value: provider.provider_key,
+      })),
+    ],
+    [providers]
+  )
+  const queryParams = useMemo(
+    () => ({ ...auditQueryFilters(filters), limit: PAGE_SIZE, offset }),
     [filters, offset]
   )
   const eventsQuery = useAuditEventsQuery(queryParams)
-  const { data: toolCatalog } = useToolCatalogQuery()
   const eventsData = eventsQuery.data
-  const toolOptions = useMemo(() => auditToolFilterOptions(toolCatalog.tools), [toolCatalog.tools])
-  const providerOptions = useMemo(
-    () => auditProviderFilterOptions(toolCatalog.tools),
-    [toolCatalog.tools]
-  )
 
-  function updateFilters(nextFilters: AuditFilters) {
+  // Stable, so the search box's typing delay is not restarted by unrelated renders.
+  const updateFilters = useCallback((nextFilters: AuditFilters) => {
     setOffset(0)
     setFilters(nextFilters)
-  }
+  }, [])
 
   return (
     <Card className="border-0 bg-transparent shadow-none ring-0">
       <CardHeader className="px-1">
-        <CardTitle>Workspace events</CardTitle>
+        <CardTitle>Audit Log</CardTitle>
         <CardDescription>
-          Review user and agent operations recorded for this workspace.
+          Everything people and agents have done in this workspace, newest first.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4 px-1">
         <AuditFilterBar
+          appOptions={appOptions}
           filters={filters}
-          memberships={membershipsQuery.data.memberships}
           onFiltersChange={updateFilters}
-          providerOptions={providerOptions}
-          toolOptions={toolOptions}
+          whoOptions={whoOptions}
         />
         {eventsQuery.isError ? (
           <EmptyState
             description={getErrorMessage(eventsQuery.error)}
             icon={<FileClockIcon className="size-5" />}
             size="compact"
-            title="Audit events could not load"
+            title="The Audit Log Could Not Load"
           />
         ) : (
           <AuditEventsTable
             events={eventsData?.events ?? []}
+            hasFilters={!isAuditFilterEmpty(filters)}
             isFetching={eventsQuery.isFetching}
             limit={eventsData?.limit ?? PAGE_SIZE}
             offset={eventsData?.offset ?? offset}
             total={eventsData?.total ?? 0}
             onPageChange={setOffset}
             onSelectEvent={setSelectedEventId}
+            presentationContext={presentationContext}
           />
         )}
       </CardContent>
@@ -147,6 +168,7 @@ function AuditEventsPanel() {
         onClose={() => {
           setSelectedEventId(null)
         }}
+        presentationContext={presentationContext}
       />
     </Card>
   )

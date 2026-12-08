@@ -7,46 +7,46 @@ import { createWorkspaceScopedQueryKeys } from "@/lib/workspace"
 import { apiRequest } from "@/lib/api/client"
 
 export type ListAuditEventsParams = {
-  action?: string | undefined
+  actorKind?: "person" | "agent" | "automatic" | undefined
   actorUserId?: string | undefined
+  hideRoutineAutomatic?: boolean | undefined
   limit?: number | undefined
+  needsAttention?: boolean | undefined
   offset?: number | undefined
   occurredAfter?: string | undefined
   occurredBefore?: string | undefined
-  resourceId?: string | undefined
-  resourceType?: string | undefined
-  status?: string | undefined
-  toolName?: string | undefined
+  search?: string | undefined
+  systemOnly?: boolean | undefined
   toolProvider?: string | undefined
 }
 
 export const auditEventsQueryKeys = createWorkspaceScopedQueryKeys("audit-events")
 
 async function listAuditEvents({
-  action,
+  actorKind,
   actorUserId,
+  hideRoutineAutomatic,
   limit = 50,
+  needsAttention,
   offset = 0,
   occurredAfter,
   occurredBefore,
-  resourceId,
-  resourceType,
-  status,
-  toolName,
+  search,
+  systemOnly,
   toolProvider,
 }: ListAuditEventsParams = {}) {
   return apiRequest<AuditEventsListResponse>("/audit-events/", {
     query: {
-      action,
+      actor_kind: actorKind,
       actor_user_id: actorUserId,
+      hide_routine_automatic: hideRoutineAutomatic,
       limit,
+      needs_attention: needsAttention,
       offset,
       occurred_after: toApiDateTime(occurredAfter),
       occurred_before: toApiDateTime(occurredBefore),
-      resource_id: resourceId,
-      resource_type: resourceType,
-      status,
-      tool_name: toolName,
+      search,
+      system_only: systemOnly,
       tool_provider: toolProvider,
     },
   })

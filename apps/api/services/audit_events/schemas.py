@@ -34,6 +34,8 @@ class AuditEventRead(BaseModel):
     ip_address: str | None
     user_agent: str | None
     created_at: datetime
+    # Set on the detail read when the event came from a run in this workspace.
+    conversation_id: UUID | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

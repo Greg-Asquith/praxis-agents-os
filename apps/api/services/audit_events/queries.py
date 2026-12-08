@@ -2,15 +2,41 @@
 
 """Read access to the audit log for routes to call later."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import String, and_, case, cast, func, select, true, union_all
+from sqlalchemy import String, and_, case, cast, func, or_, select, true, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from models.audit_event import AuditEvent
-from services.audit_events.enums import AuditAction, AuditResourceType, AuditStatus
+from models.user import User
+from services.audit_events.enums import (
+    AuditAction,
+    AuditActorKind,
+    AuditActorType,
+    AuditResourceType,
+    AuditStatus,
+)
+from utils.search import contains_pattern
+
+_AUTOMATIC_ACTOR_TYPES = (AuditActorType.SERVICE, AuditActorType.SYSTEM)
+_ATTENTION_STATUSES = (
+    AuditStatus.FAILURE,
+    AuditStatus.DENIED,
+    AuditStatus.UNVERIFIED,
+    AuditStatus.PARTIAL,
+)
+
+
+@dataclass(frozen=True)
+class AuditSearch:
+    """Search text, plus the tools and providers whose display names contain it."""
+
+    text: str
+    tool_names: frozenset[str] = frozenset()
+    tool_providers: frozenset[str] = frozenset()
 
 
 def _audit_rollup_group_key(event_type=AuditEvent):
@@ -46,6 +72,9 @@ def _has_non_status_audit_filter(
     tool_provider: str | None,
     occurred_after: datetime | None,
     occurred_before: datetime | None,
+    search: AuditSearch | None,
+    actor_kind: AuditActorKind | None,
+    excluded_tool_providers: frozenset[str] | None,
 ) -> bool:
     return any(
         value is not None
@@ -58,6 +87,9 @@ def _has_non_status_audit_filter(
             tool_provider,
             occurred_after,
             occurred_before,
+            search,
+            actor_kind,
+            excluded_tool_providers,
         )
     )
 
@@ -75,6 +107,9 @@ def _filtered_select(
     tool_provider: str | None,
     occurred_after: datetime | None,
     occurred_before: datetime | None,
+    search: AuditSearch | None,
+    actor_kind: AuditActorKind | None,
+    excluded_tool_providers: frozenset[str] | None,
     event_type=AuditEvent,
 ):
     """Apply the shared audit-log filters to a select() statement."""
@@ -98,6 +133,49 @@ def _filtered_select(
         base = base.where(event_type.occurred_at >= occurred_after)
     if occurred_before is not None:
         base = base.where(event_type.occurred_at < occurred_before)
+    if search is not None:
+        pattern = contains_pattern(search.text)
+        # Writers store a name or an email, so people are also matched on their account.
+        named_person = (
+            select(User.id)
+            .where(
+                User.id.in_([event_type.actor_user_id, event_type.requested_by_user_id]),
+                User.display_name.ilike(pattern, escape="\\")
+                | cast(User.email, String).ilike(pattern, escape="\\"),
+            )
+            .exists()
+        )
+        base = base.where(
+            or_(
+                event_type.summary.ilike(pattern, escape="\\"),
+                event_type.actor_display.ilike(pattern, escape="\\"),
+                event_type.details["agent_name"].astext.ilike(pattern, escape="\\"),
+                # Keys use underscores where people type spaces.
+                func.replace(event_type.tool_name, "_", " ").ilike(pattern, escape="\\"),
+                func.replace(event_type.tool_provider, "_", " ").ilike(pattern, escape="\\"),
+                func.replace(event_type.resource_type, "_", " ").ilike(pattern, escape="\\"),
+                event_type.tool_name.in_(search.tool_names),
+                event_type.tool_provider.in_(search.tool_providers),
+                named_person,
+            )
+        )
+    if actor_kind is not None:
+        # Tool calls record the run's user as the actor, but an agent made them.
+        is_agent_activity = (event_type.actor_type == AuditActorType.AGENT) | (
+            event_type.resource_type == AuditResourceType.TOOL_CALL
+        )
+        kind_filter = {
+            AuditActorKind.AGENT: is_agent_activity,
+            AuditActorKind.PERSON: (event_type.actor_type == AuditActorType.USER)
+            & ~is_agent_activity,
+            AuditActorKind.AUTOMATIC: event_type.actor_type.in_(_AUTOMATIC_ACTOR_TYPES),
+        }
+        base = base.where(kind_filter[actor_kind])
+    if excluded_tool_providers is not None:
+        base = base.where(
+            event_type.tool_provider.is_(None)
+            | event_type.tool_provider.not_in(excluded_tool_providers)
+        )
     return base
 
 
@@ -113,6 +191,11 @@ def _rolled_up_audit_events_statement(
     tool_provider: str | None = None,
     occurred_after: datetime | None = None,
     occurred_before: datetime | None = None,
+    search: AuditSearch | None = None,
+    actor_kind: AuditActorKind | None = None,
+    excluded_tool_providers: frozenset[str] | None = None,
+    needs_attention: bool = False,
+    hide_routine_automatic: bool = False,
 ):
     """Build the logical audit-event query before count and pagination."""
     if _has_non_status_audit_filter(
@@ -124,6 +207,9 @@ def _rolled_up_audit_events_statement(
         tool_provider=tool_provider,
         occurred_after=occurred_after,
         occurred_before=occurred_before,
+        search=search,
+        actor_kind=actor_kind,
+        excluded_tool_providers=excluded_tool_providers,
     ):
         matching_members = _filtered_select(
             select(
@@ -141,6 +227,9 @@ def _rolled_up_audit_events_statement(
             tool_provider=tool_provider,
             occurred_after=occurred_after,
             occurred_before=occurred_before,
+            search=search,
+            actor_kind=actor_kind,
+            excluded_tool_providers=excluded_tool_providers,
         ).cte("matching_audit_event_members")
         qualifying_correlations = (
             select(
@@ -296,6 +385,14 @@ def _rolled_up_audit_events_statement(
     stmt = stmt.join(outcome_rows, outcome_rows.c.group_key == display_rows.c.group_key)
     if status is not None:
         stmt = stmt.where(outcome_rows.c.effective_status == status)
+    if needs_attention:
+        stmt = stmt.where(outcome_rows.c.effective_status.in_(_ATTENTION_STATUSES))
+    if hide_routine_automatic:
+        # Background upkeep such as token refreshes stays out unless it went wrong.
+        stmt = stmt.where(
+            display_event.actor_type.not_in(_AUTOMATIC_ACTOR_TYPES)
+            | (outcome_rows.c.effective_status != AuditStatus.SUCCESS)
+        )
     return stmt.order_by(display_event.occurred_at.desc(), display_event.id.desc())
 
 
@@ -312,6 +409,11 @@ async def list_rolled_up_audit_events_page(
     tool_provider: str | None = None,
     occurred_after: datetime | None = None,
     occurred_before: datetime | None = None,
+    search: AuditSearch | None = None,
+    actor_kind: AuditActorKind | None = None,
+    excluded_tool_providers: frozenset[str] | None = None,
+    needs_attention: bool = False,
+    hide_routine_automatic: bool = False,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[tuple[AuditEvent, UUID, str, str]], int]:
@@ -327,6 +429,11 @@ async def list_rolled_up_audit_events_page(
         tool_provider=tool_provider,
         occurred_after=occurred_after,
         occurred_before=occurred_before,
+        search=search,
+        actor_kind=actor_kind,
+        excluded_tool_providers=excluded_tool_providers,
+        needs_attention=needs_attention,
+        hide_routine_automatic=hide_routine_automatic,
     )
     numbered_events = (
         stmt.add_columns(func.count().over().label("total_count"))

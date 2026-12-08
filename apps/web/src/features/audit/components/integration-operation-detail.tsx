@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Input } from "@/components/ui/input"
 import { paginateItems, PaginationControls } from "@/components/ui/pagination-controls"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import {
@@ -118,21 +119,42 @@ function PaginatedIntentItems({ detail }: { detail: OperationDetail }) {
       ),
     [detail]
   )
-  const page = paginateItems(rows, pageOffset, AUDIT_DETAIL_PAGE_SIZE)
+  const [filterText, setFilterText] = useState("")
+  const needle = filterText.trim().toLowerCase()
+  const matchingRows = useMemo(
+    () => (needle ? rows.filter((row) => intentRowText(row).toLowerCase().includes(needle)) : rows),
+    [needle, rows]
+  )
+  const page = paginateItems(matchingRows, pageOffset, AUDIT_DETAIL_PAGE_SIZE)
   const segments = segmentIntentRows(page.items)
 
   return (
     <div className="space-y-3">
-      <div className="max-h-[min(28rem,50dvh)] divide-y overflow-y-auto rounded-lg border">
-        {segments.map((segment) => (
-          <IntentGroup
-            group={segment[0].group}
-            groupIndex={segment[0].groupIndex}
-            key={`${segment[0].group.key}:${String(segment[0].itemIndex)}`}
-            rows={segment}
-          />
-        ))}
-      </div>
+      {rows.length > AUDIT_DETAIL_PAGE_SIZE ? (
+        <Input
+          aria-label="Filter this list"
+          onChange={(event) => {
+            setFilterText(event.currentTarget.value)
+          }}
+          placeholder="Filter this list"
+          type="search"
+          value={filterText}
+        />
+      ) : null}
+      {segments.length === 0 ? (
+        <p className="text-muted-foreground text-sm">Nothing in this list matches.</p>
+      ) : (
+        <div className="max-h-[min(28rem,50dvh)] divide-y overflow-y-auto rounded-lg border">
+          {segments.map((segment) => (
+            <IntentGroup
+              group={segment[0].group}
+              groupIndex={segment[0].groupIndex}
+              key={`${segment[0].group.key}:${String(segment[0].itemIndex)}`}
+              rows={segment}
+            />
+          ))}
+        </div>
+      )}
       {rows.length > AUDIT_DETAIL_PAGE_SIZE ? (
         <PaginationControls
           ariaLabel={
@@ -141,7 +163,7 @@ function PaginatedIntentItems({ detail }: { detail: OperationDetail }) {
           limit={AUDIT_DETAIL_PAGE_SIZE}
           offset={page.offset}
           onPageChange={setPageOffset}
-          total={rows.length}
+          total={matchingRows.length}
         />
       ) : null}
     </div>
@@ -354,13 +376,10 @@ function SectionLabel({ children }: { children: string }) {
 }
 
 function DetailValue({ field, value }: { field: string; value: AuditDetailValue | undefined }) {
-  if (field === "reason" && typeof value === "string") {
-    return titleCaseToken(value, value)
-  }
   return isStructuredRecordArray(value) ? (
     <StructuredRecordTable records={value} />
   ) : (
-    formatDetailValue(value)
+    formatFieldValue(field, value)
   )
 }
 
@@ -477,6 +496,32 @@ function visibleItemFields(
     if (group.fields[key] === value) return false
     return !(key.endsWith("_id") && value === group.external_id)
   })
+}
+
+// The words a row shows, so the filter matches what people can read and not field keys.
+function intentRowText({ group, itemIndex, outcome }: IntentItemRow): string {
+  const fields = [
+    ...visibleGroupFields(group),
+    ...visibleItemFields(group, group.items[itemIndex]?.fields ?? {}),
+    ...Object.entries(outcome?.fields ?? {}),
+  ]
+  return [
+    group.display_name ?? titleCaseToken(group.entity_type, group.entity_type),
+    titleCaseToken(group.action, group.action),
+    group.external_id,
+    outcome ? titleCaseToken(outcome.status, outcome.status) : null,
+    ...fields.flatMap(([key, value]) =>
+      isStructuredRecordArray(value)
+        ? value.flatMap((record) => Object.values(record).map(formatDetailValue))
+        : formatFieldValue(key, value)
+    ),
+  ].join("\n")
+}
+
+function formatFieldValue(field: string, value: AuditDetailValue | undefined): string {
+  return field === "reason" && typeof value === "string"
+    ? titleCaseToken(value, value)
+    : formatDetailValue(value)
 }
 
 function formatDetailValue(value: AuditDetailValue | undefined): string {

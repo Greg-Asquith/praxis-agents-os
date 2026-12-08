@@ -1,10 +1,11 @@
 // apps/web/src/features/usage/components/usage-dashboard-panel.tsx
 
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { ActivityIcon } from "lucide-react"
 
 import { FilterMenu } from "@/components/ui/filter-menu"
+import { DateRangePicker } from "@/components/ui/date-range-picker"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -29,11 +30,22 @@ import type {
   UsageRange,
   UsageSummary,
 } from "@/features/usage/types"
+import {
+  customUsageRange,
+  MAX_USAGE_RANGE_DAYS,
+  presetUsageRange,
+  usagePeriodLabel,
+  usageRangeDays,
+  type UsagePeriod,
+} from "@/features/usage/usage-range"
 import { getErrorMessage } from "@/lib/api/errors"
 
-type RangeDays = 7 | 30 | 90
-
-const RANGE_DAYS = { "7": 7, "30": 30, "90": 90 } satisfies Record<string, RangeDays>
+const PERIOD_OPTIONS: readonly { label: string; value: UsagePeriod }[] = [
+  { value: "7", label: "Last 7 Days" },
+  { value: "30", label: "Last 30 Days" },
+  { value: "90", label: "Last 90 Days" },
+  { value: "custom", label: "Custom Range" },
+]
 
 const WORKSPACE_DIMENSIONS: { api: UsageDimension; label: string }[] = [
   { api: "agent", label: "Agents" },
@@ -127,30 +139,55 @@ function PlatformUsageDashboardPanel({ userId }: { userId: string }) {
 }
 
 function useUsageDashboardControls<Dimension extends string>(initialDimension: Dimension) {
-  const [days, setDays] = useState<RangeDays>(30)
+  const [period, setPeriod] = useState<UsagePeriod>("30")
   const [dimension, setDimension] = useState<Dimension>(initialDimension)
   const [rangeAnchor] = useState(() => new Date())
-  const range = useMemo(() => buildRange(rangeAnchor, days), [days, rangeAnchor])
-  return { days, dimension, range, setDays, setDimension }
+  const [range, setRange] = useState(() => presetUsageRange(rangeAnchor, 30))
+
+  // Custom Range starts from the days already on screen.
+  function changePeriod(next: UsagePeriod) {
+    setPeriod(next)
+    setRange(
+      next === "custom"
+        ? customUsageRange(usageRangeDays(range))
+        : presetUsageRange(rangeAnchor, Number(next))
+    )
+  }
+
+  return {
+    dimension,
+    latestDay: rangeAnchor.toISOString().slice(0, 10),
+    period,
+    range,
+    setDimension,
+    changePeriod,
+    setRange,
+  }
 }
 
 function UsageDashboardView<Dimension extends string>({
-  days,
   dimension,
   dimensions,
   isPlatform,
+  latestDay,
+  period,
+  range,
   rawRows,
-  setDays,
   setDimension,
+  changePeriod,
+  setRange,
   summary,
 }: {
-  days: RangeDays
   dimension: Dimension
   dimensions: { api: Dimension; label: string }[]
   isPlatform: boolean
+  latestDay: string
+  period: UsagePeriod
+  range: UsageRange
   rawRows: UsageBreakdownRow[]
-  setDays: (days: RangeDays) => void
   setDimension: (dimension: Dimension) => void
+  changePeriod: (period: UsagePeriod) => void
+  setRange: (range: UsageRange) => void
   summary: UsageSummary
 }) {
   const rows = dimension === "purpose" ? groupPurposeBreakdownRows(rawRows) : rawRows
@@ -174,16 +211,21 @@ function UsageDashboardView<Dimension extends string>({
             <ModelPricingDialog />
             <FilterMenu
               ariaLabel="Period"
-              onChange={(value) => {
-                setDays(RANGE_DAYS[value])
-              }}
-              options={[
-                { value: "7", label: "Last 7 Days" },
-                { value: "30", label: "Last 30 Days" },
-                { value: "90", label: "Last 90 Days" },
-              ]}
-              value={String(days) as keyof typeof RANGE_DAYS}
+              onChange={changePeriod}
+              options={PERIOD_OPTIONS}
+              value={period}
             />
+            {period === "custom" ? (
+              <DateRangePicker
+                ariaLabel="Custom date range"
+                latestDay={latestDay}
+                maxDays={MAX_USAGE_RANGE_DAYS}
+                onChange={(days) => {
+                  setRange(customUsageRange(days))
+                }}
+                value={usageRangeDays(range)}
+              />
+            ) : null}
           </div>
         </div>
       </CardHeader>
@@ -193,7 +235,7 @@ function UsageDashboardView<Dimension extends string>({
         ) : (
           <>
             <Stat
-              label={`Estimated cost · last ${String(days)} days`}
+              label={`Estimated cost · ${usagePeriodLabel(period, range)}`}
               size="lg"
               value={formatUsd(summary.totals.estimated_cost_usd)}
               footnote="Estimated at the providers’ public API rates for the priced usage shown below."
@@ -239,13 +281,6 @@ function UsageDashboardError({ error }: { error: unknown }) {
       title="Usage could not load"
     />
   )
-}
-
-function buildRange(anchor: Date, days: RangeDays): UsageRange {
-  return {
-    from: new Date(anchor.getTime() - days * 24 * 60 * 60 * 1000).toISOString(),
-    to: anchor.toISOString(),
-  }
 }
 
 function UsageDashboardSkeleton() {

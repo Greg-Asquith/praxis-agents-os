@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth.sessions import session_manager
 from core.database import get_maintenance_async_db_session_factory
+from models.agent import Agent
+from models.agent_run import AgentRun
 from models.audit_event import AuditEvent
 from models.user import User
 from models.workspace import Workspace, WorkspaceRole
@@ -32,7 +34,12 @@ from services.audit_events import (
     record_integration_operation_audit_event,
 )
 from services.audit_events.queries import _rolled_up_audit_events_statement
-from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.factories import (
+    build_conversation,
+    build_user,
+    build_workspace,
+    build_workspace_membership,
+)
 from tests.support.auth import bearer_headers
 
 pytestmark = pytest.mark.asyncio
@@ -239,6 +246,92 @@ async def test_audit_event_filters_narrow_results(
     body = response.json()
     assert body["total"] == 1
     assert body["events"][0]["id"] == str(matching.id)
+
+
+async def test_audit_event_log_view_filters_select_the_right_events(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+) -> None:
+    actor, workspace, headers = await _authenticated_workspace(db_session)
+    actor.display_name = "Dana Example"
+    person_change = await _seed_audit_event(
+        db_session,
+        workspace=workspace,
+        actor=actor,
+        action=AuditAction.UPDATE,
+        resource_type=AuditResourceType.AGENT,
+    )
+    integration_call = await _seed_audit_event(
+        db_session,
+        workspace=workspace,
+        actor=actor,
+        action=AuditAction.EXECUTE,
+        resource_type=AuditResourceType.TOOL_CALL,
+        status=AuditStatus.FAILURE,
+        tool_name="google_ads_add_negative_keywords",
+        tool_provider="google_ads",
+        details={"agent_name": "Ads 100% Agent"},
+    )
+    platform_call = await _seed_audit_event(
+        db_session,
+        workspace=workspace,
+        actor=actor,
+        action=AuditAction.EXECUTE,
+        resource_type=AuditResourceType.TOOL_CALL,
+        tool_name="build_chart",
+        tool_provider="core",
+        details={"agent_name": "Reporting Agent"},
+    )
+    routine_upkeep = await _seed_audit_event(
+        db_session,
+        workspace=workspace,
+        actor=None,
+        action=AuditAction.UPDATE,
+        resource_type=AuditResourceType.INTEGRATION_CONNECTION,
+    )
+    failed_upkeep = await _seed_audit_event(
+        db_session,
+        workspace=workspace,
+        actor=None,
+        action=AuditAction.UPDATE,
+        resource_type=AuditResourceType.INTEGRATION_CONNECTION,
+        status=AuditStatus.FAILURE,
+    )
+    await db_session.commit()
+
+    async def matching_ids(**params: str) -> set[str]:
+        response = await db_async_client.get(
+            "/api/v1/audit-events/", headers=headers, params=params
+        )
+        assert response.status_code == 200
+        return {event["id"] for event in response.json()["events"]}
+
+    assert await matching_ids(search="negative keywords") == {str(integration_call.id)}
+    assert await matching_ids(search="100% agent") == {str(integration_call.id)}
+    assert await matching_ids(search="a_d") == set()
+    # Events store the email, so a name search has to reach the account.
+    assert await matching_ids(search="dana example", actor_kind="person") == {str(person_change.id)}
+    assert await matching_ids(search="google ads", system_only="true") == set()
+    assert await matching_ids(actor_kind="person") == {str(person_change.id)}
+    assert await matching_ids(actor_kind="agent") == {
+        str(integration_call.id),
+        str(platform_call.id),
+    }
+    assert await matching_ids(actor_kind="automatic") == {
+        str(routine_upkeep.id),
+        str(failed_upkeep.id),
+    }
+    assert await matching_ids(system_only="true", actor_kind="agent") == {str(platform_call.id)}
+    assert await matching_ids(needs_attention="true") == {
+        str(integration_call.id),
+        str(failed_upkeep.id),
+    }
+    assert await matching_ids(hide_routine_automatic="true") == {
+        str(person_change.id),
+        str(integration_call.id),
+        str(platform_call.id),
+        str(failed_upkeep.id),
+    }
 
 
 async def test_audit_event_tool_filters_are_exact_combined_and_workspace_scoped(
@@ -775,6 +868,69 @@ async def test_integration_operation_audit_persists_and_round_trips_full_detail(
     stored = response.json()
     assert stored["detail_event_id"] == str(event_id)
     assert stored["details"]["operation_detail"] == detail.model_dump(mode="json")
+
+
+async def test_audit_event_detail_links_only_a_conversation_the_reader_can_open(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+) -> None:
+    actor, workspace, headers = await _authenticated_workspace(db_session)
+    other_workspace = build_workspace(slug=f"audit-other-{uuid4().hex[:8]}")
+    colleague = build_user(email=f"audit-colleague-{uuid4().hex}@example.com")
+    db_session.add_all([other_workspace, colleague])
+    await db_session.flush()
+
+    async def event_for_run(
+        *, owner: User, run_workspace: Workspace, visibility: str = "private"
+    ) -> tuple[AuditEvent, str]:
+        agent = Agent(
+            name="Audit link",
+            slug=f"audit-link-{uuid4().hex}",
+            instructions="Test",
+            workspace_id=run_workspace.id,
+            created_by=owner.id,
+        )
+        conversation = build_conversation(
+            user=owner, workspace=run_workspace, visibility=visibility
+        )
+        db_session.add_all([agent, conversation])
+        await db_session.flush()
+        run = AgentRun(
+            conversation_id=conversation.id,
+            agent_id=agent.id,
+            workspace_id=run_workspace.id,
+            user_id=owner.id,
+            trigger="interactive",
+            status="completed",
+        )
+        db_session.add(run)
+        await db_session.flush()
+        event = await _seed_audit_event(
+            db_session,
+            workspace=workspace,
+            actor=owner,
+            resource_type=AuditResourceType.TOOL_CALL,
+            details={"run_id": str(run.id)},
+        )
+        return event, str(conversation.id)
+
+    own, own_conversation = await event_for_run(owner=actor, run_workspace=workspace)
+    shared, shared_conversation = await event_for_run(
+        owner=colleague, run_workspace=workspace, visibility="workspace"
+    )
+    private, _ = await event_for_run(owner=colleague, run_workspace=workspace)
+    foreign, _ = await event_for_run(owner=actor, run_workspace=other_workspace)
+    await db_session.commit()
+
+    async def linked_conversation(event: AuditEvent) -> str | None:
+        response = await db_async_client.get(f"/api/v1/audit-events/{event.id}", headers=headers)
+        assert response.status_code == 200
+        return response.json()["conversation_id"]
+
+    assert await linked_conversation(own) == own_conversation
+    assert await linked_conversation(shared) == shared_conversation
+    assert await linked_conversation(private) is None
+    assert await linked_conversation(foreign) is None
 
 
 async def test_audit_roll_up_keeps_pending_provider_evidence_when_finalization_fails(

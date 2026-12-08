@@ -185,6 +185,34 @@ one intent-count line with status badges; concrete effect counts stay in the
 evidence contract and item detail instead of creating a second operator-facing
 summary. Humanise machine tokens such as reason codes before display.
 
+## Audit log presentation
+
+The workspace audit log shows five columns: time, who, what happened, app, and
+outcome. The web app derives them from the stored
+event, so writers keep recording the same fields. The following rules apply:
+
+- A tool call belongs to the agent that made it, with the run's user shown as
+  the person it worked for. People are named from the workspace member list
+  before the stored actor label, because writers store either a name or an
+  email address.
+- The app column names an integration provider. Every other provider, and
+  every event without one, shows as **System**, so a white-labelled deployment
+  never shows a product name.
+- The list accepts `search`, `actor_kind` (`person`, `agent`, or `automatic`),
+  `system_only`, `needs_attention`, and `hide_routine_automatic`. The default
+  view covers the last seven days and sets `hide_routine_automatic`, which
+  drops successful background upkeep by service and system actors, such as
+  token refreshes. Failed upkeep stays visible.
+- `search` matches the names the log shows: a person's name or email address,
+  an agent's name, a tool's label, and an app's display name, as well as the
+  stored summary. It doesn't match the reworded action of an event that has no
+  tool, such as **Updated Agent**.
+- Event details open in a centred popover over a dimmed page, and lead with
+  the integration operation detail when the event has one.
+- The detail read returns `conversation_id` only when the reader could open
+  that conversation: they own it, or it is shared with the workspace. Another
+  member's private conversation is never linked.
+
 ## Conversation audience
 
 Private conversations remain owner-readable, including for workspace managers.

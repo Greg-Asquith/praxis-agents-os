@@ -30,6 +30,11 @@ async def list_audit_events(
     tool_provider: Annotated[str | None, Query(max_length=50)] = None,
     occurred_after: Annotated[datetime | None, Query()] = None,
     occurred_before: Annotated[datetime | None, Query()] = None,
+    search: Annotated[str | None, Query(max_length=200)] = None,
+    actor_kind: Annotated[str | None, Query(max_length=16)] = None,
+    system_only: Annotated[bool, Query()] = False,
+    needs_attention: Annotated[bool, Query()] = False,
+    hide_routine_automatic: Annotated[bool, Query()] = False,
 ) -> AuditEventsListResponse:
     workspace, _membership = workspace_context
     return await list_audit_events_for_workspace(
@@ -46,4 +51,9 @@ async def list_audit_events(
         tool_provider=tool_provider,
         occurred_after=occurred_after,
         occurred_before=occurred_before,
+        search=search,
+        actor_kind=actor_kind,
+        system_only=system_only,
+        needs_attention=needs_attention,
+        hide_routine_automatic=hide_routine_automatic,
     )

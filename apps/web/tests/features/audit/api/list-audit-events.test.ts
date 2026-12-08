@@ -17,26 +17,28 @@ afterEach(() => {
 })
 
 describe("audit event list API", () => {
-  it("serializes tool filters with the exact backend query keys", async () => {
+  it("serializes log filters with the exact backend query keys", async () => {
     const fetchStub = stubFetch(jsonResponse({ events: [], limit: 50, offset: 0, total: 0 }))
     const queryClient = new QueryClient()
 
     await queryClient.fetchQuery(
       auditEventsQueryOptions({
-        toolName: "gmail_search_messages",
+        actorKind: "agent",
+        needsAttention: true,
+        search: "negative keywords",
         toolProvider: "gmail",
       })
     )
 
     const { init, url } = getFetchRequest(fetchStub)
     expect(url.href).toBe(
-      "http://localhost:8000/api/v1/audit-events/?limit=50&offset=0&tool_name=gmail_search_messages&tool_provider=gmail"
+      "http://localhost:8000/api/v1/audit-events/?actor_kind=agent&limit=50&needs_attention=true&offset=0&search=negative+keywords&tool_provider=gmail"
     )
     expect(init).toMatchObject({ credentials: "include", method: "GET" })
     expect(new Headers(init.headers).get("X-Workspace")).toBe("acme")
   })
 
-  it("leaves absent tool filters undefined", async () => {
+  it("leaves absent filters out of the request", async () => {
     const fetchStub = stubFetch(jsonResponse({ events: [], limit: 50, offset: 0, total: 0 }))
     const queryClient = new QueryClient()
 

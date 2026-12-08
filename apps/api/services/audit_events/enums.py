@@ -70,6 +70,14 @@ class AuditActorType(StrEnum):
     SERVICE = "service"
 
 
+class AuditActorKind(StrEnum):
+    """Who did the work, for filtering the log."""
+
+    PERSON = "person"
+    AGENT = "agent"
+    AUTOMATIC = "automatic"
+
+
 class AuditStatus(StrEnum):
     """Outcome of the action."""
 

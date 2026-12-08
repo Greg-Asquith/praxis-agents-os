@@ -15,6 +15,7 @@ function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
 function PopoverContent({
   className,
   centered = false,
+  backdrop = false,
   align = "center",
   alignOffset = 0,
   side = "bottom",
@@ -23,9 +24,17 @@ function PopoverContent({
 }: PopoverPrimitive.Popup.Props &
   Pick<PopoverPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset"> & {
     centered?: boolean
+    // Dims the page behind a popover that stands in for a larger view.
+    backdrop?: boolean
   }) {
   return (
     <PopoverPrimitive.Portal>
+      {backdrop ? (
+        <PopoverPrimitive.Backdrop
+          data-slot="popover-backdrop"
+          className="fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs motion-reduce:transition-none"
+        />
+      ) : null}
       <PopoverPrimitive.Positioner
         align={centered ? "center" : align}
         alignOffset={centered ? 0 : alignOffset}
