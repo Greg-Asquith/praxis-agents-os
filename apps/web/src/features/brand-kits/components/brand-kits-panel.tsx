@@ -44,7 +44,8 @@ import { masterBrandKitQueryOptions } from "@/features/brand-kits/api/get-master
 import { brandKitsQueryOptions } from "@/features/brand-kits/api/list-brand-kits"
 import { useSaveBrandKitMutation } from "@/features/brand-kits/api/save-brand-kit"
 import { BrandGuideDialog } from "@/features/brand-kits/components/brand-guide-dialog"
-import { BrandKitDialog, Swatches } from "@/features/brand-kits/components/brand-kit-dialog"
+import { BrandKitDialog } from "@/features/brand-kits/components/brand-kit-dialog"
+import { BrandSwatchRow } from "@/features/brand-kits/components/brand-swatches"
 import { MoveBrandKitDialog } from "@/features/brand-kits/components/move-brand-kit-dialog"
 import type { BrandKit, BrandKitPayload } from "@/features/brand-kits/types"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
@@ -102,7 +103,7 @@ export function BrandKitsPanel() {
             </CardDescription>
           </div>
           <div className="flex gap-2">
-            {user.is_super_admin && !masterQuery.isPending && !master ? (
+            {user.is_super_admin && masterQuery.isSuccess && !master ? (
               <Button
                 onClick={() => {
                   setEditor({ kit: null, master: true })
@@ -221,7 +222,7 @@ export function BrandKitsPanel() {
                             {kit.name}
                             {isMaster ? <Badge variant="secondary">Master</Badge> : null}
                           </span>
-                          <Swatches colours={kit.colours} />
+                          <BrandSwatchRow colours={kit.colours} />
                         </div>
                       </TableCell>
                       <TableCell>

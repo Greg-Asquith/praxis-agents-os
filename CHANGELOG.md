@@ -12,6 +12,17 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Keep each brand's colours, fonts, logos, voice, and rules in a Brand Kit.
+  In **Workspace Settings > Brand Kits**, upload a PDF or PowerPoint brand
+  guide and Praxis reads it into a draft, or fill a kit in by hand. You check
+  the draft, add the logos, and confirm it before any agent uses it. A
+  workspace holds one kit for each brand it works for, and a kit can move to
+  another workspace. Super admins can set up one master kit, your own
+  company's brand, that every workspace can use. In a conversation the agent
+  uses the workspace's only kit, asks which brand when there are several, and
+  remembers the answer; a schedule names its brand in the schedule form.
+  Charts, videos, ads, and Office files applying the kit by default is
+  pending, so until then the agent applies the kit from its instructions.
 - Keep a SharePoint or OneDrive folder in sync with the Knowledge Base. When
   you import a folder, turn on **Add New Files Automatically** and each new
   supported file becomes its own document at the next check, with the
@@ -1018,6 +1029,24 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- The API resolves SQLAlchemy 2.0.59 (was 2.0.51), which fixes
+  GHSA-r8f3-r58r-x62g, SQL injection through untrusted identifiers. The
+  affected paths need `schema_translate_map`, the SQL Server dialect, or the
+  psycopg2 or PyMySQL drivers, none of which the API uses.
+- The API and the data science service resolve `httpx2` 2.18.1 (was 2.12.0
+  and 2.16.0), which fixes CVE-2026-142230, CVE-2026-142020, CVE-2026-140868,
+  and CVE-2026-132651. No application code reads responses line by line,
+  opens a WebSocket, or follows redirects through it.
+- The API resolves `nh3` 0.3.8 (was 0.3.6), whose bundled sanitiser fixes
+  CVE-2026-63430 and CVE-2026-102342. Each needs `math` or `svg` tags or style
+  filtering, which the email preview sanitiser doesn't allow.
+- The API resolves `fastmcp-slim` 3.4.13 (was 3.4.11), which fixes four
+  advisories in MCP clients and servers. The API builds neither.
+- The web app's development tooling resolves `zod` 4.6.7, `body-parser`
+  2.4.0, `ip-address` 10.7.7, `undici` 7.30.5, and `postcss-selector-parser`
+  7.2.1, which fix GHSA-mrhx-c7xc-m3w5, GHSA-27r3-jxmh-p828,
+  GHSA-rxp7-6hxx-x8q5, 14 `undici` advisories, and CVE-2026-144684. None of
+  the packages is in the production bundle.
 - The web app's development tooling resolves `cross-spawn` 7.1.2 (was
   7.0.6), which fixes CVE-2026-137199. The package isn't in the production
   bundle, and the flaw affects Windows only.

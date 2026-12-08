@@ -19,11 +19,13 @@ applying the kit by default and Office templates per kit are pending in
 ## Records
 
 - `models/brand_kit.py`: `brand_kits` and `brand_kit_logos`, created in
-  `core_0095`, with the extraction columns from `core_0096`. Pydantic models in `services/brand_kits/schemas.py` own the JSONB
-  shapes of `colours`, `fonts`, `voice`, and `rules`, with hex validation and
-  bounded text and list lengths.
+  `core_0095`, with the extraction columns from `core_0096`. Pydantic models
+  in `services/brand_kits/schemas.py` own the JSONB shapes of `colours`,
+  `fonts`, `voice`, and `rules`, with hex validation and bounded text and list
+  lengths.
 - `status` is `draft` or `confirmed`. Only confirmed kits are meant for agents.
-- Kit names are unique in a workspace. There is no default kit.
+- Kit names are unique in a workspace, which holds up to 50 kits. There is no
+  default kit.
 - Each logo row pins a File revision. Editing the File later doesn't change the
   kit until someone picks **Use Latest** in the editor, which saves the logo
   without a revision so the service pins the newest one. A logo must be a PNG,
@@ -105,19 +107,19 @@ starts, among confirmed kits only (`choose_brand_kit` in `utils.py`):
    confirmed master kit;
 3. otherwise, the workspace's only confirmed kit;
 4. otherwise none. In a person's conversation the agent asks which brand
-   before its first creative step; a scheduled or event run works without a
-   brand and says so in its result.
+   before its first creative step; a scheduled, event, or delegated run works
+   without a brand and says so in its result, because it has nobody to ask.
 
 There's no Brand picker in the conversation: the agent asks only when it needs
 a brand, and a person who wants another brand, or none, says so.
 `conversations.brand_kit_id` and `conversations.no_brand` hold what
 `use_brand_kit` recorded (`core_0097`); with neither set, the run chooses
 automatically. The schedule form has a **Brand** field, because nobody is
-there to ask during a scheduled run. `agent_schedules.brand_kit_id` holds a schedule's
-kit, and leaving it empty uses steps 2 to 4. A kit that is deleted, moved, or
-no longer confirmed falls back to the automatic choice. Moving a kit clears it
-from the old workspace's conversations and schedules. Delegated runs use the
-choice of the run they started from.
+there to ask during a scheduled run. `agent_schedules.brand_kit_id` holds a
+schedule's kit, and leaving it empty uses steps 2 to 4. A kit that is deleted,
+moved, or no longer confirmed falls back to the automatic choice. Moving a kit
+clears it from the old workspace's conversations and schedules. Delegated runs
+use the choice of the run they started from.
 
 The `brand` prompt block (`prompt_block.py`) comes after `active_context`,
 with a budget of 1,500 characters (`BRAND_PROMPT_BUDGET`). For a kit it gives
@@ -173,8 +175,9 @@ because a tenant session sees one workspace at a time. In one transaction it
 copies the pinned logo revisions and the guide's current revision into the
 target workspace as new Files, re-points the kit at the copies, changes the
 kit's workspace, and records an audit event in both workspaces. The originals
-stay as ordinary Files in the old workspace. A name already used in the target
-workspace is refused.
+stay as ordinary Files in the old workspace. A logo whose File was deleted is
+dropped from the kit instead of copied. The move is refused when the target
+workspace already uses the kit's name or already holds 50 kits.
 
 Known limit: the copies' storage objects are written before the transaction
 commits, so a failed commit can leave unreferenced objects in the target
@@ -185,11 +188,12 @@ workspace's storage.
 - `tests/security/test_workspace_rls.py`: workspace isolation for the kit,
   logo, and logo copy tables, and the master kit's read-only, confirmed-only
   visibility.
-- `tests/services/brand_kits/`: logo ownership and type, revision pinning,
-  moving, and reading a guide: the draft and its usage, the PowerPoint text's
+- `tests/services/brand_kits/`: the editor role, logo ownership and type,
+  revision pinning, moving, and reading a guide: the draft and its usage, the PowerPoint text's
   untrusted frame, refusals before any call, and no confirming while reading.
 - `tests/services/brand_kits/test_conversation_brand_kits.py`: the choice
   order, the `brand` block asking with the master listed and drafts hidden, a
-  choice holding for later turns, and master logos copied once per revision.
+  delegated run not asking, a choice holding for later turns, and master logos
+  copied once per revision.
 - `evals/brand_guide_reading.py`: the opt-in live injection case.
 - `tests/routes/brand_kits/`: the super admin gate on the master kit.

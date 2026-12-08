@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import maintenance_async_db_session, set_session_tenant_context
+from models.agent import Agent
 from models.agent_run import AgentRun
 from models.brand_kit import BrandKit, BrandKitLogo, BrandKitLogoCopy
 from models.files import File, FileFolder, FileRevision
@@ -93,6 +94,32 @@ async def test_with_several_kits_the_agent_asks_and_a_choice_holds_for_later_tur
     assert "MeMo (master), Acme, Beta" in asking
     # Agents never see drafts.
     assert "Draft" not in asking
+
+    # A delegated run can't ask the person, so it works without a brand and says so.
+    agent = Agent(
+        name="Designer",
+        slug=f"designer-{uuid4().hex[:8]}",
+        instructions="Make on-brand work.",
+        workspace_id=workspace.id,
+        created_by=user.id,
+    )
+    db_session.add(agent)
+    await db_session.flush()
+    run.agent_id = agent.id
+    db_session.add(run)
+    await db_session.flush()
+    child = AgentRun(
+        id=uuid4(),
+        conversation_id=conversation.id,
+        agent_id=agent.id,
+        workspace_id=workspace.id,
+        user_id=user.id,
+        trigger="delegated",
+        parent_run_id=run.id,
+        delegation_depth=1,
+    )
+    delegated = await resolve_run_brand(db_session, run=child, workspace=workspace, user_id=user.id)
+    assert delegated.mode == "unattended"
 
     # What use_brand_kit records.
     conversation.brand_kit_id = acme.id

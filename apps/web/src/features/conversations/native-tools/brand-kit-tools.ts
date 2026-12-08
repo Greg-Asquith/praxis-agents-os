@@ -1,13 +1,18 @@
 // apps/web/src/features/conversations/native-tools/brand-kit-tools.ts
 
 import type { BrandLogoShape, BrandLogoVariant } from "@/features/brand-kits/types"
-import { isRecord } from "@/lib/guards"
+import { isOneOf, isRecord } from "@/lib/guards"
 
 export const GET_BRAND_KIT_TOOL_NAME = "get_brand_kit"
 export const USE_BRAND_KIT_TOOL_NAME = "use_brand_kit"
 
-const LOGO_VARIANTS: readonly string[] = ["primary", "mark", "on_dark", "on_light"]
-const LOGO_SHAPES: readonly string[] = ["square", "landscape"]
+const LOGO_VARIANTS: ReadonlySet<BrandLogoVariant> = new Set([
+  "primary",
+  "mark",
+  "on_dark",
+  "on_light",
+])
+const LOGO_SHAPES: ReadonlySet<BrandLogoShape> = new Set(["square", "landscape"])
 
 export type BrandKitToolKit = {
   id: string
@@ -73,15 +78,12 @@ function parseLogo(value: unknown) {
   if (
     typeof fileId !== "string" ||
     typeof name !== "string" ||
-    typeof variant !== "string" ||
-    !LOGO_VARIANTS.includes(variant) ||
-    typeof shape !== "string" ||
-    !LOGO_SHAPES.includes(shape)
+    !isOneOf(LOGO_VARIANTS, variant) ||
+    !isOneOf(LOGO_SHAPES, shape)
   ) {
     return null
   }
-  // The checks above narrow to the closed sets.
-  return { fileId, name, variant: variant as BrandLogoVariant, shape: shape as BrandLogoShape }
+  return { fileId, name, variant, shape }
 }
 
 function parseKitSummary(value: unknown) {

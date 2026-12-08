@@ -37,6 +37,7 @@ import {
   editColour,
   fontFieldId,
   initialBrandKitFormState,
+  lines,
   nextKey,
   normaliseHex,
   unfilledGuideLogos,
@@ -46,6 +47,7 @@ import {
   type FontDraft,
   type LogoDraft,
 } from "@/features/brand-kits/components/brand-kit-form-model"
+import { BrandSwatchRow } from "@/features/brand-kits/components/brand-swatches"
 import { LogoPicker } from "@/features/brand-kits/components/logo-picker"
 import type {
   BrandGuideLogo,
@@ -211,7 +213,7 @@ export function BrandKitDialog({
               </Button>
             }
             open
-            summary={<Swatches colours={state.colours} />}
+            summary={<BrandSwatchRow colours={state.colours} />}
             title="Colours"
           >
             {state.colours.map((colour) => (
@@ -358,7 +360,7 @@ export function BrandKitDialog({
           </Section>
 
           <Section
-            summary={pluralCount(lineCount(state.do) + lineCount(state.dont), "rule")}
+            summary={pluralCount(lines(state.do).length + lines(state.dont).length, "rule")}
             title="Rules"
           >
             <div className="grid gap-3 sm:grid-cols-2">
@@ -467,22 +469,6 @@ function Section({
         {children}
       </div>
     </details>
-  )
-}
-
-export function Swatches({ colours }: { colours: readonly { hex: string; name: string }[] }) {
-  if (colours.length === 0) return <span>No colours yet</span>
-  return (
-    <span className="flex items-center gap-1">
-      {colours.map((colour, index) => (
-        <span
-          className="size-4 shrink-0 rounded-sm border"
-          key={`${colour.hex}-${String(index)}`}
-          style={{ backgroundColor: normaliseHex(colour.hex) ?? "transparent" }}
-          title={`${colour.name} ${colour.hex}`}
-        />
-      ))}
-    </span>
   )
 }
 
@@ -758,10 +744,6 @@ function TextField({
       <FieldDescription>{description}</FieldDescription>
     </Field>
   )
-}
-
-function lineCount(value: string) {
-  return value.split("\n").filter((line) => line.trim()).length
 }
 
 function pluralCount(count: number, noun: string) {

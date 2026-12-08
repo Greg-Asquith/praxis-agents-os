@@ -8,10 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.general import AppValidationError
-from models.brand_kit import BrandKit
 from models.files import File, FileRevision
 from models.jobs import Job
+from services.brand_kits.fail_brand_kit_extraction import fail_brand_kit_extraction
 from services.brand_kits.read_brand_guide import read_brand_guide
+from services.brand_kits.utils import reading_brand_kit
 from utils.content import ContentScope
 
 GUIDE_GONE = "The brand guide was deleted before Praxis could read it."
@@ -23,7 +24,7 @@ async def extract_brand_kit(db: AsyncSession, job: Job) -> None:
         return
     guide = await _guide(db, job)
     if guide is None:
-        await _finish(db, job, error=GUIDE_GONE)
+        await fail_brand_kit_extraction(db, job, error=GUIDE_GONE)
         return
     file, revision = guide
     # Ends the read transaction, so no connection waits on the model call.
@@ -34,7 +35,7 @@ async def extract_brand_kit(db: AsyncSession, job: Job) -> None:
         )
     except AppValidationError as exc:
         # The deployment's model changed since the guide was queued; retrying can't help.
-        await _finish(db, job, error=exc.message)
+        await fail_brand_kit_extraction(db, job, error=exc.message)
         return
     kit = await reading_brand_kit(db, job, lock=True)
     if kit is None:
@@ -48,21 +49,6 @@ async def extract_brand_kit(db: AsyncSession, job: Job) -> None:
     kit.extraction_status = None
     kit.extraction_error = None
     await db.flush([kit])
-
-
-async def reading_brand_kit(db: AsyncSession, job: Job, *, lock: bool = False) -> BrandKit | None:
-    """The job's kit while it still waits for its guide to be read."""
-    if job.workspace_id is None or job.subject_id is None:
-        return None
-    statement = select(BrandKit).where(
-        BrandKit.id == job.subject_id,
-        BrandKit.scope == ContentScope.WORKSPACE,
-        BrandKit.workspace_id == job.workspace_id,
-        BrandKit.extraction_status == "reading",
-    )
-    if lock:
-        statement = statement.with_for_update()
-    return await db.scalar(statement)
 
 
 async def _guide(db: AsyncSession, job: Job) -> tuple[File, FileRevision] | None:
@@ -83,11 +69,3 @@ async def _guide(db: AsyncSession, job: Job) -> tuple[File, FileRevision] | None
         )
     ).first()
     return (row[0], row[1]) if row is not None else None
-
-
-async def _finish(db: AsyncSession, job: Job, *, error: str) -> None:
-    kit = await reading_brand_kit(db, job, lock=True)
-    if kit is not None:
-        kit.extraction_status = "failed"
-        kit.extraction_error = error
-        await db.flush([kit])

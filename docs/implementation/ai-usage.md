@@ -86,8 +86,9 @@ Two more details keys select a price the same way:
 Batch halving applies after the tier and region. A row without either key
 prices at the standard `global` rates. Agent runs and text model
 helpers record both keys: history summaries, conversation naming, progress
-reviews, knowledge base annotation, brand guide reading, memory learning, native helper tools such
-as `ask_url` and classifiers, and video understanding. A memory learning batch
+reviews, knowledge base annotation, brand guide reading, memory learning,
+native helper tools such as `ask_url` and classifiers, and video
+understanding. A memory learning batch
 row is one request, so it records the tier of that request beside
 `processing = 'batch'`. Image, transcription, and embedding rows record the
 region but no tier, and the region applies to their per-image, per-minute, and

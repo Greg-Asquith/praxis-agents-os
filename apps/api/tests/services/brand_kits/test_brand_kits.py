@@ -107,6 +107,20 @@ async def test_logos_must_be_images_from_the_kits_own_workspace(
             )
 
 
+async def test_a_read_only_member_cant_create_a_brand_kit(db_session: AsyncSession) -> None:
+    actor, workspace, membership = await _setup(db_session)
+    membership.role = WorkspaceRole.READ_ONLY.value
+    with pytest.raises(AuthorizationError):
+        await create_brand_kit(
+            db_session,
+            request=REQUEST,
+            actor=actor,
+            workspace=workspace,
+            membership=membership,
+            payload=BrandKitCreateRequest(name="Acme"),
+        )
+
+
 async def test_a_logo_stays_on_its_pinned_revision_until_the_kit_is_updated(
     db_session: AsyncSession, local_storage: None
 ) -> None:

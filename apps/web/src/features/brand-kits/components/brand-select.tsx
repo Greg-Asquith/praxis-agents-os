@@ -8,13 +8,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  automaticBrandKit,
-  automaticBrandLabel,
-  type BrandOptions,
-} from "@/features/brand-kits/brand-choice"
+import { automaticBrandKit, automaticBrandLabel } from "@/features/brand-kits/brand-choice"
 import { BrandSwatches } from "@/features/brand-kits/components/brand-swatches"
-import type { BrandKit } from "@/features/brand-kits/types"
+import type { BrandKit, BrandKitListResponse } from "@/features/brand-kits/types"
 
 const AUTOMATIC = "auto"
 
@@ -37,7 +33,7 @@ export function BrandSelect({
 }: {
   id?: string
   onChange: (kitId: string | null) => void
-  options: BrandOptions
+  options: BrandKitListResponse
   value: string | null
 }) {
   const automaticKit = automaticBrandKit(options)

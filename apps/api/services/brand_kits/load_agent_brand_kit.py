@@ -14,12 +14,8 @@ from models.files import File, FileFolder, FileRevision
 from models.workspace import Workspace
 from services.brand_kits.domain import AgentBrandKit, AgentBrandLogo, BrandKitChoice
 from services.brand_kits.schemas import BrandColour, BrandFont, BrandRules, BrandVoice
-from services.files.create_file_with_revision import create_file_with_revision
+from services.brand_kits.utils import copy_revision_to_workspace
 from services.files.folder_utils import folder_by_name
-from services.files.revision_actor import FileRevisionActor
-from services.files.set_processing_state_for_revision import set_processing_state_for_revision
-from services.files.utils import file_revision_ref
-from services.storage.factory import get_storage_provider
 from utils.content import ContentScope
 
 logger = logging.getLogger(__name__)
@@ -109,7 +105,6 @@ async def _logo_copy(
     existing = await _existing_copy(db, workspace_id=workspace.id, revision_id=revision.id)
     if existing is not None:
         return existing
-    content = await get_storage_provider().get_object(file_revision_ref(revision))
     try:
         async with db.begin_nested():
             # A person may have deleted an earlier copy; the next use makes a new one.
@@ -120,18 +115,13 @@ async def _logo_copy(
                 )
             )
             folder = await _brand_kits_folder(db, workspace_id=workspace.id, user_id=user_id)
-            result = await create_file_with_revision(
+            result = await copy_revision_to_workspace(
                 db,
-                workspace=workspace,
+                revision=revision,
                 name=source.name,
-                content=content,
-                content_type=revision.content_type,
-                extension=revision.extension,
-                actor=FileRevisionActor(user_id=user_id),
-                resolved_folder=folder,
-            )
-            await set_processing_state_for_revision(
-                db, file=result.file, revision=result.revision, initiated_by_user_id=user_id
+                workspace=workspace,
+                user_id=user_id,
+                folder=folder,
             )
             db.add(
                 BrandKitLogoCopy(

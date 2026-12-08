@@ -14,9 +14,10 @@ from core.exceptions.auth import AuthorizationError
 from core.exceptions.general import AppValidationError, ConflictError, NotFoundError
 from core.settings import settings
 from models.brand_kit import BrandKit, BrandKitLogo
-from models.files import File, FileRevision
+from models.files import File, FileFolder, FileRevision
+from models.jobs import Job
 from models.user import User
-from models.workspace import WorkspaceMembership
+from models.workspace import Workspace, WorkspaceMembership
 from services.agents.models import get_model, resolve_catalog_model
 from services.agents.models.domain import (
     PROVIDER_GOOGLE,
@@ -39,6 +40,12 @@ from services.brand_kits.schemas import (
     BrandRules,
     BrandVoice,
 )
+from services.files.create_file_with_revision import (
+    FileRevisionWriteResult,
+    create_file_with_revision,
+)
+from services.files.revision_actor import FileRevisionActor
+from services.files.set_processing_state_for_revision import set_processing_state_for_revision
 from services.files.utils import file_revision_ref
 from services.storage.factory import get_storage_provider
 from services.workspaces.utils import EDITOR_ROLES
@@ -86,6 +93,61 @@ async def get_master_brand_kit(db: AsyncSession, *, lock: bool = False) -> Brand
     return await db.scalar(statement)
 
 
+async def reading_brand_kit(db: AsyncSession, job: Job, *, lock: bool = False) -> BrandKit | None:
+    """The job's kit while it still waits for its guide to be read."""
+    if job.workspace_id is None or job.subject_id is None:
+        return None
+    statement = select(BrandKit).where(
+        BrandKit.id == job.subject_id,
+        BrandKit.scope == ContentScope.WORKSPACE,
+        BrandKit.workspace_id == job.workspace_id,
+        BrandKit.extraction_status == "reading",
+    )
+    if lock:
+        statement = statement.with_for_update()
+    return await db.scalar(statement)
+
+
+async def require_brand_kit_capacity(db: AsyncSession, *, workspace_id: UUID) -> None:
+    """Locks the workspace, so two requests can't both take its last place."""
+    await db.execute(select(Workspace.id).where(Workspace.id == workspace_id).with_for_update())
+    count = await db.scalar(
+        select(func.count()).select_from(BrandKit).where(BrandKit.workspace_id == workspace_id)
+    )
+    if (count or 0) >= MAX_BRAND_KITS_PER_WORKSPACE:
+        raise ConflictError(
+            f"A workspace can have at most {MAX_BRAND_KITS_PER_WORKSPACE} Brand Kits",
+            conflicting_resource="brand_kit",
+        )
+
+
+async def copy_revision_to_workspace(
+    db: AsyncSession,
+    *,
+    revision: FileRevision,
+    name: str,
+    workspace: Workspace,
+    user_id: UUID,
+    folder: FileFolder | None = None,
+) -> FileRevisionWriteResult:
+    """Copies one File revision's content into the workspace as a new File."""
+    content = await get_storage_provider().get_object(file_revision_ref(revision))
+    result = await create_file_with_revision(
+        db,
+        workspace=workspace,
+        name=name,
+        content=content,
+        content_type=revision.content_type,
+        extension=revision.extension,
+        actor=FileRevisionActor(user_id=user_id),
+        resolved_folder=folder,
+    )
+    await set_processing_state_for_revision(
+        db, file=result.file, revision=result.revision, initiated_by_user_id=user_id
+    )
+    return result
+
+
 def brand_kit_name_conflict(exc: IntegrityError) -> ConflictError | None:
     diag = getattr(getattr(exc, "orig", None), "diag", None)
     if _NAME_CONSTRAINT in str(exc) or getattr(diag, "constraint_name", None) == _NAME_CONSTRAINT:
@@ -104,8 +166,6 @@ def content_columns(content: BrandKitContent | BrandKitUpdateRequest) -> dict[st
     """Column values for the content fields the request sets."""
     values: dict[str, Any] = {}
     for field in _CONTENT_FIELDS:
-        if field not in content.model_fields_set and isinstance(content, BrandKitUpdateRequest):
-            continue
         value = getattr(content, field)
         if value is None:
             continue

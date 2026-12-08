@@ -174,7 +174,7 @@ export function validateBrandKitFormState(state: BrandKitFormState): FormValidat
   return entries
 }
 
-function lines(value: string) {
+export function lines(value: string) {
   return value
     .split("\n")
     .map((line) => line.trim())

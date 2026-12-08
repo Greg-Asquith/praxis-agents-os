@@ -44,13 +44,13 @@ async def get_brand_kit(
     ] = None,
 ) -> dict[str, object]:
     deps = ctx.deps
-    choices = await list_brand_kit_choices(deps.db, workspace_id=deps.workspace.id)
     if kit_id is None:
         brand = await resolve_run_brand(
             deps.db, run=deps.run, workspace=deps.workspace, user_id=deps.user.id
         )
-        kit = brand.kit
+        kit, choices = brand.kit, brand.choices
     else:
+        choices = await list_brand_kit_choices(deps.db, workspace_id=deps.workspace.id)
         kit = await _load(deps, choices, kit_id)
     return {
         "kit": _kit_result(kit) if kit is not None else None,

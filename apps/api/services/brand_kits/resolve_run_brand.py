@@ -41,7 +41,8 @@ async def resolve_run_brand(
         choices,
         kit_id=kit_id,
         no_brand=no_brand,
-        attended=root is not None and root.trigger == RUN_TRIGGER_INTERACTIVE,
+        # A delegated run has nobody to ask, even when its root is a person's conversation.
+        attended=run.trigger == RUN_TRIGGER_INTERACTIVE,
     )
     if choice is None:
         return RunBrand(mode=mode, choices=choices)

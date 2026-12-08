@@ -22,15 +22,12 @@ from services.audit_events.workspace_events import record_workspace_audit_event
 from services.brand_kits.schemas import BrandKitMoveRequest, BrandKitRead
 from services.brand_kits.utils import (
     brand_kit_reads,
+    copy_revision_to_workspace,
     get_workspace_brand_kit,
     name_taken_error,
+    require_brand_kit_capacity,
     require_not_reading,
 )
-from services.files.create_file_with_revision import create_file_with_revision
-from services.files.revision_actor import FileRevisionActor
-from services.files.set_processing_state_for_revision import set_processing_state_for_revision
-from services.files.utils import file_revision_ref
-from services.storage.factory import get_storage_provider
 from services.workspaces.utils import MANAGER_ROLES
 
 
@@ -66,20 +63,29 @@ async def move_brand_kit(
             select(BrandKit.id).where(BrandKit.workspace_id == target.id, BrandKit.name == kit.name)
         ):
             raise name_taken_error()
+        await require_brand_kit_capacity(maintenance_db, workspace_id=target.id)
 
-        logos = (
-            await maintenance_db.scalars(select(BrandKitLogo).where(BrandKitLogo.kit_id == kit.id))
-        ).all()
-        for logo in logos:
-            copy = await _copy_revision(
-                maintenance_db, revision_id=logo.file_revision_id, target=target, actor=actor
+        logos = await maintenance_db.execute(
+            select(BrandKitLogo, FileRevision, File)
+            .join(FileRevision, FileRevision.id == BrandKitLogo.file_revision_id)
+            .join(File, File.id == BrandKitLogo.file_id)
+            .where(BrandKitLogo.kit_id == kit.id)
+        )
+        for logo, revision, file in logos.all():
+            if file.deleted:
+                # The kit already hides it; a copy would bring a deleted File back.
+                await maintenance_db.delete(logo)
+                continue
+            copy = await copy_revision_to_workspace(
+                maintenance_db,
+                revision=revision,
+                name=file.name,
+                workspace=target,
+                user_id=actor.id,
             )
-            logo.file_id, logo.file_revision_id = copy.file_id, copy.id
+            logo.file_id, logo.file_revision_id = copy.file.id, copy.revision.id
             logo.workspace_id = target.id
-        if kit.source_file_id is not None:
-            kit.source_file_id = await _copy_current(
-                maintenance_db, file_id=kit.source_file_id, target=target, actor=actor
-            )
+        kit.source_file_id = await _copy_guide(maintenance_db, kit=kit, target=target, actor=actor)
         kit.workspace_id = target.id
         kit.updated_by_user_id = actor.id
         # Conversations and schedules in the old workspace lose the kit.
@@ -132,36 +138,20 @@ async def _require_manager(db: AsyncSession, *, actor: User, workspace_id: UUID)
     return row.Workspace
 
 
-async def _copy_revision(
-    db: AsyncSession, *, revision_id: UUID, target: Workspace, actor: User
-) -> FileRevision:
-    revision = await db.get(FileRevision, revision_id)
-    file = await db.get(File, revision.file_id) if revision is not None else None
-    if revision is None or file is None:
-        raise AppValidationError("A File in this Brand Kit no longer exists", field="logos")
-    content = await get_storage_provider().get_object(file_revision_ref(revision))
-    result = await create_file_with_revision(
-        db,
-        workspace=target,
-        name=file.name,
-        content=content,
-        content_type=revision.content_type,
-        extension=revision.extension,
-        actor=FileRevisionActor(user_id=actor.id),
-    )
-    await set_processing_state_for_revision(
-        db, file=result.file, revision=result.revision, initiated_by_user_id=actor.id
-    )
-    return result.revision
-
-
-async def _copy_current(
-    db: AsyncSession, *, file_id: UUID, target: Workspace, actor: User
+async def _copy_guide(
+    db: AsyncSession, *, kit: BrandKit, target: Workspace, actor: User
 ) -> UUID | None:
-    file = await db.get(File, file_id)
-    if file is None or file.deleted or file.current_revision_id is None:
+    """Copies the guide's current revision; None when the kit has no live guide."""
+    row = (
+        await db.execute(
+            select(File, FileRevision)
+            .join(FileRevision, FileRevision.id == File.current_revision_id)
+            .where(File.id == kit.source_file_id, File.deleted.is_(False))
+        )
+    ).first()
+    if row is None:
         return None
-    copy = await _copy_revision(
-        db, revision_id=file.current_revision_id, target=target, actor=actor
+    copy = await copy_revision_to_workspace(
+        db, revision=row.FileRevision, name=row.File.name, workspace=target, user_id=actor.id
     )
-    return copy.file_id
+    return copy.file.id
