@@ -12,6 +12,7 @@ from models.brand_kit import BRAND_KIT_NAME_MAX_CHARS
 from utils.content import ContentScope
 
 BrandKitStatus = Literal["draft", "confirmed"]
+ExtractionStatus = Literal["reading", "failed"]
 ColourRole = Literal["primary", "secondary", "accent", "background", "text"]
 FontRole = Literal["heading", "body"]
 LogoVariant = Literal["primary", "mark", "on_dark", "on_light"]
@@ -53,6 +54,8 @@ class BrandColour(_Strict):
     name: ColourName
     hex: HexColour
     role: ColourRole
+    # True when read from a brand guide's swatch rather than a printed value.
+    estimated: bool = False
 
 
 class BrandFont(_Strict):
@@ -71,6 +74,16 @@ class BrandVoice(_Strict):
 class BrandRules(_Strict):
     do: list[ListItem] = Field(default_factory=list, max_length=MAX_LIST_ITEMS)
     dont: list[ListItem] = Field(default_factory=list, max_length=MAX_LIST_ITEMS)
+
+
+class BrandGuideLogo(_Strict):
+    """A logo variant the brand guide describes, as a slot for a person to fill."""
+
+    variant: LogoVariant
+    shape: LogoShape
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    # The guide's page number, when it has pages.
+    page: int | None = Field(default=None, ge=1, le=10_000)
 
 
 class BrandKitLogoInput(_Strict):
@@ -110,6 +123,22 @@ class BrandKitUpdateRequest(_Strict):
     source_file_id: UUID | None = None
 
 
+class BrandKitFromGuideRequest(_Strict):
+    name: KitName
+    file_id: UUID
+
+
+class BrandGuideDraft(_Strict):
+    """What a model reads from a brand guide. A person checks it before agents use it."""
+
+    colours: list[BrandColour] = Field(default_factory=list, max_length=MAX_COLOURS)
+    fonts: list[BrandFont] = Field(default_factory=list, max_length=MAX_FONTS)
+    voice: BrandVoice = Field(default_factory=BrandVoice)
+    rules: BrandRules = Field(default_factory=BrandRules)
+    imagery: Description = ""
+    logos: list[BrandGuideLogo] = Field(default_factory=list, max_length=MAX_LOGOS)
+
+
 class BrandKitMoveRequest(_Strict):
     workspace_id: UUID
 
@@ -141,7 +170,10 @@ class BrandKitRead(BaseModel):
     rules: BrandRules
     imagery: str
     logos: list[BrandKitLogoRead]
+    guide_logos: list[BrandGuideLogo]
     source_file: BrandKitFileRead | None
+    extraction_status: ExtractionStatus | None
+    extraction_error: str | None
     can_edit: bool
     created_at: datetime
     updated_at: datetime

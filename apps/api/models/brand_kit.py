@@ -19,6 +19,7 @@ from models.base import Base, CreatedAtMixin, TimestampMixin, UUIDMixin
 
 BRAND_KIT_NAME_MAX_CHARS = 100
 BRAND_KIT_STATUSES = ("draft", "confirmed")
+BRAND_KIT_EXTRACTION_STATUSES = ("reading", "failed")
 BRAND_KIT_LOGO_VARIANTS = ("primary", "mark", "on_dark", "on_light")
 BRAND_KIT_LOGO_SHAPES = ("square", "landscape")
 
@@ -45,6 +46,11 @@ class BrandKit(Base, UUIDMixin, TimestampMixin):
     voice = Column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
     rules = Column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
     imagery = Column(Text, nullable=True)
+    # Set while a model reads the brand guide into this draft, and if that fails.
+    extraction_status = Column(String(16), nullable=True)
+    extraction_error = Column(Text, nullable=True)
+    # Logo variants the guide describes, as slots for a person to fill.
+    guide_logos = Column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
     source_file_id = Column(
         UUID(as_uuid=True), ForeignKey("files.id", ondelete="SET NULL"), nullable=True
     )
@@ -63,6 +69,11 @@ class BrandKit(Base, UUIDMixin, TimestampMixin):
         ),
         CheckConstraint(_in_sql("status", BRAND_KIT_STATUSES), name="ck_brand_kits_status"),
         CheckConstraint("length(btrim(name)) >= 1", name="ck_brand_kits_name"),
+        CheckConstraint(
+            "extraction_status IS NULL OR "
+            + _in_sql("extraction_status", BRAND_KIT_EXTRACTION_STATUSES),
+            name="ck_brand_kits_extraction_status",
+        ),
         UniqueConstraint("workspace_id", "name", name="uq_brand_kits_workspace_name"),
         # The deployment has at most one master kit.
         Index(

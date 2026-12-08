@@ -12,13 +12,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.auth import AuthorizationError
 from core.exceptions.general import AppValidationError, ConflictError, NotFoundError
+from core.settings import settings
 from models.brand_kit import BrandKit, BrandKitLogo
 from models.files import File, FileRevision
 from models.user import User
 from models.workspace import WorkspaceMembership
+from services.agents.models import get_model, resolve_catalog_model
+from services.agents.models.domain import (
+    PROVIDER_GOOGLE,
+    PROVIDER_OPENAI,
+    ModelConfigurationError,
+    ResolvedModel,
+)
+from services.assets.utils import normalize_content_type
 from services.brand_kits.schemas import (
     BrandColour,
     BrandFont,
+    BrandGuideLogo,
     BrandKitContent,
     BrandKitFileRead,
     BrandKitLogoInput,
@@ -28,11 +38,19 @@ from services.brand_kits.schemas import (
     BrandRules,
     BrandVoice,
 )
+from services.files.utils import file_revision_ref
+from services.storage.factory import get_storage_provider
 from services.workspaces.utils import EDITOR_ROLES
 from utils.content import ContentScope
 
 MAX_BRAND_KITS_PER_WORKSPACE = 50
+EXTRACT_BRAND_KIT_JOB_KIND = "brand_kits.extract"
 LOGO_CONTENT_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
+PDF = "application/pdf"
+POWERPOINT = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+GUIDE_CONTENT_TYPES = frozenset({PDF, POWERPOINT})
+# Gemini on Vertex reads a PDF up to 50 MB from storage, so it doesn't travel inline.
+GUIDE_MAX_BYTES = 50 * 1024 * 1024
 _NAME_CONSTRAINT = "uq_brand_kits_workspace_name"
 _CONTENT_FIELDS = ("colours", "fonts", "voice", "rules", "imagery")
 
@@ -103,6 +121,7 @@ async def apply_brand_kit_update(
     db: AsyncSession, *, kit: BrandKit, actor: User, payload: BrandKitUpdateRequest
 ) -> list[str]:
     """Applies the fields the request sets and returns the names of those that changed."""
+    require_not_reading(kit)
     scope = ContentScope(kit.scope)
     values = content_columns(payload)
     for field in ("name", "status"):
@@ -121,8 +140,20 @@ async def apply_brand_kit_update(
         changed.append("logos")
     if changed:
         kit.updated_by_user_id = actor.id
+        # A person editing the draft takes over from a guide Praxis couldn't read.
+        kit.extraction_status = None
+        kit.extraction_error = None
         await db.flush([kit])
     return changed
+
+
+def require_not_reading(kit: BrandKit) -> None:
+    # The draft is replaced when reading ends, so changes made now would be lost.
+    if kit.extraction_status == "reading":
+        raise ConflictError(
+            "Praxis is still reading this kit's brand guide. Try again when it's done.",
+            conflicting_resource="brand_kit",
+        )
 
 
 async def require_source_file(
@@ -230,7 +261,10 @@ async def brand_kit_reads(
             rules=BrandRules.model_validate(kit.rules),
             imagery=kit.imagery or "",
             logos=logos[kit.id],
+            guide_logos=[BrandGuideLogo.model_validate(logo) for logo in kit.guide_logos],
             source_file=sources.get(kit.source_file_id) if kit.source_file_id else None,
+            extraction_status=kit.extraction_status,
+            extraction_error=kit.extraction_error,
             can_edit=can_edit,
             created_at=kit.created_at,
             updated_at=kit.updated_at,
@@ -271,3 +305,63 @@ async def _pinned_revision_id(db: AsyncSession, *, file: File, requested: UUID |
     if await db.scalar(statement) is None:
         raise AppValidationError("That logo version doesn't exist", field="logos")
     return requested
+
+
+def require_readable_guide(revision: FileRevision) -> None:
+    """Refuses, with a plain message, a guide that the model can't read, before any call."""
+    content_type = normalize_content_type(revision.content_type)
+    if content_type not in GUIDE_CONTENT_TYPES:
+        raise AppValidationError("Choose a PDF or PowerPoint brand guide.", field="file_id")
+    resolved = resolve_extraction_model()
+    if content_type != PDF:
+        return
+    limit = _guide_max_bytes(resolved, revision)
+    if revision.size_bytes > limit:
+        raise AppValidationError(
+            f"This brand guide is {_megabytes(revision.size_bytes)}. The system can read guides up to "
+            f"{_megabytes(limit)}. Save a smaller copy, such as one with compressed images, "
+            "and try again.",
+            field="file_id",
+        )
+
+
+def resolve_extraction_model() -> ResolvedModel:
+    provider = settings.BRAND_KIT_EXTRACTION_PROVIDER
+    model = settings.BRAND_KIT_EXTRACTION_MODEL
+    try:
+        resolved = resolve_catalog_model(provider, model)
+    except ModelConfigurationError as exc:
+        raise _not_set_up() from exc
+    if not get_model(provider, model).supports_vision:
+        raise _not_set_up()
+    return resolved
+
+
+def _not_set_up() -> AppValidationError:
+    return AppValidationError(
+        "Reading brand guides isn't set up on this Praxis. Ask your administrator to choose a "
+        "model that can read documents, or fill in the kit by hand.",
+        field="file_id",
+    )
+
+
+def _guide_max_bytes(resolved: ResolvedModel, revision: FileRevision) -> int:
+    # OpenAI and the Gemini API take a 50 MB PDF inline; Vertex Gemini reads one from storage.
+    if (
+        resolved.provider == PROVIDER_OPENAI
+        or (resolved.provider == PROVIDER_GOOGLE and not settings.GOOGLE_VERTEX_AI)
+        or guide_storage_uri(resolved, revision) is not None
+    ):
+        return GUIDE_MAX_BYTES
+    return settings.MAX_MULTIMODAL_DOCUMENT_BYTES
+
+
+def guide_storage_uri(resolved: ResolvedModel, revision: FileRevision) -> str | None:
+    """The guide's `gs://` URI when Gemini on Vertex can read it from storage."""
+    if not settings.GOOGLE_VERTEX_AI or resolved.provider != PROVIDER_GOOGLE:
+        return None
+    return get_storage_provider().model_input_uri(file_revision_ref(revision))
+
+
+def _megabytes(size: int) -> str:
+    return f"{size / (1024 * 1024):.0f} MB"

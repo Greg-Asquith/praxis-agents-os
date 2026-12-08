@@ -32,6 +32,7 @@ from pydantic_evals.evaluators import LLMJudge
 
 import services.agents.runtime.capabilities as runtime_capabilities
 from core.settings import settings
+from evals.brand_guide_reading import run_brand_guide_reading_eval
 from evals.evaluators import (
     FIXTURE_ROOT,
     AcceptedToolCall,
@@ -409,6 +410,8 @@ async def main() -> None:
         report.print()
         # Dreaming runs on a fixed helper model in production, not the agent's, so the judge runs it.
         await run_memory_dreaming_eval(judge_model)
+        # Reading a brand guide also runs on a fixed helper model.
+        await run_brand_guide_reading_eval(judge_model)
     finally:
         await close_vertex_clients()
 

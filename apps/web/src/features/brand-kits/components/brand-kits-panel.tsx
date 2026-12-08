@@ -4,6 +4,8 @@ import { useState } from "react"
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import {
   ArrowRightLeftIcon,
+  FileTextIcon,
+  LoaderCircleIcon,
   MoreHorizontalIcon,
   PaletteIcon,
   PencilIcon,
@@ -11,6 +13,11 @@ import {
   Trash2Icon,
 } from "lucide-react"
 
+import {
+  ACTIVATABLE_ROW_CLASS_NAME,
+  handleRowKeyDown,
+  stopRowClick,
+} from "@/components/data-table/row-activation"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -36,6 +43,7 @@ import { useDeleteBrandKitMutation } from "@/features/brand-kits/api/delete-bran
 import { masterBrandKitQueryOptions } from "@/features/brand-kits/api/get-master-brand-kit"
 import { brandKitsQueryOptions } from "@/features/brand-kits/api/list-brand-kits"
 import { useSaveBrandKitMutation } from "@/features/brand-kits/api/save-brand-kit"
+import { BrandGuideDialog } from "@/features/brand-kits/components/brand-guide-dialog"
 import { BrandKitDialog, Swatches } from "@/features/brand-kits/components/brand-kit-dialog"
 import { MoveBrandKitDialog } from "@/features/brand-kits/components/move-brand-kit-dialog"
 import type { BrandKit, BrandKitPayload } from "@/features/brand-kits/types"
@@ -58,6 +66,7 @@ export function BrandKitsPanel() {
   const saveMutation = useSaveBrandKitMutation()
   const deleteMutation = useDeleteBrandKitMutation()
   const [editor, setEditor] = useState<Editor | null>(null)
+  const [readingGuide, setReadingGuide] = useState(false)
   const [moveTarget, setMoveTarget] = useState<BrandKit | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<BrandKit | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -105,15 +114,27 @@ export function BrandKitsPanel() {
               </Button>
             ) : null}
             {canEdit && rows.length > 0 ? (
-              <Button
-                onClick={() => {
-                  setEditor({ kit: null, master: false })
-                }}
-                type="button"
-              >
-                <PlusIcon data-icon="inline-start" />
-                New Brand Kit
-              </Button>
+              <>
+                <Button
+                  onClick={() => {
+                    setReadingGuide(true)
+                  }}
+                  type="button"
+                  variant="outline"
+                >
+                  <FileTextIcon data-icon="inline-start" />
+                  Create From Brand Guide
+                </Button>
+                <Button
+                  onClick={() => {
+                    setEditor({ kit: null, master: false })
+                  }}
+                  type="button"
+                >
+                  <PlusIcon data-icon="inline-start" />
+                  New Brand Kit
+                </Button>
+              </>
             ) : null}
           </div>
         </div>
@@ -129,18 +150,30 @@ export function BrandKitsPanel() {
           <EmptyState
             action={
               canEdit ? (
-                <Button
-                  onClick={() => {
-                    setEditor({ kit: null, master: false })
-                  }}
-                  type="button"
-                >
-                  <PlusIcon data-icon="inline-start" />
-                  New Brand Kit
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button
+                    onClick={() => {
+                      setReadingGuide(true)
+                    }}
+                    type="button"
+                  >
+                    <FileTextIcon data-icon="inline-start" />
+                    Create From Brand Guide
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setEditor({ kit: null, master: false })
+                    }}
+                    type="button"
+                    variant="outline"
+                  >
+                    <PlusIcon data-icon="inline-start" />
+                    New Brand Kit
+                  </Button>
+                </div>
               ) : null
             }
-            description="Add a brand's colours, fonts, logos, and voice so agents can use them."
+            description="Upload a brand guide, or add a brand's colours, fonts, logos, and voice by hand, so agents can use them."
             icon={<PaletteIcon />}
             title="No Brand Kits yet"
           />
@@ -162,8 +195,26 @@ export function BrandKitsPanel() {
                 {rows.map((kit) => {
                   const isMaster = kit.scope === "platform"
                   const editable = isMaster ? user.is_super_admin : kit.can_edit
+                  const isReading = kit.extraction_status === "reading"
+                  const edit = () => {
+                    setEditor({ kit, master: isMaster })
+                  }
+                  const opens = editable && !isReading
                   return (
-                    <TableRow key={kit.id}>
+                    <TableRow
+                      aria-label={opens ? `Edit ${kit.name}` : undefined}
+                      className={opens ? ACTIVATABLE_ROW_CLASS_NAME : undefined}
+                      key={kit.id}
+                      onClick={opens ? edit : undefined}
+                      onKeyDown={
+                        opens
+                          ? (event) => {
+                              handleRowKeyDown(event, edit)
+                            }
+                          : undefined
+                      }
+                      tabIndex={opens ? 0 : undefined}
+                    >
                       <TableCell>
                         <div className="flex min-w-48 flex-col gap-1.5">
                           <span className="flex items-center gap-2 font-medium">
@@ -174,26 +225,23 @@ export function BrandKitsPanel() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={kit.status === "confirmed" ? "success" : "warning"}>
-                          {kit.status === "confirmed" ? "Confirmed" : "Draft"}
-                        </Badge>
+                        <KitStatus kit={kit} />
                       </TableCell>
                       <TableCell>{kit.logos.length}</TableCell>
                       <TableCell className="text-muted-foreground whitespace-nowrap">
                         {formatDateTime(kit.updated_at)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell onClick={stopRowClick}>
                         {editable ? (
                           <KitActions
                             canMove={canMove && !isMaster}
+                            isReading={isReading}
                             kit={kit}
                             onDelete={() => {
                               setDeleteError(null)
                               setDeleteTarget(kit)
                             }}
-                            onEdit={() => {
-                              setEditor({ kit, master: isMaster })
-                            }}
+                            onEdit={edit}
                             onMove={() => {
                               setMoveTarget(kit)
                             }}
@@ -219,6 +267,14 @@ export function BrandKitsPanel() {
             if (!open && !saveMutation.isPending) setEditor(null)
           }}
           onSubmit={save}
+        />
+      ) : null}
+
+      {readingGuide ? (
+        <BrandGuideDialog
+          onOpenChange={(open) => {
+            if (!open) setReadingGuide(false)
+          }}
         />
       ) : null}
 
@@ -253,14 +309,41 @@ export function BrandKitsPanel() {
   )
 }
 
+function KitStatus({ kit }: { kit: BrandKit }) {
+  if (kit.extraction_status === "reading") {
+    return (
+      <Badge variant="secondary">
+        <LoaderCircleIcon className="animate-spin" data-icon="inline-start" />
+        Reading Guide
+      </Badge>
+    )
+  }
+  if (kit.extraction_status === "failed") {
+    return (
+      <div className="flex max-w-64 flex-col items-start gap-1">
+        <Badge variant="destructive">Guide Not Read</Badge>
+        <span className="text-muted-foreground text-xs">{kit.extraction_error}</span>
+      </div>
+    )
+  }
+  return (
+    <Badge variant={kit.status === "confirmed" ? "success" : "warning"}>
+      {kit.status === "confirmed" ? "Confirmed" : "Draft"}
+    </Badge>
+  )
+}
+
 function KitActions({
   canMove,
+  isReading,
   kit,
   onDelete,
   onEdit,
   onMove,
 }: {
   canMove: boolean
+  // The draft is replaced when reading ends, so only Delete is offered meanwhile.
+  isReading: boolean
   kit: BrandKit
   onDelete: () => void
   onEdit: () => void
@@ -281,11 +364,13 @@ function KitActions({
         <MoreHorizontalIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={onEdit}>
-          <PencilIcon />
-          Edit
-        </DropdownMenuItem>
-        {canMove ? (
+        {!isReading ? (
+          <DropdownMenuItem onClick={onEdit}>
+            <PencilIcon />
+            Edit
+          </DropdownMenuItem>
+        ) : null}
+        {canMove && !isReading ? (
           <DropdownMenuItem onClick={onMove}>
             <ArrowRightLeftIcon />
             Move to Workspace

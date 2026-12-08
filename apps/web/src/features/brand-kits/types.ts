@@ -6,10 +6,19 @@ export type BrandFontRole = "heading" | "body"
 export type BrandLogoVariant = "primary" | "mark" | "on_dark" | "on_light"
 export type BrandLogoShape = "square" | "landscape"
 
-type BrandColour = { name: string; hex: string; role: BrandColourRole }
+// Estimated colours were read from a brand guide's swatch, not a printed value.
+type BrandColour = { name: string; hex: string; role: BrandColourRole; estimated: boolean }
 type BrandFont = { family: string; role: BrandFontRole; fallback: string | null }
 type BrandVoice = { tone: string; use: string[]; avoid: string[] }
 type BrandRules = { do: string[]; dont: string[] }
+
+// A logo version the brand guide shows, waiting for a person to add it.
+export type BrandGuideLogo = {
+  variant: BrandLogoVariant
+  shape: BrandLogoShape
+  description: string
+  page: number | null
+}
 
 type BrandKitLogo = {
   id: string
@@ -33,7 +42,11 @@ export type BrandKit = {
   rules: BrandRules
   imagery: string
   logos: BrandKitLogo[]
+  guide_logos: BrandGuideLogo[]
   source_file: { id: string; name: string } | null
+  // Reading while a model reads the brand guide into the draft, and failed if it couldn't.
+  extraction_status: "reading" | "failed" | null
+  extraction_error: string | null
   can_edit: boolean
   created_at: string
   updated_at: string

@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest"
 
 import {
   buildBrandKitPayload,
+  editColour,
   initialBrandKitFormState,
   normaliseHex,
+  unfilledGuideLogos,
   validateBrandKitFormState,
 } from "@/features/brand-kits/components/brand-kit-form-model"
 import type { BrandKit } from "@/features/brand-kits/types"
@@ -15,7 +17,7 @@ const kit: BrandKit = {
   scope: "workspace",
   name: "Acme",
   status: "confirmed",
-  colours: [{ name: "Ink", hex: "#101820", role: "text" }],
+  colours: [{ name: "Ink", hex: "#101820", role: "text", estimated: true }],
   fonts: [{ family: "Brand Sans", role: "heading", fallback: null }],
   voice: { tone: "Warm", use: ["you"], avoid: [] },
   rules: { do: [], dont: ["Stretch the logo"] },
@@ -31,7 +33,13 @@ const kit: BrandKit = {
       is_latest: false,
     },
   ],
+  guide_logos: [
+    { variant: "primary", shape: "square", description: "Full colour", page: 3 },
+    { variant: "on_dark", shape: "landscape", description: "White", page: 4 },
+  ],
   source_file: { id: "guide-1", name: "guide.pdf" },
+  extraction_status: null,
+  extraction_error: null,
   can_edit: true,
   created_at: "2026-12-08T09:00:00Z",
   updated_at: "2026-12-08T09:00:00Z",
@@ -65,6 +73,20 @@ describe("brand kit form model", () => {
       { file_id: "file-2", variant: "primary", shape: "square" },
     ])
     expect(payload.source_file_id).toBe("guide-1")
+  })
+
+  it("clears a colour's estimated flag only when its value changes", () => {
+    const [colour] = initialBrandKitFormState(kit).colours
+    if (!colour) throw new Error("expected a colour")
+    expect(editColour(colour, { name: "Night" }).estimated).toBe(true)
+    expect(editColour(colour, { hex: "#000000" }).estimated).toBe(false)
+  })
+
+  it("lists only the guide's logo versions the kit has no logo for", () => {
+    const state = initialBrandKitFormState(kit)
+    expect(unfilledGuideLogos(kit.guide_logos, state.logos).map((slot) => slot.variant)).toEqual([
+      "on_dark",
+    ])
   })
 
   it("flags a colour that isn't hex", () => {

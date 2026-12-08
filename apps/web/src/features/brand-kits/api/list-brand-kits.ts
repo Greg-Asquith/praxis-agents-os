@@ -13,6 +13,8 @@ export function brandKitsQueryOptions() {
     queryKey: brandKitsQueryKeys.list({}),
     queryFn: () => apiRequest<BrandKitListResponse>("/brand-kits/"),
     staleTime: 30_000,
+    refetchInterval: (query) =>
+      query.state.data?.kits.some((kit) => kit.extraction_status === "reading") ? 4_000 : false,
   })
 }
 

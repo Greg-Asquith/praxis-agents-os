@@ -308,6 +308,8 @@ for manifest in \
   "$TEST_TMP/rendered/jobs/praxis-worker.yaml"; do
   grep -A1 'name: KB_ANNOTATION_PROVIDER' "$manifest" | grep -q 'value: "openai"'
   grep -A1 'name: KB_ANNOTATION_MODEL' "$manifest" | grep -q 'value: "gpt-6-luna"'
+  grep -A1 'name: BRAND_KIT_EXTRACTION_PROVIDER' "$manifest" | grep -q 'value: "openai"'
+  grep -A1 'name: BRAND_KIT_EXTRACTION_MODEL' "$manifest" | grep -q 'value: "gpt-6-luna"'
   grep -A1 'name: KB_FOLDER_IMPORT_MAX_FILES' "$manifest" | grep -q 'value: "200"'
   grep -A1 'name: DEFAULT_IMAGE_GENERATION_MODEL' "$manifest" | grep -q 'value: "nano-banana-2.1"'
   grep -A1 'name: DEFAULT_VIDEO_GENERATION_MODEL' "$manifest" | grep -q 'value: "omni-1.2-flash"'

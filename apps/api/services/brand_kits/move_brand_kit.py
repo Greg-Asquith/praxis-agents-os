@@ -22,6 +22,7 @@ from services.brand_kits.utils import (
     brand_kit_reads,
     get_workspace_brand_kit,
     name_taken_error,
+    require_not_reading,
 )
 from services.files.create_file_with_revision import create_file_with_revision
 from services.files.revision_actor import FileRevisionActor
@@ -58,6 +59,7 @@ async def move_brand_kit(
         kit = await get_workspace_brand_kit(
             maintenance_db, workspace_id=workspace.id, kit_id=kit_id, lock=True
         )
+        require_not_reading(kit)
         if await maintenance_db.scalar(
             select(BrandKit.id).where(BrandKit.workspace_id == target.id, BrandKit.name == kit.name)
         ):

@@ -3,6 +3,7 @@
 import type {
   BrandColourRole,
   BrandFontRole,
+  BrandGuideLogo,
   BrandKit,
   BrandKitPayload,
   BrandKitStatus,
@@ -40,7 +41,14 @@ export const LOGO_SHAPE_LABELS: Record<BrandLogoShape, string> = {
   landscape: "Landscape",
 }
 
-export type ColourDraft = { key: number; name: string; hex: string; role: BrandColourRole }
+export type ColourDraft = {
+  key: number
+  name: string
+  hex: string
+  role: BrandColourRole
+  // Read from a swatch in the brand guide; cleared once a person changes the value.
+  estimated: boolean
+}
 export type FontDraft = { key: number; family: string; role: BrandFontRole; fallback: string }
 export type LogoDraft = {
   key: number
@@ -113,6 +121,22 @@ export function normaliseHex(value: string): string | null {
   return full ? `#${full[1] ?? ""}`.toUpperCase() : null
 }
 
+/** Applies an edit to a colour; a new value replaces an estimated one, so the flag clears. */
+export function editColour(colour: ColourDraft, patch: Partial<ColourDraft>): ColourDraft {
+  const next = { ...colour, ...patch }
+  return patch.hex !== undefined && patch.hex !== colour.hex ? { ...next, estimated: false } : next
+}
+
+/** The logo versions the brand guide shows that the kit has no logo for yet. */
+export function unfilledGuideLogos(
+  guideLogos: readonly BrandGuideLogo[],
+  logos: readonly Pick<LogoDraft, "variant" | "shape">[]
+): BrandGuideLogo[] {
+  return guideLogos.filter(
+    (slot) => !logos.some((logo) => logo.variant === slot.variant && logo.shape === slot.shape)
+  )
+}
+
 export function colourFieldId(key: number) {
   return `brand-colour-${String(key)}`
 }
@@ -168,6 +192,7 @@ export function buildBrandKitPayload(
       name: colour.name.trim(),
       hex: normaliseHex(colour.hex) ?? colour.hex,
       role: colour.role,
+      estimated: colour.estimated,
     })),
     fonts: state.fonts.map((font) => ({
       family: font.family.trim(),

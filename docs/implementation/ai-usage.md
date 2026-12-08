@@ -86,7 +86,7 @@ Two more details keys select a price the same way:
 Batch halving applies after the tier and region. A row without either key
 prices at the standard `global` rates. Agent runs and text model
 helpers record both keys: history summaries, conversation naming, progress
-reviews, knowledge base annotation, memory learning, native helper tools such
+reviews, knowledge base annotation, brand guide reading, memory learning, native helper tools such
 as `ask_url` and classifiers, and video understanding. A memory learning batch
 row is one request, so it records the tier of that request beside
 `processing = 'batch'`. Image, transcription, and embedding rows record the
@@ -151,6 +151,10 @@ The following contracts apply in this area:
   from the batch and request, so a repeated read records it once. Candidate embeddings record under
   `embedding_memory_dedup`. The usage page labels the purpose "Learning from
   conversations".
+- Reading a brand guide into a draft Brand Kit records one
+  `brand_kit_extraction` row per attempt, with the kit and guide File IDs in
+  its details, attributed to the person who started it. The usage page labels
+  the purpose "Brand Kits".
 - Video helpers record under `video_understanding`, `video_generation`, or
   `video_transcription`, with tokens as the provider reports them.
   `generate_video` and `edit_video` record one `video_generation` row per

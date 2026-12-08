@@ -34,10 +34,12 @@ import {
   MAX_BRAND_LOGOS,
   buildBrandKitPayload,
   colourFieldId,
+  editColour,
   fontFieldId,
   initialBrandKitFormState,
   nextKey,
   normaliseHex,
+  unfilledGuideLogos,
   validateBrandKitFormState,
   type BrandKitFormState,
   type ColourDraft,
@@ -45,7 +47,12 @@ import {
   type LogoDraft,
 } from "@/features/brand-kits/components/brand-kit-form-model"
 import { LogoPicker } from "@/features/brand-kits/components/logo-picker"
-import type { BrandKit, BrandKitPayload, BrandKitStatus } from "@/features/brand-kits/types"
+import type {
+  BrandGuideLogo,
+  BrandKit,
+  BrandKitPayload,
+  BrandKitStatus,
+} from "@/features/brand-kits/types"
 import { FileThumbnail } from "@/features/files/components/file-thumbnail"
 import { getErrorMessage } from "@/lib/api/errors"
 import { pluralize } from "@/lib/format"
@@ -78,6 +85,9 @@ export function BrandKitDialog({
     [kit]
   )
   const confirmed = kit?.status === "confirmed"
+  const guideSlots = unfilledGuideLogos(kit?.guide_logos ?? [], state.logos)
+  // Opens Logos when the guide lists versions for the person to add.
+  const [logosOpen] = useState(() => guideSlots.length > 0)
 
   function update(patch: Partial<BrandKitFormState>) {
     setState((current) => ({ ...current, ...patch }))
@@ -85,12 +95,30 @@ export function BrandKitDialog({
 
   function updateColour(key: number, patch: Partial<ColourDraft>) {
     update({
-      colours: state.colours.map((item) => (item.key === key ? { ...item, ...patch } : item)),
+      colours: state.colours.map((item) => (item.key === key ? editColour(item, patch) : item)),
     })
   }
 
   function updateFont(key: number, patch: Partial<FontDraft>) {
     update({ fonts: state.fonts.map((item) => (item.key === key ? { ...item, ...patch } : item)) })
+  }
+
+  function addLogo(
+    file: { id: string; name: string },
+    placement: Pick<LogoDraft, "variant" | "shape">
+  ) {
+    update({
+      logos: [
+        ...state.logos,
+        {
+          key: nextKey(state.logos),
+          fileId: file.id,
+          fileName: file.name,
+          revisionId: null,
+          ...placement,
+        },
+      ],
+    })
   }
 
   function updateLogo(key: number, patch: Partial<LogoDraft>) {
@@ -120,11 +148,14 @@ export function BrandKitDialog({
             {master
               ? "Your company's own brand. Every workspace can use it, and only super admins can change it."
               : "The colours, fonts, logos, and voice agents use when they make work for this brand."}
+            {kit?.source_file && !confirmed
+              ? ` Praxis read this draft from ${kit.source_file.name}. Check each value against the guide before you confirm it.`
+              : null}
           </DialogDescription>
         </DialogHeader>
 
         <form
-          className="flex flex-col gap-4"
+          className="flex min-w-0 flex-col gap-4"
           id="brand-kit-form"
           noValidate
           onSubmit={(event) => {
@@ -161,7 +192,13 @@ export function BrandKitDialog({
                   update({
                     colours: [
                       ...state.colours,
-                      { key: nextKey(state.colours), name: "", hex: "#000000", role: "accent" },
+                      {
+                        key: nextKey(state.colours),
+                        name: "",
+                        hex: "#000000",
+                        role: "accent",
+                        estimated: false,
+                      },
                     ],
                   })
                 }}
@@ -243,24 +280,20 @@ export function BrandKitDialog({
               <LogoPicker
                 disabled={state.logos.length >= MAX_BRAND_LOGOS}
                 onPick={(file) => {
-                  update({
-                    logos: [
-                      ...state.logos,
-                      {
-                        key: nextKey(state.logos),
-                        fileId: file.id,
-                        fileName: file.name,
-                        revisionId: null,
-                        variant: state.logos.length === 0 ? "primary" : "mark",
-                        shape: "landscape",
-                      },
-                    ],
+                  addLogo(file, {
+                    variant: state.logos.length === 0 ? "primary" : "mark",
+                    shape: "landscape",
                   })
                 }}
                 platform={master}
               />
             }
-            summary={pluralCount(state.logos.length, "logo")}
+            open={logosOpen}
+            summary={
+              guideSlots.length > 0
+                ? `${pluralCount(state.logos.length, "logo")}, ${String(guideSlots.length)} to add from the guide`
+                : pluralCount(state.logos.length, "logo")
+            }
             title="Logos"
           >
             {state.logos.map((logo) => (
@@ -276,6 +309,17 @@ export function BrandKitDialog({
                 onRemove={() => {
                   update({ logos: state.logos.filter((item) => item.key !== logo.key) })
                 }}
+              />
+            ))}
+            {guideSlots.map((slot, index) => (
+              <GuideLogoSlot
+                disabled={state.logos.length >= MAX_BRAND_LOGOS}
+                key={`${slot.variant}-${slot.shape}-${String(index)}`}
+                onPick={(file) => {
+                  addLogo(file, { variant: slot.variant, shape: slot.shape })
+                }}
+                platform={master}
+                slot={slot}
               />
             ))}
           </Section>
@@ -488,6 +532,11 @@ function ColourRow({
           }}
           value={colour.hex}
         />
+        {colour.estimated ? (
+          <Badge title="Read from a swatch in the brand guide. Check it." variant="warning">
+            Estimated
+          </Badge>
+        ) : null}
         <LabelSelect
           ariaLabel="Colour Role"
           labels={COLOUR_ROLE_LABELS}
@@ -606,6 +655,35 @@ function LogoRow({
         value={logo.shape}
       />
       <RemoveButton label="Remove Logo" onRemove={onRemove} />
+    </div>
+  )
+}
+
+function GuideLogoSlot({
+  disabled,
+  onPick,
+  platform,
+  slot,
+}: {
+  disabled: boolean
+  onPick: (file: { id: string; name: string }) => void
+  platform: boolean
+  slot: BrandGuideLogo
+}) {
+  const details = [slot.description, slot.page ? `page ${String(slot.page)}` : ""]
+    .filter(Boolean)
+    .join(", ")
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2">
+      <span className="flex min-w-32 flex-1 flex-col gap-0.5">
+        <span className="text-sm">
+          {LOGO_VARIANT_LABELS[slot.variant]}, {LOGO_SHAPE_LABELS[slot.shape]}
+        </span>
+        <span className="text-muted-foreground truncate text-xs">
+          In the guide{details ? `: ${details}` : ""}
+        </span>
+      </span>
+      <LogoPicker disabled={disabled} onPick={onPick} platform={platform} />
     </div>
   )
 }

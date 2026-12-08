@@ -20,6 +20,7 @@ from core.settings.auth import AuthSettingsMixin
 from core.settings.aws import AwsSettingsMixin
 from core.settings.azure import AzureSettingsMixin
 from core.settings.base import SettingsBase
+from core.settings.brand_kits import BrandKitSettingsMixin
 from core.settings.code_mode import CodeModeSettingsMixin
 from core.settings.data_science import DataScienceSettingsMixin
 from core.settings.database import DatabaseSettingsMixin
@@ -63,6 +64,7 @@ class Settings(
     AuthSettingsMixin,
     AwsSettingsMixin,
     AzureSettingsMixin,
+    BrandKitSettingsMixin,
     DatabaseSettingsMixin,
     DataScienceSettingsMixin,
     DocumentToolsSettingsMixin,
