@@ -40,11 +40,9 @@ from models.base import BaseModel
 from utils.security import (
     decrypt_data,
     encrypt_data,
-    hash_password,
     hash_password_async,
     hash_passwords_async,
     matching_password_hash_index_async,
-    verify_password_hash,
     verify_password_hash_async,
 )
 
@@ -153,19 +151,10 @@ class User(BaseModel):
         self.is_active = True
 
     # Password authentication methods
-    def set_password(self, password: str) -> None:
-        """Set user password with secure password hashing."""
-        self.password_hash = hash_password(password)
-        self.password_changed_at = datetime.now(UTC)
-
     async def set_password_async(self, password: str) -> None:
         """Set a password without blocking the event loop."""
         self.password_hash = await hash_password_async(password)
         self.password_changed_at = datetime.now(UTC)
-
-    def verify_password(self, password: str) -> bool:
-        """Verify password against stored hash."""
-        return verify_password_hash(password, self.password_hash)
 
     async def verify_password_async(self, password: str) -> bool:
         """Verify a password without blocking the event loop."""
@@ -248,33 +237,11 @@ class User(BaseModel):
         totp = pyotp.TOTP(secret)
         return totp.provisioning_uri(name=self.email, issuer_name=issuer_name or settings.APP_NAME)
 
-    def generate_backup_codes(self) -> list[str]:
-        """Generate backup codes for 2FA recovery."""
-        backup_codes = self._generate_backup_codes()
-        self._store_backup_code_hashes([hash_password(code) for code in backup_codes])
-        return backup_codes
-
     async def generate_backup_codes_async(self) -> list[str]:
         """Generate backup codes with all hashes computed in one worker call."""
         backup_codes = self._generate_backup_codes()
         self._store_backup_code_hashes(await hash_passwords_async(backup_codes))
         return backup_codes
-
-    def verify_backup_code(self, code: str) -> bool:
-        """Verify and consume a backup code."""
-        if not self.backup_codes_encrypted:
-            return False
-        try:
-            hashed_codes = self._load_backup_code_hashes()
-            for index, hashed_code in enumerate(hashed_codes):
-                if verify_password_hash(code, hashed_code):
-                    self._consume_backup_code_hash(hashed_codes, index)
-                    return True
-            return False
-        except Exception as exc:
-            raise CustomValueError(
-                "Failed to verify backup code", details={"user_id": self.id}
-            ) from exc
 
     async def verify_backup_code_async(self, code: str) -> bool:
         """Verify and consume a backup code in one worker-thread call."""
@@ -310,18 +277,6 @@ class User(BaseModel):
             return
         self.backup_codes_encrypted = None
         self.backup_codes_generated_at = None
-
-    @property
-    def backup_codes_remaining(self) -> int:
-        """Get number of remaining backup codes."""
-        if not self.backup_codes_encrypted:
-            return 0
-        try:
-            return len(self._load_backup_code_hashes())
-        except Exception as exc:
-            raise CustomValueError(
-                "Failed to get backup codes remaining", details={"user_id": self.id}
-            ) from exc
 
     @property
     def is_locked(self) -> bool:
@@ -379,14 +334,6 @@ class UserAuth(BaseModel):
             self.refresh_token_encrypted = None
         else:
             self.refresh_token_encrypted = encrypt_data(value)
-
-    @property
-    def is_token_expired(self) -> bool:
-        """Check if the OAuth token is expired"""
-        if not self.token_expires_at:
-            # If no expiry time, assume token doesn't expire (like GitHub)
-            return False
-        return datetime.now(UTC) >= self.token_expires_at
 
     # Unique constraint
     __table_args__ = (

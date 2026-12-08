@@ -81,20 +81,6 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def verify_token_hash(token: str, token_hash: str) -> bool:
-    """
-    Verify a token against its stored hash.
-
-    Args:
-        token: The plain token
-        token_hash: The stored hash
-
-    Returns:
-        True if token matches hash, False otherwise
-    """
-    return secrets.compare_digest(hash_token(token), token_hash)
-
-
 def derive_purpose_key(root: bytes, purpose: str) -> bytes:
     """Derive a stable, purpose-separated 32-byte key from root material."""
     if not root:

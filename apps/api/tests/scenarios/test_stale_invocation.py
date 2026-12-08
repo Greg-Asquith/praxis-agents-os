@@ -25,10 +25,10 @@ from services.agents.runtime.run_persistence import (
     persist_failed_run,
     persist_suspended_run,
 )
-from services.agents.runtime.sinks import CollectingSink
 from services.ai_usage.agent_run_accounting import AgentRunMeteringContext
 from services.ai_usage.utils import usage_values
 from tests.support.scenario import build_scenario_agent
+from tests.support.sinks import CollectingSink
 
 
 @pytest.mark.parametrize(

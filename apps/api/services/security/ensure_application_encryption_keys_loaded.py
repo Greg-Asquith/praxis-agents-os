@@ -56,9 +56,3 @@ def _parse_secret_key_ring(raw_keys: str) -> tuple[str, ...]:
     if not validated:
         raise CustomValueError("Application encryption key ring cannot be empty")
     return tuple(entry.get_secret_value() for entry in validated)
-
-
-def _reset_application_encryption_key_cache() -> None:
-    """Clear process state for deterministic settings and rotation tests."""
-    global _loaded_keys
-    _loaded_keys = None

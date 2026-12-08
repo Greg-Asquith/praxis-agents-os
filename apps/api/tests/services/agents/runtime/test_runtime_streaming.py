@@ -11,7 +11,7 @@ import pytest
 from core.settings import settings
 from services.agents.runtime import run_manager as run_manager_module
 from services.agents.runtime.run_manager import RunTaskRegistry
-from services.agents.runtime.sinks import STREAM_OVERFLOW_ERROR_CODE, CollectingSink, StreamSink
+from services.agents.runtime.sinks import STREAM_OVERFLOW_ERROR_CODE, StreamSink
 from services.agents.runtime.stream_protocol import (
     DoneEvent,
     MessageDeltaEvent,
@@ -22,6 +22,7 @@ from services.agents.runtime.stream_protocol import (
 )
 from services.conversations.create_turn_stream import SSE_KEEPALIVE_FRAME, _drain_sse_sink
 from tests.support.execution import build_execution_control
+from tests.support.sinks import CollectingSink
 
 pytestmark = pytest.mark.asyncio
 

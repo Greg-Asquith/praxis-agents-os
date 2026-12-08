@@ -11,15 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.exceptions.general import ConflictError
 from models.agent import Agent, AgentSchedule, AgentScheduleRun
 from models.conversation import Conversation
-from services.agent_runs import (
-    cancel_agent_run,
-    complete_agent_run,
-    create_agent_run,
-    fail_agent_run,
-    mark_run_awaiting_approval,
-    start_agent_run,
-)
+from services.agent_runs import complete_agent_run, create_agent_run, mark_run_awaiting_approval
 from services.agent_runs.domain import RUN_TRIGGER_SCHEDULED
+from services.agent_runs.utils import transition_run_status
 from services.agent_schedules import finalize_schedule_run_execution
 from services.agent_schedules.domain import (
     RUN_STATUS_AWAITING_APPROVAL,
@@ -112,7 +106,7 @@ async def test_completed_generic_run_retires_once_schedule(db_session: AsyncSess
         schedule_run,
         run,
     ) = await _prepared_schedule_context(db_session)
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     await complete_agent_run(db_session, run)
 
     await finalize_schedule_run_execution(
@@ -137,7 +131,7 @@ async def test_completion_after_pause_leaves_schedule_dormant(db_session: AsyncS
         schedule_run,
         run,
     ) = await _prepared_schedule_context(db_session, schedule_type="interval")
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     schedule.is_active = False
     schedule.next_run_at = None
     await complete_agent_run(db_session, run)
@@ -166,8 +160,8 @@ async def test_stopped_run_is_cancelled_and_schedule_keeps_running(
         run,
     ) = await _prepared_schedule_context(db_session, schedule_type="interval")
     original_next_run_at = schedule.next_run_at
-    await start_agent_run(db_session, run)
-    await cancel_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
+    await transition_run_status(db_session, run, "cancelled")
 
     await finalize_schedule_run_execution(
         db_session,
@@ -202,7 +196,7 @@ async def test_awaiting_approval_does_not_advance_schedule(db_session: AsyncSess
         run,
     ) = await _prepared_schedule_context(db_session, schedule_type="interval")
     original_next_run_at = schedule.next_run_at
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     await mark_run_awaiting_approval(db_session, run)
 
     await finalize_schedule_run_execution(
@@ -226,8 +220,10 @@ async def test_failed_generic_run_terminally_fails_schedule(db_session: AsyncSes
         schedule_run,
         run,
     ) = await _prepared_schedule_context(db_session)
-    await start_agent_run(db_session, run)
-    await fail_agent_run(db_session, run, error_code="provider", error_message="boom")
+    await transition_run_status(db_session, run, "running")
+    await transition_run_status(
+        db_session, run, "failed", error_code="provider", error_message="boom"
+    )
 
     await finalize_schedule_run_execution(
         db_session,
@@ -253,8 +249,10 @@ async def test_failed_empty_scheduled_conversation_is_pruned(
         schedule_run,
         run,
     ) = await _prepared_schedule_context(db_session)
-    await start_agent_run(db_session, run)
-    await fail_agent_run(db_session, run, error_code="provider", error_message="boom")
+    await transition_run_status(db_session, run, "running")
+    await transition_run_status(
+        db_session, run, "failed", error_code="provider", error_message="boom"
+    )
 
     await finalize_schedule_run_execution(
         db_session,

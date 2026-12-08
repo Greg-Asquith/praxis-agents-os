@@ -11,14 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.settings import settings
 from models.agent import Agent, AgentSchedule, AgentScheduleRun
 from models.conversation import Conversation
-from services.agent_runs import (
-    complete_agent_run,
-    create_agent_run,
-    fail_agent_run,
-    mark_run_awaiting_approval,
-    start_agent_run,
-)
+from services.agent_runs import complete_agent_run, create_agent_run, mark_run_awaiting_approval
 from services.agent_runs.domain import RUN_TRIGGER_SCHEDULED
+from services.agent_runs.utils import transition_run_status
 from services.agent_schedules import reconcile_schedule_run_execution
 from services.agent_schedules.domain import (
     RUN_STATUS_AWAITING_APPROVAL,
@@ -102,8 +97,10 @@ async def test_reconcile_running_schedule_with_failed_generic_run(
     db_session: AsyncSession,
 ) -> None:
     schedule, schedule_run, run = await _running_schedule_with_run(db_session)
-    await start_agent_run(db_session, run)
-    await fail_agent_run(db_session, run, error_code="run_abandoned", error_message="stale")
+    await transition_run_status(db_session, run, "running")
+    await transition_run_status(
+        db_session, run, "failed", error_code="run_abandoned", error_message="stale"
+    )
 
     reconciled = await reconcile_schedule_run_execution(db_session)
 
@@ -118,7 +115,7 @@ async def test_reconcile_awaiting_schedule_with_completed_generic_run(
 ) -> None:
     schedule, schedule_run, run = await _running_schedule_with_run(db_session)
     schedule_run.status = RUN_STATUS_AWAITING_APPROVAL
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     await complete_agent_run(db_session, run)
 
     reconciled = await reconcile_schedule_run_execution(db_session)
@@ -134,7 +131,7 @@ async def test_reconcile_excludes_still_paused_awaiting_schedule_run(
     schedule, schedule_run, run = await _running_schedule_with_run(db_session)
     original_next_run_at = schedule.next_run_at
     schedule_run.status = RUN_STATUS_AWAITING_APPROVAL
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     await mark_run_awaiting_approval(db_session, run)
 
     reconciled = await reconcile_schedule_run_execution(db_session)

@@ -18,7 +18,6 @@ from services.agents.runtime.entity_references.domain import FileReference
 from services.agents.runtime.tools import media_inputs as media_inputs_tools
 from services.agents.runtime.tools.media_inputs import (
     VideoInputOptions,
-    load_workspace_media_input,
     load_workspace_media_inputs,
     load_workspace_video_input,
 )
@@ -197,9 +196,9 @@ async def test_media_input_hides_cross_workspace_file(
     )
 
     with pytest.raises(ModelRetry, match="File not found"):
-        await load_workspace_media_input(
+        await load_workspace_media_inputs(
             _Context(_Deps(db_session, active_workspace)),  # type: ignore[arg-type]
-            FileReference(entity_id=other_file.id, label=other_file.name),
+            [FileReference(entity_id=other_file.id, label=other_file.name)],
             category=FileCategory.IMAGE,
             allowed_media_types={"image/png"},
             tool_name="edit_image",

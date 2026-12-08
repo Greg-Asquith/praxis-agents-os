@@ -33,7 +33,6 @@ from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from services.artifacts import create_artifact, update_artifact
 from services.artifacts.create_view_url import require_valid_artifact_view_signature
 from services.artifacts.domain import (
-    ARTIFACT_CSP_CDN_HOSTS,
     artifact_frame_ancestors,
     build_html_csp,
 )
@@ -299,7 +298,6 @@ def test_html_csp_has_no_external_content_hosts() -> None:
         connect_src="'none'",
         frame_ancestors=artifact_frame_ancestors(),
     )
-    assert ARTIFACT_CSP_CDN_HOSTS == ()
     assert "cdn.jsdelivr.net" not in csp
     assert "unpkg.com" not in csp
     directives = {

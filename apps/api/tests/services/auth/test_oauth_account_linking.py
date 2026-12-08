@@ -33,6 +33,7 @@ from services.auth.utils import issue_auth_response
 from services.security import SecurityEventType
 from tests.factories import build_user, build_workspace, build_workspace_membership
 from tests.support.requests import build_test_request
+from utils.security import verify_password_hash
 
 
 def test_microsoft_uses_only_domain_verified_upn_as_email() -> None:
@@ -279,7 +280,7 @@ async def test_oauth_login_does_not_merge_an_existing_password_account_by_email(
             request=SimpleNamespace(),
         )
 
-    assert password_user.verify_password(password)
+    assert verify_password_hash(password, password_user.password_hash)
     auth_record = await db_session.scalar(
         select(UserAuth).where(
             UserAuth.provider == "google",

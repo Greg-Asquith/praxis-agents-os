@@ -24,8 +24,8 @@ from models.workspace import Workspace, WorkspaceMembership
 from services.agent_runs import create_agent_run
 from services.agent_runs.domain import RUN_STATUS_COMPLETED
 from services.agents.runtime.execute_run import ExecuteRunResult, execute_run
-from services.agents.runtime.sinks import CollectingSink
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.sinks import CollectingSink
 
 pytestmark = pytest.mark.asyncio
 

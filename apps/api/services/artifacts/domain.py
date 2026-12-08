@@ -28,9 +28,6 @@ ARTIFACT_STORAGE_CONTENT_TYPES = {
     "mermaid": "text/plain",
     "csv": "text/csv",
 }
-# External hosts are forbidden. Future vendor assets must be checked in and
-# served from a path-scoped source on the artifact origin.
-ARTIFACT_CSP_CDN_HOSTS: tuple[str, ...] = ()
 
 
 def artifact_frame_ancestors() -> str:

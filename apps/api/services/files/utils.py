@@ -29,7 +29,7 @@ from services.gemini_files import delete_gemini_file
 from services.jobs.domain import IN_FLIGHT_JOB_STATUSES
 from services.storage.domain import StorageBucket, make_storage_object_ref
 from services.storage.factory import get_storage_provider
-from services.storage.paths import safe_filename, validate_object_key
+from services.storage.paths import safe_filename
 from services.storage.provider import StorageProvider
 from services.workspaces.utils import EDITOR_ROLES, MANAGER_ROLES
 from utils.content import ContentScope, can_manage_platform_content
@@ -122,11 +122,6 @@ def revision_transcript_key(workspace_id: UUID, file_id: UUID, revision_id: UUID
     key = f"workspaces/{workspace_id}/files/{file_id}/{revision_id}.transcript.json"
     make_storage_object_ref(StorageBucket.PRIVATE, key)
     return key
-
-
-def file_prefix(workspace_id: UUID, file_id: UUID) -> str:
-    """Build the object-key prefix for all blobs belonging to a file."""
-    return validate_object_key(f"workspaces/{workspace_id}/files/{file_id}")
 
 
 def require_file_write_access(membership: WorkspaceMembership) -> None:

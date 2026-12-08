@@ -40,7 +40,6 @@ from models.workspace import Workspace, WorkspaceMembership, WorkspaceRole
 from services.agent_runs import create_agent_run
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.envelope import RunEnvelope
-from services.agents.runtime.sinks import CollectingSink
 from services.agents.runtime.tools.contract import TOOL_EFFECT_SCOPE_EXTERNAL
 from services.agents.runtime.tools.permissions import is_tool_allowed
 from services.integrations.context.domain import ResolvedActiveContext, ResolvedContextEntry
@@ -49,6 +48,7 @@ from services.integrations.operations import (
     run_audited_integration_operation,
 )
 from tests.factories import build_user, build_workspace
+from tests.support.sinks import CollectingSink
 
 ALL_INTEGRATION_TOOL_DEFINITIONS = (
     *TOOL_DEFINITIONS,

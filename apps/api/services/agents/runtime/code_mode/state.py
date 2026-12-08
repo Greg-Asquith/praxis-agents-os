@@ -255,19 +255,6 @@ def classify_snapshot_load_failure(exc: BaseException) -> CodeModeStateError:
     return CodeModeStateError(reason, f"Code Mode snapshot restore failed: {type(exc).__name__}")
 
 
-def append_executed_effect(
-    effects: Sequence[CodeModeExecutedEffect],
-    *,
-    nested_call_id: str,
-    tool_name: str,
-    args_sha256: str,
-) -> tuple[CodeModeExecutedEffect, ...]:
-    """Append one completed effect while preserving a strict durable bound."""
-    if len(effects) >= CODE_MODE_STATE_EFFECT_LIMIT:
-        raise ValueError("Code Mode executed-effects ledger exceeds its bound")
-    return (*effects, CodeModeExecutedEffect(nested_call_id, tool_name, args_sha256))
-
-
 def _parse_state(raw: Mapping[str, Any], *, snapshot_max_bytes: int) -> CodeModeState:
     if raw["version"] != CODE_MODE_STATE_VERSION:
         raise ValueError("unsupported version")

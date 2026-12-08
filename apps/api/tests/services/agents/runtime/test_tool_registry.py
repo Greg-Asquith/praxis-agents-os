@@ -44,7 +44,7 @@ from services.agents.runtime.tools.registry import (
     list_selected_provider_keys,
     runtime_tool,
 )
-from services.agents.utils import validate_tool_configuration
+from services.agents.utils import normalize_tool_configuration
 from services.integrations.manifest import PROVIDER_MANIFESTS
 from tests.factories import build_workspace
 
@@ -510,7 +510,7 @@ def test_validate_tool_configuration_rejects_unsupported_tool_policy(
         return "approved"
 
     with pytest.raises(AppValidationError) as exc_info:
-        validate_tool_configuration(
+        normalize_tool_configuration(
             tool_names=["test_approval_only"],
             tool_policies={"test_approval_only": TOOL_POLICY_AUTO},
         )

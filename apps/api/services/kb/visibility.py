@@ -4,10 +4,10 @@
 
 from uuid import UUID
 
-from sqlalchemy import and_, false, or_, select
+from sqlalchemy import and_, false, or_
 from sqlalchemy.sql.elements import ColumnElement
 
-from models.kb import KBChunk, KBDocument
+from models.kb import KBDocument
 
 
 def visible_document_filter(
@@ -50,23 +50,6 @@ def visible_document_filter(
             KBDocument.scope == "workspace" if include_unready_local_sources else false(),
         ),
         ownership,
-    )
-
-
-def visible_chunk_filter(
-    workspace_id: UUID | None, user_id: UUID | None, *, private_only: bool = False
-) -> ColumnElement[bool]:
-    """Requires chunk ownership to match a visible document."""
-    return (
-        select(KBDocument.id)
-        .where(
-            KBDocument.id == KBChunk.document_id,
-            KBChunk.scope == KBDocument.scope,
-            KBChunk.workspace_id.is_not_distinct_from(KBDocument.workspace_id),
-            visible_document_filter(workspace_id, user_id, private_only=private_only),
-        )
-        .correlate(KBChunk)
-        .exists()
     )
 
 

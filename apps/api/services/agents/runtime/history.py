@@ -163,21 +163,6 @@ def history_token_budget(
     )
 
 
-def trim_history(
-    messages: list[ModelMessage],
-    *,
-    max_turns: int,
-    keep_turns: int,
-    summary: str | None = None,
-    budget: TokenBudget | None = None,
-) -> list[ModelMessage]:
-    """Return a provider-valid chunked trim of message history."""
-    cut = _find_cut(messages, max_turns=max_turns, keep_turns=keep_turns, budget=budget)
-    if cut is None:
-        return messages
-    return _apply_cut(messages, cut.index, summary=summary)
-
-
 def trim_watermark_key(
     messages: list[ModelMessage],
     *,

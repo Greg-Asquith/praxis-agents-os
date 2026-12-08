@@ -26,7 +26,6 @@ from services.kb import get_kb_document, search_chunks
 from services.kb.domain import KB_COLLECTION_DIMS, KB_SOURCE_URL, KB_SYNC_READY
 from services.kb.embed_chunks import embed_kb_chunks
 from services.kb.search_chunks import _LEXICAL_CTE, _SEMANTIC_CTE
-from services.retrieval import RankedId, rrf_merge
 from services.retrieval.domain import RRF_K
 from tests.integration.retrieval_eval.conftest import (
     INJECTION_FILENAMES,
@@ -34,6 +33,7 @@ from tests.integration.retrieval_eval.conftest import (
     _seed_document,
 )
 from tests.support.embeddings import FakeEmbeddingProvider
+from tests.support.rrf import RankedId, rrf_merge
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 

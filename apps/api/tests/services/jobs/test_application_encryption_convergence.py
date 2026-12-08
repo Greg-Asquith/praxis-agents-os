@@ -18,10 +18,8 @@ from services.jobs.handlers.converge_application_encryption import (
     APPLICATION_ENCRYPTION_JOB_KIND,
     converge_application_encryption,
 )
-from services.security.ensure_application_encryption_keys_loaded import (
-    _reset_application_encryption_key_cache,
-)
 from tests.factories.users import build_user
+from tests.support.process_state import reset_application_encryption_key_cache
 from utils.security import (
     configure_application_encryption_keys,
     decrypt_data,
@@ -69,7 +67,7 @@ async def test_sweep_converges_all_durable_fields_and_is_idempotent(
         "ENCRYPTION_KEYS",
         [SecretStr(new_key), SecretStr(old_key)],
     )
-    _reset_application_encryption_key_cache()
+    reset_application_encryption_key_cache()
 
     try:
         check_job = Job(
@@ -145,7 +143,7 @@ async def test_sweep_converges_all_durable_fields_and_is_idempotent(
         assert decrypt_data(auth.refresh_token_encrypted) == "refresh-token"
     finally:
         configure_application_encryption_keys(original_keys)
-        _reset_application_encryption_key_cache()
+        reset_application_encryption_key_cache()
 
 
 async def test_check_counts_undecryptable_values_without_failing(
@@ -166,7 +164,7 @@ async def test_check_counts_undecryptable_values_without_failing(
     original_keys = settings.application_encryption_keys
     key = Fernet.generate_key().decode()
     monkeypatch.setattr(settings, "ENCRYPTION_KEYS", [SecretStr(key)])
-    _reset_application_encryption_key_cache()
+    reset_application_encryption_key_cache()
 
     user = build_user(email=f"encryption-corrupt-{uuid4().hex}@example.com")
     user.totp_secret_encrypted = "corrupt-token"
@@ -198,4 +196,4 @@ async def test_check_counts_undecryptable_values_without_failing(
         assert audit_event.details["undecryptable"] == 1
     finally:
         configure_application_encryption_keys(original_keys)
-        _reset_application_encryption_key_cache()
+        reset_application_encryption_key_cache()

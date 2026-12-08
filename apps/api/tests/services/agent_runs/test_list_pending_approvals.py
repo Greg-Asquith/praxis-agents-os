@@ -17,8 +17,8 @@ from services.agent_runs import (
     create_agent_run,
     list_pending_agent_run_approvals,
     mark_run_awaiting_approval,
-    start_agent_run,
 )
+from services.agent_runs.utils import transition_run_status
 from services.agents.delegation_approval import (
     DELEGATED_APPROVAL_CHILD_AGENT_NAME_KEY,
     DELEGATED_APPROVAL_CHILD_RUN_ID_KEY,
@@ -213,7 +213,7 @@ async def test_list_pending_approvals_skips_corrupt_state(
     )
     run = await db_session.get(AgentRun, approval_context.run_id)
     assert run is not None
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     await mark_run_awaiting_approval(db_session, run)
 
     response = await list_pending_agent_run_approvals(
@@ -260,7 +260,7 @@ async def _suspend_run(
         approvals=[call],
         metadata={call.tool_call_id: metadata} if metadata is not None else {},
     )
-    await start_agent_run(db, run)
+    await transition_run_status(db, run, "running")
     run.metadata_json = build_suspended_run_metadata(
         run=run,
         conversation=conversation,

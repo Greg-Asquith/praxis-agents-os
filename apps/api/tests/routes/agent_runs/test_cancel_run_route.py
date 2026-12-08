@@ -16,8 +16,9 @@ from models.audit_event import AuditEvent
 from models.conversation import Conversation
 from models.user import User
 from models.workspace import Workspace, WorkspaceRole
-from services.agent_runs import create_agent_run, start_agent_run
+from services.agent_runs import create_agent_run
 from services.agent_runs.domain import RUN_STATUS_CANCELLED, RUN_STATUS_RUNNING
+from services.agent_runs.utils import transition_run_status
 from tests.factories import build_user, build_workspace, build_workspace_membership
 from tests.support.auth import bearer_headers
 
@@ -150,7 +151,7 @@ async def _persist_run_context(
         user_id=user.id,
         trigger="interactive",
     )
-    await start_agent_run(db, run)
+    await transition_run_status(db, run, "running")
     await db.commit()
     return user, workspace, agent, conversation, run
 

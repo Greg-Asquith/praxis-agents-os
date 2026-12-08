@@ -24,7 +24,6 @@ from services.agent_runs.resume_run_stream import resume_agent_run_stream
 from services.agent_runs.schemas import AgentRunResumeDecision, AgentRunResumeRequest
 from services.agents.runtime.code_mode.executor import close_code_mode_executor
 from services.agents.runtime.run_manager import run_task_registry
-from services.agents.runtime.sinks import CollectingSink
 from services.agents.runtime.tools.code_mode import RUN_CODE_TOOL_NAME
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG, runtime_tool
 from services.agents.runtime.worker import run_resume_worker
@@ -38,6 +37,7 @@ from tests.support.scenario import (
     run_scenario,
     scripted_model,
 )
+from tests.support.sinks import CollectingSink
 
 
 @pytest.mark.parametrize("handoff_failure", [False, True])

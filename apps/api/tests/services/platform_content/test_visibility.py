@@ -17,7 +17,7 @@ from models.files import File, FileRevision
 from models.kb import KBChunk, KBDocument
 from services.artifacts.visibility import visible_artifact_filter, visible_artifact_revision_filter
 from services.files.visibility import visible_file_filter, visible_file_revision_filter
-from services.kb.visibility import VISIBLE_CHUNK_SQL, visible_chunk_filter, visible_document_filter
+from services.kb.visibility import VISIBLE_CHUNK_SQL, visible_document_filter
 from tests.factories import (
     build_artifact,
     build_artifact_revision,
@@ -28,6 +28,21 @@ from tests.factories import (
     build_user,
     build_workspace,
 )
+
+
+def visible_chunk_filter(workspace_id, user_id, *, private_only=False):
+    """ORM form of the chunk visibility rule that the search SQL must match."""
+    return (
+        select(KBDocument.id)
+        .where(
+            KBDocument.id == KBChunk.document_id,
+            KBChunk.scope == KBDocument.scope,
+            KBChunk.workspace_id.is_not_distinct_from(KBDocument.workspace_id),
+            visible_document_filter(workspace_id, user_id, private_only=private_only),
+        )
+        .correlate(KBChunk)
+        .exists()
+    )
 
 
 async def _resource(db, kind, workspace, *, platform=False, published=False, deleted=False):

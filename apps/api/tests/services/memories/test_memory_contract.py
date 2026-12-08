@@ -7,7 +7,8 @@ from uuid import uuid4
 from models.agent import Agent
 from services.agents.runtime.prompt import MEMORY_INSTRUCTIONS, runtime_prompt_blocks
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG, build_runtime_tools
-from services.memories.domain import MEMORY_TOOL_NAMES
+
+MEMORY_TOOL_NAMES = frozenset({"save_memory", "search_memory", "update_memory", "forget_memory"})
 
 
 def _agent(tool_names: list[str]) -> Agent:

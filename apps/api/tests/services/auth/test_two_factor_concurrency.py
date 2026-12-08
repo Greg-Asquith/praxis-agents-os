@@ -86,4 +86,4 @@ async def test_concurrent_uses_of_one_backup_code_succeed_once(
 
     assert sorted(results) == [False, True]
     async with committed_db_session_factory() as check:
-        assert (await check.get(User, committed_user_id)).backup_codes_remaining == 7
+        assert len((await check.get(User, committed_user_id))._load_backup_code_hashes()) == 7

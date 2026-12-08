@@ -55,13 +55,7 @@ from services.agents.runtime.dispatch import (
 )
 from services.agents.runtime.entity_references.domain import FileReference
 from services.agents.runtime.envelope import RunEnvelope
-from services.agents.runtime.events import (
-    EVENT_TOOL_CALL,
-    EVENT_TOOL_RESULT,
-    EventTranslationState,
-    emit_agent_stream_event,
-)
-from services.agents.runtime.sinks import CollectingSink
+from services.agents.runtime.events import EventTranslationState, emit_agent_stream_event
 from services.agents.runtime.tools.native import (
     ask_url as ask_url_tools,
     classifier as classifier_tools,
@@ -81,6 +75,7 @@ from tests.support.openai_images import (
     image_request,
     mock_openai_images,
 )
+from tests.support.sinks import CollectingSink
 
 
 @dataclass(frozen=True)
@@ -1005,7 +1000,7 @@ async def test_native_tool_parts_translate_to_tool_events() -> None:
         state=state,
     )
 
-    assert [event.event for event in sink.events] == [EVENT_TOOL_CALL, EVENT_TOOL_RESULT]
+    assert [event.event for event in sink.events] == ["tool.call", "tool.result"]
     assert sink.events[0].data["name"] == "web_search"
     assert sink.events[0].data["args"] == {"query": "latest docs"}
     assert sink.events[1].data["result"] == {"status": "completed"}

@@ -53,25 +53,14 @@ from services.agents.runtime.approval_events import (
     emit_deferred_tool_resume_events,
 )
 from services.agents.runtime.completion_contract import ScheduleCompletionContract
-from services.agents.runtime.events import (
-    EVENT_DONE,
-    EVENT_ERROR,
-    EVENT_MESSAGE_DELTA,
-    EVENT_MESSAGE_END,
-    EVENT_MESSAGE_START,
-    EVENT_RUN_STATUS,
-    EVENT_TOOL_CALL,
-    EVENT_TOOL_RESULT,
-    EventTranslationState,
-    emit_agent_stream_event,
-)
+from services.agents.runtime.events import EventTranslationState, emit_agent_stream_event
 from services.agents.runtime.execute_run import execute_run
 from services.agents.runtime.loop import build_runtime_agent
-from services.agents.runtime.sinks import CollectingSink
 from services.agents.runtime.tools.contract import RuntimeToolDefinition
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG, register_tool_definition
 from services.agents.runtime.worker import run_turn_worker
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.sinks import CollectingSink
 
 pytestmark = pytest.mark.asyncio
 
@@ -133,7 +122,7 @@ async def test_public_result_round_trips_dispatch_stream_and_persistence(
             model=TestModel(call_tools=[tool_name]),
         )
 
-        [tool_event] = [event for event in sink.events if event.event == EVENT_TOOL_RESULT]
+        [tool_event] = [event for event in sink.events if event.event == "tool.result"]
         assert tool_event.data["result"] == expected
         assert type(tool_event.data["result"]) is type(expected)
         messages = (
@@ -190,11 +179,11 @@ async def test_event_translation_emits_message_and_tool_events() -> None:
             await emit_agent_stream_event(sink, event, run_id=str(run_id), state=state)
 
     event_names = [event.event for event in sink.events]
-    assert EVENT_TOOL_CALL in event_names
-    assert EVENT_TOOL_RESULT in event_names
-    assert EVENT_MESSAGE_START in event_names
-    assert EVENT_MESSAGE_DELTA in event_names
-    assert EVENT_MESSAGE_END in event_names
+    assert "tool.call" in event_names
+    assert "tool.result" in event_names
+    assert "message.start" in event_names
+    assert "message.delta" in event_names
+    assert "message.end" in event_names
     assert [event.data["seq"] for event in sink.events] == list(range(1, len(sink.events) + 1))
 
 
@@ -230,7 +219,7 @@ async def test_event_translation_emits_thinking_from_part_start_and_delta() -> N
         state=state,
     )
 
-    assert [event.event for event in sink.events] == [EVENT_MESSAGE_START, EVENT_MESSAGE_DELTA]
+    assert [event.event for event in sink.events] == ["message.start", "message.delta"]
     message_id = sink.events[0].data["message_id"]
     assert sink.events[0].data["channel"] == "thinking"
     assert sink.events[1].data == {
@@ -247,7 +236,7 @@ async def test_event_translation_emits_thinking_from_part_start_and_delta() -> N
         run_id=str(run_id),
         state=state,
     )
-    assert sink.events[-1].event == EVENT_MESSAGE_DELTA
+    assert sink.events[-1].event == "message.delta"
     assert sink.events[-1].data["message_id"] == message_id
     assert sink.events[-1].data["text"] == " more"
 
@@ -289,7 +278,7 @@ async def test_rich_tool_result_streams_metadata_without_file_bytes() -> None:
     )
 
     [event] = sink.events
-    assert event.event == EVENT_TOOL_RESULT
+    assert event.event == "tool.result"
     assert event.data["result"] == metadata
 
 
@@ -347,8 +336,8 @@ async def test_deferred_resume_replay_only_replays_deferred_tool_results() -> No
     )
 
     assert [(event.event, event.data["tool_call_id"]) for event in sink.events] == [
-        (EVENT_TOOL_CALL, deferred_tool_call_id),
-        (EVENT_TOOL_RESULT, deferred_tool_call_id),
+        ("tool.call", deferred_tool_call_id),
+        ("tool.result", deferred_tool_call_id),
     ]
     assert sink.events[0].data["args"] == {"value": 10}
     assert sink.events[1].data["result"] == "approved"
@@ -509,9 +498,9 @@ async def test_execute_run_persists_messages_usage_and_events(
     assert stored_run.status == RUN_STATUS_COMPLETED
 
     event_names = [event.event for event in sink.events]
-    assert event_names[0] == EVENT_RUN_STATUS
-    assert EVENT_MESSAGE_DELTA in event_names
-    assert event_names[-2:] == [EVENT_RUN_STATUS, EVENT_DONE]
+    assert event_names[0] == "run.status"
+    assert "message.delta" in event_names
+    assert event_names[-2:] == ["run.status", "done"]
     assert _joined_message_deltas(sink) == result.output
 
 
@@ -613,7 +602,7 @@ async def test_execute_run_commits_failed_status_before_reraising(
     assert "No API key is configured" in (stored_run.error_message or "")
 
     event_names = [event.event for event in sink.events]
-    assert event_names == [EVENT_RUN_STATUS, EVENT_RUN_STATUS, EVENT_ERROR, EVENT_DONE]
+    assert event_names == ["run.status", "run.status", "error", "done"]
     assert sink.events[-2].data["code"] == "model_provider_not_configured"
     assert sink.events[-1].data["status"] == RUN_STATUS_FAILED
 
@@ -700,9 +689,7 @@ async def test_worker_renews_lease_while_turn_is_running(
 
 
 def _joined_message_deltas(sink: CollectingSink) -> str:
-    return "".join(
-        event.data["text"] for event in sink.events if event.event == EVENT_MESSAGE_DELTA
-    )
+    return "".join(event.data["text"] for event in sink.events if event.event == "message.delta")
 
 
 async def _configure_agent_tools(

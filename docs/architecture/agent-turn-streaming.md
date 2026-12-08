@@ -66,7 +66,7 @@ This composes with the `execute_run` contract:
 
 - **Success** commits final messages, usage, and terminal run status inside
   `execute_run`.
-- **Failure** calls `fail_agent_run` + `db.commit()` inside `execute_run` before
+- **Failure** settles the run as failed with `settle_run_family` and commits inside `execute_run` before
   re-raising. It then emits terminal stream events (`run.status`, `error`, and `done`).
   the worker rolls back any residual state and logs.
 - **One terminal pair** per invocation: `InvocationSink` drops every event after

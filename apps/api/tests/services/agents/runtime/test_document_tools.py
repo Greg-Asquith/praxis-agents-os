@@ -25,7 +25,6 @@ from services.agent_runs import create_agent_run
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import FileReference
 from services.agents.runtime.envelope import RunEnvelope
-from services.agents.runtime.sinks import CollectingSink
 from services.agents.runtime.tools.documents import utils as document_tool_utils
 from services.agents.runtime.tools.documents.create_presentation import create_presentation
 from services.agents.runtime.tools.documents.create_word_document import create_word_document
@@ -43,6 +42,7 @@ from services.files.utils import file_revision_ref
 from services.storage.factory import get_storage_provider
 from tests.factories import build_conversation, build_file, build_user, build_workspace
 from tests.support.office_documents import PNG_PIXEL, memo_document, sales_workbook
+from tests.support.sinks import CollectingSink
 from utils.content import ContentScope
 
 pytestmark = pytest.mark.asyncio

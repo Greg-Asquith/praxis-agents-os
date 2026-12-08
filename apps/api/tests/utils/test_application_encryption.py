@@ -9,6 +9,7 @@ import pytest
 from cryptography.fernet import Fernet
 
 from core.settings import Settings, settings
+from tests.support.process_state import reset_application_encryption_key_cache
 from utils.security import (
     configure_application_encryption_keys,
     decrypt_data,
@@ -66,11 +67,11 @@ async def test_named_secret_source_loads_json_key_ring(monkeypatch) -> None:
     monkeypatch.setattr(settings, "ENCRYPTION_KEYS_SECRET_NAME", "application-keys")
     monkeypatch.setattr(settings, "SECRET_PROVIDER", "gcp_secret_manager")
     monkeypatch.setattr(encryption_loader, "resolve_secret", resolve_secret)
-    encryption_loader._reset_application_encryption_key_cache()
+    reset_application_encryption_key_cache()
 
     try:
         loaded = await encryption_loader.ensure_application_encryption_keys_loaded(AsyncMock())
         assert loaded == (new_key, old_key)
         assert resolve_secret.await_count == 1
     finally:
-        encryption_loader._reset_application_encryption_key_cache()
+        reset_application_encryption_key_cache()

@@ -22,7 +22,6 @@ from core.settings import settings
 from models.agent_run import AgentRun
 from services.agents.models import factory
 from services.agents.models.domain import ResolvedModel
-from services.agents.runtime.sinks import CollectingSink
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -30,6 +29,7 @@ from tests.support.scenario import (
     run_scenario,
     scripted_model,
 )
+from tests.support.sinks import CollectingSink
 
 
 def _http_error(category: type[ModelAPIError]) -> ModelAPIError:

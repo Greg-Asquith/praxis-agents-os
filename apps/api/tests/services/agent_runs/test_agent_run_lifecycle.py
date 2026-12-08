@@ -25,13 +25,10 @@ from models.conversation import Conversation
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
 from services.agent_runs import (
-    cancel_agent_run,
     complete_agent_run,
     create_agent_run,
-    fail_agent_run,
     link_schedule_run,
     renew_agent_run_lease,
-    start_agent_run,
     start_agent_run_with_lease,
 )
 from services.agent_runs.domain import (
@@ -43,6 +40,7 @@ from services.agent_runs.domain import (
     RUN_STATUS_COMPLETED,
     RUN_STATUS_FAILED,
 )
+from services.agent_runs.utils import transition_run_status
 from tests.factories import build_user, build_workspace, build_workspace_membership
 
 pytestmark = pytest.mark.asyncio
@@ -199,24 +197,25 @@ async def test_start_cannot_replace_live_owner(
 
 async def test_terminal_status_is_final(db_session: AsyncSession, run_context: RunContext) -> None:
     run = await _create(db_session, run_context)
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     await complete_agent_run(db_session, run)
 
     with pytest.raises(ConflictError):
-        await start_agent_run(db_session, run)
+        await transition_run_status(db_session, run, "running")
     with pytest.raises(ConflictError):
-        await cancel_agent_run(db_session, run)
+        await transition_run_status(db_session, run, "cancelled")
 
 
 async def test_fail_records_sanitized_error(
     db_session: AsyncSession, run_context: RunContext
 ) -> None:
     run = await _create(db_session, run_context)
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
 
-    await fail_agent_run(
+    await transition_run_status(
         db_session,
         run,
+        "failed",
         error_code="provider_error",
         error_message="boom\n\n   with    messy   whitespace",
     )
@@ -270,7 +269,7 @@ async def test_competing_terminal_transitions_preserve_first_outcome(
             user_id=user.id,
             trigger="interactive",
         )
-        await start_agent_run(setup_db, run)
+        await transition_run_status(setup_db, run, "running")
         await setup_db.commit()
 
     barrier = asyncio.Barrier(2)
@@ -287,9 +286,10 @@ async def test_competing_terminal_transitions_preserve_first_outcome(
             await asyncio.wait_for(barrier.wait(), timeout=30)
             try:
                 if target == "code_mode_recovery":
-                    await fail_agent_run(
+                    await transition_run_status(
                         db,
                         stale_run,
+                        "failed",
                         error_code="code_mode_resume_requires_recovery",
                         completion_json={
                             "error_code": "code_mode_resume_requires_recovery",
@@ -300,7 +300,7 @@ async def test_competing_terminal_transitions_preserve_first_outcome(
                 elif target == RUN_STATUS_COMPLETED:
                     await complete_agent_run(db, stale_run)
                 else:
-                    await cancel_agent_run(db, stale_run)
+                    await transition_run_status(db, stale_run, "cancelled")
                 await db.commit()
                 return target
             except ConflictError:

@@ -14,7 +14,8 @@ from core.auth.sessions import session_manager
 from models.agent import Agent
 from models.conversation import Conversation
 from models.workspace import WorkspaceRole
-from services.agent_runs import create_agent_run, mark_run_awaiting_approval, start_agent_run
+from services.agent_runs import create_agent_run, mark_run_awaiting_approval
+from services.agent_runs.utils import transition_run_status
 from services.agents.runtime.approval_state import build_suspended_run_metadata
 from tests.factories import build_user, build_workspace, build_workspace_membership
 from tests.support.auth import bearer_headers
@@ -63,7 +64,7 @@ async def test_pending_approvals_route_returns_safe_projection(
         trigger="interactive",
     )
     call = ToolCallPart(tool_name="send_email", tool_call_id="send-email", args={})
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     run.metadata_json = build_suspended_run_metadata(
         run=run,
         conversation=conversation,

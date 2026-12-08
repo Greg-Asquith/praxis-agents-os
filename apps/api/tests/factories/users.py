@@ -4,6 +4,7 @@
 from uuid import UUID, uuid4
 
 from models.user import User
+from utils.security import hash_password
 
 
 def build_user(
@@ -22,5 +23,5 @@ def build_user(
         is_active=is_active,
     )
     if password is not None:
-        user.set_password(password)
+        user.password_hash = hash_password(password)
     return user

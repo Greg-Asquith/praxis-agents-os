@@ -9,11 +9,11 @@ import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from core.exceptions.general import AppValidationError, ConflictError, NotFoundError
+from core.exceptions.general import AppValidationError, ConflictError
 from models.jobs import Job
 from models.kb import KBDocument
 from models.workspace import Workspace
-from services.kb import create_kb_document, delete_kb_document
+from services.kb import create_kb_document
 from tests.factories import build_file, build_file_revision, build_workspace
 from tests.services.kb.conftest import KBActors
 
@@ -171,33 +171,3 @@ async def test_invalid_urls_are_rejected_without_a_request(
             title="Bad URL",
             url=url,
         )
-
-
-async def test_delete_is_workspace_scoped_and_keeps_a_retained_tombstone(
-    db_session: AsyncSession,
-    kb_actors: KBActors,
-) -> None:
-    document = await create_kb_document(
-        db_session,
-        workspace_id=kb_actors.workspace.id,
-        source_type="manual",
-        title="Retained",
-        content="Retain until the sweep.",
-    )
-
-    with pytest.raises(NotFoundError):
-        await delete_kb_document(
-            db_session,
-            workspace_id=uuid4(),
-            document_id=document.id,
-            deleted_by=kb_actors.user.id,
-        )
-
-    await delete_kb_document(
-        db_session,
-        workspace_id=kb_actors.workspace.id,
-        document_id=document.id,
-        deleted_by=kb_actors.user.id,
-    )
-    assert document.deleted is True
-    assert document.deleted_by == kb_actors.user.id

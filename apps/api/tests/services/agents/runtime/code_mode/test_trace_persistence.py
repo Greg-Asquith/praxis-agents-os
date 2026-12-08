@@ -20,8 +20,8 @@ from services.agents.runtime.code_mode.bridge import (
 )
 from services.agents.runtime.code_mode.executor import ScriptExecution
 from services.agents.runtime.persistence import load_message_history, persist_new_messages
-from services.agents.runtime.sinks import CollectingSink
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.sinks import CollectingSink
 
 
 async def test_settled_nested_trace_round_trips_through_conversation_reload(

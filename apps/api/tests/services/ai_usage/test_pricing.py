@@ -8,7 +8,7 @@ from decimal import Decimal
 from services.agents.models.registry import list_models
 from services.ai_usage.get_model_pricing import get_model_pricing
 from services.ai_usage.pricing import find_audio_input_price, find_image_output_price, find_price
-from services.embeddings.registry import list_embedding_models
+from services.embeddings.registry import _CATALOG as EMBEDDING_MODELS
 
 
 def test_pricing_catalogue_returns_one_effective_rate_per_model() -> None:
@@ -45,7 +45,7 @@ def test_every_live_catalog_model_has_current_pricing() -> None:
     ]
     missing.extend(
         model.qualified_id
-        for model in list_embedding_models()
+        for model in EMBEDDING_MODELS
         if find_price(model.provider, model.model, on_date) is None
     )
 

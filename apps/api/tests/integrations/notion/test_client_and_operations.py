@@ -29,6 +29,7 @@ from integrations.notion.operations.utils import (
 )
 from services.agents.runtime.untrusted import UntrustedNode, untrusted_content_text
 from services.integrations.http import IntegrationRequestPolicy
+from tests.support.process_state import reset_notion_pacing
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -142,7 +143,7 @@ async def test_process_pacing_waits_after_three_immediate_requests(monkeypatch) 
         delays.append(delay)
         clock += delay + 1e-6
 
-    pacing._reset_for_tests()
+    reset_notion_pacing()
     monkeypatch.setattr(pacing, "monotonic", now)
     monkeypatch.setattr(pacing.asyncio, "sleep", sleep)
 

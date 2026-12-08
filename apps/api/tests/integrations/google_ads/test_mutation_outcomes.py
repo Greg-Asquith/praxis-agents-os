@@ -97,32 +97,6 @@ def test_ledger_rejects_missing_duplicate_and_out_of_range_accounting(
         )
 
 
-def test_unverified_effect_fails_closed_after_provider_dispatch() -> None:
-    ledger = build_mutation_ledger(
-        family="campaign_status",
-        action="update",
-        parent_fields=[{"campaign_id": "10"}],
-        skipped_indices={},
-        submitted=[(0, {"campaign_id": "10"})],
-        outcomes=[
-            (
-                "unverified",
-                None,
-                "UNACCOUNTED_OPERATION",
-                "Google Ads did not account for this submitted operation",
-            )
-        ],
-        projection=GoogleAdsMutationProjection(
-            applied_key="updated",
-            skipped_key="skipped",
-            errors_key="campaign_errors",
-        ),
-    )
-
-    with pytest.raises(ValueError, match="could not be verified exactly"):
-        ledger.require_verified()
-
-
 def _reconcile(results, *, indexed=None, unattributed=()):
     return reconcile_exact_mutation_outcomes(
         results,

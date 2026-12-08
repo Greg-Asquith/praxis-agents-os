@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from integrations.bigquery.settings import bigquery_settings
 from integrations.bigquery.sync_table_schemas import (
     SYNC_TABLE_SCHEMAS_KIND,
-    sync_bigquery_table_schemas,
+    sync_bigquery_table_schema_resource,
     sync_table_schemas_handler,
 )
 from models.integration_table_schema import IntegrationTableSchema
@@ -126,10 +126,8 @@ async def test_sync_reconciles_schema_details_and_marks_missing_tables_removed(
         },
     )
 
-    await sync_bigquery_table_schemas(
-        db_session,
-        connection_id=connection.id,
-        client=first_client,
+    await sync_bigquery_table_schema_resource(
+        db_session, resource_id=resource.id, client=first_client
     )
     rows = list(
         (
@@ -197,10 +195,8 @@ async def test_sync_reconciles_schema_details_and_marks_missing_tables_removed(
             }
         },
     )
-    await sync_bigquery_table_schemas(
-        db_session,
-        connection_id=connection.id,
-        client=second_client,
+    await sync_bigquery_table_schema_resource(
+        db_session, resource_id=resource.id, client=second_client
     )
     await db_session.refresh(campaign)
     await db_session.refresh(rows[0])
@@ -269,11 +265,8 @@ async def test_sync_is_enabled_only_and_preserves_unseen_rows_when_truncated(
         },
     )
 
-    await sync_bigquery_table_schemas(
-        db_session,
-        connection_id=connection.id,
-        client=client,
-    )
+    for dataset in (enabled, disabled):
+        await sync_bigquery_table_schema_resource(db_session, resource_id=dataset.id, client=client)
     await db_session.refresh(retained)
     await db_session.refresh(disabled_cache)
     await db_session.refresh(connection)
@@ -349,11 +342,7 @@ async def test_sync_skips_connections_without_usable_credentials(
         await db_session.flush()
     client = _SchemaClient(list_responses=[], table_responses={})
 
-    await sync_bigquery_table_schemas(
-        db_session,
-        connection_id=connection.id,
-        client=client,
-    )
+    await sync_bigquery_table_schema_resource(db_session, resource_id=resource.id, client=client)
 
     assert client.calls == []
 

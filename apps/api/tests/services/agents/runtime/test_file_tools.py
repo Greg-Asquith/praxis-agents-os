@@ -42,7 +42,6 @@ from services.agent_runs import create_agent_run
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import FileReference
 from services.agents.runtime.envelope import RunEnvelope
-from services.agents.runtime.sinks import CollectingSink
 from services.agents.runtime.staged_tool_content import (
     WRITE_FILE_CONTENT_REF_ARG,
     resolve_staged_write_content,
@@ -58,6 +57,7 @@ from services.files.contract import FileCategory
 from services.files.utils import private_ref_from_key, sha256_hex
 from services.storage.factory import get_storage_provider
 from tests.factories import build_file, build_file_revision, build_user, build_workspace
+from tests.support.sinks import CollectingSink
 from tests.support.storage import reset_storage_provider_cache
 
 pytestmark = pytest.mark.asyncio

@@ -253,11 +253,6 @@ class GoogleAdsMutationLedger(Mapping[str, Any]):
             if effect.outcome == "applied" and effect.external_ref is not None
         )
 
-    def require_verified(self) -> None:
-        """Fail after dispatch when any concrete provider slot remains ambiguous."""
-        if any(effect.outcome == "unverified" for effect in self.effects):
-            raise ValueError("Google Ads mutation outcome could not be verified exactly")
-
     def skipped_external_ref(self, parent: GoogleAdsMutationParent) -> str | None:
         return dict(self.skipped_external_refs).get(parent.identity)
 

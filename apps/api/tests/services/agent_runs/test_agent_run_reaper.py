@@ -16,9 +16,10 @@ from models.agent_run import AgentRun
 from models.audit_event import AuditEvent
 from models.conversation import Conversation
 from models.jobs import Job
-from services.agent_runs import create_agent_run, reap_abandoned_runs, start_agent_run
+from services.agent_runs import create_agent_run, reap_abandoned_runs
 from services.agent_runs.domain import RUN_STATUS_FAILED, RUN_STATUS_RUNNING
 from services.agent_runs.reap_abandoned import RUN_ABANDONED_ERROR_CODE
+from services.agent_runs.utils import transition_run_status
 from services.agents.runtime.approval_state import APPROVAL_STATE_METADATA_KEY
 from services.jobs.handlers.sweep_expired_agent_run_approvals import (
     DELETE_STAGED_APPROVAL_CONTENT_KIND,
@@ -87,7 +88,7 @@ async def test_reap_abandoned_runs_fails_expired_running_lease(
 ) -> None:
     now = datetime.now(UTC)
     run = await _create_run(db_session, run_context)
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     run.lease_expires_at = now - timedelta(seconds=1)
     await db_session.flush()
 
@@ -107,7 +108,7 @@ async def test_reap_abandoned_resumed_run_queues_staged_content_cleanup(
 ) -> None:
     now = datetime.now(UTC)
     run = await _create_run(db_session, run_context)
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     content_ref = (
         f"workspaces/{run.workspace_id}/agent-runs/{run.id}/staged-tool-inputs/"
         f"{'a' * 64}-{'b' * 64}.txt"
@@ -146,7 +147,7 @@ async def test_reap_abandoned_runs_leaves_live_lease_running(
 ) -> None:
     now = datetime.now(UTC)
     run = await _create_run(db_session, run_context)
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     run.lease_expires_at = now + timedelta(seconds=90)
     await db_session.flush()
 
@@ -206,7 +207,7 @@ async def test_reaping_inside_an_unapproved_write_requires_recovery(
 ) -> None:
     now = datetime.now(UTC)
     run = await _create_run(db_session, run_context)
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     run.lease_expires_at = now - timedelta(seconds=1)
     db_session.add(_integration_write(run, "pending"))
     await db_session.flush()
@@ -231,7 +232,7 @@ async def test_reaping_after_settled_writes_stays_abandoned(
 ) -> None:
     now = datetime.now(UTC)
     run = await _create_run(db_session, run_context)
-    await start_agent_run(db_session, run)
+    await transition_run_status(db_session, run, "running")
     run.lease_expires_at = now - timedelta(seconds=1)
     opener = _integration_write(run, "pending")
     db_session.add_all([opener, _integration_write(run, "success", opener=opener)])

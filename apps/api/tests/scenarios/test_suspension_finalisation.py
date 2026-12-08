@@ -10,9 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL
 from services.agents.runtime.approval_state import APPROVAL_STATE_METADATA_KEY
-from services.agents.runtime.events import EVENT_DONE
 from services.agents.runtime.execution_control import InterruptionReason
-from services.agents.runtime.sinks import CollectingSink
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -20,6 +18,7 @@ from tests.support.scenario import (
     run_scenario,
     scripted_model,
 )
+from tests.support.sinks import CollectingSink
 
 pytestmark = pytest.mark.asyncio
 
@@ -59,7 +58,7 @@ async def test_failure_after_suspension_commit_keeps_the_approval_request(
 
     assert result.run.status == RUN_STATUS_AWAITING_APPROVAL
     assert APPROVAL_STATE_METADATA_KEY in result.run.metadata_json
-    done = [event for event in result.events if event.event == EVENT_DONE]
+    done = [event for event in result.events if event.event == "done"]
     assert [event.data["status"] for event in done] == [RUN_STATUS_AWAITING_APPROVAL]
 
 
@@ -68,7 +67,7 @@ class _CancelOnDoneSink(CollectingSink):
 
     async def emit(self, payload) -> None:
         await super().emit(payload)
-        if payload.event_name == EVENT_DONE:
+        if payload.event_name == "done":
             asyncio.current_task().cancel(InterruptionReason.REQUESTED_CANCELLATION.value)
             await asyncio.sleep(0)
 
@@ -82,6 +81,6 @@ async def test_cancel_after_suspension_announce_sends_one_final_pair(
     with pytest.raises(asyncio.CancelledError):
         await asyncio.create_task(run_scenario(db_session_factory, context, model=model, sink=sink))
 
-    done = [event for event in sink.events if event.event == EVENT_DONE]
+    done = [event for event in sink.events if event.event == "done"]
     assert [event.data["status"] for event in done] == [RUN_STATUS_AWAITING_APPROVAL]
-    assert sink.events[-1].event == EVENT_DONE
+    assert sink.events[-1].event == "done"

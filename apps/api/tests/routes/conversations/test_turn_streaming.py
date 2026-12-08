@@ -27,25 +27,14 @@ from models.integration_context import ActiveContextSelection
 from models.session import Session
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership, WorkspaceRole
-from services.agent_runs import (
-    complete_agent_run,
-    create_agent_run,
-    start_agent_run,
-)
+from services.agent_runs import complete_agent_run, create_agent_run
+from services.agent_runs.utils import transition_run_status
 from services.agents.runtime.approval_projection import build_approval_graph
 from services.agents.runtime.approval_state import load_suspended_run_state
-from services.agents.runtime.events import (
-    EVENT_CONVERSATION_CREATED,
-    EVENT_DONE,
-    EVENT_RUN_STATUS,
-    EVENT_TOOL_CALL,
-    EVENT_TOOL_RESULT,
-    STREAM_PROTOCOL_VERSION,
-    STREAM_VERSION_HEADER,
-)
+from services.agents.runtime.events import STREAM_PROTOCOL_VERSION, STREAM_VERSION_HEADER
 from services.agents.runtime.execute_run import execute_run
 from services.agents.runtime.run_manager import run_task_registry
-from services.agents.runtime.sinks import CollectingSink, EventSink
+from services.agents.runtime.sinks import EventSink
 from services.agents.runtime.stream_protocol import (
     ConversationUpdatedEvent,
     DoneEvent,
@@ -63,6 +52,7 @@ from tests.factories import (
 )
 from tests.support.approvals import ScenarioDecision, approval_submission
 from tests.support.auth import bearer_headers
+from tests.support.sinks import CollectingSink
 
 pytestmark = pytest.mark.asyncio
 
@@ -285,9 +275,7 @@ async def test_create_conversation_stream_creates_conversation_and_first_run(
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     assert response.headers[STREAM_VERSION_HEADER] == STREAM_PROTOCOL_VERSION
-    assert body.index(f"event: {EVENT_CONVERSATION_CREATED}") < body.index(
-        f"event: {EVENT_RUN_STATUS}"
-    )
+    assert body.index(f"event: {'conversation.created'}") < body.index(f"event: {'run.status'}")
     assert '"can_manage_sharing":true' in body
     assert '"title":"Plan the launch"' in body
     assert '"title":"Launch planning"' in body
@@ -514,7 +502,7 @@ async def test_create_turn_rejects_duplicate_completed_client_message_id(
         user_id=user.id,
         trigger="interactive",
     )
-    await start_agent_run(db_session, completed_run)
+    await transition_run_status(db_session, completed_run, "running")
     await complete_agent_run(db_session, completed_run)
     existing_message = ConversationMessage(
         conversation_id=conversation.id,
@@ -610,14 +598,14 @@ async def test_resume_run_streams_approved_tool_to_completion(
         assert response.status_code == 200, body
         assert response.headers["content-type"].startswith("text/event-stream")
         assert response.headers[STREAM_VERSION_HEADER] == STREAM_PROTOCOL_VERSION
-        assert f"event: {EVENT_RUN_STATUS}" in body
+        assert f"event: {'run.status'}" in body
         assert '"status":"running"' in body
-        assert f"event: {EVENT_TOOL_CALL}" in body
-        assert f"event: {EVENT_TOOL_RESULT}" in body
+        assert f"event: {'tool.call'}" in body
+        assert f"event: {'tool.result'}" in body
         assert f'"tool_call_id":"{tool_call_id}"' in body
         assert '"args":{"a":4,"b":7}' in body
         assert '"result":11' in body
-        assert f"event: {EVENT_DONE}" in body
+        assert "event: done" in body
         assert '"status":"completed"' in body
 
         async with committed_db_session_factory() as db:

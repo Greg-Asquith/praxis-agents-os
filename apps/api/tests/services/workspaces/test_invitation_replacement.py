@@ -176,4 +176,4 @@ async def test_existing_invitation_state_is_preserved(db_session: AsyncSession, 
     await db_session.refresh(existing)
     assert existing.deleted is (state == "deleted")
     assert existing.accepted_at == (now if state == "accepted" else None)
-    assert existing.verify_raw_token("existing-token")
+    assert existing.token_hash == WorkspaceInvitation.hash_raw_token("existing-token")

@@ -26,29 +26,13 @@ from services.agents.runtime.sinks import EventSink
 from services.agents.runtime.stream_protocol import (
     STREAM_PROTOCOL_VERSION as STREAM_PROTOCOL_VERSION,
     STREAM_VERSION_HEADER as STREAM_VERSION_HEADER,
-    ConversationCreatedEvent,
-    ConversationUpdatedEvent,
-    DoneEvent,
-    ErrorEvent,
     MessageChannel,
     MessageDeltaEvent,
     MessageEndEvent,
     MessageStartEvent,
-    RunStatusEvent,
     ToolCallEvent,
     ToolResultEvent,
 )
-
-EVENT_RUN_STATUS = RunStatusEvent.event_name
-EVENT_MESSAGE_START = MessageStartEvent.event_name
-EVENT_MESSAGE_DELTA = MessageDeltaEvent.event_name
-EVENT_MESSAGE_END = MessageEndEvent.event_name
-EVENT_TOOL_CALL = ToolCallEvent.event_name
-EVENT_TOOL_RESULT = ToolResultEvent.event_name
-EVENT_CONVERSATION_CREATED = ConversationCreatedEvent.event_name
-EVENT_CONVERSATION_UPDATED = ConversationUpdatedEvent.event_name
-EVENT_ERROR = ErrorEvent.event_name
-EVENT_DONE = DoneEvent.event_name
 
 
 @dataclass

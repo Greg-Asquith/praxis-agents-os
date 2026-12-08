@@ -36,13 +36,14 @@ from services.agents.runtime.code_mode.approval import build_code_mode_decision_
 from services.agents.runtime.dispatch import digest_args
 from services.agents.runtime.execute.types import ExecuteRunResult
 from services.agents.runtime.execute_run import execute_run
-from services.agents.runtime.sinks import CollectingSink, SinkEvent
+from services.agents.runtime.sinks import SinkEvent
 from tests.factories import (
     build_conversation,
     build_user,
     build_workspace,
     build_workspace_membership,
 )
+from tests.support.sinks import CollectingSink
 
 
 @dataclass(frozen=True)

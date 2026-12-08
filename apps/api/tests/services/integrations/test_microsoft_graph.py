@@ -33,6 +33,7 @@ from services.integrations.microsoft_graph import (
     validate_entra_tenant,
 )
 from services.integrations.plugin import ExternalPrincipal
+from tests.support.process_state import reset_graph_pacing
 
 TENANT_ID = "b2c4d170-11e8-43a7-943e-a758a11b48d4"
 USER_ID = "3a1c8019-6e25-4f52-8035-d2fa75a42cc1"
@@ -420,7 +421,7 @@ async def test_pacing_bucket_waits_after_capacity(monkeypatch: pytest.MonkeyPatc
         waits.append(seconds)
         now += seconds
 
-    pacing._reset_for_tests()
+    reset_graph_pacing()
     monkeypatch.setattr(pacing, "monotonic", lambda: now)
     monkeypatch.setattr(pacing.asyncio, "sleep", sleep)
     for _ in range(5):
@@ -447,7 +448,7 @@ async def test_pacing_holds_four_request_concurrency_per_connection(
         active -= 1
         return httpx2.Response(200, headers={"Content-Type": "application/json"}, json={})
 
-    pacing._reset_for_tests()
+    reset_graph_pacing()
     monkeypatch.setattr(settings, "MICROSOFT_GRAPH_REQUESTS_PER_SECOND", 1_000_000.0)
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http_client:
         client = MicrosoftGraphClient(

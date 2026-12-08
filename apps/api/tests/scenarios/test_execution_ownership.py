@@ -20,10 +20,10 @@ from services.agent_runs.settle_run_family import settle_run_family
 from services.agents.runtime.execute_run import execute_run
 from services.agents.runtime.execution_control import execution_control_for_run
 from services.agents.runtime.run_manager import RunTaskRegistry
-from services.agents.runtime.sinks import CollectingSink
 from services.agents.runtime.worker import run_turn_worker
 from tests.factories import build_conversation
 from tests.support.scenario import build_scenario_agent, run_scenario
+from tests.support.sinks import CollectingSink
 
 
 async def test_admitted_deadline_bounds_worker_session_setup(

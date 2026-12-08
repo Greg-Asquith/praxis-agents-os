@@ -24,7 +24,6 @@ from services.agent_runs import create_agent_run
 from services.agent_runs.domain import RUN_TRIGGER_INTERACTIVE
 from services.agents.runtime.execute_run import execute_run
 from services.agents.runtime.persistence import load_message_history
-from services.agents.runtime.sinks import CollectingSink
 from services.files.contract import contract_for_content_type
 from services.files.utils import private_ref_from_key, revision_object_key, sha256_hex
 from services.storage.factory import get_storage_provider
@@ -35,6 +34,7 @@ from tests.factories import (
     build_workspace,
     build_workspace_membership,
 )
+from tests.support.sinks import CollectingSink
 from tests.support.storage import reset_storage_provider_cache
 
 pytestmark = pytest.mark.asyncio

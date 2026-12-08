@@ -61,7 +61,3 @@ def _evict_for_capacity() -> None:
         return
     oldest = min(_buckets, key=lambda key: _buckets[key].last_used_at)
     _buckets.pop(oldest, None)
-
-
-def _reset_for_tests() -> None:
-    _buckets.clear()

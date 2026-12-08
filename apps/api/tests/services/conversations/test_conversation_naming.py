@@ -10,8 +10,6 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.conversation import Conversation
-from services.agents.runtime.events import EVENT_CONVERSATION_UPDATED
-from services.agents.runtime.sinks import CollectingSink
 from services.conversations.get_conversation import get_conversation
 from services.conversations.list_conversations import list_conversations
 from services.conversations.mark_read import mark_conversation_read
@@ -21,6 +19,7 @@ from services.conversations.naming import (
     generate_conversation_title,
 )
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.sinks import CollectingSink
 
 
 @pytest.fixture(autouse=True)
@@ -136,7 +135,7 @@ async def test_persist_title_update_refreshes_conversation_before_emit(
 
     assert len(sink.events) == 1
     event = sink.events[0]
-    assert event.event == EVENT_CONVERSATION_UPDATED
+    assert event.event == "conversation.updated"
     assert event.data["conversation"]["title"] == "Generated title"
     assert event.data["conversation"]["updated_at"] is not None
 

@@ -21,10 +21,10 @@ from services.integrations.oauth.utils import (
     verify_integration_oauth_state,
 )
 from services.integrations.utils import (
-    _reset_credential_key_cache,
     decrypt_credential_token,
     ensure_credential_keys_loaded,
 )
+from tests.support.process_state import reset_credential_key_cache
 
 
 def test_state_round_trip_preserves_bound_claims() -> None:
@@ -112,7 +112,7 @@ def test_safe_next_path(value: str | None, expected: str | None) -> None:
 
 async def test_pkce_verifier_uses_separate_key_purpose(monkeypatch) -> None:
     monkeypatch.setattr(settings, "CREDENTIAL_MASTER_KEYS", Fernet.generate_key().decode())
-    _reset_credential_key_cache()
+    reset_credential_key_cache()
     db = object()
     await ensure_credential_keys_loaded(db)  # type: ignore[arg-type]
     verifier = generate_code_verifier()
@@ -122,4 +122,4 @@ async def test_pkce_verifier_uses_separate_key_purpose(monkeypatch) -> None:
     assert "=" not in code_challenge(verifier)
     with pytest.raises(InvalidToken):
         decrypt_credential_token(ciphertext)
-    _reset_credential_key_cache()
+    reset_credential_key_cache()

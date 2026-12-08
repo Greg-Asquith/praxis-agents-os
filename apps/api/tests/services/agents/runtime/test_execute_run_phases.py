@@ -30,14 +30,13 @@ from services.agent_runs.domain import (
     RUN_STATUS_RUNNING,
     RUN_TRIGGER_INTERACTIVE,
 )
-from services.agents.runtime.events import EVENT_DONE, EVENT_ERROR, EVENT_RUN_STATUS
 from services.agents.runtime.execute_run import execute_run
-from services.agents.runtime.sinks import CollectingSink
 from tests.factories import (
     build_user,
     build_workspace,
     build_workspace_membership,
 )
+from tests.support.sinks import CollectingSink
 
 pytestmark = pytest.mark.asyncio
 
@@ -107,10 +106,10 @@ async def test_post_start_stream_failure_persists_failed_run_and_event_order(
     assert sensitive_text not in (stored_run.error_message or "")
 
     assert [event.event for event in sink.events] == [
-        EVENT_RUN_STATUS,
-        EVENT_RUN_STATUS,
-        EVENT_ERROR,
-        EVENT_DONE,
+        "run.status",
+        "run.status",
+        "error",
+        "done",
     ]
     assert sink.events[0].data["status"] == RUN_STATUS_RUNNING
     assert sink.events[1].data["status"] == RUN_STATUS_FAILED
@@ -168,7 +167,7 @@ async def test_pre_start_unknown_failure_uses_public_error_contract(
     assert stored_run is not None
     assert stored_run.error_code is None
     assert stored_run.error_message is None
-    assert [event.event for event in sink.events] == [EVENT_ERROR, EVENT_DONE]
+    assert [event.event for event in sink.events] == ["error", "done"]
     assert sink.events[0].data["code"] == "agent_run_failed"
     assert sink.events[0].data["message"] == "The agent run failed unexpectedly."
     assert sensitive_text not in str([event.data for event in sink.events])
@@ -234,11 +233,11 @@ async def test_shutdown_records_failure_without_claiming_human_cancellation(
     assert [(message.role, message.client_message_id) for message in messages] == [
         ("user", "generic-cancel-client")
     ]
-    assert [event.data["status"] for event in sink.events if event.event == EVENT_RUN_STATUS] == [
+    assert [event.data["status"] for event in sink.events if event.event == "run.status"] == [
         RUN_STATUS_RUNNING,
         RUN_STATUS_FAILED,
     ]
-    assert EVENT_DONE in [event.event for event in sink.events]
+    assert "done" in [event.event for event in sink.events]
     assert sink.closed
 
 
@@ -305,7 +304,7 @@ async def _wait_for_status_event(
 ) -> None:
     def observed() -> bool:
         return any(
-            event.event == EVENT_RUN_STATUS and event.data.get("status") == status
+            event.event == "run.status" and event.data.get("status") == status
             for event in sink.events
         )
 

@@ -22,8 +22,8 @@ from services.agent_runs import (
     get_agent_run_approval_state,
 )
 from services.agents.runtime.execute_run import execute_run
-from services.agents.runtime.sinks import CollectingSink
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.sinks import CollectingSink
 
 pytestmark = pytest.mark.asyncio
 

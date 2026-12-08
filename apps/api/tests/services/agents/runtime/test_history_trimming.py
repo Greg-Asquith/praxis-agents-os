@@ -26,9 +26,9 @@ from services.agents.runtime.capabilities import build_runtime_capabilities
 from services.agents.runtime.history import (
     AUTOMATIC_SUMMARY_PREFIX,
     HistoryCompaction,
+    HistoryTrimmer,
     TokenBudget,
     history_trimmer,
-    trim_history,
 )
 from services.agents.runtime.progress_review.verdict import STEER_METADATA_KEY
 
@@ -38,7 +38,7 @@ pytestmark = pytest.mark.asyncio
 async def test_trim_history_uses_chunk_math_and_preserves_kept_tool_pairs() -> None:
     history = _history(41, tool_turn=25)
 
-    trimmed = trim_history(history, max_turns=40, keep_turns=20)
+    trimmed = _trim(history)
 
     assert _boundary_texts(trimmed) == [f"turn {index}" for index in range(20, 41)]
     assert _tool_call_ids(trimmed) == {"tool-25"}
@@ -48,17 +48,17 @@ async def test_trim_history_uses_chunk_math_and_preserves_kept_tool_pairs() -> N
 async def test_trim_history_cut_point_is_stable_between_watermarks() -> None:
     first_kept_turns = []
     for turn_count in range(41, 60):
-        trimmed = trim_history(_history(turn_count), max_turns=40, keep_turns=20)
+        trimmed = _trim(_history(turn_count))
         first_kept_turns.append(_boundary_texts(trimmed)[0])
 
     assert first_kept_turns == ["turn 20"] * 19
-    assert _boundary_texts(trim_history(_history(60), max_turns=40, keep_turns=20))[0] == "turn 40"
+    assert _boundary_texts(_trim(_history(60)))[0] == "turn 40"
 
 
 async def test_trim_history_does_not_cut_at_merged_tool_return_request() -> None:
     history = _history_with_merged_request_at_cut_candidate()
 
-    trimmed = trim_history(history, max_turns=40, keep_turns=20)
+    trimmed = _trim(history)
 
     assert _boundary_texts(trimmed)[0] == "turn 20"
     first_message = trimmed[0]
@@ -74,7 +74,7 @@ async def test_trim_history_does_not_cut_at_progress_review_steer() -> None:
     )
     history[39:39] = [steer, ModelResponse(parts=[TextPart("steered reply")])]
 
-    trimmed = trim_history(history, max_turns=40, keep_turns=20)
+    trimmed = _trim(history)
 
     assert trimmed[0] is history[42]
     assert _boundary_texts(trimmed)[0] == "turn 20"
@@ -92,7 +92,7 @@ async def test_trim_history_preserves_trailing_approval_tool_calls() -> None:
     )
     history = [*_history(41), trailing_response]
 
-    trimmed = trim_history(history, max_turns=40, keep_turns=20)
+    trimmed = _trim(history)
 
     assert trimmed[-1] is trailing_response
     assert "approval-1" in _tool_call_ids(trimmed)
@@ -106,7 +106,7 @@ async def test_trim_history_preserves_dropped_capability_and_skill_loads_without
         kept_ids=["skill:b"],
     )
 
-    trimmed = trim_history(history, max_turns=40, keep_turns=20)
+    trimmed = _trim(history)
 
     synthetic_response = trimmed[1]
     synthetic_request = trimmed[2]
@@ -123,10 +123,8 @@ async def test_trim_history_preserves_dropped_capability_and_skill_loads_without
 
 
 async def test_summary_is_injected_once_after_the_kept_boundary() -> None:
-    trimmed = trim_history(
+    trimmed = _trim(
         _history(41),
-        max_turns=40,
-        keep_turns=20,
         summary="The operator chose the amber theme.",
     )
 
@@ -402,8 +400,17 @@ def _user_request(content: str, *, run_id: str | None = None) -> ModelRequest:
     return ModelRequest(parts=[UserPromptPart(content)], run_id=run_id)
 
 
+def _trim(
+    history: list[ModelMessage],
+    *,
+    summary: str | None = None,
+    budget: TokenBudget | None = None,
+) -> list[ModelMessage]:
+    return HistoryTrimmer(summary=summary, budget=budget).preview(history)
+
+
 def _trim_to_budget(history: list[ModelMessage], budget: TokenBudget) -> list[ModelMessage]:
-    return trim_history(history, max_turns=40, keep_turns=20, budget=budget)
+    return _trim(history, budget=budget)
 
 
 def _large_turns(turn_count: int) -> list[ModelMessage]:

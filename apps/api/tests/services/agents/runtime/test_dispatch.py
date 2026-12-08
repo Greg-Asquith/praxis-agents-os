@@ -57,7 +57,6 @@ from services.agents.runtime.dispatch import (
     model_visible_integration_failure,
 )
 from services.agents.runtime.execute_run import execute_run
-from services.agents.runtime.sinks import CollectingSink
 from services.agents.runtime.tools.contract import (
     TOOL_EFFECT_SCOPE_EXTERNAL,
     TOOL_EFFECT_WRITE,
@@ -71,6 +70,7 @@ from services.agents.runtime.untrusted import (
     UntrustedNode,
 )
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.sinks import CollectingSink
 
 pytestmark = pytest.mark.asyncio
 

@@ -42,7 +42,7 @@ from services.memories.dream import ensure_dream_schedule_job
 from services.memories.ensure_sweep_job import ensure_memory_sweep_job
 from services.runtime_catalogs import assemble_runtime_catalogs
 from services.security import ensure_application_encryption_keys_loaded
-from workers.concurrency import run_worker_batch, worker_run_slot
+from workers.concurrency import run_worker_batch
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -116,7 +116,7 @@ async def run_once(
         if claimed is None:
             return False
         job_id, lease_token = claimed
-        await _execute_claimed_job(job_id, lease_token=lease_token)
+        await execute_claimed_job(job_id, lease_token=lease_token)
         return True
 
     return await run_worker_batch(
@@ -127,12 +127,6 @@ async def run_once(
 
 
 async def execute_claimed_job(job_id: UUID, *, lease_token: UUID) -> None:
-    """Execute one claimed job and finalize the attempt."""
-    async with worker_run_slot():
-        await _execute_claimed_job(job_id, lease_token=lease_token)
-
-
-async def _execute_claimed_job(job_id: UUID, *, lease_token: UUID) -> None:
     """Executes one claimed job after the caller reserves worker capacity."""
     maintenance_session_factory = get_maintenance_async_db_session_factory()
     async with maintenance_session_factory() as maintenance_db:

@@ -2,7 +2,6 @@
 
 """Workspace, membership, and invitation models."""
 
-from datetime import UTC, datetime
 from enum import StrEnum
 
 from sqlalchemy import (
@@ -20,7 +19,7 @@ from sqlalchemy.dialects.postgresql import CITEXT, JSONB, UUID
 from sqlalchemy.orm import relationship
 
 from models.base import BaseModel
-from utils.security import generate_invitation_token, hash_token, verify_token_hash
+from utils.security import generate_invitation_token, hash_token
 
 
 class WorkspaceRole(StrEnum):
@@ -150,21 +149,6 @@ class WorkspaceInvitation(BaseModel):
     workspace = relationship("Workspace", back_populates="invitations")
     inviter = relationship("User", foreign_keys=[invited_by])
 
-    @property
-    def is_expired(self) -> bool:
-        """Return whether the invitation has expired."""
-        return datetime.now(UTC) > self.expires_at
-
-    @property
-    def is_accepted(self) -> bool:
-        """Return whether the invitation has been accepted."""
-        return self.accepted_at is not None
-
-    @property
-    def is_valid(self) -> bool:
-        """Return whether the invitation can still be accepted."""
-        return not self.is_expired and not self.is_accepted
-
     @classmethod
     def generate_token(cls) -> str:
         """Generate a secure raw invitation token."""
@@ -174,10 +158,6 @@ class WorkspaceInvitation(BaseModel):
     def hash_raw_token(cls, raw_token: str) -> str:
         """Hash a raw invitation token for secure at-rest storage."""
         return hash_token(raw_token)
-
-    def verify_raw_token(self, raw_token: str) -> bool:
-        """Constant-time verification of a raw token against the stored hash."""
-        return verify_token_hash(raw_token, self.token_hash)
 
     __table_args__ = (
         CheckConstraint(_ROLE_IN_SQL, name="workspace_invitations_role_check"),

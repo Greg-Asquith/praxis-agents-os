@@ -27,7 +27,6 @@ MEMORY_SOURCE_DREAM = "dream"
 MEMORY_CREATED_BY_USER = "user"
 MEMORY_CREATED_BY_SYSTEM = "system"
 MEMORY_EMBED_JOB_KIND = "memory.embed"
-MEMORY_TOOL_NAMES = frozenset({"save_memory", "search_memory", "update_memory", "forget_memory"})
 # Metadata key on the turn content that carries recalled memories; never sent to the model.
 RECALLED_MEMORY_IDS_KEY = "recalled_memory_ids"
 

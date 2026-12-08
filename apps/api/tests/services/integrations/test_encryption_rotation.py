@@ -20,11 +20,11 @@ from models.integrations import ExternalCredential
 from models.jobs import Job
 from services.integrations.credentials import store_oauth_credential
 from services.integrations.utils import (
-    _reset_credential_key_cache,
     ensure_credential_keys_loaded,
 )
 from services.jobs.handlers import rotate_credential_encryption as rotation_handler_module
 from services.jobs.handlers.rotate_credential_encryption import rotate_credential_encryption
+from tests.support.process_state import reset_credential_key_cache
 
 pytestmark = pytest.mark.asyncio
 
@@ -52,7 +52,7 @@ async def test_rotation_reencrypts_under_newest_key_and_old_key_can_be_dropped(
     old_key = Fernet.generate_key().decode()
     new_key = Fernet.generate_key().decode()
     monkeypatch.setattr(settings, "CREDENTIAL_MASTER_KEYS", old_key)
-    _reset_credential_key_cache()
+    reset_credential_key_cache()
     owner_user_id = uuid4()
     await set_session_tenant_context(db_session, user_id=owner_user_id)
     credential = await store_oauth_credential(
@@ -68,17 +68,17 @@ async def test_rotation_reencrypts_under_newest_key_and_old_key_can_be_dropped(
     _limit_rotation_to(monkeypatch, credential.id)
 
     monkeypatch.setattr(settings, "CREDENTIAL_MASTER_KEYS", f"{new_key},{old_key}")
-    _reset_credential_key_cache()
+    reset_credential_key_cache()
     await rotate_credential_encryption(db_session, Job(id=uuid4(), kind="rotation"))
     assert credential.encryption_key_id != old_key_id
     assert credential.access_token == "access"
 
     monkeypatch.setattr(settings, "CREDENTIAL_MASTER_KEYS", new_key)
-    _reset_credential_key_cache()
+    reset_credential_key_cache()
     await ensure_credential_keys_loaded(db_session)
     assert credential.access_token == "access"
     assert credential.refresh_token == "refresh"
-    _reset_credential_key_cache()
+    reset_credential_key_cache()
 
 
 async def test_rotation_does_not_restamp_credential_revoked_while_waiting_for_lock(
@@ -88,7 +88,7 @@ async def test_rotation_does_not_restamp_credential_revoked_while_waiting_for_lo
     old_key = Fernet.generate_key().decode()
     new_key = Fernet.generate_key().decode()
     monkeypatch.setattr(settings, "CREDENTIAL_MASTER_KEYS", old_key)
-    _reset_credential_key_cache()
+    reset_credential_key_cache()
     owner_user_id = uuid4()
     async with committed_db_session_factory() as setup:
         await set_session_tenant_context(setup, user_id=owner_user_id)
@@ -106,7 +106,7 @@ async def test_rotation_does_not_restamp_credential_revoked_while_waiting_for_lo
     _limit_rotation_to(monkeypatch, credential_id)
 
     monkeypatch.setattr(settings, "CREDENTIAL_MASTER_KEYS", f"{new_key},{old_key}")
-    _reset_credential_key_cache()
+    reset_credential_key_cache()
     new_key_id = hashlib.sha256(new_key.encode("ascii")).hexdigest()[:16]
 
     async def rotate() -> None:
@@ -155,4 +155,4 @@ async def test_rotation_does_not_restamp_credential_revoked_while_waiting_for_lo
                 delete(ExternalCredential).where(ExternalCredential.id == credential_id)
             )
             await cleanup.commit()
-        _reset_credential_key_cache()
+        reset_credential_key_cache()

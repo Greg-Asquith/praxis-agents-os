@@ -25,10 +25,10 @@ from services.agent_runs import (
     create_agent_run,
     list_pending_agent_run_approvals,
     mark_run_awaiting_approval,
-    start_agent_run,
 )
 from services.agent_runs.resume_run_stream import resume_agent_run_stream
 from services.agent_runs.schemas import AgentRunResumeDecision, AgentRunResumeRequest
+from services.agent_runs.utils import transition_run_status
 from services.agents.runtime.approval_state import (
     APPROVAL_STATE_METADATA_KEY,
     build_suspended_run_metadata,
@@ -121,7 +121,7 @@ async def _park_approval(
         user_id=user.id,
         trigger=trigger,
     )
-    await start_agent_run(db, run)
+    await transition_run_status(db, run, "running")
 
     tool_call_id = f"approval-{token}"
     call = ToolCallPart(
@@ -583,7 +583,7 @@ async def test_child_completion_and_family_cancellation_have_one_terminal_winner
         )
         child.run.parent_run_id = root.run.id
         child.run.delegation_depth = 1
-        await start_agent_run(db, child.run)
+        await transition_run_status(db, child.run, "running")
         await db.commit()
 
     async def complete_child(db) -> None:
@@ -639,7 +639,7 @@ async def test_staged_cleanup_worker_retries_without_losing_terminal_evidence(
 
     from services.agent_runs.settle_run_family import settle_run_family
     from services.storage.factory import get_storage_provider
-    from workers.job_runner import _execute_claimed_job
+    from workers.job_runner import execute_claimed_job
 
     factory = committed_db_session_factory
     async with factory() as db:
@@ -699,7 +699,7 @@ async def test_staged_cleanup_worker_retries_without_losing_terminal_evidence(
             job.attempts = attempt
             await db.commit()
             lease_token = job.lease_token
-        await _execute_claimed_job(job_id, lease_token=lease_token)
+        await execute_claimed_job(job_id, lease_token=lease_token)
         async with factory() as db:
             assert (await db.get(AgentRun, parked.run.id)).completion_json == evidence
     async with factory() as db:

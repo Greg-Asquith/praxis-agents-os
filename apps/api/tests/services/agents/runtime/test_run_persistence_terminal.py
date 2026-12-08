@@ -15,8 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.agent import Agent
 from models.conversation import Conversation, ConversationMessage
-from services.agent_runs import create_agent_run, fail_agent_run, start_agent_run
+from services.agent_runs import create_agent_run
 from services.agent_runs.domain import RUN_STATUS_FAILED
+from services.agent_runs.utils import transition_run_status
 from services.agents.runtime.approval_state import APPROVAL_STATE_METADATA_KEY
 from services.agents.runtime.run_persistence import persist_successful_run
 from tests.factories import build_user, build_workspace, build_workspace_membership
@@ -79,8 +80,10 @@ async def test_persist_successful_run_keeps_messages_when_run_settled_terminally
         user_id=run_context.user_id,
         trigger="interactive",
     )
-    await start_agent_run(db_session, run)
-    await fail_agent_run(db_session, run, error_code="run_abandoned", error_message="reaped")
+    await transition_run_status(db_session, run, "running")
+    await transition_run_status(
+        db_session, run, "failed", error_code="run_abandoned", error_message="reaped"
+    )
     # Simulate a stale mid-run metadata write-back resurrecting the approval state.
     run.metadata_json = {APPROVAL_STATE_METADATA_KEY: {"message_history": ["stale"]}}
     await db_session.flush()

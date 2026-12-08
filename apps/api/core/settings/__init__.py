@@ -322,11 +322,6 @@ class Settings(
         return self.ENVIRONMENT in {"local", "development"}
 
     @property
-    def is_prod(self) -> bool:
-        """Check if running in production mode."""
-        return self.ENVIRONMENT == "production"
-
-    @property
     def media_renderer_available(self) -> bool:
         """Checks the renderer is configured and the storage provider can stage for it."""
         return (

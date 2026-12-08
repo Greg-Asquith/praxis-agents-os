@@ -28,7 +28,7 @@ from models.agent_run import AgentRun
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.execute.stream import consume_stream
 from services.agents.runtime.interrupted_history import InterruptedHistory
-from services.agents.runtime.sinks import CollectingSink
+from tests.support.sinks import CollectingSink
 
 
 async def _consume(stream, messages, *, deferred_tool_results=None):

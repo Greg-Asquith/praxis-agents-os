@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from core.database import get_maintenance_async_db_session_factory
 from models.ai_usage_event import AIUsageEvent
 from models.ai_usage_purpose import AIUsagePurpose
-from services.ai_usage.domain import AI_USAGE_PURPOSES, AIUsageEventData
+from services.ai_usage import domain
+from services.ai_usage.domain import AIUsageEventData
 from tests.factories import build_workspace
 
 
@@ -52,7 +53,8 @@ async def test_core_purposes_are_seeded_and_unknown_purposes_are_refused(
 ) -> None:
     async with get_maintenance_async_db_session_factory()() as db:
         seeded = set(await db.scalars(sa.select(AIUsagePurpose.key)))
-        assert set(AI_USAGE_PURPOSES) <= seeded
+        core = {value for name, value in vars(domain).items() if name.startswith("PURPOSE_")}
+        assert core <= seeded
 
         workspace = build_workspace(slug=f"purposes-{uuid4().hex[:8]}")
         db.add(workspace)

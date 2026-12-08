@@ -71,8 +71,3 @@ def get_embedding_model(provider: str, model: str) -> EmbeddingModelInfo:
             details={"provider": provider, "model": model},
         )
     return info
-
-
-def list_embedding_models() -> tuple[EmbeddingModelInfo, ...]:
-    """Return the immutable embedding-model catalog."""
-    return _CATALOG

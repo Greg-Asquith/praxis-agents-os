@@ -84,23 +84,6 @@ class NullSink(SequencedSink):
         return None
 
 
-class CollectingSink(SequencedSink):
-    """In-memory sink used by runtime tests."""
-
-    def __init__(self, *, run_id: UUID, conversation_id: UUID):
-        super().__init__(run_id=run_id, conversation_id=conversation_id)
-        self.events: list[SinkEvent] = []
-
-    async def emit(
-        self,
-        payload: StreamEventPayload,
-    ) -> None:
-        self.events.append(self._event(payload))
-
-    async def close(self) -> None:
-        return None
-
-
 class InvocationSink:
     """Keeps one invocation's events in protocol order and drops everything after its first ``done``."""
 

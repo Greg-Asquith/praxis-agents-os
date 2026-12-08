@@ -85,18 +85,6 @@ async def validate_agent_references(
     return normalized_agent_ids
 
 
-def validate_tool_configuration(
-    *,
-    tool_names: list[str],
-    tool_policies: dict[str, str] | None,
-) -> dict[str, str] | None:
-    _tool_names, normalized_policies = normalize_tool_configuration(
-        tool_names=tool_names,
-        tool_policies=tool_policies,
-    )
-    return normalized_policies
-
-
 @dataclass(frozen=True)
 class ToolSelection:
     all_tools: bool

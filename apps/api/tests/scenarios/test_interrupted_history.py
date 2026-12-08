@@ -26,7 +26,6 @@ from services.agents.runtime.approval_state import load_suspended_run_state
 from services.agents.runtime.execution_control import InterruptionReason
 from services.agents.runtime.interrupted_history import INTERRUPTED_HISTORY_JOB_KIND
 from services.agents.runtime.persistence import SYNTHESIZED_TOOL_RETURN_CONTENT
-from services.agents.runtime.sinks import CollectingSink
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from services.jobs.handlers.persist_interrupted_history import persist_interrupted_history
 from tests.support.scenario import (
@@ -37,6 +36,7 @@ from tests.support.scenario import (
     run_scenario,
     scripted_model,
 )
+from tests.support.sinks import CollectingSink
 
 
 @pytest.mark.parametrize("interruption", ["token_limit", "cancelled"])

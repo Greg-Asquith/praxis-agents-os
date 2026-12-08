@@ -16,7 +16,6 @@ from services.agents.runtime.code_mode.state import (
     CODE_MODE_STATE_TAINT_SOURCE_LIMIT,
     CODE_MODE_STATE_TRACE_LIMIT,
     CodeModeStateError,
-    append_executed_effect,
     build_code_mode_state_metadata,
     load_code_mode_state,
 )
@@ -225,21 +224,6 @@ def test_state_that_cannot_fit_after_presentation_trimming_fails_closed() -> Non
             state_max_bytes=10,
         )
     assert exc_info.value.reason == "snapshot_too_large"
-
-
-def test_effect_ledger_append_is_bounded() -> None:
-    effects = ()
-    for index in range(CODE_MODE_STATE_EFFECT_LIMIT):
-        effects = append_executed_effect(
-            effects,
-            nested_call_id=f"nested-{index}",
-            tool_name="write",
-            args_sha256=str(index),
-        )
-    with pytest.raises(ValueError, match="ledger exceeds"):
-        append_executed_effect(
-            effects, nested_call_id="overflow", tool_name="write", args_sha256="x"
-        )
 
 
 def test_session_cap_must_leave_room_in_the_snapshot_for_the_running_script() -> None:

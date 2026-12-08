@@ -20,10 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from core.database import set_session_tenant_context
 from models.agent_run import AgentRun
 from models.ai_usage_event import AIUsageEvent
-from services.agent_runs import cancel_agent_run
+from services.agent_runs.utils import transition_run_status
 from services.agents.runtime.execution_control import InterruptionReason
 from services.agents.runtime.persistence import load_message_history
-from services.agents.runtime.sinks import CollectingSink
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from tests.support.delegation import scenario_effects
 from tests.support.scenario import (
@@ -35,6 +34,7 @@ from tests.support.scenario import (
     run_scenario,
     scripted_model,
 )
+from tests.support.sinks import CollectingSink
 
 dispatch_module = importlib.import_module("services.agents.runtime.dispatch")
 
@@ -89,7 +89,7 @@ async def test_terminal_winner_controls_finalisation(
         async with committed_db_session_factory() as remote:
             run = await remote.get(AgentRun, context.run_id)
             if winner == "cancelled":
-                await cancel_agent_run(remote, run)
+                await transition_run_status(remote, run, "cancelled")
             else:
                 run.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
                 await remote.flush()
@@ -309,7 +309,7 @@ async def test_remote_revocation_prevents_pending_tool_side_effect(
                 run = await remote_db.get(AgentRun, context.run_id)
                 assert run is not None
                 if revocation == "cancelled":
-                    await cancel_agent_run(remote_db, run)
+                    await transition_run_status(remote_db, run, "cancelled")
                 elif revocation == "owner":
                     run.owner_instance_id = str(uuid4())
                 await remote_db.commit()
@@ -458,7 +458,7 @@ async def test_cancellation_during_failure_settlement(
             async with committed_db_session_factory() as remote:
                 run = await remote.get(AgentRun, context.run_id)
                 if winner == "cancelled":
-                    await cancel_agent_run(remote, run)
+                    await transition_run_status(remote, run, "cancelled")
                 else:
                     run.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
                     await remote.flush()

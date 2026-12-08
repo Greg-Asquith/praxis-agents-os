@@ -134,12 +134,6 @@ def _loaded_root_keys() -> tuple[str, ...]:
     return _root_key_strings
 
 
-def _reset_credential_key_cache() -> None:
-    """Clear process state for deterministic settings and rotation tests."""
-    global _root_key_strings
-    _root_key_strings = None
-
-
 async def record_integration_audit(
     db: AsyncSession,
     *,

@@ -99,21 +99,6 @@ class SoftDeleteMixin:
             stmt = stmt.where(cls.deleted.is_(False))
         return stmt
 
-    @classmethod
-    def query_not_deleted(cls):
-        """Query only non-deleted records."""
-        return select(cls).where(cls.deleted.is_(False))
-
-    @classmethod
-    def query_with_deleted(cls):
-        """Query all records including soft deleted ones."""
-        return select(cls)
-
-    @classmethod
-    def query_only_deleted(cls):
-        """Query only soft deleted records."""
-        return select(cls).where(cls.deleted.is_(True))
-
 
 def _camel_to_snake(name: str) -> str:
     """Convert a CamelCase class name to a snake_case table name."""

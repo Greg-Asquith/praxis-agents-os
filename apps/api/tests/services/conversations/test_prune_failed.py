@@ -9,10 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.agent import Agent
 from models.conversation import Conversation, ConversationMessage
-from services.agent_runs import (
-    create_agent_run,
-    fail_agent_run,
-)
+from services.agent_runs import create_agent_run
+from services.agent_runs.utils import transition_run_status
 from services.conversations import prune_failed_empty_conversation_for_run
 from tests.factories import build_user, build_workspace
 
@@ -60,7 +58,9 @@ async def test_failed_first_run_with_zero_messages_prunes(
     db_session: AsyncSession,
 ) -> None:
     user, _workspace, _agent, conversation, run = await _conversation_context(db_session)
-    await fail_agent_run(db_session, run, error_code="provider", error_message="boom")
+    await transition_run_status(
+        db_session, run, "failed", error_code="provider", error_message="boom"
+    )
 
     pruned = await prune_failed_empty_conversation_for_run(
         db_session,
@@ -76,7 +76,9 @@ async def test_failed_first_run_with_zero_messages_prunes(
 
 async def test_failed_run_with_message_is_preserved(db_session: AsyncSession) -> None:
     user, workspace, _agent, conversation, run = await _conversation_context(db_session)
-    await fail_agent_run(db_session, run, error_code="provider", error_message="boom")
+    await transition_run_status(
+        db_session, run, "failed", error_code="provider", error_message="boom"
+    )
     db_session.add(
         ConversationMessage(
             conversation_id=conversation.id,

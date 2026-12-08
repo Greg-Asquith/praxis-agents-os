@@ -26,6 +26,7 @@ from services.users.schemas import UserCreateRequest, UserUpdateRequest
 from services.workspaces.utils import get_active_membership
 from tests.factories import build_user, build_workspace, build_workspace_membership
 from tests.support.requests import build_test_request
+from utils.security import verify_password_hash
 
 pytestmark = pytest.mark.asyncio
 
@@ -98,7 +99,7 @@ async def test_create_user_provisions_personal_workspace_and_records_audit(
     assert user is not None
     assert result.email == "new.user@example.com"
     assert result.display_name == "New User"
-    assert user.verify_password(strong_password)
+    assert verify_password_hash(strong_password, user.password_hash)
     assert user.default_workspace_id is not None
 
     workspace = await db_session.get(Workspace, user.default_workspace_id)

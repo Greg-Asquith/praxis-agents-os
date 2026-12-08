@@ -12,14 +12,14 @@ from services.embeddings.domain import (
     EmbeddingConfigurationError,
 )
 from services.embeddings.embed_texts import embed_texts
-from services.embeddings.registry import list_embedding_models
+from services.embeddings.registry import _CATALOG as EMBEDDING_MODELS
 from tests.support.embeddings import FakeEmbeddingProvider
 
 
 def test_every_catalog_entry_fits_the_storage_dimension_bounds() -> None:
     assert all(
         item.supports_dimensions or 512 <= item.native_dimensions <= 1024
-        for item in list_embedding_models()
+        for item in EMBEDDING_MODELS
     )
 
 

@@ -496,7 +496,7 @@ Disabling a provider must degrade agents, not brick them. Two engine
 behaviors guarantee this:
 
 - **Write-time stays strict**: saving an agent with a tool name absent
-  from the live catalog is still rejected (`validate_tool_configuration`).
+  from the live catalog is still rejected (`normalize_tool_configuration`).
 - **Run-time goes lenient for absences**: `build_runtime_tools` skips a
   saved `tool_names` entry that is missing from the catalog — logging a
   warning and recording the skipped names in run metadata — instead of

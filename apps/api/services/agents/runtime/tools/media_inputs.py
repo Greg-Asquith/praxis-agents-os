@@ -102,34 +102,6 @@ class _ResolvedWorkspaceMediaInput:
     revision: FileRevision
 
 
-async def load_workspace_media_input(
-    ctx: RunContext[RuntimeDeps],
-    file_reference: FileReference,
-    *,
-    category: FileCategory,
-    allowed_media_types: Collection[str],
-    tool_name: str,
-    kind_label: str,
-    max_bytes: int | None = None,
-) -> WorkspaceMediaInput:
-    """Load and validate one current workspace file revision as model media."""
-    resolved = await _resolve_workspace_media_input(
-        ctx,
-        file_reference,
-        category=category,
-        allowed_media_types=allowed_media_types,
-        tool_name=tool_name,
-        kind_label=kind_label,
-        max_bytes=max_bytes,
-    )
-    return await _load_workspace_media_input(
-        resolved,
-        tool_name=tool_name,
-        kind_label=kind_label,
-        max_bytes=max_bytes,
-    )
-
-
 async def _resolve_workspace_media_input(
     ctx: RunContext[RuntimeDeps],
     file_reference: FileReference,

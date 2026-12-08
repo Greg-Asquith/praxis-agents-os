@@ -13,7 +13,7 @@ from sqlalchemy import select
 from core.database import set_session_tenant_context
 from models.agent_run import AgentRun
 from models.conversation import ConversationMessage
-from services.agent_runs import start_agent_run
+from services.agent_runs.utils import transition_run_status
 from services.agents.runtime.approval_identity import MAX_PROPOSAL_BYTES
 from services.agents.runtime.interrupted_history import (
     InterruptedHistory,
@@ -75,7 +75,7 @@ async def test_interrupted_history_preserves_first_verdict_and_rejects_stale_own
         )
         run = await db.get(AgentRun, context.run_id)
         run.owner_instance_id = invocation
-        await start_agent_run(db, run)
+        await transition_run_status(db, run, "running")
         await db.commit()
         for owner in [str(uuid4()), invocation, invocation]:
             await persist_failed_run(
@@ -133,7 +133,7 @@ async def test_failure_after_success_does_not_duplicate_invocation_messages(
         )
         run = await db.get(AgentRun, context.run_id)
         run.owner_instance_id = invocation
-        await start_agent_run(db, run)
+        await transition_run_status(db, run, "running")
         await db.commit()
         await persist_successful_run(
             db,

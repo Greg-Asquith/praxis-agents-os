@@ -623,7 +623,7 @@ async def test_reaped_resumed_child_does_not_propagate_another_approval(
 ):
     import importlib
 
-    from services.agent_runs import fail_agent_run
+    from services.agent_runs.utils import transition_run_status
 
     execution = importlib.import_module("services.agents.runtime.execute.execute_run")
     context = await build_scenario_agent(
@@ -650,9 +650,10 @@ async def test_reaped_resumed_child_does_not_propagate_another_approval(
             await db.commit()
             async with committed_db_session_factory() as remote:
                 run = await remote.get(AgentRun, run_id)
-                await fail_agent_run(
+                await transition_run_status(
                     remote,
                     run,
+                    "failed",
                     error_code="run_abandoned",
                     error_message="Child execution expired.",
                 )
@@ -684,8 +685,9 @@ async def test_unavailable_resumed_delegate_preserves_terminal_winner(
     from datetime import UTC, datetime, timedelta
 
     from core.exceptions.general import NotFoundError
-    from services.agent_runs import cancel_agent_run, complete_agent_run, start_agent_run
+    from services.agent_runs import complete_agent_run
     from services.agent_runs.reap_abandoned import reap_abandoned_runs
+    from services.agent_runs.utils import transition_run_status
     from services.agents.runtime.delegation.constants import DELEGATE_NOT_ALLOWED_ERROR_MESSAGE
 
     delegate = importlib.import_module("services.agents.runtime.delegation.delegate_to_agent")
@@ -711,9 +713,9 @@ async def test_unavailable_resumed_delegate_preserves_terminal_winner(
                 select(AgentRun).where(AgentRun.parent_run_id == context.run_id)
             )
             if winner == "cancelled":
-                await cancel_agent_run(remote, run)
+                await transition_run_status(remote, run, "cancelled")
             elif winner in {"reaped", "completed"}:
-                await start_agent_run(remote, run)
+                await transition_run_status(remote, run, "running")
                 if winner == "reaped":
                     run.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
                     await remote.flush()

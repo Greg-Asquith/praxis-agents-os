@@ -117,9 +117,3 @@ def _shared_overflow_bucket(now: float) -> _Bucket:
     if _overflow_bucket is None:
         _overflow_bucket = _new_bucket(now)
     return _overflow_bucket
-
-
-def _reset_for_tests() -> None:
-    global _overflow_bucket
-    _buckets.clear()
-    _overflow_bucket = None

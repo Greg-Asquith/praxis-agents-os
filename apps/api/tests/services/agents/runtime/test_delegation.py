@@ -47,8 +47,8 @@ from services.agents.runtime.entity_references.domain import AgentReference
 from services.agents.runtime.entity_references.registry import get_entity_resolver
 from services.agents.runtime.envelope import RunEnvelope
 from services.agents.runtime.execute_run import execute_run
-from services.agents.runtime.sinks import CollectingSink
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.sinks import CollectingSink
 
 pytestmark = pytest.mark.asyncio
 

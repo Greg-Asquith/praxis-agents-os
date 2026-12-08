@@ -35,7 +35,7 @@ from integrations.meta_ads.tools.update_targeting import (
 )
 from services.agents.models.domain import ModelConfigurationError
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
-from services.agents.utils import validate_tool_configuration
+from services.agents.utils import normalize_tool_configuration
 
 
 @pytest.mark.parametrize(
@@ -61,7 +61,7 @@ def test_spend_policy_is_approval_only(monkeypatch, definition) -> None:
     monkeypatch.setitem(RUNTIME_TOOL_CATALOG, definition.name, definition)
 
     with pytest.raises(AppValidationError):
-        validate_tool_configuration(
+        normalize_tool_configuration(
             tool_names=[definition.name],
             tool_policies={definition.name: "auto"},
         )

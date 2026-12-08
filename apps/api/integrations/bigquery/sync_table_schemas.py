@@ -147,42 +147,6 @@ async def sync_bigquery_table_schema_resource(
     await db.flush()
 
 
-async def sync_bigquery_table_schemas(
-    db: AsyncSession,
-    *,
-    connection_id: UUID,
-    client: BigQuerySchemaClient | None = None,
-) -> None:
-    """Reconcile cached schemas for every currently enabled dataset."""
-    connection = await _get_bigquery_connection(db, connection_id=connection_id)
-    if connection is None:
-        return
-    resources = await _enabled_resources(db, connection_id=connection.id)
-    schema_client = client
-    now = datetime.now(UTC)
-    truncated_datasets: list[str] = []
-    for resource in resources:
-        if schema_client is None:
-            schema_client = await _build_client(db, connection)
-        truncated = await _sync_resource_tables(
-            db,
-            resource=resource,
-            client=schema_client,
-            now=now,
-        )
-        if truncated:
-            truncated_datasets.append(resource.external_id)
-
-    provider_metadata = dict(connection.provider_metadata or {})
-    provider_metadata["table_schema_sync"] = {
-        "last_synced_at": now.isoformat(),
-        "max_tables_per_dataset": bigquery_settings.BIGQUERY_SCHEMA_SYNC_MAX_TABLES,
-        "truncated_datasets": truncated_datasets,
-    }
-    connection.provider_metadata = provider_metadata
-    await db.flush()
-
-
 async def _get_bigquery_connection(
     db: AsyncSession,
     *,
