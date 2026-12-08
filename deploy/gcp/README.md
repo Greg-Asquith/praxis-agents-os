@@ -241,9 +241,10 @@ Either switch also makes bootstrap enable Compute Engine: without it, Claude
 and partner model quotas stay at zero. Enabling it creates the default Compute
 Engine service account, which Praxis doesn't use. Remove any Editor grant it
 receives.
-Model defaults select `us-east5` for Meta Llama 4, `global` for Grok 4.20, and
-`europe-west4` for Mistral Small. The operator selects the model; the application
-selects its supported transport and region. Meta and Grok use Chat Completions;
+Model defaults select `us-east5` for Meta Llama 4, `global` for Muse Ember 1.1
+and Grok 4.20, and `europe-west4` for Mistral Small. The operator selects the
+model; the application selects its supported transport and region. Llama and
+Grok use Chat Completions; Muse Ember uses Meta's publisher Responses API;
 Mistral Small uses the publisher API.
 
 Defaults prefer European endpoints where Google supports them.
@@ -255,7 +256,8 @@ and [Llama 4 Maverick](https://docs.cloud.google.com/gemini-enterprise-agent-pla
 list only `us-east5`.
 [Grok 4.20 region availability](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/grok/grok-4-20)
 lists only `global` for both variants; that setting does not select a European
-region.
+region. [Muse Ember 1.1](https://docs.cloud.google.com/gemini/platform/models/partner-models/meta/muse-ember-1-1)
+is in Preview and also lists only `global`.
 
 Remove `VERTEX_PARTNER_LOCATION` from existing environment files. The removed
 setting causes a migration error. Keep `VERTEX_PARTNER_MODEL_LOCATIONS='{}'`

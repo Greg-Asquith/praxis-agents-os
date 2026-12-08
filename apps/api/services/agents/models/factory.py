@@ -203,11 +203,14 @@ def _build_partner_model(spec: ResolvedModel, model_settings) -> Model:
     if not spec.vertex_location or spec.partner_transport not in (
         "chat-completions",
         "mistral-publisher",
+        "responses",
     ):
         raise ModelConfigurationError(
             "Vertex partner models require resolved transport and location metadata.",
             details={"provider": spec.provider, "model": spec.model},
         )
+    if spec.partner_transport == "responses":
+        return _build_partner_responses_model(spec, project, model_settings)
     model_id = spec.transport_model
     profile = None
     if spec.partner_transport == "mistral-publisher":
@@ -233,6 +236,25 @@ def _build_partner_model(spec: ResolvedModel, model_settings) -> Model:
     )
     provider.client.max_retries = 0
     return OpenAIChatModel(model_id, provider=provider, profile=profile, settings=model_settings)
+
+
+def _build_partner_responses_model(spec: ResolvedModel, project: str, model_settings) -> Model:
+    """Meta Muse on Vertex: the publisher's stateless Responses API, with ADC."""
+    from pydantic_ai.models.openai import OpenAIResponsesModel
+    from pydantic_ai.providers.meta import MetaProvider
+
+    provider = MetaProvider(
+        base_url=partner_base_url(project, spec.vertex_location, publisher=spec.provider),
+        api_key="unused",
+        http_client=get_vertex_openai_client(),
+    )
+    provider.client.max_retries = 0
+    return OpenAIResponsesModel(
+        spec.transport_model,
+        provider=provider,
+        profile=provider_model_profile(spec.provider, spec.transport_model),
+        settings=model_settings,
+    )
 
 
 def _build_azure_model(spec: ResolvedModel, model_settings) -> Model:

@@ -299,6 +299,9 @@ _MISTRAL_PRICES = (
 _META_PRICES = (
     _price("meta", "llama-4-maverick", date(2026, 9, 7), "0.35", "0.35", "0.35", "1.15"),
     _price("meta", "llama-4-scout", date(2026, 9, 7), "0.25", "0.25", "0.25", "0.70"),
+    # Meta's list rates, checked 2026-12-08; Vertex rates unconfirmed. No long-prompt premium.
+    # https://dev.meta.ai/resources/blog/build-with-muse-ember-1-1
+    _price("meta", "muse-ember-1.1", date(2026, 12, 8), "0.07", "0.002", "0.07", "0.35"),
 )
 
 MODEL_PRICES: tuple[ModelPrice, ...] = (

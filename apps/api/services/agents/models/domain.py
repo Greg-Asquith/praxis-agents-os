@@ -39,7 +39,7 @@ DEFAULT_MAX_STEPS = 20
 
 ModelType = Literal["light", "standard", "powerful", "max"]
 ProviderTransport = Literal["direct", "google-cloud"]
-PartnerTransport = Literal["chat-completions", "mistral-publisher"]
+PartnerTransport = Literal["chat-completions", "mistral-publisher", "responses"]
 
 
 class ModelConfigurationError(ProblemDetailsError):

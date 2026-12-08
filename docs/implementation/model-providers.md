@@ -22,6 +22,43 @@ so loading them at import time slows every cold start, and a deployment should
 load only the providers it calls. The clean-process test in
 `tests/contract/test_entrypoint_imports.py` fails if startup loads any of them.
 
+### Muse Ember 1.1
+
+Google Cloud lists Meta's `muse-ember-1.1` as a partner model in Preview from
+8 December 2026. It is proprietary: Meta publishes no weights. It is a Meta
+**Light** option listed after Llama 4 Scout, so Scout stays the Light default.
+The [Google Cloud model card](https://docs.cloud.google.com/gemini/platform/models/partner-models/meta/muse-ember-1-1)
+and [Meta models guide](https://docs.cloud.google.com/gemini/platform/models/partner-models/meta),
+checked on 8 December 2026, give these details. Ember accepts text and images,
+returns text, and supports function calls and structured output. It has a
+1,048,576-token context and generates up to 524,288 tokens. Audio, video, and
+PDF inputs are unsupported.
+
+Vertex serves Muse only through the publisher's stateless Responses API on
+`global`, at `publishers/meta/v1/responses`, with the bare model ID. Chat
+Completions, stored responses, batch prediction, and Provisioned Throughput
+are unsupported. `tool_choice` accepts `auto` only. Reasoning is always on:
+effort accepts `minimal` through `max`, and the provider default is `max`.
+Disabled thinking sends `minimal`.
+
+Praxis uses Pydantic AI's `MetaProvider` and `OpenAIResponsesModel` with the
+shared partner credentials. Pydantic AI 2.71 profiles Muse Spark and Wonder
+only, so `provider_model_profile` supplies Ember's reasoning efforts,
+encrypted reasoning, and `store=false`. The profile also lists no native
+tools: Vertex rejects OpenAI's `tool_search` tool with HTTP 400, so tool
+search runs locally. Praxis keeps the provider's built-in tools and MCP
+support outside its governed tool catalogue.
+
+Usage estimates use Meta's list rates of $0.07 input, $0.002 cached input,
+and $0.35 output per million tokens, with no long-prompt premium. See
+[Meta's announcement](https://dev.meta.ai/resources/blog/build-with-muse-ember-1-1).
+Google's partner pricing page couldn't be read on 8 December 2026, so Vertex
+rates are unconfirmed. Meta lists an introductory free period to 15 December
+2026 that estimates don't apply. On 8 December 2026 a Praxis project reached
+the endpoint with the model enabled. A completed run, streaming, and the
+remaining profile settings remain unverified. To expose the model, enable
+it in Model Garden and add `meta:muse-ember-1.1` to `VERTEX_PARTNER_MODELS`.
+
 ### GPT-6.2 Astra and Sol
 
 OpenAI released both models on 17 November 2026. Astra is a **Max** option and
@@ -509,11 +546,13 @@ Partner models use locked, off-loop ADC loading and refresh.
 immutable transport, project, model ID, and location into the factory.
 Meta Llama 4 defaults to `us-east5` and Grok 4.20 to `global`, using Chat
 Completions. Both Llama models default to 8,192 output tokens because Vertex
-rejects requests that omit an output limit. Meta schemas move dictionary-value
+rejects requests that omit an output limit. Llama schemas move dictionary-value
 constraints into descriptions because Vertex rejects schema-valued
 `additionalProperties`; local Pydantic validation retains those constraints.
-Prefer European partner endpoints where supported. Meta Llama 4 and Grok
-4.20 have no supported European regional endpoint.
+Muse Ember 1.1 uses Meta's publisher Responses API on `global`, with no
+output-limit default and Pydantic AI's Responses model.
+Prefer European partner endpoints where supported. Meta Llama 4, Muse Ember
+1.1, and Grok 4.20 have no supported European regional endpoint.
 Mistral Small defaults to `europe-west4` and uses the publisher
 `rawPredict`/`streamRawPredict` API, with endpoint-bound HTTP clients and
 the existing Pydantic AI chat model. Its profile sends `max_tokens`.

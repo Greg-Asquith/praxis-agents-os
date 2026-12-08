@@ -309,6 +309,21 @@ _CATALOG: tuple[ModelInfo, ...] = (
         vertex_default_location="us-east5",
         vertex_supported_locations=("us-east5",),
     ),
+    # Model Garden Muse Ember 1.1 card (Preview), checked 2026-12-08. Proprietary, Responses only.
+    # https://docs.cloud.google.com/gemini/platform/models/partner-models/meta/muse-ember-1-1
+    ModelInfo(
+        provider=PROVIDER_META,
+        model="muse-ember-1.1",
+        display_name="Muse Ember 1.1",
+        context_window=1_048_576,
+        model_type="light",
+        supports_thinking=True,
+        supports_vision=True,
+        vertex_model="muse-ember-1.1",
+        partner_transport="responses",
+        vertex_default_location="global",
+        vertex_supported_locations=("global",),
+    ),
     # Publisher API, regions, and context: Google's Mistral model guide.
     # https://docs.cloud.google.com/vertex-ai/generative-ai/docs/partner-models/mistral
     ModelInfo(

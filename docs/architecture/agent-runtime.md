@@ -396,9 +396,11 @@ apps/api/
   an immutable transport kind, model ID, project, and supported location.
   Meta Llama 4 uses Chat Completions in `us-east5`; Grok 4.20 uses the same API
   in `global`. Both Llama entries default to `max_tokens=8192`; Vertex rejects
-  requests without an output limit. Meta schemas move typed dictionary-value
+  requests without an output limit. Llama schemas move typed dictionary-value
   constraints into descriptions because Vertex rejects schema-valued
   `additionalProperties`; local Pydantic validation retains those constraints.
+  Muse Ember 1.1 uses Meta's publisher Responses API in `global`, through
+  Pydantic AI's Responses model, and has no European endpoint.
   Mistral Small uses publisher `rawPredict` and `streamRawPredict`
   in `europe-west4`, with `us-central1` available as an override. Defaults
   prefer European endpoints where supported; Llama 4 and Grok 4.20 have no

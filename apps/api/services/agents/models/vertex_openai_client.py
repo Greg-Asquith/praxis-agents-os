@@ -40,14 +40,15 @@ class VertexBearerAuth(httpx.Auth):
         yield request
 
 
-def partner_base_url(project: str, location: str) -> str:
-    """Returns the serverless Chat Completions base URL for a Vertex location."""
+def partner_base_url(project: str, location: str, *, publisher: str | None = None) -> str:
+    """Returns the Chat Completions base URL, or a publisher's Responses base URL."""
     host = (
         "aiplatform.googleapis.com"
         if location == "global"
         else f"{location}-aiplatform.googleapis.com"
     )
-    return f"https://{host}/v1/projects/{project}/locations/{location}/endpoints/openapi"
+    path = f"publishers/{publisher}/v1" if publisher else "endpoints/openapi"
+    return f"https://{host}/v1/projects/{project}/locations/{location}/{path}"
 
 
 @lru_cache(maxsize=1)

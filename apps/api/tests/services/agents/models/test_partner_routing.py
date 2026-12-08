@@ -9,7 +9,9 @@ from types import SimpleNamespace
 
 import httpx2 as httpx
 import pytest
-from pydantic_ai import Agent
+from pydantic import BaseModel
+from pydantic_ai import Agent, Tool
+from pydantic_ai.capabilities import ToolSearch
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.models import override_allow_model_requests
 
@@ -35,7 +37,8 @@ async def configured(monkeypatch):
     monkeypatch.setattr(
         settings,
         "VERTEX_PARTNER_MODELS",
-        [f"{provider}:{model}" for provider, model in MODELS] + ["meta:llama-4-maverick"],
+        [f"{provider}:{model}" for provider, model in MODELS]
+        + ["meta:llama-4-maverick", "meta:muse-ember-1.1"],
     )
     monkeypatch.setattr(settings, "GOOGLE_VERTEX_PROJECT", "test-project")
     monkeypatch.setattr(settings, "VERTEX_PARTNER_MODEL_LOCATIONS", {})
@@ -276,3 +279,64 @@ async def test_meta_requests_include_output_limit(configured, monkeypatch, alias
     with override_allow_model_requests(True):
         async with Agent(build_model(spec), name="meta_limit_test").run_stream("Hello") as result:
             assert await result.get_output() == "Hello"
+
+
+async def test_muse_uses_stateless_publisher_responses_without_forcing_tools(
+    configured, monkeypatch
+):
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp_muse",
+                "object": "response",
+                "created_at": 1,
+                "model": "muse-ember-1.1",
+                "status": "completed",
+                "output": [
+                    {
+                        "id": "msg_1",
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [
+                            {"type": "output_text", "text": '{"answer":"Hello"}', "annotations": []}
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 12, "output_tokens": 4, "total_tokens": 16},
+            },
+        )
+
+    class Answer(BaseModel):
+        answer: str
+
+    install_response(monkeypatch, respond)
+    spec = resolve_catalog_model("meta", "muse-ember-1.1", settings_overrides={"thinking": False})
+    agent = Agent(
+        build_model(spec),
+        output_type=Answer,
+        tools=[Tool(lambda: 37, name="probe_number", defer_loading=True)],
+        capabilities=[ToolSearch()],
+        name="muse_test",
+    )
+    with override_allow_model_requests(True):
+        result = await agent.run("Hello")
+
+    assert result.output.answer == "Hello"
+    [request] = requests
+    body = json.loads(request.content)
+    assert str(request.url) == (
+        "https://aiplatform.googleapis.com/v1/projects/test-project/locations/global"
+        "/publishers/meta/v1/responses"
+    )
+    assert request.headers["Authorization"] == "Bearer adc-token"
+    assert body["model"] == "muse-ember-1.1"
+    assert body["store"] is False
+    assert body["reasoning"]["effort"] == "minimal"
+    assert body.get("tool_choice", "auto") == "auto"
+    assert {tool["type"] for tool in body["tools"]} == {"function"}
+    assert "probe_number" not in {tool["name"] for tool in body["tools"]}

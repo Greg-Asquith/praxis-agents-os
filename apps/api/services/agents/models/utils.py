@@ -23,6 +23,7 @@ from services.agents.models.domain import (
     PROVIDER_ANTHROPIC,
     PROVIDER_AZURE,
     PROVIDER_GOOGLE,
+    PROVIDER_META,
     PROVIDER_MISTRAL,
     PROVIDER_OPENAI,
     VERTEX_PARTNER_PROVIDERS,
@@ -71,6 +72,22 @@ def provider_model_profile(provider: str, model: str) -> ModelProfile | None:
             "supports_json_object_output": False,
             "thinking_always_enabled": True,
             "google_thinking_levels": frozenset({"MINIMAL", "MEDIUM", "HIGH"}),
+        }
+    if provider == PROVIDER_META and model.startswith("muse-ember-"):
+        # Pydantic AI 2.71's Muse profile covers Spark and Wonder only.
+        return {
+            "supports_thinking": True,
+            "thinking_always_enabled": True,
+            "thinking_enabled_by_default": True,
+            "openai_reasoning_efforts": frozenset(
+                {"minimal", "low", "medium", "high", "xhigh", "max"}
+            ),
+            "openai_supports_encrypted_reasoning_content": True,
+            "supports_json_schema_output": True,
+            # Vertex serves Muse statelessly and rejects stored responses.
+            "openai_responses_requires_store_false": True,
+            # Vertex rejects OpenAI's built-in tools, so tool search runs locally.
+            "supported_native_tools": frozenset(),
         }
     return None
 
@@ -243,7 +260,11 @@ def partner_location(info: ModelInfo) -> str:
     )
     if (
         info.partner_transport
-        != ("mistral-publisher" if info.provider == PROVIDER_MISTRAL else "chat-completions")
+        not in (
+            ("mistral-publisher",)
+            if info.provider == PROVIDER_MISTRAL
+            else ("chat-completions", "responses")
+        )
         or not info.vertex_default_location
         or info.vertex_default_location not in info.vertex_supported_locations
         or not location

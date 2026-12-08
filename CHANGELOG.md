@@ -724,6 +724,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 - Approval editors for nested tool arguments: a `structured` field is edited
   only by its provider's own approval card, and the server checks the whole
   edit against the tool's input model.
+- Muse Ember 1.1, Meta's lowest-cost model, as a **Light** option through
+  Google Cloud. It is in Preview there and served from `global` only. To
+  offer it, enable it in Model Garden and add `meta:muse-ember-1.1` to
+  `VERTEX_PARTNER_MODELS`. A run against a real Google Cloud project is
+  pending.
 
 ### Changed
 
