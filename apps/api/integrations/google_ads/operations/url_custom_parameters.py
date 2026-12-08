@@ -3,7 +3,7 @@
 """Canonical Google Ads URL custom-parameter validation."""
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 
 _CUSTOM_PARAMETER_NAME = re.compile(r"[A-Za-z0-9]+")
 MAX_URL_CUSTOM_PARAMETERS = 8
@@ -34,12 +34,3 @@ def validate_url_custom_parameter_items(
         seen.add(folded_key)
         normalized.append((key, value))
     return tuple(normalized)
-
-
-def validate_url_custom_parameters(
-    parameters: Mapping[str, str] | None,
-) -> dict[str, str] | None:
-    """Validate a parameter mapping without changing its spelling or values."""
-    if parameters is None:
-        return None
-    return dict(validate_url_custom_parameter_items(tuple(parameters.items())))

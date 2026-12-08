@@ -46,7 +46,6 @@ DIRECT_TABLES = (
     "mail_merge_recipients",
     "mail_merge_test_sends",
     "embedding_token_usage",
-    "scratch_entries",
     "workspace_tool_settings",
     "workspace_email_suppressions",
     "integration_context_groups",
@@ -176,8 +175,6 @@ def _seed_values(
         values["created_by_system"] = True
     if table.name == "file_folders":
         values["created_by_user_id"] = uuid4()
-    if table.name == "scratch_entries":
-        values["conversation_id"] = uuid4()
     if table.name == "active_context_selections":
         values["integration_resource_id"] = uuid4()
     if table.name == "kb_chunks":

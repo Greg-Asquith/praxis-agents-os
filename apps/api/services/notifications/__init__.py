@@ -2,7 +2,6 @@
 
 """Notification service operations."""
 
-from services.notifications.claim_unassigned_for_email import claim_unassigned_for_email
 from services.notifications.count_unread import count_unread
 from services.notifications.create_notification import create_notification
 from services.notifications.list_notifications import list_notifications
@@ -13,7 +12,6 @@ from services.notifications.perform_action_for_workspace import perform_action_f
 from services.notifications.set_archived_for_workspace import set_archived_for_workspace
 
 __all__ = [
-    "claim_unassigned_for_email",
     "count_unread",
     "create_notification",
     "list_notifications",

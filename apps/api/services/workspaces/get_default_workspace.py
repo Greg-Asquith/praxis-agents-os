@@ -84,15 +84,3 @@ async def require_default_workspace_membership_for_user(
         return membership
 
     raise AppValidationError("No active workspace. Please select or create a workspace.")
-
-
-async def get_default_workspace_for_user(db: AsyncSession, user: User) -> Workspace | None:
-    """Get the user's default active workspace.
-
-    Returns the user's configured default workspace when the user still has an
-    active membership for it, otherwise the personal workspace, otherwise the
-    oldest active membership's workspace. Returns None only if the user has no
-    active workspace memberships.
-    """
-    membership = await get_default_workspace_membership_for_user(db, user)
-    return membership.workspace if membership else None

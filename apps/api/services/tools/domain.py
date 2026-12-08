@@ -15,6 +15,3 @@ class WorkspaceToolDefaults:
 
     disabled: frozenset[str] = frozenset()
     policies: Mapping[str, ToolPolicy] = field(default_factory=lambda: MappingProxyType({}))
-
-
-EMPTY_WORKSPACE_TOOL_DEFAULTS = WorkspaceToolDefaults()

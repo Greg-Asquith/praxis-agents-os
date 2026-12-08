@@ -24,15 +24,6 @@ CONVERSATION_SOURCE_SCHEDULED = "scheduled"
 CONVERSATION_SOURCE_DELEGATED = "delegated"
 CONVERSATION_SOURCE_EVENT = "event"
 
-ALL_CONVERSATION_SOURCES = frozenset(
-    {
-        CONVERSATION_SOURCE_DIRECT,
-        CONVERSATION_SOURCE_SCHEDULED,
-        CONVERSATION_SOURCE_DELEGATED,
-        CONVERSATION_SOURCE_EVENT,
-    }
-)
-
 
 class Conversation(BaseModel):
     """Represents a persisted chat conversation for a user."""

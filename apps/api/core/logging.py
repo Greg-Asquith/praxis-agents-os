@@ -5,7 +5,6 @@
 import json
 import logging
 import sys
-import uuid
 from contextvars import ContextVar
 from datetime import UTC, datetime
 
@@ -64,13 +63,6 @@ def get_trace_id() -> str | None:
 def set_trace_id(trace_id: str | None) -> None:
     """Set the trace ID in context."""
     _trace_id_var.set(trace_id)
-
-
-def generate_trace_id() -> str:
-    """Generate a new trace ID and set it in context."""
-    trace_id = str(uuid.uuid4())
-    set_trace_id(trace_id)
-    return trace_id
 
 
 def clear_trace_id() -> None:

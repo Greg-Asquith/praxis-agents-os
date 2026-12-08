@@ -53,7 +53,7 @@ from services.agents.runtime.execution_control import InterruptionReason
 from services.agents.runtime.run_manager import run_task_registry
 from services.agents.runtime.sinks import NullSink
 from services.runtime_catalogs import assemble_runtime_catalogs
-from workers.concurrency import run_worker_batch, worker_run_slot
+from workers.concurrency import run_worker_batch
 
 setup_logging()
 setup_agent_tracing()
@@ -98,21 +98,6 @@ async def run_once(
         run_one=claim_and_execute_one,
         shutdown_event=shutdown_event,
     )
-
-
-async def execute_claimed_schedule_run(
-    *,
-    schedule_run_id: UUID,
-    owner_instance_id: str,
-    model: Model | None = None,
-) -> None:
-    """Prepare, execute, and finalize one claimed schedule run."""
-    async with worker_run_slot():
-        await _execute_claimed_schedule_run(
-            schedule_run_id=schedule_run_id,
-            owner_instance_id=owner_instance_id,
-            model=model,
-        )
 
 
 async def _execute_claimed_schedule_run(

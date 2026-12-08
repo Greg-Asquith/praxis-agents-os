@@ -39,33 +39,6 @@ def _filtered_select(
     return base
 
 
-async def list_security_events(
-    db: AsyncSession,
-    *,
-    event_type: SecurityEventType | None = None,
-    ip_address: str | None = None,
-    user_email: str | None = None,
-    endpoint: str | None = None,
-    occurred_after: datetime | None = None,
-    occurred_before: datetime | None = None,
-    limit: int = 50,
-    offset: int = 0,
-) -> list[SecurityEvent]:
-    """Return security events newest-first, narrowed by the given filters."""
-    events, _total = await list_security_events_page(
-        db,
-        event_type=event_type,
-        ip_address=ip_address,
-        user_email=user_email,
-        endpoint=endpoint,
-        occurred_after=occurred_after,
-        occurred_before=occurred_before,
-        limit=limit,
-        offset=offset,
-    )
-    return events
-
-
 async def list_security_events_page(
     db: AsyncSession,
     *,

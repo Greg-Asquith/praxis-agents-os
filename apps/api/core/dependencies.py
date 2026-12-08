@@ -11,7 +11,7 @@ Provides:
 """
 
 import logging
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 import jwt
@@ -229,20 +229,6 @@ async def get_current_workspace(
 CurrentWorkspaceDep = Annotated[
     tuple[Workspace, WorkspaceMembership], Depends(get_current_workspace)
 ]
-
-
-async def get_current_user_context(
-    user: CurrentUserDep,
-    workspace_membership: CurrentWorkspaceDep,
-) -> dict[str, Any]:
-    """Get user context with workspace information and config flags."""
-    workspace, membership = workspace_membership
-
-    return {
-        "user": user,
-        "workspace": workspace,
-        "membership": membership,
-    }
 
 
 async def require_super_admin(user: CurrentUserDep) -> User:

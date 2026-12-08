@@ -11,7 +11,6 @@ from sqlalchemy.orm import aliased
 
 from models.audit_event import AuditEvent
 from services.audit_events.enums import AuditAction, AuditResourceType, AuditStatus
-from utils.pagination import paginate
 
 
 def _audit_rollup_group_key(event_type=AuditEvent):
@@ -100,74 +99,6 @@ def _filtered_select(
     if occurred_before is not None:
         base = base.where(event_type.occurred_at < occurred_before)
     return base
-
-
-async def list_audit_events(
-    db: AsyncSession,
-    *,
-    workspace_id: UUID | str | None = None,
-    resource_type: AuditResourceType | None = None,
-    resource_id: str | None = None,
-    actor_user_id: UUID | str | None = None,
-    action: AuditAction | None = None,
-    status: AuditStatus | None = None,
-    tool_name: str | None = None,
-    tool_provider: str | None = None,
-    occurred_after: datetime | None = None,
-    occurred_before: datetime | None = None,
-    limit: int = 50,
-    offset: int = 0,
-) -> list[AuditEvent]:
-    """Return audit events newest-first, narrowed by the given filters."""
-    events, _total = await list_audit_events_page(
-        db,
-        workspace_id=workspace_id,
-        resource_type=resource_type,
-        resource_id=resource_id,
-        actor_user_id=actor_user_id,
-        action=action,
-        status=status,
-        tool_name=tool_name,
-        tool_provider=tool_provider,
-        occurred_after=occurred_after,
-        occurred_before=occurred_before,
-        limit=limit,
-        offset=offset,
-    )
-    return events
-
-
-async def list_audit_events_page(
-    db: AsyncSession,
-    *,
-    workspace_id: UUID | str | None = None,
-    resource_type: AuditResourceType | None = None,
-    resource_id: str | None = None,
-    actor_user_id: UUID | str | None = None,
-    action: AuditAction | None = None,
-    status: AuditStatus | None = None,
-    tool_name: str | None = None,
-    tool_provider: str | None = None,
-    occurred_after: datetime | None = None,
-    occurred_before: datetime | None = None,
-    limit: int = 50,
-    offset: int = 0,
-) -> tuple[list[AuditEvent], int]:
-    """Return audit events and the total count for the same filters."""
-    stmt = _filtered_select(
-        select(AuditEvent),
-        workspace_id=workspace_id,
-        resource_type=resource_type,
-        resource_id=resource_id,
-        actor_user_id=actor_user_id,
-        action=action,
-        status=status,
-        tool_name=tool_name,
-        tool_provider=tool_provider,
-        occurred_after=occurred_after,
-        occurred_before=occurred_before,
-    )
-    return await paginate(db, stmt, AuditEvent.occurred_at.desc(), limit=limit, offset=offset)
 
 
 def _rolled_up_audit_events_statement(

@@ -127,12 +127,12 @@ default. _(enforced)_ The following rules define the defaults:
 
 - `effect="read"` tools default `auto`. [default — confirm at review]
 - `effect="write"` tools targeting **Praxis-internal state** (todos,
-  scratch, Praxis Files, memories, KB documents — Praxis owns the
+  Praxis Files, memories, KB documents — Praxis owns the
   KB) are internal in the run envelope. Their tool-level approval policy
   can still be stricter: durable Praxis file writes require approval even
   though they do not cross the Praxis boundary, and agent-initiated KB
   document writes default `approval` through the KB write-policy choke
-  point. _(enforced for todos, scratch, Praxis Files, and auto-mounted
+  point. _(enforced for todos, Praxis Files, and auto-mounted
   memory. There is deliberately no agent KB write tool; the recorded
   default applies when one ships.)_
 - Memory saves, updates, and forgets run without approval (owner,
@@ -321,7 +321,6 @@ registered by the owning domain). Values not marked _(enforced)_ are
 | Resource                             | Soft delete                                      | Hard delete after                                                                | Storage cascade                                   | Audit survives                                      | Export                                                                                |
 | ------------------------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Files/FileRevisions                  | ✓ _(enforced)_                                   | 30 d _(enforced)_                                                                | tombstone blob; sweeper deletes both _(enforced)_ | ✓ _(enforced)_                                      | single-file signed downloads _(enforced)_; batch export [default — confirm at review] |
-| Scratch                              | TTL expiry _(enforced)_                          | 7 d rolling TTL; content purged on expiry _(enforced)_                           | n/a (DB text)                                     | rows summarized _(enforced)_                        | —                                                                                     |
 | Jobs + payloads                      | terminal rows kept _(enforced)_                  | 30 d _(enforced)_                                                                | n/a                                               | counters only _(enforced)_                          | —                                                                                     |
 | KB documents/chunks/embeddings       | ✓ _(enforced)_                                   | 30 d after soft-delete; chunks/vectors cascade on hard-delete _(enforced)_       | n/a (canonical markdown in Postgres)              | ✓ (audit rows have no subject FK) _(enforced)_      | ✓ (canonical markdown) _(enforced)_                                                   |
 | Memories                             | supersession and archive by default _(enforced)_ | archive at `expires_at`; hard-delete only by an explicit user purge _(enforced)_ | n/a                                               | ✓                                                   | ✓                                                                                     |

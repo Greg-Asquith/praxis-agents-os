@@ -6,9 +6,6 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 from uuid import UUID
 
-SELECTION_TYPE_RESOURCE = "resource"
-SELECTION_TYPE_CONTEXT_GROUP = "context_group"
-
 UnavailableReason = Literal[
     "connection_needs_credential",
     "connection_needs_reauth",

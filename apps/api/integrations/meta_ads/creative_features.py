@@ -248,9 +248,6 @@ AUTOMATIC_CHANGES: tuple[MetaAdsAutomaticChange, ...] = (
     _feature("text_overlay_translation", "Overlay translation", "", "text", _ALL, offered=False),
 )
 
-AUTOMATIC_CHANGES_BY_KEY: Mapping[str, MetaAdsAutomaticChange] = {
-    change.key: change for change in AUTOMATIC_CHANGES
-}
 OFFERED_CHANGE_KEYS: tuple[str, ...] = tuple(
     change.key for change in AUTOMATIC_CHANGES if change.offered
 )

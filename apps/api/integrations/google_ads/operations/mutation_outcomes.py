@@ -253,12 +253,6 @@ class GoogleAdsMutationLedger(Mapping[str, Any]):
             if effect.outcome == "applied" and effect.external_ref is not None
         )
 
-    def parent_for_slot(self, slot: int) -> GoogleAdsMutationParent:
-        for parent in self.parents:
-            if any(effect.slot == slot for effect in parent.effects):
-                return parent
-        raise KeyError(slot)
-
     def require_verified(self) -> None:
         """Fail after dispatch when any concrete provider slot remains ambiguous."""
         if any(effect.outcome == "unverified" for effect in self.effects):

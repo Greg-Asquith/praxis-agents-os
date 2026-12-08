@@ -23,19 +23,3 @@ def slugify(value: str, max_length: int = 100) -> str:
     if max_length > 0:
         slug = slug[:max_length].rstrip("-")
     return slug
-
-
-def slugify_alnum(value: str, default: str = "org", max_length: int = 50) -> str:
-    """Generate a slug containing only lowercase [a-z0-9].
-
-    - Trims whitespace, lowercases
-    - Removes any non-alphanumeric characters
-    - Falls back to `default` if empty after cleaning
-    - Enforces `max_length` limit
-    """
-    cleaned = re.sub(r"[^a-z0-9]+", "", (value or "").strip().lower())
-    if not cleaned:
-        cleaned = default
-    if max_length > 0:
-        cleaned = cleaned[:max_length]
-    return cleaned

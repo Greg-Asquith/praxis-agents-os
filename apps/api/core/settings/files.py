@@ -17,6 +17,22 @@ class FilesSettingsMixin:
         description="Cache-Control for public assets",
     )
 
+    READ_FILE_MAX_CONTENT_BYTES: int = Field(
+        default=49152,
+        gt=0,
+        description="Default maximum UTF-8 byte slice returned by read_file content mode.",
+    )
+    AVAILABLE_FILES_PROMPT_BUDGET: int = Field(
+        default=4000,
+        gt=0,
+        description="Soft character budget for the available-files runtime prompt block.",
+    )
+    AVAILABLE_FILES_MAX_LISTED: int = Field(
+        default=50,
+        gt=0,
+        description="Maximum conversation-attached files listed in the runtime prompt block.",
+    )
+
     @field_validator("PUBLIC_ASSETS_BASE_URL", mode="before")
     @classmethod
     def normalize_public_assets_base_url(cls, v):

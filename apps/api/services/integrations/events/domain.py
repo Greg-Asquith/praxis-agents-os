@@ -5,7 +5,6 @@
 PROCESS_EVENT_KIND = "integrations.process_event"
 REFRESH_WEBHOOKS_KIND = "integrations.refresh_webhooks"
 
-EVENT_STATUS_RECEIVED = "received"
 EVENT_STATUS_PROCESSED = "processed"
 EVENT_STATUS_DISCARDED = "discarded"
 TERMINAL_EVENT_STATUSES = frozenset({EVENT_STATUS_PROCESSED, EVENT_STATUS_DISCARDED})

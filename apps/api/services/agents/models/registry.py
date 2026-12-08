@@ -405,11 +405,6 @@ def get_model(provider: str, model: str) -> ModelInfo:
     return info
 
 
-def is_known(provider: str, model: str) -> bool:
-    """True if the provider/model pair exists in the catalog."""
-    return (provider, model) in _INDEX
-
-
 def qualified_id(provider: str, model: str) -> str:
     """Provider-qualified id for a known model, validating membership first."""
     return get_model(provider, model).qualified_id

@@ -46,10 +46,6 @@ class OAuthProviderRegistry:
             return None
         return self._providers[name]()
 
-    def get_available_providers(self) -> list[str]:
-        """Get list of available provider names"""
-        return list(self._providers.keys())
-
     def get_provider_info(self) -> list[ProviderInfo]:
         """Get list of provider information for frontend display"""
         return list(self._provider_info.values())

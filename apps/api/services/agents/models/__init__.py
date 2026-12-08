@@ -7,7 +7,6 @@ from services.agents.models.list_model_catalog import list_model_catalog
 from services.agents.models.registry import (
     find_model,
     get_model,
-    is_known,
     list_models,
     qualified_id,
 )
@@ -28,7 +27,6 @@ __all__ = [
     "close_vertex_clients",
     "find_model",
     "get_model",
-    "is_known",
     "list_model_catalog",
     "list_models",
     "provider_api_key",

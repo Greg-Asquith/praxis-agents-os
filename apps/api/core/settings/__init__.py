@@ -40,7 +40,6 @@ from core.settings.observability import ObservabilitySettingsMixin
 from core.settings.providers import ProviderSettingsMixin
 from core.settings.rate_limit import RateLimitSettingsMixin
 from core.settings.retention import EventRetentionSettingsMixin
-from core.settings.scratch import ScratchSettingsMixin
 from core.settings.security import SecuritySettingsMixin
 from core.settings.urls import UrlSettingsMixin
 from core.settings.web import WebFetchSettingsMixin
@@ -84,7 +83,6 @@ class Settings(
     RateLimitSettingsMixin,
     EventRetentionSettingsMixin,
     SecuritySettingsMixin,
-    ScratchSettingsMixin,
     UrlSettingsMixin,
     WebFetchSettingsMixin,
 ):

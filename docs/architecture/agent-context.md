@@ -129,7 +129,7 @@ handing an agent a specific document to work on.
   formats get background markdown extraction (job `files.extract`).
 - **Runtime.** Three paths in:
   1. The `available_files` prompt block lists files referenced by the current
-     conversation (capped and budgeted; see `core/settings/scratch.py`).
+     conversation (capped and budgeted; see `core/settings/files.py`).
   2. Auto-mounted tools on every agent: `list_files`, `read_file` (returns
      images as native multimodal parts), and `write_file` (durable files;
      auto by default, approval configurable). File listing can be scoped by

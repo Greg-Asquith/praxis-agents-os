@@ -56,8 +56,6 @@ ALL_RUN_OUTCOMES = frozenset(
     }
 )
 
-ALL_RUN_STATUSES = frozenset(RunStatus)
-
 TERMINAL_RUN_STATUSES = frozenset({RUN_STATUS_COMPLETED, RUN_STATUS_FAILED, RUN_STATUS_CANCELLED})
 
 # Allowed forward transitions. A terminal status has no outgoing edges.

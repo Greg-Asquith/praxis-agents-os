@@ -18,13 +18,6 @@ from .utils import stream_rows
 # ever read; a request can also be `TARGETS`, changing targets on the current strategy.
 type Bidding = dict[str, Any]
 
-STANDARD_STRATEGIES = (
-    "MANUAL_CPC",
-    "MAXIMIZE_CLICKS",
-    "MAXIMIZE_CONVERSIONS",
-    "MAXIMIZE_CONVERSION_VALUE",
-    "TARGET_IMPRESSION_SHARE",
-)
 STRATEGY_NAMES = {
     "MANUAL_CPC": "Manual CPC",
     "MAXIMIZE_CLICKS": "Maximise Clicks",

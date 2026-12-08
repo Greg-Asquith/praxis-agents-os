@@ -39,7 +39,6 @@ Delegation rules:
 - If a delegated run needs approval, tell the user what is pending instead of retrying the same delegation.
 """
 
-PLANNING_TOOL_NAME = "write_todos"
 PLANNING_INSTRUCTIONS = """\
 ## Planning
 

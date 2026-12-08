@@ -48,11 +48,6 @@ def token_url(tenant: str) -> str:
     return f"{ENTRA_HOST}/{validate_entra_tenant(tenant)}/oauth2/v2.0/token"
 
 
-def resolve_entra_tenant(package_override: str) -> str:
-    """Resolve and validate a package tenant override or the shared setting."""
-    return validate_entra_tenant(package_override or settings.MICROSOFT_GRAPH_TENANT)
-
-
 def entra_oauth_protocol(
     *,
     client_id: str,

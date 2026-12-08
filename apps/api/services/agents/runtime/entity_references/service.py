@@ -15,7 +15,7 @@ from models.agent_run import AgentRun
 from models.conversation import Conversation
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
-from services.agents.runtime.entity_references.domain import EntityChoice, ScopedEntityReference
+from services.agents.runtime.entity_references.domain import ScopedEntityReference
 from services.agents.runtime.entity_references.registry import (
     EntityResolverDefinition,
     get_entity_resolver,
@@ -240,35 +240,6 @@ async def _audit_external_resolver_failure(
         },
         request=None,
     )
-
-
-async def resolve_authorized_reference(
-    authorized: AuthorizedEntityField,
-    *,
-    value: Any,
-    dependent_args: dict[str, Any],
-) -> EntityChoice:
-    """Resolve one exact reference or fail closed with a field-specific error."""
-    try:
-        authorized.resolver.reference_adapter().validate_python(value)
-    except ValueError as exc:
-        raise AppValidationError(
-            "Entity fields must use a selector-issued structured reference",
-            field=authorized.field_key,
-            details={"entity_kind": authorized.entity_kind},
-        ) from exc
-    choices = await _resolve_with_failure_audit(
-        authorized,
-        values=[value],
-        dependent_args={key: dependent_args.get(key) for key in authorized.depends_on},
-    )
-    if len(choices) != 1:
-        raise AppValidationError(
-            "The selected target is unavailable or no longer accessible",
-            field=authorized.field_key,
-            details={"entity_kind": authorized.entity_kind},
-        )
-    return choices[0]
 
 
 async def resolve_authorized_references(

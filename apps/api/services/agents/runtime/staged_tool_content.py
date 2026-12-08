@@ -154,32 +154,6 @@ def tool_replay_args_for_editing(
     return mapped_args
 
 
-def staged_write_content_refs(requests: DeferredToolRequests) -> list[str]:
-    """Return the unique staged write refs owned by deferred tool requests."""
-    refs: list[str] = []
-    seen: set[str] = set()
-    for approval in requests.approvals:
-        from services.agents.runtime.code_mode.approval import code_mode_nested_call
-
-        nested_call = code_mode_nested_call(requests.metadata.get(approval.tool_call_id))
-        if nested_call is not None:
-            args = _mapping_args(nested_call.args)
-            content_ref = args.get(WRITE_FILE_CONTENT_REF_ARG) if args is not None else None
-            if isinstance(content_ref, str) and content_ref not in seen:
-                refs.append(content_ref)
-                seen.add(content_ref)
-            continue
-        if approval.tool_name != WRITE_FILE_TOOL_NAME:
-            continue
-        args = _mapping_args(approval.args)
-        content_ref = args.get(WRITE_FILE_CONTENT_REF_ARG) if args is not None else None
-        if not isinstance(content_ref, str) or content_ref in seen:
-            continue
-        refs.append(content_ref)
-        seen.add(content_ref)
-    return refs
-
-
 def staged_write_content_refs_from_metadata(
     metadata_json: Mapping[str, Any] | None,
     *,

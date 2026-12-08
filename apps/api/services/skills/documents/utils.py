@@ -40,7 +40,6 @@ __all__ = [
     "entry_from_manifest",
     "manifest_now",
     "markdown_ref_for_original",
-    "original_ref",
     "original_ref_for_upload",
     "parse_manifest_entry",
     "parse_skill_doc_key",
@@ -72,23 +71,6 @@ def allowed_document_content_types() -> set[str]:
 def skill_doc_prefix(workspace_id: UUID, skill_id: UUID, document_name: str) -> str:
     """Return the storage prefix for one skill document."""
     return validate_object_key(f"workspaces/{workspace_id}/skills/{skill_id}/docs/{document_name}")
-
-
-def original_ref(
-    workspace_id: UUID,
-    skill_id: UUID,
-    document_name: str,
-    *,
-    filename: str,
-) -> StorageObjectRef:
-    """Build the private storage ref for an uploaded original document."""
-    prefix = skill_doc_prefix(workspace_id, skill_id, document_name)
-    upload_id = uuid4().hex
-    filename_segment = safe_filename(filename)
-    return make_storage_object_ref(
-        StorageBucket.PRIVATE,
-        f"{prefix}/uploads/{upload_id}/original/{filename_segment}",
-    )
 
 
 def upload_ref(

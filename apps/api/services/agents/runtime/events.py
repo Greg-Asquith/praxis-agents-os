@@ -35,10 +35,8 @@ from services.agents.runtime.stream_protocol import (
     MessageEndEvent,
     MessageStartEvent,
     RunStatusEvent,
-    ToolApprovalRequiredEvent,
     ToolCallEvent,
     ToolResultEvent,
-    WorkflowStateEvent,
 )
 
 EVENT_RUN_STATUS = RunStatusEvent.event_name
@@ -47,8 +45,6 @@ EVENT_MESSAGE_DELTA = MessageDeltaEvent.event_name
 EVENT_MESSAGE_END = MessageEndEvent.event_name
 EVENT_TOOL_CALL = ToolCallEvent.event_name
 EVENT_TOOL_RESULT = ToolResultEvent.event_name
-EVENT_TOOL_APPROVAL_REQUIRED = ToolApprovalRequiredEvent.event_name
-EVENT_WORKFLOW_STATE = WorkflowStateEvent.event_name
 EVENT_CONVERSATION_CREATED = ConversationCreatedEvent.event_name
 EVENT_CONVERSATION_UPDATED = ConversationUpdatedEvent.event_name
 EVENT_ERROR = ErrorEvent.event_name

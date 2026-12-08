@@ -18,7 +18,6 @@ from services.security.get_event import get_security_event_for_super_admin
 from services.security.list_events import list_security_events_for_super_admin
 from services.security.queries import (
     get_security_event,
-    list_security_events,
     list_security_events_page,
 )
 
@@ -27,7 +26,6 @@ __all__ = [
     "ensure_application_encryption_keys_loaded",
     "get_security_event",
     "get_security_event_for_super_admin",
-    "list_security_events",
     "list_security_events_for_super_admin",
     "list_security_events_page",
     "safe_record_security_event",

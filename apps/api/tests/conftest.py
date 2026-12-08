@@ -89,7 +89,6 @@ _RLS_WORKSPACE_TABLES = frozenset(
         "kb_chunks",
         "kb_documents",
         "notifications",
-        "scratch_entries",
         "skills",
         "workspace_tool_settings",
     }
