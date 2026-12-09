@@ -16,7 +16,8 @@ from services.audit_events.workspace_events import record_workspace_audit_event
 from services.storage.enqueue_workspace_bucket_provisioning import (
     enqueue_workspace_bucket_provisioning,
 )
-from services.workspaces.schemas import WorkspaceCreateRequest, WorkspaceRead
+from services.workspaces.schemas import WorkspaceCreateRead, WorkspaceCreateRequest, WorkspaceRead
+from services.workspaces.utils import MANAGER_ROLES, require_workspace_role
 from utils.slugify import slugify
 
 
@@ -26,7 +27,12 @@ async def create_workspace(
     request: Request,
     actor: User,
     payload: WorkspaceCreateRequest,
-) -> WorkspaceRead:
+) -> WorkspaceCreateRead:
+    source_workspace_id = payload.copy_connections_from_workspace_id
+    if source_workspace_id is not None:
+        await require_workspace_role(
+            db, actor=actor, workspace_id=source_workspace_id, allowed_roles=MANAGER_ROLES
+        )
     base_slug = slugify(payload.slug or payload.name, max_length=100) or "workspace"
     workspace: Workspace | None = None
     slug_was_supplied = payload.slug is not None
@@ -88,6 +94,9 @@ async def create_workspace(
             "slug": workspace.slug,
             "is_personal": False,
             "owner_membership_id": str(membership.id),
+            "connections_copied_from_workspace_id": (
+                str(source_workspace_id) if source_workspace_id else None
+            ),
         },
     )
     await enqueue_workspace_bucket_provisioning(
@@ -95,8 +104,18 @@ async def create_workspace(
         workspace_id=workspace.id,
         initiated_by_user_id=actor.id,
     )
+    copied: list[str] = []
+    not_copied: list[str] = []
+    if source_workspace_id is not None:
+        # The integrations package imports workspace services at module load.
+        from services.integrations.connections import reuse_workspace_keys
+
+        reused = await reuse_workspace_keys(
+            db, actor=actor, workspace=workspace, source_workspace_id=source_workspace_id
+        )
+        copied, not_copied = reused.copied, reused.not_copied
     await db.refresh(workspace)
-    return WorkspaceRead.from_workspace(
-        workspace,
-        current_user_role=WorkspaceRole.OWNER,
+    read = WorkspaceRead.from_workspace(workspace, current_user_role=WorkspaceRole.OWNER)
+    return WorkspaceCreateRead(
+        **read.model_dump(), connections_copied=copied, connections_not_copied=not_copied
     )

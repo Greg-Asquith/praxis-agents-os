@@ -4,10 +4,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { apiRequest } from "@/lib/api/client"
 import { workspacesQueryKey } from "@/features/workspaces/api/list-workspaces"
-import type { Workspace, WorkspaceCreateRequest } from "@/features/workspaces/types"
+import type { WorkspaceCreateRequest, WorkspaceCreateResponse } from "@/features/workspaces/types"
 
 async function createWorkspace(payload: WorkspaceCreateRequest) {
-  return apiRequest<Workspace>("/workspaces/", {
+  return apiRequest<WorkspaceCreateResponse>("/workspaces/", {
     body: payload,
     method: "POST",
   })

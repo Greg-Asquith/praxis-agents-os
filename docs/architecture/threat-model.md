@@ -108,6 +108,8 @@ other. The service loads the source credential through the maintenance role,
 in one query that also requires the person's owner or admin membership in the
 source workspace. It then writes a separate copy of the secret under the
 target workspace's namespace and records an audit event in both workspaces.
+Creating a workspace with **Use Connections From** runs the same copy for
+each pasted key in the chosen workspace.
 Tenant RLS is unchanged; no runtime query reads another workspace's
 credential. See [security](../implementation/security.md#reuse-a-pasted-key).
 

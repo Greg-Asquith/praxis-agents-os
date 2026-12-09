@@ -20,6 +20,7 @@ from services.integrations.connections.refresh_connection import refresh_connect
 from services.integrations.connections.rename_connection import rename_connection
 from services.integrations.connections.replace_credential import replace_credential
 from services.integrations.connections.reuse_connection_key import reuse_connection_key
+from services.integrations.connections.reuse_workspace_keys import reuse_workspace_keys
 from services.integrations.connections.revoke_connection import revoke_connection
 from services.integrations.connections.start_oauth_connect import start_oauth_connect
 from services.integrations.connections.test_connection import test_connection
@@ -46,6 +47,7 @@ __all__ = [
     "rename_connection",
     "replace_credential",
     "reuse_connection_key",
+    "reuse_workspace_keys",
     "revoke_connection",
     "start_oauth_connect",
     "test_connection",

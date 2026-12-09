@@ -31,6 +31,12 @@ export type WorkspacesListResponse = {
 export type WorkspaceCreateRequest = {
   name: string
   slug?: string | null
+  copy_connections_from_workspace_id?: string | null
+}
+
+export type WorkspaceCreateResponse = Workspace & {
+  connections_copied: string[]
+  connections_not_copied: string[]
 }
 
 export type WorkspaceUpdateRequest = {

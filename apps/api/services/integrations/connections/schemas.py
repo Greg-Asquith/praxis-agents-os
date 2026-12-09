@@ -182,6 +182,13 @@ class ConnectionRead(BaseModel):
     discovery_in_flight: bool = False
 
 
+class ReusedKeysRead(BaseModel):
+    """The labels of the connections copied into a new workspace, and of any that weren't."""
+
+    copied: list[str] = Field(default_factory=list)
+    not_copied: list[str] = Field(default_factory=list)
+
+
 class CredentialReplacementRead(ConnectionRead):
     """The replaced connection and, when asked, the copies replaced with it."""
 

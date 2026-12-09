@@ -216,6 +216,14 @@ workspace. The rule has these parts:
   the connection they replaced. One failed copy doesn't stop the others, and
   the response names the workspaces that weren't updated. A replacement from
   an operator-supplied secret reference can't update copies.
+- A new workspace can start with copies of every pasted key in another
+  workspace (`copy_connections_from_workspace_id` on `POST /workspaces/`).
+  The person must be an owner or admin of that workspace; the check runs
+  before the workspace is created, and a refusal creates nothing. Each key
+  is copied once through the same path as **Use This Key**, so the same
+  predicate, namespace, audit, and nothing-selected rules hold. A failed copy
+  is logged and named in the response; it doesn't stop the workspace or the
+  other copies.
 
 A disconnect deletes the key from the secrets provider, and a replacement
 destroys the earlier version; see the

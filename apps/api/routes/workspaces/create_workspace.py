@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request, status
 
 from core.dependencies import AsyncDbSessionDep, CurrentUserDep
 from services.workspaces import create_workspace as create_workspace_service
-from services.workspaces.schemas import WorkspaceCreateRequest, WorkspaceRead
+from services.workspaces.schemas import WorkspaceCreateRead, WorkspaceCreateRequest
 
 router = APIRouter()
 
@@ -17,5 +17,5 @@ async def create_workspace(
     db: AsyncDbSessionDep,
     actor: CurrentUserDep,
     payload: WorkspaceCreateRequest,
-) -> WorkspaceRead:
+) -> WorkspaceCreateRead:
     return await create_workspace_service(db, request=request, actor=actor, payload=payload)

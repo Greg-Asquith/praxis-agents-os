@@ -208,18 +208,19 @@ To connect an account:
 3. Choose which accounts or resources agents can use, then click **Save
    Selection**. Agents can't use a connection until you do.
 
+New workspaces can copy pasted keys: **Use Connections From**.
+
 Services that belong to one person, such as Gmail, Outlook, Notion, and
 SharePoint, can be connected by any member. Services that belong to the
 whole workspace, such as Google Ads, Google Analytics, Search Console, Meta
 Ads, BigQuery, and Airtable, need an owner or admin. Integration tools only
-work in a conversation or schedule that has a matching account selected as
-active context.
+work when a matching account is selected as active context.
 
 ### Context groups
 
 A context group is a named bundle of accounts and resources, such as
 everything for one client, selected in a conversation or schedule instead of
-each resource. Groups aren't tied to an agent.
+each resource.
 
 To create a context group:
 

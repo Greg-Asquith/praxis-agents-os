@@ -463,3 +463,64 @@ async def test_a_failed_copy_leaves_the_other_copies_and_its_own_key_unchanged(
     for workspace, expected in ((updated, "replacement-token"), (refused, "initial-token")):
         reference = await _copy_reference(db_session, workspace, user.id)
         assert await resolve_secret(db_session, reference) == expected
+
+
+async def test_new_workspace_copies_the_pasted_keys_of_a_workspace_the_actor_manages(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+) -> None:
+    user = integration_identity["user"]
+    source = integration_identity["workspace"]
+    await _connect_bigquery(db_async_client, integration_identity["headers"])
+
+    created = await db_async_client.post(
+        "/api/v1/workspaces/",
+        headers=integration_identity["headers"],
+        json={"name": "Client D", "copy_connections_from_workspace_id": str(source.id)},
+    )
+
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["connections_copied"] == ["Agency Data"]
+    assert body["connections_not_copied"] == []
+    assert PRIVATE_KEY not in created.text
+    await set_session_tenant_context(db_session, workspace_id=body["id"], user_id=user.id)
+    copies = (
+        await db_session.scalars(
+            select(IntegrationConnection).where(
+                IntegrationConnection.owner_workspace_id == body["id"]
+            )
+        )
+    ).all()
+    assert [copy.status for copy in copies] == ["discovery_pending"]
+    copy_reference = _reference(await _credential(db_session, copies[0].id))
+    assert belongs_to_workspace(copy_reference, body["id"])
+    assert await resolve_secret(db_session, copy_reference) == SERVICE_ACCOUNT_JSON
+
+
+async def test_new_workspace_cannot_copy_from_a_workspace_the_actor_only_belongs_to(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+) -> None:
+    source = integration_identity["workspace"]
+    await _connect_bigquery(db_async_client, integration_identity["headers"])
+    _, _, _, member_headers = await create_identity(
+        db_session, role=WorkspaceRole.MEMBER, workspace=source
+    )
+
+    created = await db_async_client.post(
+        "/api/v1/workspaces/",
+        headers=member_headers,
+        json={"name": "Member Copy", "copy_connections_from_workspace_id": str(source.id)},
+    )
+
+    assert created.status_code == 403
+    async with get_maintenance_async_db_session_factory()() as maintenance_db:
+        assert (
+            await maintenance_db.scalar(
+                select(func.count()).select_from(Workspace).where(Workspace.name == "Member Copy")
+            )
+            == 0
+        )

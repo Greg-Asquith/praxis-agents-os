@@ -186,6 +186,12 @@ never both; see
   carries `update_copies: true`, and the response adds `copies_updated` and
   `copies_not_updated` (workspace ID and name). When any copy fails, the
   dialog stays open and names those workspaces.
+- The create-workspace dialog shows **Use Connections From** when the person
+  owns or administers another workspace. `POST /workspaces/` then carries
+  `copy_connections_from_workspace_id`, and the server reuses each pasted key
+  there, once per key. The response adds `connections_copied` and
+  `connections_not_copied` (connection labels); when any copy fails, the
+  dialog stays open and names them.
 - Integration recovery actions derive from the connection credential's
   `auth_mode`, never from the provider's supported-mode list. OAuth may offer
   sign-in/refresh; API-key and service-account connections offer obscured,

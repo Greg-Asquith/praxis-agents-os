@@ -53,11 +53,19 @@ class WorkspacesListResponse(OffsetPage):
 class WorkspaceCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     slug: str | None = Field(default=None, min_length=3, max_length=100)
+    copy_connections_from_workspace_id: UUID | None = None
 
     @field_validator("name", "slug")
     @classmethod
     def normalize_optional_text(cls, value: str | None) -> str | None:
         return normalize_optional_text(value)
+
+
+class WorkspaceCreateRead(WorkspaceRead):
+    """The new workspace and the labels of any pasted-key connections copied into it."""
+
+    connections_copied: list[str] = Field(default_factory=list)
+    connections_not_copied: list[str] = Field(default_factory=list)
 
 
 class WorkspaceUpdateRequest(BaseModel):
