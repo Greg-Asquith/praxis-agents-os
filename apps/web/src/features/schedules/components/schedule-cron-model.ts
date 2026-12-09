@@ -131,8 +131,8 @@ export function buildAdvancedCron(days: string[], hour: string, minute: string) 
   const parsedHour = Number(hour)
   const parsedMinute = Number(minute)
   if (
-    !Number.isInteger(parsedHour) ||
-    !Number.isInteger(parsedMinute) ||
+    !/^\d{1,2}$/.test(hour.trim()) ||
+    !/^\d{1,2}$/.test(minute.trim()) ||
     parsedHour < 0 ||
     parsedHour > 23 ||
     parsedMinute < 0 ||

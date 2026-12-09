@@ -176,8 +176,8 @@ export function validateScheduleFormState(state: ScheduleFormState): ScheduleFor
   if (state.scheduleType === "cron" && !state.cronExpression.trim()) {
     entries.push({
       fieldId: "schedule-cron",
-      label: "Cron expression",
-      message: "Cron expression is required.",
+      label: "Schedule pattern",
+      message: "Choose a valid day and time.",
     })
   }
 
@@ -412,7 +412,7 @@ function buildScheduleTimingPayload(state: ScheduleFormState): ScheduleTimingPay
   if (state.scheduleType === "cron") {
     const cronExpression = state.cronExpression.trim()
     if (!cronExpression) {
-      return "Cron expression is required."
+      return "Choose a valid day and time."
     }
     return {
       schedule_type: "cron",

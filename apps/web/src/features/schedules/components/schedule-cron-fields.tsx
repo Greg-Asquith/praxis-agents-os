@@ -1,5 +1,7 @@
 // apps/web/src/features/schedules/components/schedule-cron-fields.tsx
 
+import { useState } from "react"
+
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import {
   Select,
@@ -31,9 +33,16 @@ export function ScheduleCronFields({
   error: string | undefined
   setField: ScheduleFormFieldSetter
 }) {
-  const selectedPreset = deriveCronPreset(cronExpression)
-  const advancedValues = parseAdvancedCronExpression(cronExpression) ?? DEFAULT_ADVANCED_CRON
-  const showAdvancedBuilder = selectedPreset === "advanced"
+  // Custom mode is chosen, not derived, so a draft matching a preset or mid-edit stays open.
+  const [advancedDraft, setAdvancedDraft] = useState<AdvancedCronValues | null>(() =>
+    deriveCronPreset(cronExpression) === "advanced"
+      ? parseAdvancedCronExpression(cronExpression)
+      : null
+  )
+  const [savedCustomExpression] = useState(() =>
+    deriveCronPreset(cronExpression) === "custom" ? cronExpression : null
+  )
+  const selectedPreset = advancedDraft ? "advanced" : deriveCronPreset(cronExpression)
 
   function handlePresetChange(value: string | null) {
     if (!value) {
@@ -41,17 +50,16 @@ export function ScheduleCronFields({
     }
 
     if (value === "advanced") {
-      const nextValues = parseAdvancedCronExpression(cronExpression) ?? DEFAULT_ADVANCED_CRON
-      updateAdvancedCron(nextValues)
+      updateAdvancedCron(parseAdvancedCronExpression(cronExpression) ?? DEFAULT_ADVANCED_CRON)
       return
     }
 
-    if (value !== "custom") {
-      setField("cronExpression", value)
-    }
+    setAdvancedDraft(null)
+    setField("cronExpression", value === "custom" ? (savedCustomExpression ?? "") : value)
   }
 
   function updateAdvancedCron(nextValues: AdvancedCronValues) {
+    setAdvancedDraft(nextValues)
     setField(
       "cronExpression",
       buildAdvancedCron(nextValues.days, nextValues.hour, nextValues.minute)
@@ -91,12 +99,12 @@ export function ScheduleCronFields({
                   </span>
                 </span>
               </SelectItem>
-              {selectedPreset === "custom" ? (
-                <SelectItem label={formatCronExpression(cronExpression)} value="custom">
+              {savedCustomExpression ? (
+                <SelectItem label={formatCronExpression(savedCustomExpression)} value="custom">
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span>Saved custom schedule</span>
                     <span className="text-muted-foreground truncate text-xs">
-                      {formatCronExpression(cronExpression)}
+                      {formatCronExpression(savedCustomExpression)}
                     </span>
                   </span>
                 </SelectItem>
@@ -108,8 +116,8 @@ export function ScheduleCronFields({
         <FieldError>{error}</FieldError>
       </Field>
 
-      {showAdvancedBuilder ? (
-        <ScheduleCronAdvancedBuilder onChange={updateAdvancedCron} value={advancedValues} />
+      {advancedDraft ? (
+        <ScheduleCronAdvancedBuilder onChange={updateAdvancedCron} value={advancedDraft} />
       ) : null}
     </div>
   )

@@ -147,8 +147,8 @@ describe("validateScheduleFormState", () => {
       },
       {
         fieldId: "schedule-cron",
-        label: "Cron expression",
-        message: "Cron expression is required.",
+        label: "Schedule pattern",
+        message: "Choose a valid day and time.",
       },
     ])
   })
