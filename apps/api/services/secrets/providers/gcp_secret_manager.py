@@ -106,3 +106,20 @@ class GcpSecretManagerProvider:
                 original_error=exc,
             ) from exc
         return True
+
+    async def destroy_secret_version(self, ref: SecretReference) -> bool:
+        name = (
+            f"projects/{self.project_id}/secrets/{gcp_secret_id(ref.name)}/versions/{ref.version}"
+        )
+        try:
+            await asyncio.to_thread(
+                self._get_client().destroy_secret_version, request={"name": name}
+            )
+        except Exception as exc:
+            raise IntegrationCredentialUnavailableError(
+                "Secret version could not be destroyed",
+                provider_key=self.provider_key,
+                operation="destroy_secret_version",
+                original_error=exc,
+            ) from exc
+        return True

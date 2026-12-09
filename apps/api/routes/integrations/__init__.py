@@ -25,11 +25,13 @@ from routes.integrations.list_connections import router as list_connections_rout
 from routes.integrations.list_context_groups import router as list_context_groups_router
 from routes.integrations.list_providers import router as list_providers_router
 from routes.integrations.list_resource_tables import router as list_resource_tables_router
+from routes.integrations.list_reusable_keys import router as list_reusable_keys_router
 from routes.integrations.oauth_callback import router as oauth_callback_router
 from routes.integrations.receive_event import router as receive_event_router
 from routes.integrations.refresh_connection import router as refresh_connection_router
 from routes.integrations.rename_connection import router as rename_connection_router
 from routes.integrations.replace_credential import router as replace_credential_router
+from routes.integrations.reuse_key import router as reuse_key_router
 from routes.integrations.revoke_connection import router as revoke_connection_router
 from routes.integrations.save_context_file import router as save_context_file_router
 from routes.integrations.set_context import router as set_context_router
@@ -50,6 +52,8 @@ from routes.integrations.view_context_file import router as view_context_file_ro
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 router.include_router(list_providers_router)
 router.include_router(list_connections_router)
+router.include_router(list_reusable_keys_router)
+router.include_router(reuse_key_router)
 router.include_router(get_connection_router)
 router.include_router(list_connection_resources_router)
 router.include_router(get_table_scopes_router)

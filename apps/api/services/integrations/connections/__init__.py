@@ -10,6 +10,7 @@ from services.integrations.connections.list_connection_resources import (
     list_connection_resources,
 )
 from services.integrations.connections.list_connections import list_connections
+from services.integrations.connections.list_reusable_keys import list_reusable_keys
 from services.integrations.connections.notify_connection_event import notify_connection_event
 from services.integrations.connections.recompute_connection_status import (
     recompute_connection_status,
@@ -17,6 +18,7 @@ from services.integrations.connections.recompute_connection_status import (
 from services.integrations.connections.refresh_connection import refresh_connection
 from services.integrations.connections.rename_connection import rename_connection
 from services.integrations.connections.replace_credential import replace_credential
+from services.integrations.connections.reuse_connection_key import reuse_connection_key
 from services.integrations.connections.revoke_connection import revoke_connection
 from services.integrations.connections.start_oauth_connect import start_oauth_connect
 from services.integrations.connections.test_connection import test_connection
@@ -35,11 +37,13 @@ __all__ = [
     "get_connection",
     "list_connection_resources",
     "list_connections",
+    "list_reusable_keys",
     "notify_connection_event",
     "recompute_connection_status",
     "refresh_connection",
     "rename_connection",
     "replace_credential",
+    "reuse_connection_key",
     "revoke_connection",
     "start_oauth_connect",
     "test_connection",

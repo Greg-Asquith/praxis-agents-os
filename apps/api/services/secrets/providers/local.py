@@ -62,9 +62,15 @@ class LocalSecretsProvider:
 
     async def delete_secret(self, ref: SecretReference) -> bool:
         try:
-            return await asyncio.to_thread(self._delete_from_file, ref)
+            return await asyncio.to_thread(self._delete_from_file, ref.name, None)
         except Exception as exc:
             raise self._unavailable_error("delete_secret", exc) from exc
+
+    async def destroy_secret_version(self, ref: SecretReference) -> bool:
+        try:
+            return await asyncio.to_thread(self._delete_from_file, ref.name, ref.version)
+        except Exception as exc:
+            raise self._unavailable_error("destroy_secret_version", exc) from exc
 
     def _unavailable_error(
         self,
@@ -144,14 +150,15 @@ class LocalSecretsProvider:
             self._write_store(store)
             return version
 
-    def _delete_from_file(self, ref: SecretReference) -> bool:
+    def _delete_from_file(self, name: str, version: str | None) -> bool:
         with self._file_lock(exclusive=True):
             store = self._read_store()
-            versions = store.get(ref.name)
-            if not versions or ref.version not in versions:
+            versions = store.get(name)
+            if not versions or (version is not None and version not in versions):
                 return False
-            del versions[ref.version]
-            if not versions:
-                del store[ref.name]
+            if version is not None:
+                del versions[version]
+            if version is None or not versions:
+                del store[name]
             self._write_store(store)
             return True

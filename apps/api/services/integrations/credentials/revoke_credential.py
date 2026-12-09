@@ -1,6 +1,6 @@
 # apps/api/services/integrations/credentials/revoke_credential.py
 
-"""Crypto-shred a credential and terminally revoke its connection."""
+"""Crypto-shred a credential, revoke its connection, and remove its stored key."""
 
 from uuid import UUID
 
@@ -13,8 +13,10 @@ from services.audit_events import AuditAction, AuditResourceType
 from services.integrations.connections.transition_connection_status import (
     transition_connection_status,
 )
+from services.integrations.credentials.utils import release_stored_secret
 from services.integrations.domain import CONNECTION_STATUS_REVOKED
 from services.integrations.utils import record_integration_audit
+from services.secrets.domain import SecretReference
 
 
 async def revoke_credential(
@@ -57,4 +59,16 @@ async def revoke_credential(
         resource_id=credential.id,
         details={"provider_key": credential.provider_key, "crypto_shredded": True},
     )
+    if credential.auth_mode != "oauth":
+        await release_stored_secret(
+            db,
+            credential_id=credential.id,
+            ref=SecretReference(
+                provider=credential.secret_provider,
+                name=credential.secret_name,
+                version=credential.secret_version,
+            ),
+            workspace_id=credential.owner_workspace_id,
+            version_only=False,
+        )
     return credential

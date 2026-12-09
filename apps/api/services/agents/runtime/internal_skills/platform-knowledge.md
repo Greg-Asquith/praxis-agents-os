@@ -204,9 +204,9 @@ it makes needs your approval.
 To connect an account:
 
 1. Go to **Integrations** and open the provider.
-2. Click **Add Connection** and follow the sign-in steps.
+2. Click **Add Connection** and sign in, or reuse a key: **Use This Key**.
 3. Choose which accounts or resources agents can use, then click **Save
-   Selection**. Agents can't use a connection until at least one is chosen.
+   Selection**. Agents can't use a connection until you do.
 
 Services that belong to one person, such as Gmail, Outlook, Notion, and
 SharePoint, can be connected by any member. Services that belong to the

@@ -94,3 +94,21 @@ class AzureKeyVaultProvider:
                 original_error=exc,
             ) from exc
         return True
+
+    async def destroy_secret_version(self, ref: SecretReference) -> bool:
+        # Key Vault can't delete one version, so a disabled version is the strongest option.
+        try:
+            await asyncio.to_thread(
+                self._get_client().update_secret_properties,
+                cloud_secret_id(ref.name),
+                ref.version,
+                enabled=False,
+            )
+        except Exception as exc:
+            raise IntegrationCredentialUnavailableError(
+                "Secret version could not be disabled",
+                provider_key=self.provider_key,
+                operation="destroy_secret_version",
+                original_error=exc,
+            ) from exc
+        return True

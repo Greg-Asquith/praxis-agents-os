@@ -107,3 +107,27 @@ class AwsSecretsManagerProvider:
                 original_error=exc,
             ) from exc
         return True
+
+    async def destroy_secret_version(self, ref: SecretReference) -> bool:
+        # AWS can't delete one version; an unlabelled version is left for AWS to remove.
+        client = self._get_client()
+        try:
+            described = await asyncio.to_thread(client.describe_secret, SecretId=ref.name)
+            stages = described.get("VersionIdsToStages", {}).get(ref.version, [])
+            if "AWSCURRENT" in stages:
+                return False
+            for stage in stages:
+                await asyncio.to_thread(
+                    client.update_secret_version_stage,
+                    SecretId=ref.name,
+                    VersionStage=stage,
+                    RemoveFromVersionId=ref.version,
+                )
+        except Exception as exc:
+            raise IntegrationCredentialUnavailableError(
+                "Secret version could not be retired",
+                provider_key=self.provider_key,
+                operation="destroy_secret_version",
+                original_error=exc,
+            ) from exc
+        return bool(stages)

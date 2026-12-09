@@ -26,6 +26,7 @@ from services.integrations.connections.utils import (
     require_connection_mutation_allowed,
 )
 from services.integrations.credentials import parse_google_service_account_json
+from services.integrations.credentials.utils import release_stored_secret
 from services.integrations.discovery import enqueue_discovery
 from services.integrations.utils import (
     compute_principal_fingerprint,
@@ -116,6 +117,11 @@ async def replace_credential(
             expected_auth_mode=current_credential.auth_mode,
         )
         await ensure_credential_keys_loaded(db)
+        previous_reference = SecretReference(
+            provider=credential.secret_provider,
+            name=credential.secret_name,
+            version=credential.secret_version,
+        )
         credential.secret_provider = replacement_reference.provider
         credential.secret_name = replacement_reference.name
         credential.secret_version = replacement_reference.version
@@ -144,17 +150,26 @@ async def replace_credential(
         )
         await enqueue_discovery(db, connection=connection)
         await db.flush()
-        return await connection_to_read(db, connection, include_credential=True)
     except Exception:
-        if created_reference and replacement_reference.provider == "local":
+        if created_reference:
             try:
-                await get_secrets_provider().delete_secret(replacement_reference)
+                await get_secrets_provider().destroy_secret_version(replacement_reference)
             except Exception:
                 logger.warning(
-                    "Failed to clean up an unreferenced local credential version",
+                    "Failed to clean up an unreferenced credential version",
                     exc_info=True,
                 )
         raise
+    if previous_reference != replacement_reference:
+        await release_stored_secret(
+            db,
+            credential_id=credential.id,
+            ref=previous_reference,
+            workspace_id=workspace.id,
+            version_only=True,
+            actor_id=actor.id,
+        )
+    return await connection_to_read(db, connection, include_credential=True)
 
 
 def _validate_replaceable(

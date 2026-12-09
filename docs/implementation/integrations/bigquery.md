@@ -9,6 +9,9 @@ and [frontend module](../../../apps/web/src/integrations/bigquery/index.ts).
 
 ## Backend contracts
 
+A service-account key added in one workspace can be reused in another; see
+[non-OAuth credentials](README.md).
+
 BigQuery contributes service-account dataset discovery, a job-synchronised
 table-schema cache for enabled datasets (connection jobs fan out into
 independently retryable dataset jobs), two cache-backed schema tools, and a

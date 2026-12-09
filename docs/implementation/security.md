@@ -177,6 +177,38 @@ all durable user/TOTP/OAuth ciphertext in locked batches; a check pass must
 report zero stale and undecryptable values before an old key is removed, and
 both modes retain their count reports in the global audit log.
 
+## Reuse a pasted key
+
+An owner or admin can connect BigQuery, Google Analytics, Google Ads, Meta
+Ads, or Airtable with a pasted key they've already added in another
+workspace. The rule has these parts:
+
+- The person must be an owner or admin of both workspaces when they click.
+  The route checks the target workspace. A maintenance-session query checks
+  the source, with the membership predicate inside the same query that loads
+  the credential, so no row from a workspace they don't manage is read. A
+  super admin gets no extra reach.
+- Only workspace connections with a live `api_key` or `service_account`
+  credential qualify. The connection status can't be `revoked`,
+  `needs_credential`, or `error`, and the secret must sit under the source
+  workspace's own namespace. Every miss returns the same not-found.
+- The server resolves the source secret in memory and writes the value under
+  the target workspace's namespace with a new name. No secret is shared, and
+  row-level security doesn't change. The copy keeps the source's principal
+  fingerprint, so duplicate warnings still work.
+- Nothing the source selected comes across: no resources, table scopes,
+  context groups, or webhooks.
+- The target workspace's audit log records the new connection with
+  `reused_from_connection_id` and `reused_from_workspace_id`. The source
+  workspace's audit log records the copy with the person and the target
+  workspace. Neither row holds the value.
+- A copy outlives the role that allowed it, and disconnecting one copy leaves
+  the others working.
+
+A disconnect deletes the key from the secrets provider, and a replacement
+destroys the earlier version; see the
+[integration guide](integrations/README.md).
+
 ## Integration audit presentation
 
 Integration-operation audit detail parses only the canonical pending/terminal

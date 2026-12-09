@@ -101,3 +101,62 @@ async def test_cloud_resolution_failures_are_operational(provider) -> None:
         await provider.resolve_secret(
             SecretReference(provider=provider.provider_key, name="path/name", version="latest")
         )
+
+
+class _RecordingClient:
+    def __init__(self, **responses):
+        self.calls: list[tuple[str, tuple, dict]] = []
+        self._responses = responses
+
+    def __getattr__(self, name):
+        def record(*args, **kwargs):
+            self.calls.append((name, args, kwargs))
+            return self._responses.get(name)
+
+        return record
+
+
+async def test_cloud_providers_put_one_replaced_version_beyond_use() -> None:
+    gcp_client = _RecordingClient()
+    gcp = GcpSecretManagerProvider(project_id="project", client=gcp_client)
+    assert await gcp.destroy_secret_version(
+        SecretReference(provider="gcp_secret_manager", name="path/name", version="3")
+    )
+    assert gcp_client.calls == [
+        (
+            "destroy_secret_version",
+            (),
+            {
+                "request": {
+                    "name": f"projects/project/secrets/{cloud_secret_id('path/name')}/versions/3"
+                }
+            },
+        )
+    ]
+
+    azure_client = _RecordingClient()
+    azure = AzureKeyVaultProvider(vault_url="https://vault.example", client=azure_client)
+    assert await azure.destroy_secret_version(
+        SecretReference(provider="azure_key_vault", name="path/name", version="v3")
+    )
+    assert azure_client.calls == [
+        ("update_secret_properties", (cloud_secret_id("path/name"), "v3"), {"enabled": False})
+    ]
+
+    aws_client = _RecordingClient(
+        describe_secret={"VersionIdsToStages": {"old": ["AWSPREVIOUS"], "new": ["AWSCURRENT"]}}
+    )
+    aws = AwsSecretsManagerProvider(region="eu-west-2", client=aws_client)
+    assert await aws.destroy_secret_version(
+        SecretReference(provider="aws_secrets_manager", name="path/name", version="old")
+    )
+    assert not await aws.destroy_secret_version(
+        SecretReference(provider="aws_secrets_manager", name="path/name", version="new")
+    )
+    assert [call for call in aws_client.calls if call[0] == "update_secret_version_stage"] == [
+        (
+            "update_secret_version_stage",
+            (),
+            {"SecretId": "path/name", "VersionStage": "AWSPREVIOUS", "RemoveFromVersionId": "old"},
+        )
+    ]

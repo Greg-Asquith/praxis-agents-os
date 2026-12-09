@@ -1,6 +1,6 @@
 # apps/api/tests/routes/integrations/test_connection_lifecycle_routes.py
 
-"""Connection read, rename, and revoke lifecycle tests."""
+"""Connection read, rename, revoke, and stored-key removal lifecycle tests."""
 
 from importlib import import_module
 
@@ -9,10 +9,18 @@ from httpx2 import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.exceptions.integration import IntegrationAuthError
+from core.database import set_session_tenant_context
+from core.exceptions.integration import IntegrationAuthError, IntegrationCredentialUnavailableError
 from models.audit_event import AuditEvent
 from models.integrations import ExternalCredential, IntegrationConnection
-from services.integrations.credentials import store_oauth_credential
+from services.integrations.credentials import (
+    revoke_credential,
+    store_oauth_credential,
+    store_secret_reference_credential,
+)
+from services.secrets import resolve_secret
+from services.secrets.domain import SecretReference, workspace_secret_name
+from services.secrets.factory import get_secrets_provider
 
 pytestmark = pytest.mark.asyncio
 
@@ -188,3 +196,102 @@ async def test_refresh_auth_failure_and_guarded_reauth_uses_one_connection_audit
     assert persisted.credential_id == old_credential_id
     assert previous_credential is not None
     assert previous_credential.access_token == "access-value"
+
+
+async def _pasted_key_credential(
+    db: AsyncSession, identity: dict[str, object], *, secret_name: str
+) -> tuple[ExternalCredential, SecretReference]:
+    workspace = identity["workspace"]
+    await set_session_tenant_context(db, workspace_id=workspace.id, user_id=identity["user"].id)
+    reference = await get_secrets_provider().write_secret(secret_name, "pasted-key-value")
+    credential = await store_secret_reference_credential(
+        db,
+        provider_key="airtable",
+        auth_mode="api_key",
+        secret_reference=reference,
+        owner_workspace_id=workspace.id,
+    )
+    db.add(
+        IntegrationConnection(
+            provider_key="airtable",
+            label="Pasted",
+            owner_workspace_id=workspace.id,
+            credential_id=credential.id,
+            connected_by_user_id=identity["user"].id,
+            status="active",
+        )
+    )
+    await db.flush()
+    return credential, reference
+
+
+async def test_disconnect_leaves_a_key_outside_the_workspace_namespace(
+    db_session: AsyncSession,
+    integration_identity: dict[str, object],
+) -> None:
+    credential, reference = await _pasted_key_credential(
+        db_session,
+        integration_identity,
+        secret_name="operator/airtable-key",  # noqa: S106 - inert reference name
+    )
+
+    await revoke_credential(db_session, credential_id=credential.id)
+
+    assert credential.revoked_at is not None
+    assert await resolve_secret(db_session, reference) == "pasted-key-value"
+
+
+async def test_disconnect_completes_when_the_secrets_provider_refuses_the_delete(
+    db_session: AsyncSession,
+    integration_identity: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = integration_identity["workspace"]
+    credential, _reference = await _pasted_key_credential(
+        db_session,
+        integration_identity,
+        secret_name=workspace_secret_name(workspace.id, "integrations-airtable-refused"),
+    )
+
+    async def refuse(ref):
+        raise IntegrationCredentialUnavailableError(
+            "Secret could not be deleted", provider_key="local", operation="delete_secret"
+        )
+
+    monkeypatch.setattr(get_secrets_provider(), "delete_secret", refuse)
+    await revoke_credential(db_session, credential_id=credential.id)
+
+    connection = await db_session.scalar(
+        select(IntegrationConnection).where(IntegrationConnection.credential_id == credential.id)
+    )
+    assert credential.revoked_at is not None
+    assert connection.status == "revoked"
+
+
+async def test_deleting_a_workspace_deletes_its_pasted_keys(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+) -> None:
+    connected = await db_async_client.post(
+        "/api/v1/integrations/connections/api-key",
+        headers=integration_identity["headers"],
+        json={"provider_key": "airtable", "label": "Client", "api_key": "client-key"},
+    )
+    assert connected.status_code == 200, connected.text
+    connection = await db_session.get(IntegrationConnection, connected.json()["id"])
+    credential = await db_session.get(ExternalCredential, connection.credential_id)
+    reference = SecretReference(
+        provider=credential.secret_provider,
+        name=credential.secret_name,
+        version=credential.secret_version,
+    )
+
+    deleted = await db_async_client.delete(
+        f"/api/v1/workspaces/{integration_identity['workspace'].id}",
+        headers=integration_identity["headers"],
+    )
+
+    assert deleted.status_code == 204, deleted.text
+    with pytest.raises(IntegrationCredentialUnavailableError):
+        await resolve_secret(db_session, reference)

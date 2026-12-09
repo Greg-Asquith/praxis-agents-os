@@ -163,6 +163,23 @@ never both; see
   existing connection. Production runtime identities must be able to create
   application-managed secret resources and manage their versions while
   remaining scoped to the provider's physical Praxis secret namespace.
+- A disconnect deletes a pasted key from the secrets provider, and a
+  replacement destroys the earlier version. Both act only on a name under the
+  owning workspace's namespace that no other live credential uses. If the
+  secrets provider refuses, the disconnect or replacement still completes, and
+  a failed `secret_reference` audit row records the reference. Deleting a
+  workspace revokes each of its connections the same way. Google Secret
+  Manager destroys a version and the local store removes it. Azure Key Vault
+  can't delete one version, so it disables it. AWS Secrets Manager removes the
+  version's staging labels, and the version stays readable by its ID until
+  AWS deletes unlabelled versions.
+- An owner or admin of two workspaces can reuse a pasted key from one in the
+  other. When the API-key or service-account dialog opens, it calls
+  `GET /integrations/connections/reusable-keys?provider_key=`; **Use This
+  Key** calls `POST /integrations/connections/reuse-key`. The server copies
+  the value into the target workspace's own namespace, keeps the source's
+  principal fingerprint and label, and starts the connection with no
+  resources selected. See [security](../security.md#reuse-a-pasted-key).
 - Integration recovery actions derive from the connection credential's
   `auth_mode`, never from the provider's supported-mode list. OAuth may offer
   sign-in/refresh; API-key and service-account connections offer obscured,

@@ -93,6 +93,19 @@ class CredentialReplacementRequest(BaseModel):
         return self
 
 
+class ReuseKeyRequest(BaseModel):
+    source_connection_id: UUID
+
+
+class ReusableKeyRead(BaseModel):
+    """A pasted key from another workspace the actor manages, without its value."""
+
+    source_connection_id: UUID
+    label: str
+    principal_label: str | None
+    workspace_name: str
+
+
 class RenameConnectionRequest(BaseModel):
     label: str = Field(min_length=1, max_length=120)
 

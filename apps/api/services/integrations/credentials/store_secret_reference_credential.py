@@ -26,6 +26,7 @@ async def store_secret_reference_credential(
     secret_reference: SecretReference,
     external_principal_id: str | None = None,
     external_principal_label: str | None = None,
+    principal_fingerprint: str | None = None,
     owner_user_id: UUID | None = None,
     owner_workspace_id: UUID | None = None,
 ) -> ExternalCredential:
@@ -50,7 +51,8 @@ async def store_secret_reference_credential(
         secret_provider=secret_reference.provider,
         secret_name=secret_reference.name,
         secret_version=secret_reference.version,
-        principal_fingerprint=compute_principal_fingerprint(
+        principal_fingerprint=principal_fingerprint
+        or compute_principal_fingerprint(
             provider_key, external_principal_id or secret_reference.name
         ),
         external_principal_label=external_principal_label,

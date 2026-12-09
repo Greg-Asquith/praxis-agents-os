@@ -52,6 +52,13 @@ type IntegrationDiscoveryRun = {
   finished_at: string | null
 }
 
+export type ReusableKey = {
+  source_connection_id: string
+  label: string
+  principal_label: string | null
+  workspace_name: string
+}
+
 export type IntegrationConnection = {
   id: string
   provider_key: string

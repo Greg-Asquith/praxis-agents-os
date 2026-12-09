@@ -15,6 +15,9 @@ connection needs neither. Google retired developer tokens on 2026-09-09, so
 the client sends only the bearer token and, for manager routing,
 `login-customer-id`.
 
+A service-account key added in one workspace can be reused in another; see
+[non-OAuth credentials](README.md).
+
 API access belongs to the Google Cloud project that owns the OAuth client or
 the service account. Check it on the Google Ads API page in Cloud Console. A
 project with Test access can only reach test accounts, so a service account

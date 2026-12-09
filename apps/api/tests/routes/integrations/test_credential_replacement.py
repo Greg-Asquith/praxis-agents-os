@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import set_session_tenant_context
+from core.exceptions.integration import IntegrationCredentialUnavailableError
 from models.audit_event import AuditEvent
 from models.integrations import ExternalCredential, IntegrationConnection
 from models.jobs import Job
@@ -25,7 +26,7 @@ from tests.routes.integrations.conftest import create_identity
 pytestmark = pytest.mark.asyncio
 
 
-async def test_api_key_replacement_reuses_connection_and_retains_prior_version(
+async def test_api_key_replacement_reuses_connection_and_destroys_prior_version(
     db_session: AsyncSession,
     db_async_client: AsyncClient,
     integration_identity: dict[str, object],
@@ -67,7 +68,8 @@ async def test_api_key_replacement_reuses_connection_and_retains_prior_version(
     assert updated.id == credential.id
     assert updated.secret_name == old_reference.name
     assert updated.secret_version != old_reference.version
-    assert await resolve_secret(db_session, old_reference) == initial_value
+    with pytest.raises(IntegrationCredentialUnavailableError):
+        await resolve_secret(db_session, old_reference)
     updated_reference = SecretReference(
         provider=updated.secret_provider,
         name=updated.secret_name,
@@ -194,7 +196,7 @@ async def test_replacement_rejects_member_and_revoked_connection(
     assert revoked.status_code == 400
 
 
-async def test_new_local_version_is_cleaned_up_when_locked_rows_changed(
+async def test_new_version_is_destroyed_when_locked_rows_changed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     module = import_module("services.integrations.connections.replace_credential")
@@ -232,7 +234,7 @@ async def test_new_local_version_is_cleaned_up_when_locked_rows_changed(
         raise RuntimeError("connection changed")
 
     class Provider:
-        async def delete_secret(self, target):
+        async def destroy_secret_version(self, target):
             deleted.append(target)
             return True
 

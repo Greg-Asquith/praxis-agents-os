@@ -4,7 +4,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.auth import AuthorizationError
@@ -22,7 +22,48 @@ from services.integrations.credentials import find_duplicate_principals
 from services.integrations.domain import DISCOVER_RESOURCES_JOB_KIND
 from services.integrations.oauth import refresh_authorization_token
 from services.jobs.domain import IN_FLIGHT_JOB_STATUSES
+from services.secrets.domain import WORKSPACE_SECRET_PREFIX
 from services.workspaces.utils import MANAGER_ROLES
+
+REUSABLE_AUTH_MODES = ("api_key", "service_account")
+_UNREUSABLE_STATUSES = ("revoked", "needs_credential", "error")
+
+
+def reusable_key_query(*, actor_id: UUID, target_workspace_id: UUID) -> Select:
+    """Select pasted keys in other workspaces where the actor is an owner or admin.
+
+    Run it only in a maintenance session: the membership check is part of the
+    query, so no row from a workspace the actor doesn't manage is ever loaded.
+    """
+    source_namespace = func.concat(
+        f"{WORKSPACE_SECRET_PREFIX}/",
+        cast(IntegrationConnection.owner_workspace_id, String),
+        "/",
+    )
+    return (
+        select(IntegrationConnection, ExternalCredential, Workspace.name)
+        .join(ExternalCredential, ExternalCredential.id == IntegrationConnection.credential_id)
+        .join(Workspace, Workspace.id == IntegrationConnection.owner_workspace_id)
+        .join(
+            WorkspaceMembership,
+            (WorkspaceMembership.workspace_id == Workspace.id)
+            & (WorkspaceMembership.user_id == actor_id),
+        )
+        .where(
+            WorkspaceMembership.role.in_(sorted(MANAGER_ROLES)),
+            WorkspaceMembership.deleted.is_(False),
+            Workspace.id != target_workspace_id,
+            Workspace.deleted.is_(False),
+            Workspace.status == "active",
+            IntegrationConnection.deleted.is_(False),
+            IntegrationConnection.status.not_in(_UNREUSABLE_STATUSES),
+            ExternalCredential.owner_workspace_id == IntegrationConnection.owner_workspace_id,
+            ExternalCredential.auth_mode.in_(REUSABLE_AUTH_MODES),
+            ExternalCredential.deleted.is_(False),
+            ExternalCredential.revoked_at.is_(None),
+            ExternalCredential.secret_name.startswith(source_namespace),
+        )
+    )
 
 
 async def get_visible_connection(

@@ -9,6 +9,9 @@ and [frontend module](../../../apps/web/src/integrations/google_analytics/index.
 
 ## Backend contracts
 
+A service-account key added in one workspace can be reused in another; see
+[non-OAuth credentials](README.md).
+
 Google Analytics contributes workspace OAuth and service-account connection,
 a bearer-only Data/Admin REST client, and bounded Admin API discovery of
 read-only GA4 properties. Its five code-eligible read tools discover

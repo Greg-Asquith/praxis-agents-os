@@ -56,7 +56,7 @@ async def test_missing_local_secret_raises_typed_error(tmp_path) -> None:
         )
 
 
-async def test_write_versions_and_delete(tmp_path) -> None:
+async def test_write_versions_destroy_one_and_delete_all(tmp_path) -> None:
     provider = LocalSecretsProvider(store_path=tmp_path / "secrets.enc.json")
     first = await provider.write_secret("rotating", "one")
     second = await provider.write_secret("rotating", "two")
@@ -68,8 +68,15 @@ async def test_write_versions_and_delete(tmp_path) -> None:
         )
         == "two"
     )
-    assert await provider.delete_secret(first) is True
-    assert await provider.delete_secret(first) is False
+    assert await provider.destroy_secret_version(first) is True
+    with pytest.raises(IntegrationCredentialUnavailableError):
+        await provider.resolve_secret(first)
+    assert await provider.resolve_secret(second) == "two"
+    third = await provider.write_secret("rotating", "three")
+    assert await provider.delete_secret(second) is True
+    with pytest.raises(IntegrationCredentialUnavailableError):
+        await provider.resolve_secret(third)
+    assert await provider.delete_secret(second) is False
 
 
 async def test_relative_store_path_is_anchored_to_api_root(tmp_path, monkeypatch) -> None:

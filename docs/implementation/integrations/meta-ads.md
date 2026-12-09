@@ -35,6 +35,9 @@ Use one agency-owned app for each deployment. Complete this setup in Meta:
 5. In the deployment, add `meta_ads` to `INTEGRATIONS_ENABLED_PROVIDERS`.
 6. In Praxis **Integrations**, connect Meta Ads and paste the token into
    **Access token**. Select the discovered accounts for the intended context.
+7. In each other client workspace you own or administer, click **Add
+   Connection**, then **Use This Key** beside the token. Select that client's
+   accounts.
 
 The setup requests these permissions:
 

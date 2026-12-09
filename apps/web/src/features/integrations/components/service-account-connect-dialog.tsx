@@ -4,10 +4,19 @@ import { useState, type SyntheticEvent } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldSeparator,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useConnectServiceAccountMutation } from "@/features/integrations/api/connect-service-account"
+import { useReusableKeysQuery } from "@/features/integrations/api/list-reusable-keys"
 import { useReplaceCredentialMutation } from "@/features/integrations/api/replace-credential"
+import { ReusableKeyChoice } from "@/features/integrations/components/reusable-key-choice"
 import {
   validateServiceAccountConnectForm,
   type ServiceAccountConnectFormState,
@@ -38,6 +47,10 @@ export function ServiceAccountConnectForm({
     service_account_json: form.credentialsJson,
   })
   const activeMutation = replacementConnection ? replacementMutation : connectMutation
+  const reusableKeysQuery = useReusableKeysQuery(provider.provider_key, {
+    enabled: !replacementConnection,
+  })
+  const reusableKeys = replacementConnection ? [] : (reusableKeysQuery.data ?? [])
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
@@ -89,6 +102,12 @@ export function ServiceAccountConnectForm({
         }}
       >
         <FieldGroup>
+          {reusableKeys.length > 0 ? (
+            <>
+              <ReusableKeyChoice keys={reusableKeys} onConnected={onConnected} />
+              <FieldSeparator>Add A Different Key</FieldSeparator>
+            </>
+          ) : null}
           {error ? (
             <Alert variant="destructive">
               <AlertTitle>

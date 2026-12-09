@@ -102,6 +102,15 @@ workspace's agents, and its creator can later change them. Search results and
 the Skills page name the owner, and global audit events record each change.
 Workspace skills stay invisible outside their workspace.
 
+Reusing a pasted integration key is the second deliberate cross-workspace
+action. An owner or admin of two workspaces can copy a key from one into the
+other. The service loads the source credential through the maintenance role,
+in one query that also requires the person's owner or admin membership in the
+source workspace. It then writes a separate copy of the secret under the
+target workspace's namespace and records an audit event in both workspaces.
+Tenant RLS is unchanged; no runtime query reads another workspace's
+credential. See [security](../implementation/security.md#reuse-a-pasted-key).
+
 ### Object-storage workspace-isolation backstop
 
 Private objects fail closed unless their key is under
