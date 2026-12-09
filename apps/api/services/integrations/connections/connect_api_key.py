@@ -1,16 +1,22 @@
 # apps/api/services/integrations/connections/connect_api_key.py
 
-"""Connect an API-key provider while retaining only a secret reference."""
+"""Connect an API-key provider while retaining only a secret reference.
+
+A provider declared `owner_scope="user"` gets a personal connection: only the
+person who connects it can see, use, replace, or disconnect it, and its secret
+lives in their own namespace.
+"""
 
 import logging
 from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.exceptions.auth import AuthorizationError
 from core.exceptions.integration import IntegrationValidationError
 from models.integrations import IntegrationConnection
 from models.user import User
-from models.workspace import Workspace
+from models.workspace import Workspace, WorkspaceMembership
 from services.audit_events import AuditAction, AuditResourceType
 from services.integrations.connections.schemas import ApiKeyConnectRequest, ConnectionRead
 from services.integrations.connections.utils import connection_to_read
@@ -24,6 +30,7 @@ from services.integrations.manifest import PROVIDER_MANIFESTS
 from services.integrations.utils import record_integration_audit
 from services.secrets import delete_secret, resolve_secret, write_secret
 from services.secrets.domain import SecretReference
+from services.workspaces.utils import MANAGER_ROLES
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +40,7 @@ async def connect_api_key(
     *,
     actor: User,
     workspace: Workspace,
+    membership: WorkspaceMembership,
     payload: ApiKeyConnectRequest,
 ) -> ConnectionRead:
     manifest = PROVIDER_MANIFESTS.get(payload.provider_key)
@@ -42,10 +50,20 @@ async def connect_api_key(
             provider_key=payload.provider_key,
             operation="connect_api_key",
         )
+    personal = manifest.owner_scope == "user"
+    if not personal and membership.role not in MANAGER_ROLES:
+        raise AuthorizationError("Workspace integrations require an administrator")
     label = payload.label.strip()
     if not label:
         raise IntegrationValidationError(
             "Connection label is required", operation="connect_api_key"
+        )
+    account = _account(manifest.required_form_fields, payload.account)
+    if personal and payload.secret_reference is not None:
+        raise IntegrationValidationError(
+            "Personal connections need the credential itself, not a secret reference",
+            provider_key=manifest.provider_key,
+            operation="connect_api_key",
         )
 
     if payload.api_key is not None:
@@ -54,6 +72,7 @@ async def connect_api_key(
             name=f"integrations-{payload.provider_key}-{uuid4().hex}",
             value=payload.api_key.get_secret_value(),
             workspace_id=workspace.id,
+            owner_user_id=actor.id if personal else None,
             actor_id=actor.id,
         )
     else:
@@ -74,13 +93,17 @@ async def connect_api_key(
             provider_key=manifest.provider_key,
             auth_mode="api_key",
             secret_reference=reference,
-            external_principal_id=reference.name,
-            owner_workspace_id=workspace.id,
+            # The same account connected twice shares a fingerprint, so it shows as a duplicate.
+            external_principal_id=account.casefold() if account else reference.name,
+            external_principal_label=account,
+            owner_user_id=actor.id if personal else None,
+            owner_workspace_id=None if personal else workspace.id,
         )
         connection = IntegrationConnection(
             provider_key=manifest.provider_key,
             label=label,
-            owner_workspace_id=workspace.id,
+            owner_user_id=actor.id if personal else None,
+            owner_workspace_id=None if personal else workspace.id,
             credential_id=credential.id,
             connected_by_user_id=actor.id,
             status=(
@@ -117,3 +140,13 @@ async def connect_api_key(
                     exc_info=True,
                 )
         raise
+
+
+def _account(required_fields: tuple[str, ...], account: str | None) -> str | None:
+    if "account" not in required_fields:
+        return None
+    if account is None:
+        raise IntegrationValidationError(
+            "Enter the account you sign in with", operation="connect_api_key"
+        )
+    return account

@@ -12,11 +12,20 @@ from httpx2 import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.database import set_session_tenant_context
+from core.exceptions.integration import (
+    IntegrationCredentialUnavailableError,
+    IntegrationNotFoundError,
+    IntegrationValidationError,
+)
 from models.audit_event import AuditEvent
 from models.integrations import ExternalCredential, IntegrationConnection
 from models.jobs import Job
 from models.workspace import WorkspaceRole
 from services.integrations.connections.schemas import ApiKeyConnectRequest
+from services.integrations.credentials import get_usable_connection_credential
+from services.integrations.manifest import PROVIDER_MANIFESTS, IntegrationProviderManifest
+from services.secrets import resolve_secret
 from services.secrets.domain import SecretReference
 from tests.routes.integrations.conftest import create_identity
 
@@ -49,6 +58,7 @@ async def test_new_secret_is_deleted_when_connection_persistence_fails(
             object(),
             actor=SimpleNamespace(id=uuid4()),
             workspace=SimpleNamespace(id=uuid4()),
+            membership=SimpleNamespace(role=WorkspaceRole.OWNER.value),
             payload=ApiKeyConnectRequest(
                 provider_key="airtable",
                 label="Compensated",
@@ -156,3 +166,148 @@ async def test_reference_only_connect_rejects_another_workspaces_secret(
 
     assert response.status_code == 400
     assert "not authorized for this workspace" in response.text
+
+
+PERSONAL_PROVIDER = "personal_mail"
+PERSONAL_CONNECT_URL = "/api/v1/integrations/connections/api-key"
+
+
+@pytest.fixture
+def personal_provider() -> None:
+    PROVIDER_MANIFESTS[PERSONAL_PROVIDER] = IntegrationProviderManifest(
+        provider_key=PERSONAL_PROVIDER,
+        display_name="Personal Mail",
+        auth_modes=("api_key",),
+        owner_scope="user",
+        required_form_fields=("account", "app_password"),
+    )
+
+
+def _stored_reference(credential: ExternalCredential) -> SecretReference:
+    return SecretReference(
+        provider=credential.secret_provider,
+        name=credential.secret_name,
+        version=credential.secret_version,
+    )
+
+
+async def test_personal_connection_is_refused_to_an_admin_in_the_same_workspace(
+    personal_provider: None,
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+) -> None:
+    workspace = integration_identity["workspace"]
+    member, _workspace, _membership, member_headers = await create_identity(
+        db_session, role=WorkspaceRole.MEMBER, workspace=workspace
+    )
+    admin, _workspace, _membership, admin_headers = await create_identity(
+        db_session, role=WorkspaceRole.ADMIN, workspace=workspace
+    )
+    without_account = await db_async_client.post(
+        PERSONAL_CONNECT_URL,
+        headers=member_headers,
+        json={"provider_key": PERSONAL_PROVIDER, "label": "Mail", "api_key": "app-password"},
+    )
+    assert without_account.status_code == 400
+
+    connected = await db_async_client.post(
+        PERSONAL_CONNECT_URL,
+        headers=member_headers,
+        json={
+            "provider_key": PERSONAL_PROVIDER,
+            "label": "Mail",
+            "account": " Person@Example.com ",
+            "api_key": "app-password",
+        },
+    )
+
+    assert connected.status_code == 200, connected.text
+    body = connected.json()
+    assert body["owner_scope"] == "user"
+    assert body["owner_user_id"] == str(member.id)
+    assert body["credential"]["external_principal_label"] == "Person@Example.com"
+    assert body["credential"]["secret_reference"].startswith(f"local:users/{member.id}/")
+    connection_url = f"/api/v1/integrations/connections/{body['id']}"
+    for response in (
+        await db_async_client.get(connection_url, headers=admin_headers),
+        await db_async_client.put(
+            f"{connection_url}/credential", headers=admin_headers, json={"api_key": "taken"}
+        ),
+        await db_async_client.post(f"{connection_url}/revoke", headers=admin_headers),
+    ):
+        assert response.status_code == 404, response.text
+
+    await set_session_tenant_context(db_session, workspace_id=workspace.id, user_id=member.id)
+    connection = await db_session.get(IntegrationConnection, body["id"])
+    credential = await db_session.get(ExternalCredential, connection.credential_id)
+    reference = _stored_reference(credential)
+    with pytest.raises(IntegrationNotFoundError):
+        await get_usable_connection_credential(
+            db_session, connection_id=connection.id, actor=admin, workspace=workspace
+        )
+    with pytest.raises(IntegrationValidationError, match="another person"):
+        await resolve_secret(db_session, reference, workspace_id=workspace.id, actor_id=admin.id)
+    assert (
+        await resolve_secret(db_session, reference, workspace_id=workspace.id, actor_id=member.id)
+        == "app-password"
+    )
+
+
+async def test_personal_connection_finds_duplicates_and_keeps_its_account_on_replacement(
+    personal_provider: None,
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+) -> None:
+    headers = integration_identity["headers"]
+    user = integration_identity["user"]
+    first = await db_async_client.post(
+        PERSONAL_CONNECT_URL,
+        headers=headers,
+        json={
+            "provider_key": PERSONAL_PROVIDER,
+            "label": "Mail",
+            "account": "person@example.com",
+            "api_key": "first-password",
+        },
+    )
+    second = await db_async_client.post(
+        PERSONAL_CONNECT_URL,
+        headers=headers,
+        json={
+            "provider_key": PERSONAL_PROVIDER,
+            "label": "Mail again",
+            "account": "PERSON@example.com",
+            "api_key": "second-password",
+        },
+    )
+    assert first.status_code == 200 and second.status_code == 200, second.text
+    assert second.json()["duplicate_of_connection_ids"] == [first.json()["id"]]
+    fingerprint = first.json()["credential"]["principal_fingerprint"]
+
+    replaced = await db_async_client.put(
+        f"/api/v1/integrations/connections/{first.json()['id']}/credential",
+        headers=headers,
+        json={"api_key": "replacement-password"},
+    )
+
+    assert replaced.status_code == 200, replaced.text
+    assert replaced.json()["credential"]["principal_fingerprint"] == fingerprint
+    assert replaced.json()["credential"]["external_principal_label"] == "person@example.com"
+    await set_session_tenant_context(
+        db_session, workspace_id=integration_identity["workspace"].id, user_id=user.id
+    )
+    connection = await db_session.get(IntegrationConnection, first.json()["id"])
+    credential = await db_session.get(ExternalCredential, connection.credential_id)
+    reference = _stored_reference(credential)
+    assert reference.name.startswith(f"users/{user.id}/")
+    assert await resolve_secret(db_session, reference) == "replacement-password"
+
+    revoked = await db_async_client.post(
+        f"/api/v1/integrations/connections/{first.json()['id']}/revoke", headers=headers
+    )
+
+    assert revoked.status_code == 200, revoked.text
+    with pytest.raises(IntegrationCredentialUnavailableError):
+        await resolve_secret(db_session, reference)

@@ -12,7 +12,7 @@ from services.audit_events import (
     AuditResourceType,
     safe_record_operation_audit_event,
 )
-from services.secrets.domain import SecretReference, workspace_secret_name
+from services.secrets.domain import SecretReference, user_secret_name, workspace_secret_name
 from services.secrets.factory import get_secrets_provider
 
 
@@ -22,9 +22,16 @@ async def write_secret(
     name: str,
     value: str,
     workspace_id: UUID | None = None,
+    owner_user_id: UUID | None = None,
     actor_id: UUID | None = None,
 ) -> SecretReference:
-    scoped_name = workspace_secret_name(workspace_id, name) if workspace_id else name
+    """Write under the owner's namespace: the person when given, else the workspace."""
+    if owner_user_id is not None:
+        scoped_name = user_secret_name(owner_user_id, name)
+    elif workspace_id is not None:
+        scoped_name = workspace_secret_name(workspace_id, name)
+    else:
+        scoped_name = name
     ref = await get_secrets_provider().write_secret(scoped_name, value)
     await safe_record_operation_audit_event(
         db,

@@ -28,13 +28,7 @@ async def resolve_secret(
 ) -> str:
     try:
         if actor_id is not None:
-            if workspace_id is None:
-                raise IntegrationValidationError(
-                    "Workspace context is required to resolve a user-supplied secret reference",
-                    provider_key=ref.provider,
-                    operation="resolve_secret",
-                )
-            await authorize_secret_reference(db, ref, workspace_id=workspace_id)
+            await authorize_secret_reference(db, ref, workspace_id=workspace_id, actor_id=actor_id)
         provider = get_secrets_provider()
         if ref.provider != provider.provider_key:
             raise IntegrationValidationError(

@@ -70,5 +70,6 @@ async def revoke_credential(
             ),
             workspace_id=credential.owner_workspace_id,
             version_only=False,
+            owner_user_id=credential.owner_user_id,
         )
     return credential

@@ -5,12 +5,14 @@ import type { FormValidationEntry } from "@/lib/forms"
 
 export type ApiKeyConnectFormState = {
   label: string
+  account: string
   apiKey: string
 }
 
 export function validateApiKeyConnectForm(
   state: ApiKeyConnectFormState,
-  credentialLabel = DEFAULT_CREDENTIAL_LABEL
+  credentialLabel = DEFAULT_CREDENTIAL_LABEL,
+  requiresAccount = false
 ): FormValidationEntry[] {
   const errors: FormValidationEntry[] = []
   if (!state.label.trim()) {
@@ -18,6 +20,13 @@ export function validateApiKeyConnectForm(
       fieldId: "integration-connection-label",
       label: "Connection name",
       message: "Enter a name that identifies this connection.",
+    })
+  }
+  if (requiresAccount && !state.account.trim()) {
+    errors.push({
+      fieldId: "integration-account",
+      label: "Email address",
+      message: "Enter the email address you sign in with.",
     })
   }
   if (!state.apiKey.trim()) {

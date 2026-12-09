@@ -1,6 +1,6 @@
 # apps/api/services/secrets/authorize_secret_reference.py
 
-"""Authorize a user-resolved secret reference for a workspace."""
+"""Authorize a user-resolved secret reference for a workspace or its owner."""
 
 from uuid import UUID
 
@@ -9,16 +9,39 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.integration import IntegrationValidationError
 from models.integrations import ExternalCredential, IntegrationConnection
-from services.secrets.domain import SecretReference, belongs_to_workspace
+from services.secrets.domain import (
+    USER_SECRET_PREFIX,
+    SecretReference,
+    belongs_to_user,
+    belongs_to_workspace,
+)
 
 
 async def authorize_secret_reference(
     db: AsyncSession,
     ref: SecretReference,
     *,
-    workspace_id: UUID,
+    workspace_id: UUID | None,
+    actor_id: UUID,
 ) -> None:
-    """Allow workspace-namespaced references and same-workspace legacy bindings."""
+    """Allow the actor's own references, workspace references, and same-workspace bindings.
+
+    A person's namespace resolves only for that person, never through a workspace.
+    """
+    if ref.name.startswith(f"{USER_SECRET_PREFIX}/"):
+        if belongs_to_user(ref, actor_id):
+            return
+        raise IntegrationValidationError(
+            "Secret reference belongs to another person",
+            provider_key=ref.provider,
+            operation="resolve_secret",
+        )
+    if workspace_id is None:
+        raise IntegrationValidationError(
+            "Workspace context is required to resolve a user-supplied secret reference",
+            provider_key=ref.provider,
+            operation="resolve_secret",
+        )
     if belongs_to_workspace(ref, workspace_id):
         return
 

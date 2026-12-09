@@ -38,6 +38,7 @@ from services.integrations.connections.utils import (
 from services.integrations.credentials import parse_google_service_account_json
 from services.integrations.credentials.utils import release_stored_secret
 from services.integrations.discovery import enqueue_discovery
+from services.integrations.manifest import PROVIDER_MANIFESTS
 from services.integrations.utils import (
     compute_principal_fingerprint,
     ensure_credential_keys_loaded,
@@ -89,6 +90,15 @@ async def replace_credential(
             actor_id=actor.id, workspace_id=workspace.id, credential=current_credential
         )
     previous_fingerprint = current_credential.principal_fingerprint
+    owner_user_id = visible.owner_user_id
+    if owner_user_id is not None and payload.secret_reference is not None:
+        raise IntegrationValidationError(
+            "Personal connections need the credential itself, not a secret reference",
+            provider_key=visible.provider_key,
+            operation="replace_credential",
+        )
+    manifest = PROVIDER_MANIFESTS.get(visible.provider_key)
+    keeps_account = manifest is not None and "account" in manifest.required_form_fields
 
     created_reference = False
     replacement_reference: SecretReference
@@ -127,6 +137,7 @@ async def replace_credential(
                 name=current_credential.secret_name or "",
                 value=raw_value,
                 workspace_id=workspace.id,
+                owner_user_id=owner_user_id,
                 actor_id=actor.id,
             )
             created_reference = True
@@ -147,15 +158,19 @@ async def replace_credential(
         )
         await ensure_credential_keys_loaded(db)
         previous_reference = _stored_reference(credential)
+        # A new password for the same account keeps the account's identity.
         _point_at_replacement(
             connection,
             credential,
             reference=replacement_reference,
-            principal_fingerprint=compute_principal_fingerprint(
-                connection.provider_key,
-                principal_id,
+            principal_fingerprint=(
+                credential.principal_fingerprint
+                if keeps_account
+                else compute_principal_fingerprint(connection.provider_key, principal_id)
             ),
-            principal_label=principal_label,
+            principal_label=credential.external_principal_label
+            if keeps_account
+            else principal_label,
         )
         await record_integration_audit(
             db,
@@ -183,6 +198,7 @@ async def replace_credential(
             ref=previous_reference,
             workspace_id=workspace.id,
             version_only=True,
+            owner_user_id=owner_user_id,
             actor_id=actor.id,
         )
     updated, not_updated = await _replace_copies(

@@ -229,6 +229,21 @@ A disconnect deletes the key from the secrets provider, and a replacement
 destroys the earlier version; see the
 [integration guide](integrations/README.md).
 
+## Personal pasted credentials
+
+An API-key provider declared `owner_scope="user"` stores each person's
+password or key under `users/{user_id}/`. These rules keep it theirs:
+
+- `authorize_secret_reference` resolves a name in that namespace only for the
+  person it names. A workspace ID never authorises it, so an admin in the
+  same workspace gets a refusal even with the exact reference.
+- The connection and credential carry `owner_user_id` and no workspace owner.
+  Connection lookups, credential loading for tools, replacement, and
+  disconnect all return not-found to anyone else.
+- Personal connects and replacements take a pasted value only, never an
+  externally provisioned `secret_reference`, and personal connections are
+  never offered for key reuse.
+
 ## Integration audit presentation
 
 Integration-operation audit detail parses only the canonical pending/terminal

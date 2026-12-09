@@ -9,6 +9,7 @@ import { apiRequest } from "@/lib/api/client"
 type ConnectApiKeyInput = {
   provider_key: string
   label: string
+  account?: string
 }
 
 async function connectApiKey(payload: ConnectApiKeyInput, apiKey: string) {

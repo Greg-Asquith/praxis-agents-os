@@ -35,7 +35,9 @@ export function ConnectionList({
       {connections.map((connection) => (
         <ConnectionRow
           canEdit={canWrite && (connection.owner_scope === "user" || canManageWorkspace)}
-          canManageCredentials={canManageWorkspace}
+          canManageCredentials={
+            canManageWorkspace || (canWrite && connection.owner_scope === "user")
+          }
           connection={connection}
           key={connection.id}
           provider={provider}

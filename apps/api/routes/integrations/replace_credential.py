@@ -6,14 +6,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from core.dependencies import AsyncDbSessionDep, CurrentUserDep, CurrentWorkspaceDep, require_owner
+from core.dependencies import AsyncDbSessionDep, CurrentUserDep, CurrentWorkspaceDep, require_editor
 from services.integrations.connections import replace_credential as replace_credential_service
 from services.integrations.connections.schemas import (
     CredentialReplacementRead,
     CredentialReplacementRequest,
 )
 
-router = APIRouter(dependencies=[Depends(require_owner)])
+router = APIRouter(dependencies=[Depends(require_editor)])
 
 
 @router.put("/connections/{connection_id}/credential")

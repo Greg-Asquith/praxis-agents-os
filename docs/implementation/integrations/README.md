@@ -153,19 +153,36 @@ never both; see
 [integration packaging](../../architecture/integration-packaging.md).
 
 - Non-OAuth integration credentials remain secret references. Admins replace
-  API keys and service-account keys in place through
+  workspace API keys and service-account keys in place through
   `PUT /integrations/connections/{connection_id}/credential`; discovery
   validates the new version asynchronously. The local-only encrypted secret
   store uses `LOCAL_SECRET_STORE_PATH`, anchored to the API root and separate
   from `LOCAL_STORAGE_ROOT`. Application-managed secrets and externally
   provisioned references use the `workspaces/{workspace_id}/` namespace;
   unnamespaced legacy references may only be reused by the workspace of an
-  existing connection. Production runtime identities must be able to create
+  existing connection.
+- An API-key provider declared `owner_scope="user"` gives each person their
+  own connection, as personal OAuth providers do. Any member who can edit
+  connects it through `POST /integrations/connections/api-key`; workspace
+  providers still need an owner or admin. The credential and connection get
+  `owner_user_id`, and the pasted value is written under `users/{user_id}/`.
+  A reference in that namespace resolves only when the resolving actor is that
+  person, never through a workspace, so another member or an admin can't read,
+  replace, disconnect, or use it. Personal connects and replacements accept a
+  pasted value only, not a `secret_reference`. When the manifest's
+  `required_form_fields` include `account`, the request must carry `account`
+  (trimmed, at most 254 characters). It is stored as the credential's
+  `external_principal_label`, and the principal fingerprint is the provider
+  plus the case-folded account, so connecting the same account twice lists
+  the earlier connection in `duplicate_of_connection_ids`. A replacement keeps
+  that account and fingerprint. The connect dialog shows an **Email Address**
+  field for these providers and hides key reuse. Production runtime identities must be able to create
   application-managed secret resources and manage their versions while
   remaining scoped to the provider's physical Praxis secret namespace.
 - A disconnect deletes a pasted key from the secrets provider, and a
   replacement destroys the earlier version. Both act only on a name under the
-  owning workspace's namespace that no other live credential uses. If the
+  owner's namespace, the workspace's or the person's, that no other live
+  credential uses. If the
   secrets provider refuses, the disconnect or replacement still completes, and
   a failed `secret_reference` audit row records the reference. Deleting a
   workspace revokes each of its connections the same way. Google Secret

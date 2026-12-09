@@ -40,6 +40,8 @@ class OAuthCallbackRequest(BaseModel):
 class ApiKeyConnectRequest(BaseModel):
     provider_key: str = Field(min_length=1, max_length=64)
     label: str = Field(min_length=1, max_length=120)
+    # The sign-in name for providers that declare an account field, such as an email address.
+    account: str | None = Field(default=None, max_length=254)
     api_key: SecretStr | None = None
     secret_reference: SecretReferenceInput | None = None
 
@@ -49,6 +51,8 @@ class ApiKeyConnectRequest(BaseModel):
             raise ValueError("Exactly one of api_key or secret_reference is required")
         if self.api_key is not None and not self.api_key.get_secret_value().strip():
             raise ValueError("api_key cannot be blank")
+        if self.account is not None:
+            self.account = self.account.strip() or None
         return self
 
 

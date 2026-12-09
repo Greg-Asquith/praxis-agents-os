@@ -22,7 +22,7 @@ import { useCredentialLabel } from "@/integrations/registry"
 import { getErrorMessage } from "@/lib/api/errors"
 import { buildFieldErrors } from "@/lib/forms"
 
-const EMPTY_FORM: ApiKeyConnectFormState = { apiKey: "", label: "" }
+const EMPTY_FORM: ApiKeyConnectFormState = { account: "", apiKey: "", label: "" }
 
 export function ApiKeyConnectForm({
   onCancel,
@@ -36,6 +36,8 @@ export function ApiKeyConnectForm({
   replacementConnection?: IntegrationConnection
 }) {
   const credentialLabel = useCredentialLabel(provider.provider_key)
+  const personal = provider.owner_scope === "user"
+  const asksForAccount = !replacementConnection && provider.required_form_fields.includes("account")
   const [form, setForm] = useState<ApiKeyConnectFormState>(() => ({
     ...EMPTY_FORM,
     label: replacementConnection?.label ?? "",
@@ -53,7 +55,7 @@ export function ApiKeyConnectForm({
   async function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
-    const validation = validateApiKeyConnectForm(form, credentialLabel)
+    const validation = validateApiKeyConnectForm(form, credentialLabel, asksForAccount)
     setFieldErrors(buildFieldErrors(validation))
     if (validation.length > 0) {
       setForm((current) => ({ ...current, apiKey: "" }))
@@ -70,6 +72,7 @@ export function ApiKeyConnectForm({
         await connectMutation.mutateAsync({
           label: form.label.trim(),
           provider_key: provider.provider_key,
+          ...(asksForAccount ? { account: form.account.trim() } : {}),
         })
       }
       onConnected()
@@ -93,7 +96,7 @@ export function ApiKeyConnectForm({
         <DialogDescription>
           {replacementConnection
             ? `Enter a new ${credentialLabel} for ${replacementConnection.label}. It will be checked in the background without changing the connection.`
-            : `Give this account a recognisable name, then enter the ${credentialLabel}. It is stored securely and cannot be viewed again.`}
+            : `Give this account a recognisable name, then enter the ${credentialLabel}. It is stored securely and cannot be viewed again.${personal ? " Only you can use this connection." : ""}`}
         </DialogDescription>
       </DialogHeader>
       <form
@@ -103,7 +106,7 @@ export function ApiKeyConnectForm({
         }}
       >
         <FieldGroup>
-          {replacementConnection ? null : (
+          {replacementConnection || personal ? null : (
             <ReusableKeyChoice onConnected={onConnected} providerKey={provider.provider_key} />
           )}
           {error ? (
@@ -133,6 +136,24 @@ export function ApiKeyConnectForm({
               <FieldError>{fieldErrors["integration-connection-label"]}</FieldError>
             </Field>
           )}
+          {asksForAccount ? (
+            <Field data-invalid={Boolean(fieldErrors["integration-account"]) || undefined}>
+              <FieldLabel htmlFor={`account-${provider.provider_key}`}>Email Address</FieldLabel>
+              <Input
+                aria-invalid={Boolean(fieldErrors["integration-account"]) || undefined}
+                autoComplete="email"
+                id={`account-${provider.provider_key}`}
+                maxLength={254}
+                onChange={(event) => {
+                  const account = event.currentTarget.value
+                  setForm((current) => ({ ...current, account }))
+                }}
+                type="email"
+                value={form.account}
+              />
+              <FieldError>{fieldErrors["integration-account"]}</FieldError>
+            </Field>
+          ) : null}
           <Field data-invalid={Boolean(fieldErrors["integration-api-key"]) || undefined}>
             <FieldLabel htmlFor={`api-key-${provider.provider_key}`}>{credentialLabel}</FieldLabel>
             <Input

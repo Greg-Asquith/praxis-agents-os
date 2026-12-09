@@ -24,7 +24,7 @@ from services.integrations.connections.transition_connection_status import (
 from services.integrations.domain import CONNECTION_STATUS_NEEDS_REAUTH
 from services.integrations.utils import record_integration_audit
 from services.secrets import delete_secret, destroy_secret_version
-from services.secrets.domain import SecretReference, belongs_to_workspace
+from services.secrets.domain import SecretReference, belongs_to_user, belongs_to_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -97,13 +97,19 @@ async def release_stored_secret(
     ref: SecretReference,
     workspace_id: UUID | None,
     version_only: bool,
+    owner_user_id: UUID | None = None,
     actor_id: UUID | None = None,
 ) -> None:
     """Delete a secret, or one version of it, that only this credential uses.
 
-    A refused delete is logged and audited; it never undoes the caller's change.
+    Only a secret in its owner's namespace is removed: the person's when given,
+    else the workspace's. A refused delete is logged and audited; it never
+    undoes the caller's change.
     """
-    if workspace_id is None or not belongs_to_workspace(ref, workspace_id):
+    if owner_user_id is not None:
+        if not belongs_to_user(ref, owner_user_id):
+            return
+    elif workspace_id is None or not belongs_to_workspace(ref, workspace_id):
         return
     if version_only and ref.version in {"latest", "env"}:
         return
