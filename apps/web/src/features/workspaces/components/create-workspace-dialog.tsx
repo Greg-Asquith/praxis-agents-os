@@ -92,7 +92,7 @@ export function CreateWorkspaceDialog() {
           </DialogDescription>
         </DialogHeader>
         {notCopied.length > 0 ? (
-          <Alert variant="destructive">
+          <Alert>
             <AlertTitle>Some Connections Not Copied</AlertTitle>
             <AlertDescription>
               The workspace is ready, but {notCopied.join(", ")} didn&apos;t come across. Add them
@@ -104,7 +104,7 @@ export function CreateWorkspaceDialog() {
             <FieldGroup>
               {error && (
                 <Alert variant="destructive">
-                  <AlertTitle>Workspace not created</AlertTitle>
+                  <AlertTitle>Workspace Not Created</AlertTitle>
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}

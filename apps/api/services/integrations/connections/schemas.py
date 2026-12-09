@@ -42,7 +42,6 @@ class ApiKeyConnectRequest(BaseModel):
     label: str = Field(min_length=1, max_length=120)
     api_key: SecretStr | None = None
     secret_reference: SecretReferenceInput | None = None
-    update_copies: bool = False
 
     @model_validator(mode="after")
     def exactly_one_secret_source(self) -> Self:
@@ -58,7 +57,6 @@ class ServiceAccountConnectRequest(BaseModel):
     label: str = Field(min_length=1, max_length=120)
     service_account_json: SecretStr | None = None
     secret_reference: SecretReferenceInput | None = None
-    update_copies: bool = False
 
     @model_validator(mode="after")
     def exactly_one_secret_source(self) -> Self:

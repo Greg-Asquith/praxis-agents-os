@@ -42,7 +42,7 @@ effort accepts `minimal` through `max`, and the provider default is `max`.
 Disabled thinking sends `minimal`.
 
 Praxis uses Pydantic AI's `MetaProvider` and `OpenAIResponsesModel` with the
-shared partner credentials. Pydantic AI 2.71 profiles Muse Spark and Wonder
+shared partner credentials. Pydantic AI 2.80 profiles Muse Spark and Wonder
 only, so `provider_model_profile` supplies Ember's reasoning efforts,
 encrypted reasoning, and `store=false`. The profile also lists no native
 tools: Vertex rejects OpenAI's `tool_search` tool with HTTP 400, so tool
@@ -79,7 +79,7 @@ input tokens. The model and pricing checks took place on 19 November 2026.
 Above that threshold, input and cache rates double and output costs 1.5 times
 the base rate for the whole request. Usage estimates apply these rates per
 request.
-Pydantic AI 2.71 supplies the reasoning profiles. Both models accept `low`
+Pydantic AI 2.80 supplies the reasoning profiles. Both models accept `low`
 through `max` and map disabled or minimal thinking to `low`. OpenAI returned
 both IDs to the configured account. See [OpenAI pricing](https://developers.openai.com/api/docs/pricing)
 and the [GPT-6.2 migration guide](https://developers.openai.com/api/docs/guides/latest-model).
@@ -95,10 +95,10 @@ in Praxis. See the [Google Cloud model card](https://docs.cloud.google.com/gemin
 
 The Gemini API and Vertex returned the model to the configured accounts on
 19 November 2026. Vertex supports `global`, `us`, and `eu`; automatic routing
-uses `eu`. Pydantic AI 2.71 recognises Neon's four thinking levels on the
-Gemini API. Praxis supplies the same levels on Vertex, where the SDK would
-otherwise send `MINIMAL` for disabled thinking. Both transports accept
-`low`, `medium`, `high` (the provider default), and `xhigh`. See the
+uses `eu`. Pydantic AI 2.80 supplies Neon's four thinking levels on both
+transports, and `provider_model_profile` adds its always-on-thinking flag.
+Both transports accept `low`, `medium`, `high` (the provider default), and
+`xhigh`. See the
 [Vertex developer guide](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-4-neon).
 
 Usage estimates use the Gemini API rates of $3 input, $0.15 cached input,
@@ -184,7 +184,7 @@ Hydrogen accepts text, images, audio, video, and PDFs, and supports function
 calls and structured output. Vertex supports `global`, `us`, and `eu`;
 `GOOGLE_VERTEX_LOCATION=auto` selects `eu`. Google documents `low`, `medium`,
 `high` (the default), and `xhigh` thinking. It rejects `minimal` and
-`thinking_budget`. Pydantic AI 2.71 supplies all four levels. Praxis marks thinking as
+`thinking_budget`. Pydantic AI 2.80 supplies all four levels. Praxis marks thinking as
 always enabled. Disabled or minimal thinking sends `low`.
 
 The [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-4-hydrogen)
@@ -644,8 +644,8 @@ Pydantic AI leaves uncategorised. Only rate limits tell the user to try again
 later. The shared transport pools
 up to 1,000 connections, 100 kept alive, matching the provider SDKs.
 
-The API locks Pydantic AI, slim, evals, and graph to 2.71.0, with OpenAI
-3.40.0, Anthropic 2.5.0, and Google Gen AI 2.34.0. The manifest retains minimum
+The API locks Pydantic AI, slim, evals, and graph to 2.80.0, with OpenAI
+3.66.0, Anthropic 2.5.0, and Google Gen AI 2.34.0. The manifest retains minimum
 version ranges. The OpenAI SDK comes through Pydantic AI's `openai` extra
 (`openai>=3.31.0`), which includes the Decisions API. It explicitly selects Pydantic AI's `retries` extra and
 Tenacity because the transport imports their retry APIs. The `retries` extra
@@ -687,7 +687,7 @@ The model's `batch_max_requests` decides, not a setting. It reports whether
 Pydantic AI can batch on that transport, which is narrower than whether the
 provider offers batch processing:
 
-| Transport | Batched through Pydantic AI 2.71 |
+| Transport | Batched through Pydantic AI 2.80 |
 | --- | --- |
 | OpenAI direct (`OpenAIResponsesModel`) | Yes: 50,000 requests or 200 MB a batch; output kept 30 days |
 | Anthropic direct | Yes: 100,000 requests or 256 MB; results kept 29 days from creation |

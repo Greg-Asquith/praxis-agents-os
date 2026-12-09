@@ -12,6 +12,14 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Reuse a key you've already pasted in another workspace. When you connect
+  BigQuery, Google Analytics, Google Ads, Meta Ads, or Airtable, the dialog
+  lists the keys you added in workspaces where you're an owner or admin, and
+  **Use This Key** connects with one click. Replacing a pasted key offers
+  **Also Update {n} Other Workspaces**, and a new workspace can start with
+  **Use Connections From** another workspace you manage. Each workspace keeps
+  its own copy of the key, and nothing is switched on until you choose what
+  the workspace can use.
 - Keep each brand's colours, fonts, logos, voice, and rules in a Brand Kit.
   In **Workspace Settings > Brand Kits**, upload a PDF or PowerPoint brand
   guide and Praxis reads it into a draft, or fill a kit in by hand. You check
@@ -749,6 +757,10 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Disconnecting a pasted-key connection deletes the key from the secrets
+  provider, replacing a key removes its earlier version, and deleting a
+  workspace disconnects its connections first. A key that another live
+  connection uses, or one outside the workspace's own namespace, stays.
 - The workspace audit log reads as a list of what happened. Each row shows
   the time, who acted, what they did, the app, and the outcome, with agents'
   tool calls shown under the agent and the person it worked for. Search by
@@ -1060,6 +1072,12 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- Pydantic AI 2.71.0 to 2.80.0 (GHSA-hhg5-78fg-8wp7, GHSA-985j-fggj-xw7r,
+  GHSA-h696-j8vf-685g, and the earlier GHSA-gm2p-369w-rcgv and
+  GHSA-7xcv-6766-v6v5). None was reachable: Praxis keeps message history on
+  the server and doesn't use the UI adapters, the harness Code Mode,
+  resume-token deferred handlers, ElevenLabs realtime, or online evaluation.
+  OpenAI moves from 3.40.0 to 3.66.0 with it.
 - The API resolves SQLAlchemy 2.0.59 (was 2.0.51), which fixes
   GHSA-r8f3-r58r-x62g, SQL injection through untrusted identifiers. The
   affected paths need `schema_translate_map`, the SQL Server dialect, or the

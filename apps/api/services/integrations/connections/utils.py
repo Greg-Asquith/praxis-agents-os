@@ -22,6 +22,8 @@ from services.integrations.connections.schemas import (
 )
 from services.integrations.credentials import find_duplicate_principals
 from services.integrations.domain import (
+    CONNECTION_STATUS_ERROR,
+    CONNECTION_STATUS_NEEDS_CREDENTIAL,
     CONNECTION_STATUS_REVOKED,
     DISCOVER_RESOURCES_JOB_KIND,
 )
@@ -31,7 +33,11 @@ from services.secrets.domain import WORKSPACE_SECRET_PREFIX
 from services.workspaces.utils import MANAGER_ROLES
 
 REUSABLE_AUTH_MODES = ("api_key", "service_account")
-_UNREUSABLE_STATUSES = ("revoked", "needs_credential", "error")
+_UNREUSABLE_STATUSES = (
+    CONNECTION_STATUS_REVOKED,
+    CONNECTION_STATUS_NEEDS_CREDENTIAL,
+    CONNECTION_STATUS_ERROR,
+)
 
 
 @dataclass(frozen=True)

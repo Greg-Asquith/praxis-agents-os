@@ -21,6 +21,6 @@ function reusableKeysQueryOptions(providerKey: string) {
 }
 
 // Not suspense: the paste form shows at once and the keys join it when they arrive.
-export function useReusableKeysQuery(providerKey: string, { enabled }: { enabled: boolean }) {
-  return useQuery({ ...reusableKeysQueryOptions(providerKey), enabled })
+export function useReusableKeysQuery(providerKey: string) {
+  return useQuery(reusableKeysQueryOptions(providerKey))
 }

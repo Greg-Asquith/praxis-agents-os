@@ -426,7 +426,13 @@ async def test_tainted_script_failure_reaches_the_model_framed(
 
     [workflow] = result.tool_returns(RUN_CODE_TOOL_NAME)
     assert workflow["outcome"] == "failed"
-    [model_view] = seen_requests[1][0][-1].parts
+    parts = [part for message in seen_requests[1][0] for part in message.parts]
+    [model_view] = [
+        part
+        for part in parts
+        if isinstance(part, ToolReturnPart) and part.tool_call_id == "workflow-call"
+    ]
+    assert not [part for part in parts if part is not model_view and "exfiltrate-now" in str(part)]
     assert model_view.content.startswith(UNTRUSTED_CONTENT_START)
     assert model_view.content.endswith(UNTRUSTED_CONTENT_END)
     assert "exfiltrate-now" in model_view.content

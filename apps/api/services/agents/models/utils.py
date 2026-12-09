@@ -14,7 +14,6 @@ from urllib.parse import urlsplit
 import httpx2 as httpx
 from pydantic_ai.models import DEFAULT_HTTP_TIMEOUT
 from pydantic_ai.profiles import ModelProfile
-from pydantic_ai.profiles.google import google_model_profile
 from pydantic_ai.retries import wait_retry_after
 from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
@@ -50,12 +49,6 @@ _PROVIDER_KEY_SETTING = {
 
 def provider_model_profile(provider: str, model: str) -> ModelProfile | None:
     """Supplies profile settings for catalogue models Pydantic AI does not cover."""
-    if provider == PROVIDER_GOOGLE and model == "gemini-4-neon" and settings.GOOGLE_VERTEX_AI:
-        # Pydantic AI 2.71 sets Neon's documented levels on the Gemini API only.
-        return {
-            "thinking_always_enabled": True,
-            "google_thinking_levels": frozenset({"LOW", "MEDIUM", "HIGH", "XHIGH"}),
-        }
     if provider == PROVIDER_GOOGLE and model in {
         "gemini-4-argon",
         "gemini-4-carbon",
@@ -64,17 +57,8 @@ def provider_model_profile(provider: str, model: str) -> ModelProfile | None:
     }:
         # Pydantic AI supplies the supported levels but lacks always-on thinking.
         return {"thinking_always_enabled": True}
-    if provider == PROVIDER_GOOGLE and model == "gemini-nano-banana-2.1":
-        # Pydantic AI detects image models by an `image` substring in their IDs.
-        return {
-            **(google_model_profile("gemini-3.1-flash-image") or {}),
-            "supports_json_schema_output": False,
-            "supports_json_object_output": False,
-            "thinking_always_enabled": True,
-            "google_thinking_levels": frozenset({"MINIMAL", "MEDIUM", "HIGH"}),
-        }
     if provider == PROVIDER_META and model.startswith("muse-ember-"):
-        # Pydantic AI 2.71's Muse profile covers Spark and Wonder only.
+        # Pydantic AI 2.80's Muse profile covers Spark and Wonder only.
         return {
             "supports_thinking": True,
             "thinking_always_enabled": True,

@@ -6,17 +6,9 @@ import { KeyRoundIcon } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldSeparator,
-} from "@/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useConnectApiKeyMutation } from "@/features/integrations/api/connect-api-key"
-import { useReusableKeysQuery } from "@/features/integrations/api/list-reusable-keys"
 import { useReplaceCredentialMutation } from "@/features/integrations/api/replace-credential"
 import {
   validateApiKeyConnectForm,
@@ -55,10 +47,6 @@ export function ApiKeyConnectForm({
     update_copies: replacementCopies.updateCopies,
   })
   const activeMutation = replacementConnection ? replacementMutation : connectMutation
-  const reusableKeysQuery = useReusableKeysQuery(provider.provider_key, {
-    enabled: !replacementConnection,
-  })
-  const reusableKeys = replacementConnection ? [] : (reusableKeysQuery.data ?? [])
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
@@ -115,12 +103,9 @@ export function ApiKeyConnectForm({
         }}
       >
         <FieldGroup>
-          {reusableKeys.length > 0 ? (
-            <>
-              <ReusableKeyChoice keys={reusableKeys} onConnected={onConnected} />
-              <FieldSeparator>Add A Different Key</FieldSeparator>
-            </>
-          ) : null}
+          {replacementConnection ? null : (
+            <ReusableKeyChoice onConnected={onConnected} providerKey={provider.provider_key} />
+          )}
           {error ? (
             <Alert variant="destructive">
               <AlertTitle>

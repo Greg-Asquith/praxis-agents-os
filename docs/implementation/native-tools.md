@@ -258,10 +258,9 @@ before Vertex editing. These requirements follow the
 [Google image model specification](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/nano-banana-2-1),
 reviewed on 6 October 2026.
 
-Pydantic AI 2.66 detects image models by an `image` substring, which this ID
-lacks. The model factory supplies an image profile with function tools and
-structured output disabled. Thinking stays enabled with Google's default
-`medium` level. The helper retains the default 1K output resolution.
+Pydantic AI 2.80 profiles this ID as an image model, with function tools and
+structured output disabled, and limits the Gemini API to `minimal`, `medium`,
+and `high` thinking. Thinking uses Google's default `medium` level. The helper retains the default 1K output resolution.
 Live verification of Nano Banana 2.1 project access remains pending.
 
 ### Nano Banana 3
