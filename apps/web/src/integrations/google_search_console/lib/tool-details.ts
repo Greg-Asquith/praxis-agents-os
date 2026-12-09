@@ -13,6 +13,7 @@ const OPERATOR_LABELS: Record<string, string> = {
   notContains: "does not contain",
   notEquals: "is not",
 }
+const SEARCH_TYPE_LABELS: Record<string, string> = { webMultimodal: "Web (Multimodal)" }
 const DEFAULT_SEARCH_TYPE = "web"
 const DEFAULT_ROW_LIMIT = 100
 
@@ -21,10 +22,16 @@ export function searchAnalyticsDetails(args: unknown): FanOutDetail[] {
   const endDate = stringArg(args, "end_date")
   const searchType = stringArg(args, "search_type") ?? DEFAULT_SEARCH_TYPE
   const filters = isRecord(args) ? filterSummary(args["filters"]) : null
+  const aiResults =
+    searchType === "discover" ? "AI features in Discover" : "AI Overviews and AI Mode"
   return compactDetails([
     startDate && endDate ? { label: "Range", value: `${startDate} → ${endDate}` } : null,
     listDetail(args, "dimensions", "Dimensions", (item) => titleCaseToken(item, item)),
-    { label: "Search type", value: titleCaseToken(searchType, searchType) },
+    {
+      label: "Search type",
+      value: SEARCH_TYPE_LABELS[searchType] ?? titleCaseToken(searchType, searchType),
+    },
+    stringArg(args, "scope") === "generativeAi" ? { label: "Results", value: aiResults } : null,
     filters ? { label: "Filters", summary: false, value: filters } : null,
     { label: "Row limit", value: String(numberArg(args, "row_limit") ?? DEFAULT_ROW_LIMIT) },
   ])

@@ -23,6 +23,24 @@ describe("Google Search Console presenter models", () => {
     expect(parsed?.rows[0]?.["query"]).toEqual(node("organic growth"))
   })
 
+  it("drops the Position column when Google sends no positions", () => {
+    const [row] = searchData().rows
+    const parsed = parseSearchAnalyticsData({
+      ...searchData(),
+      rows: [{ ...row, position: null }],
+      scope: "generativeAi",
+    })
+
+    expect(parsed?.columns.map((column) => column.key)).toEqual([
+      "query",
+      "page",
+      "date",
+      "clicks",
+      "impressions",
+      "ctr",
+    ])
+  })
+
   it("parses sitemap rows into operator-facing status values", () => {
     const parsed = parseSitemapsData(sitemapData())
 

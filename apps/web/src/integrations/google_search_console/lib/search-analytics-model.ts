@@ -9,9 +9,14 @@ const METRIC_COLUMNS: DataColumn[] = [
   { key: "clicks", kind: "number", label: "Clicks", isMetric: true },
   { key: "impressions", kind: "number", label: "Impressions", isMetric: true },
   { key: "ctr", kind: "percent", label: "CTR", isMetric: true },
-  { key: "position", kind: "number", label: "Position", isMetric: true },
 ]
-const METRIC_KEYS = new Set(METRIC_COLUMNS.map((column) => column.key))
+const POSITION_COLUMN: DataColumn = {
+  key: "position",
+  kind: "number",
+  label: "Position",
+  isMetric: true,
+}
+const METRIC_KEYS = new Set([...METRIC_COLUMNS, POSITION_COLUMN].map((column) => column.key))
 
 export type SearchAnalyticsReport = {
   columns: DataColumn[]
@@ -48,6 +53,8 @@ export function parseSearchAnalyticsData(value: unknown): SearchAnalyticsReport 
         label: titleCaseToken(key.replace(/([a-z])([A-Z])/g, "$1 $2"), key),
       })),
       ...METRIC_COLUMNS,
+      // AI results, Discover, and Google News rows have no position.
+      ...(rows.some((row) => typeof row["position"] === "number") ? [POSITION_COLUMN] : []),
     ],
     rows,
     truncated: value["truncated"],
@@ -64,7 +71,7 @@ function parseRows(values: unknown[]): DataRow[] | null {
       typeof value["clicks"] !== "number" ||
       typeof value["impressions"] !== "number" ||
       typeof value["ctr"] !== "number" ||
-      typeof value["position"] !== "number"
+      (value["position"] != null && typeof value["position"] !== "number")
     ) {
       return null
     }
@@ -78,7 +85,7 @@ function parseRows(values: unknown[]): DataRow[] | null {
       clicks: value["clicks"],
       ctr: value["ctr"],
       impressions: value["impressions"],
-      position: value["position"],
+      ...(typeof value["position"] === "number" ? { position: value["position"] } : {}),
     })
   }
   return rows

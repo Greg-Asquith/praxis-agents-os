@@ -10,6 +10,9 @@ from pydantic_ai import ModelRetry
 
 from ..schemas import GoogleSearchConsoleSearchAnalyticsInput
 
+AI_RESULTS_START_DATE = date(2026, 5, 18)
+_AI_RESULTS_SEARCH_TYPES = frozenset({"web", "webMultimodal", "discover"})
+
 
 def validated_search_analytics_request(
     **values: Any,
@@ -34,11 +37,29 @@ def validated_search_analytics_request(
         "googleNews",
     }:
         raise ModelRetry("Use auto aggregation for Discover and Google News searches.")
+    if values.get("scope") == "generativeAi":
+        _check_ai_results_request(values, start_date=start_date, end_date=end_date)
     try:
         return GoogleSearchConsoleSearchAnalyticsInput.model_validate(values)
     except ValidationError as exc:
         message = exc.errors(include_url=False)[0]["msg"]
         raise ModelRetry(f"Correct the Search Console query: {message}.") from exc
+
+
+def _check_ai_results_request(values: dict[str, Any], *, start_date: date, end_date: date) -> None:
+    if values["search_type"] not in _AI_RESULTS_SEARCH_TYPES:
+        raise ModelRetry(
+            "AI results are only available for web, webMultimodal, and discover searches."
+        )
+    if start_date < AI_RESULTS_START_DATE:
+        fields = "start_date and end_date" if end_date < AI_RESULTS_START_DATE else "start_date"
+        raise ModelRetry(
+            f"Search Console AI results start on {AI_RESULTS_START_DATE.isoformat()}; "
+            f"set {fields} on or after it."
+        )
+    filters = values.get("filters") or []
+    if "query" in values["dimensions"] or any(item.dimension == "query" for item in filters):
+        raise ModelRetry("Search Console AI results can't be grouped or filtered by query.")
 
 
 def _absolute_date(value: str, *, field: str) -> date:

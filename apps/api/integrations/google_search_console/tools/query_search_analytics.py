@@ -36,6 +36,7 @@ from .schemas.search_analytics import (
     GoogleSearchConsoleAggregationType,
     GoogleSearchConsoleDataState,
     GoogleSearchConsoleDimension,
+    GoogleSearchConsoleScope,
     GoogleSearchConsoleSearchType,
 )
 from .utils.bindings import GOOGLE_SEARCH_CONSOLE_BINDING, RESULTS_FIELD
@@ -57,6 +58,15 @@ async def google_search_console_query_search_analytics(
         GoogleSearchConsoleSearchType,
         Field(description="Search result surface to query."),
     ] = "web",
+    scope: Annotated[
+        GoogleSearchConsoleScope,
+        Field(
+            description=(
+                "Use generativeAi for results from Google's AI Overviews, AI Mode, and "
+                "Discover AI features only; overall includes them."
+            )
+        ),
+    ] = "overall",
     filters: Annotated[
         list[GoogleSearchConsoleFilter] | None,
         Field(description="Dimension filters combined with AND."),
@@ -86,6 +96,7 @@ async def google_search_console_query_search_analytics(
         end_date=end_date,
         dimensions=list(dimensions),
         search_type=search_type,
+        scope=scope,
         filters=filters,
         aggregation_type=aggregation_type,
         row_limit=row_limit,
@@ -116,6 +127,7 @@ async def google_search_console_query_search_analytics(
                         "end_date": request.end_date,
                         "dimensions": list(request.dimensions),
                         "search_type": request.search_type,
+                        "scope": request.scope,
                         "filter_count": len(request.filters or ()),
                         "row_count": int(result["row_count"]),
                     },
@@ -149,7 +161,9 @@ DEFINITION = RuntimeToolDefinition(
         "partial data; use data_state='all' for that request. Row keys are named by dimension. "
         "Page- and query-grouped results are top rows rather than complete totals. "
         "Omit row_limit to fetch all available pages automatically; set it only for a requested "
-        "top-N report. Set start_row only for an explicitly requested starting position."
+        "top-N report. Set start_row only for an explicitly requested starting position. "
+        "scope='generativeAi' data starts 2026-05-18, works only with web, webMultimodal, and "
+        "discover, can't be grouped or filtered by query, and has no position."
     )
     + REPORT_RESULT_GUIDANCE,
     provider="google_search_console",
@@ -186,6 +200,7 @@ DEFINITION = RuntimeToolDefinition(
                 ),
             ),
             ToolFieldPresentation(key="search_type", label="Search Type", editable=True),
+            ToolFieldPresentation(key="scope", label="Results", editable=True),
             ToolFieldPresentation(
                 key="row_limit", label="Row Limit", format="number", editable=True
             ),

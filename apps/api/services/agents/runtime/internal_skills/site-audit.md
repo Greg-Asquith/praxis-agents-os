@@ -187,6 +187,11 @@ When the person has Search Console connected for the site:
   and why not. Use it only for pages the person asked about or the few
   problem pages you'd like to confirm, up to 10 a call, and say you're doing
   so.
+- When the person asks about AI visibility, call
+  `google_search_console_query_search_analytics` with `scope` set to
+  `generativeAi` and again with `overall`, for the same range and pages.
+  Report the AI share of impressions and clicks. AI results start on
+  2026-05-18 and can't be grouped by query.
 - If Search Console isn't connected, say an audit with it would show which
   pages Google has indexed and which earn traffic, and that the person can
   connect it.

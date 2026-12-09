@@ -155,10 +155,51 @@ async def test_query_caps_the_provider_request_at_its_documented_limit() -> None
     assert client.calls[0][1]["json"]["rowLimit"] == MAX_SEARCH_ANALYTICS_ROWS
 
 
+async def test_ai_results_query_sends_scope_and_accepts_rows_without_position() -> None:
+    client = _Client(
+        {
+            "rows": [
+                {"keys": ["https://example.com/a"], "clicks": 4, "impressions": 90, "ctr": 0.044}
+            ]
+        }
+    )
+
+    result = await query_search_analytics(
+        client,
+        site_url="sc-domain:example.com",
+        request=GoogleSearchConsoleSearchAnalyticsInput(
+            start_date="2026-08-01",
+            end_date="2026-08-28",
+            dimensions=["page"],
+            scope="generativeAi",
+        ),
+    )
+
+    assert client.calls[0][1]["json"]["scope"] == "generativeAi"
+    assert result["scope"] == "generativeAi"
+    assert result["rows"][0]["position"] is None
+    assert result["rows"][0]["impressions"] == 90
+
+
+async def test_discover_rows_without_position_parse() -> None:
+    result = await query_search_analytics(
+        _Client({"rows": [{"keys": [], "clicks": 3, "impressions": 50, "ctr": 0.06}]}),
+        site_url="sc-domain:example.com",
+        request=GoogleSearchConsoleSearchAnalyticsInput(
+            start_date="2026-08-01",
+            end_date="2026-08-28",
+            search_type="discover",
+        ),
+    )
+
+    assert result["rows"][0]["position"] is None
+
+
 @pytest.mark.parametrize(
     "payload",
     [
         [],
+        {"rows": [{"keys": ["growth"], "clicks": 1, "impressions": 10, "ctr": 0.1}]},
     ],
 )
 async def test_query_rejects_malformed_provider_responses(payload: Any) -> None:
@@ -179,6 +220,9 @@ async def test_query_rejects_malformed_provider_responses(payload: Any) -> None:
     [
         ({"start_date": "28daysAgo"}, "YYYY-MM-DD"),
         ({"start_date": "2026-08-29"}, "on or before"),
+        ({"scope": "generativeAi", "search_type": "image"}, "only available for web"),
+        ({"scope": "generativeAi", "start_date": "2026-05-01"}, "start on 2026-05-18"),
+        ({"scope": "generativeAi", "dimensions": ["query"]}, "grouped or filtered by query"),
     ],
 )
 async def test_query_validation_returns_actionable_model_retry(

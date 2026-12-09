@@ -12,6 +12,7 @@ from ..tools.schemas import GoogleSearchConsoleSearchAnalyticsInput
 from .utils import bounded_text, finite_float, invalid_response, untrusted
 
 _UNTRUSTED_DIMENSIONS = frozenset({"page", "query"})
+_NO_POSITION_SEARCH_TYPES = frozenset({"discover", "googleNews"})
 MAX_SEARCH_ANALYTICS_ROWS = 25_000
 
 
@@ -43,6 +44,8 @@ async def query_search_analytics(
         "startRow": request.start_row,
         "dataState": request.data_state,
     }
+    if request.scope == "generativeAi":
+        body["scope"] = request.scope
     if request.filters:
         body["dimensionFilterGroups"] = [
             {
@@ -81,9 +84,7 @@ async def query_search_analytics(
             raise invalid_response("query_search_analytics")
         if raw_rows and raw_rows == previous_rows:
             raise invalid_response("query_search_analytics")
-        rows.extend(
-            _shape_row(item, dimensions=request.dimensions, site_url=site_url) for item in raw_rows
-        )
+        rows.extend(_shape_row(item, request=request, site_url=site_url) for item in raw_rows)
         if len(raw_rows) < body["rowLimit"]:
             break
         if request.row_limit is not None and len(rows) >= request.row_limit:
@@ -109,22 +110,23 @@ async def query_search_analytics(
         "start_date": request.start_date,
         "end_date": request.end_date,
         "search_type": request.search_type,
+        "scope": request.scope,
     }
 
 
 def _shape_row(
     value: Any,
     *,
-    dimensions: list[str],
+    request: GoogleSearchConsoleSearchAnalyticsInput,
     site_url: str,
 ) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise invalid_response("query_search_analytics")
     raw_keys = value.get("keys", [])
-    if not isinstance(raw_keys, list) or len(raw_keys) != len(dimensions):
+    if not isinstance(raw_keys, list) or len(raw_keys) != len(request.dimensions):
         raise invalid_response("query_search_analytics")
     keys: dict[str, Any] = {}
-    for dimension, raw_value in zip(dimensions, raw_keys, strict=True):
+    for dimension, raw_value in zip(request.dimensions, raw_keys, strict=True):
         text = bounded_text(raw_value, max_length=4_096)
         keys[dimension] = (
             untrusted(
@@ -138,9 +140,14 @@ def _shape_row(
     clicks = finite_float(value.get("clicks"), operation="query_search_analytics")
     impressions = finite_float(value.get("impressions"), operation="query_search_analytics")
     ctr = finite_float(value.get("ctr"), operation="query_search_analytics")
-    position = finite_float(value.get("position"), operation="query_search_analytics")
-    if clicks < 0 or impressions < 0 or not 0 <= ctr <= 1 or position < 0:
+    if clicks < 0 or impressions < 0 or not 0 <= ctr <= 1:
         raise invalid_response("query_search_analytics")
+    # Google documents no position for AI results, Discover, or Google News rows.
+    position = None
+    if request.scope == "overall" and request.search_type not in _NO_POSITION_SEARCH_TYPES:
+        position = finite_float(value.get("position"), operation="query_search_analytics")
+        if position < 0:
+            raise invalid_response("query_search_analytics")
     return {
         "keys": keys,
         "clicks": clicks,

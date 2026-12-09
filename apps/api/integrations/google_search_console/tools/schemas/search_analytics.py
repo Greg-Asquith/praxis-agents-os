@@ -21,8 +21,9 @@ type GoogleSearchConsoleFilterOperator = Literal[
     "equals", "contains", "notContains", "notEquals", "includingRegex", "excludingRegex"
 ]
 type GoogleSearchConsoleSearchType = Literal[
-    "web", "image", "video", "news", "discover", "googleNews"
+    "web", "webMultimodal", "image", "video", "news", "discover", "googleNews"
 ]
+type GoogleSearchConsoleScope = Literal["overall", "generativeAi"]
 type GoogleSearchConsoleAggregationType = Literal["auto", "byPage", "byProperty"]
 type GoogleSearchConsoleDataState = Literal["final", "all"]
 type GoogleSearchConsoleDimensionValue = str | UntrustedNode
@@ -39,6 +40,7 @@ class GoogleSearchConsoleSearchAnalyticsInput(GoogleSearchConsoleStrictModel):
     end_date: str
     dimensions: list[GoogleSearchConsoleDimension] = Field(default_factory=list, max_length=6)
     search_type: GoogleSearchConsoleSearchType = "web"
+    scope: GoogleSearchConsoleScope = "overall"
     filters: list[GoogleSearchConsoleFilter] | None = Field(default=None, max_length=10)
     aggregation_type: GoogleSearchConsoleAggregationType = "auto"
     row_limit: int | None = Field(default=None, ge=1)
@@ -51,7 +53,7 @@ class GoogleSearchConsoleSearchAnalyticsRow(GoogleSearchConsoleStrictModel):
     clicks: float = Field(ge=0, allow_inf_nan=False)
     impressions: float = Field(ge=0, allow_inf_nan=False)
     ctr: float = Field(ge=0, le=1, allow_inf_nan=False)
-    position: float = Field(ge=0, allow_inf_nan=False)
+    position: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 
 class GoogleSearchConsoleSearchAnalyticsData(GoogleSearchConsoleStrictModel):
@@ -63,6 +65,7 @@ class GoogleSearchConsoleSearchAnalyticsData(GoogleSearchConsoleStrictModel):
     start_date: str
     end_date: str
     search_type: GoogleSearchConsoleSearchType
+    scope: GoogleSearchConsoleScope
 
 
 class GoogleSearchConsoleSearchAnalyticsEntry(IntegrationFanOutEntry):

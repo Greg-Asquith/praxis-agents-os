@@ -12,6 +12,13 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Ask how a site shows up in Google's AI answers. With Search Console
+  connected, agents can report clicks and impressions from AI Overviews, AI
+  Mode, and AI features in Discover alone, by page, date, country, or
+  device, and compare them with all search results. The card says when the
+  numbers cover AI results only. AI results data starts on 18 May 2026.
+  Discover and Google News performance reports, which failed for any site
+  with data, now work.
 - Reuse a key you've already pasted in another workspace. When you connect
   BigQuery, Google Analytics, Google Ads, Meta Ads, or Airtable, the dialog
   lists the keys you added in workspaces where you're an owner or admin, and

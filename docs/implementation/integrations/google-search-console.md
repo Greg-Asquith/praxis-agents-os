@@ -57,6 +57,27 @@ does not remove [Search Console's source-data limits](https://developers.google.
 query- and page-grouped data can omit rows at Google's side. Do not equate
 retrieving every available page with access to every underlying search event.
 
+### AI results
+
+Search Analytics takes a `scope` argument that maps to Google's field of the
+same name. `overall`, the default, includes AI results and is not sent, so
+ordinary requests are unchanged. `generativeAi` limits the rows to AI
+Overviews and AI Mode in Search and generative AI features in Discover.
+Local validation returns a retry instead of changing the request when an AI
+results query uses a search type other than `web`, `webMultimodal`, or
+`discover`, starts before 2026-05-18 (`AI_RESULTS_START_DATE` in
+`tools/utils/validation.py`), or groups or filters by `query`. A property
+with no AI impressions returns no rows. Comparing AI results with all
+results takes two calls for the same range, which one `run_code` script can
+make.
+
+Google sends no `position` for AI results rows or for `discover` and
+`googleNews` rows. The parser returns `position: null` for those rows and
+ignores any value Google sends. Every other row must still have a finite,
+non-negative position, or the response is invalid. The card drops the
+Position column when no row has one, and adds a Results detail for AI
+results queries.
+
 ### Indexing API
 
 `GOOGLE_SEARCH_CONSOLE_INDEXING_API_ENABLED` adds the `indexing` OAuth scope

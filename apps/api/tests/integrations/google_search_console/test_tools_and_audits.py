@@ -86,6 +86,7 @@ async def test_search_analytics_fans_out_with_counts_only_audit(monkeypatch) -> 
         "end_date": "2026-08-28",
         "dimensions": ["query"],
         "search_type": "web",
+        "scope": "overall",
         "filter_count": 0,
         "row_count": 0,
     }
