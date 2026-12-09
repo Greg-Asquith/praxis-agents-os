@@ -2,11 +2,13 @@
 
 """Shared access, lookup, and response helpers for integration connections."""
 
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import Select, String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.database import maintenance_async_db_session
 from core.exceptions.auth import AuthorizationError
 from core.exceptions.integration import IntegrationAuthError, IntegrationNotFoundError
 from models.integrations import ExternalCredential, IntegrationConnection, IntegrationDiscoveryRun
@@ -19,7 +21,10 @@ from services.integrations.connections.schemas import (
     DiscoveryRunRead,
 )
 from services.integrations.credentials import find_duplicate_principals
-from services.integrations.domain import DISCOVER_RESOURCES_JOB_KIND
+from services.integrations.domain import (
+    CONNECTION_STATUS_REVOKED,
+    DISCOVER_RESOURCES_JOB_KIND,
+)
 from services.integrations.oauth import refresh_authorization_token
 from services.jobs.domain import IN_FLIGHT_JOB_STATUSES
 from services.secrets.domain import WORKSPACE_SECRET_PREFIX
@@ -29,8 +34,18 @@ REUSABLE_AUTH_MODES = ("api_key", "service_account")
 _UNREUSABLE_STATUSES = ("revoked", "needs_credential", "error")
 
 
-def reusable_key_query(*, actor_id: UUID, target_workspace_id: UUID) -> Select:
-    """Select pasted keys in other workspaces where the actor is an owner or admin.
+@dataclass(frozen=True)
+class ConnectionCopy:
+    """A connection in another workspace the actor manages that holds the same key."""
+
+    connection_id: UUID
+    credential_id: UUID
+    workspace_id: UUID
+    workspace_name: str
+
+
+def managed_key_query(*, actor_id: UUID, target_workspace_id: UUID) -> Select:
+    """Select live pasted keys in other workspaces where the actor is an owner or admin.
 
     Run it only in a maintenance session: the membership check is part of the
     query, so no row from a workspace the actor doesn't manage is ever loaded.
@@ -56,7 +71,7 @@ def reusable_key_query(*, actor_id: UUID, target_workspace_id: UUID) -> Select:
             Workspace.deleted.is_(False),
             Workspace.status == "active",
             IntegrationConnection.deleted.is_(False),
-            IntegrationConnection.status.not_in(_UNREUSABLE_STATUSES),
+            IntegrationConnection.status != CONNECTION_STATUS_REVOKED,
             ExternalCredential.owner_workspace_id == IntegrationConnection.owner_workspace_id,
             ExternalCredential.auth_mode.in_(REUSABLE_AUTH_MODES),
             ExternalCredential.deleted.is_(False),
@@ -64,6 +79,41 @@ def reusable_key_query(*, actor_id: UUID, target_workspace_id: UUID) -> Select:
             ExternalCredential.secret_name.startswith(source_namespace),
         )
     )
+
+
+def reusable_key_query(*, actor_id: UUID, target_workspace_id: UUID) -> Select:
+    """Select the managed keys that are working well enough to copy."""
+    return managed_key_query(actor_id=actor_id, target_workspace_id=target_workspace_id).where(
+        IntegrationConnection.status.not_in(_UNREUSABLE_STATUSES)
+    )
+
+
+async def find_connection_copies(
+    *,
+    actor_id: UUID,
+    workspace_id: UUID,
+    credential: ExternalCredential,
+) -> list[ConnectionCopy]:
+    """Find the actor's managed connections elsewhere that hold this credential's key.
+
+    A copy whose key stopped working still counts, so a replacement can repair it.
+    """
+    statement = managed_key_query(actor_id=actor_id, target_workspace_id=workspace_id).where(
+        IntegrationConnection.provider_key == credential.provider_key,
+        ExternalCredential.auth_mode == credential.auth_mode,
+        ExternalCredential.principal_fingerprint == credential.principal_fingerprint,
+    )
+    async with maintenance_async_db_session() as maintenance_db:
+        rows = (await maintenance_db.execute(statement)).all()
+    return [
+        ConnectionCopy(
+            connection_id=connection.id,
+            credential_id=copy_credential.id,
+            workspace_id=connection.owner_workspace_id,
+            workspace_name=workspace_name,
+        )
+        for connection, copy_credential, workspace_name in rows
+    ]
 
 
 async def get_visible_connection(

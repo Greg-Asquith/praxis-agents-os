@@ -1,6 +1,6 @@
 # apps/api/tests/routes/integrations/test_key_reuse.py
 
-"""Reusing a pasted key across workspaces: authority, isolation, and redaction."""
+"""Reusing and replacing a pasted key across workspaces: authority, isolation, and redaction."""
 
 import json
 from datetime import UTC, datetime
@@ -10,14 +10,14 @@ from uuid import uuid4
 
 import pytest
 from httpx2 import AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_maintenance_async_db_session_factory, set_session_tenant_context
 from core.exceptions.integration import IntegrationCredentialUnavailableError
 from models.audit_event import AuditEvent
 from models.integrations import ExternalCredential, IntegrationConnection, IntegrationResource
-from models.workspace import Workspace, WorkspaceRole
+from models.workspace import Workspace, WorkspaceMembership, WorkspaceRole
 from services.integrations.credentials import store_oauth_credential
 from services.secrets import resolve_secret
 from services.secrets.domain import SecretReference, belongs_to_workspace
@@ -342,3 +342,124 @@ async def test_copied_secret_is_deleted_when_the_connection_insert_fails(
         )
 
     assert deleted == [written]
+
+
+async def _connect_airtable_with_copies(
+    db_session: AsyncSession,
+    client: AsyncClient,
+    identity: dict[str, object],
+) -> tuple[str, dict[str, str], Workspace, Workspace]:
+    connected = await client.post(
+        "/api/v1/integrations/connections/api-key",
+        headers=identity["headers"],
+        json={"provider_key": "airtable", "label": "Agency", "api_key": "initial-token"},
+    )
+    assert connected.status_code == 200, connected.text
+    copies: list[Workspace] = []
+    for name in ("Client B", "Client C"):
+        target = await _add_workspace(
+            db_session, identity["user"].id, role=WorkspaceRole.ADMIN, name=name
+        )
+        reused = await client.post(
+            "/api/v1/integrations/connections/reuse-key",
+            headers={**identity["headers"], "X-Workspace": target.slug},
+            json={"source_connection_id": connected.json()["id"]},
+        )
+        assert reused.status_code == 200, reused.text
+        copies.append(target)
+    return connected.json()["id"], identity["headers"], copies[0], copies[1]
+
+
+async def _copy_reference(db: AsyncSession, workspace: Workspace, user_id) -> SecretReference:
+    await set_session_tenant_context(db, workspace_id=workspace.id, user_id=user_id)
+    credential = await db.scalar(
+        select(ExternalCredential)
+        .join(IntegrationConnection, IntegrationConnection.credential_id == ExternalCredential.id)
+        .where(IntegrationConnection.owner_workspace_id == workspace.id)
+        .execution_options(populate_existing=True)
+    )
+    return _reference(credential)
+
+
+async def test_replacement_updates_copies_only_where_the_actor_still_manages(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+) -> None:
+    user = integration_identity["user"]
+    source_id, headers, managed, demoted = await _connect_airtable_with_copies(
+        db_session, db_async_client, integration_identity
+    )
+    managed_before = await _copy_reference(db_session, managed, user.id)
+    async with get_maintenance_async_db_session_factory()() as maintenance_db:
+        await maintenance_db.execute(
+            update(WorkspaceMembership)
+            .where(
+                WorkspaceMembership.workspace_id == demoted.id,
+                WorkspaceMembership.user_id == user.id,
+            )
+            .values(role=WorkspaceRole.MEMBER)
+        )
+        await maintenance_db.commit()
+
+    listed = await db_async_client.get(
+        f"/api/v1/integrations/connections/{source_id}/copies", headers=headers
+    )
+    replaced = await db_async_client.put(
+        f"/api/v1/integrations/connections/{source_id}/credential",
+        headers=headers,
+        json={"api_key": "replacement-token", "update_copies": True},
+    )
+
+    assert listed.status_code == 200, listed.text
+    assert [copy["workspace_name"] for copy in listed.json()] == ["Client B"]
+    assert replaced.status_code == 200, replaced.text
+    body = replaced.json()
+    assert [copy["workspace_name"] for copy in body["copies_updated"]] == ["Client B"]
+    assert body["copies_not_updated"] == []
+    assert "Client C" not in replaced.text
+    assert "replacement-token" not in replaced.text
+    managed_after = await _copy_reference(db_session, managed, user.id)
+    assert managed_after.name == managed_before.name
+    assert await resolve_secret(db_session, managed_after) == "replacement-token"
+    with pytest.raises(IntegrationCredentialUnavailableError):
+        await resolve_secret(db_session, managed_before)
+    assert await resolve_secret(
+        db_session, await _copy_reference(db_session, demoted, user.id)
+    ) == ("initial-token")
+
+
+async def test_a_failed_copy_leaves_the_other_copies_and_its_own_key_unchanged(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = integration_identity["user"]
+    source_id, headers, updated, refused = await _connect_airtable_with_copies(
+        db_session, db_async_client, integration_identity
+    )
+    module = import_module("services.integrations.connections.replace_credential")
+    original_write = module.write_secret
+
+    async def write(db, **kwargs):
+        if kwargs.get("workspace_id") == refused.id:
+            raise RuntimeError("secrets provider refused")
+        return await original_write(db, **kwargs)
+
+    monkeypatch.setattr(module, "write_secret", write)
+
+    replaced = await db_async_client.put(
+        f"/api/v1/integrations/connections/{source_id}/credential",
+        headers=headers,
+        json={"api_key": "replacement-token", "update_copies": True},
+    )
+
+    assert replaced.status_code == 200, replaced.text
+    body = replaced.json()
+    assert [copy["workspace_name"] for copy in body["copies_updated"]] == ["Client B"]
+    assert [copy["workspace_name"] for copy in body["copies_not_updated"]] == ["Client C"]
+    assert body["owner_workspace_id"] == str(integration_identity["workspace"].id)
+    for workspace, expected in ((updated, "replacement-token"), (refused, "initial-token")):
+        reference = await _copy_reference(db_session, workspace, user.id)
+        assert await resolve_secret(db_session, reference) == expected

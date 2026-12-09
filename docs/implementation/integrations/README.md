@@ -180,6 +180,12 @@ never both; see
   the value into the target workspace's own namespace, keeps the source's
   principal fingerprint and label, and starts the connection with no
   resources selected. See [security](../security.md#reuse-a-pasted-key).
+- The replacement dialog calls `GET /integrations/connections/{connection_id}/copies`
+  and, when other workspaces the person manages hold the same key, shows a
+  ticked **Also Update {n} Other Workspaces** box. The `PUT` request then
+  carries `update_copies: true`, and the response adds `copies_updated` and
+  `copies_not_updated` (workspace ID and name). When any copy fails, the
+  dialog stays open and names those workspaces.
 - Integration recovery actions derive from the connection credential's
   `auth_mode`, never from the provider's supported-mode list. OAuth may offer
   sign-in/refresh; API-key and service-account connections offer obscured,

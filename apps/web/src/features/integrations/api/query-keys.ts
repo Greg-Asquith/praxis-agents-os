@@ -8,6 +8,8 @@ export const integrationsQueryKeys = {
   connections: () => [...baseIntegrationQueryKeys.workspace(), "connections"] as const,
   reusableKeys: (providerKey: string) =>
     [...baseIntegrationQueryKeys.workspace(), "reusable-keys", providerKey] as const,
+  copies: (connectionId: string) =>
+    [...baseIntegrationQueryKeys.detail(connectionId), "copies"] as const,
   resources: (connectionId: string) =>
     [...baseIntegrationQueryKeys.detail(connectionId), "resources"] as const,
   tableScopes: (connectionId: string) =>

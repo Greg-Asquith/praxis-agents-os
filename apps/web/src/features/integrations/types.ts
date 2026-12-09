@@ -59,6 +59,11 @@ export type ReusableKey = {
   workspace_name: string
 }
 
+export type ConnectionCopy = {
+  workspace_id: string
+  workspace_name: string
+}
+
 export type IntegrationConnection = {
   id: string
   provider_key: string
@@ -75,6 +80,11 @@ export type IntegrationConnection = {
   credential: IntegrationCredentialMetadata | null
   latest_discovery_run: IntegrationDiscoveryRun | null
   discovery_in_flight: boolean
+}
+
+export type CredentialReplacement = IntegrationConnection & {
+  copies_updated: ConnectionCopy[]
+  copies_not_updated: ConnectionCopy[]
 }
 
 export type ConnectionListResponse = {

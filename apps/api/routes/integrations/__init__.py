@@ -18,6 +18,7 @@ from routes.integrations.get_context_preview import router as get_context_previe
 from routes.integrations.get_default_context import router as get_default_context_router
 from routes.integrations.get_preview import router as get_preview_router
 from routes.integrations.get_table_scopes import router as get_table_scopes_router
+from routes.integrations.list_connection_copies import router as list_connection_copies_router
 from routes.integrations.list_connection_resources import (
     router as list_connection_resources_router,
 )
@@ -55,6 +56,7 @@ router.include_router(list_connections_router)
 router.include_router(list_reusable_keys_router)
 router.include_router(reuse_key_router)
 router.include_router(get_connection_router)
+router.include_router(list_connection_copies_router)
 router.include_router(list_connection_resources_router)
 router.include_router(get_table_scopes_router)
 router.include_router(list_resource_tables_router)

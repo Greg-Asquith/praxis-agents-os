@@ -42,6 +42,7 @@ class ApiKeyConnectRequest(BaseModel):
     label: str = Field(min_length=1, max_length=120)
     api_key: SecretStr | None = None
     secret_reference: SecretReferenceInput | None = None
+    update_copies: bool = False
 
     @model_validator(mode="after")
     def exactly_one_secret_source(self) -> Self:
@@ -57,6 +58,7 @@ class ServiceAccountConnectRequest(BaseModel):
     label: str = Field(min_length=1, max_length=120)
     service_account_json: SecretStr | None = None
     secret_reference: SecretReferenceInput | None = None
+    update_copies: bool = False
 
     @model_validator(mode="after")
     def exactly_one_secret_source(self) -> Self:
@@ -74,6 +76,7 @@ class CredentialReplacementRequest(BaseModel):
     api_key: SecretStr | None = None
     service_account_json: SecretStr | None = None
     secret_reference: SecretReferenceInput | None = None
+    update_copies: bool = False
 
     @model_validator(mode="after")
     def exactly_one_secret_source(self) -> Self:
@@ -90,7 +93,17 @@ class CredentialReplacementRequest(BaseModel):
             value = getattr(self, field_name)
             if value is not None and not value.get_secret_value().strip():
                 raise ValueError(f"{field_name} cannot be blank")
+        # Copies get the value itself; another workspace can't use this one's reference.
+        if self.update_copies and self.secret_reference is not None:
+            raise ValueError("update_copies requires api_key or service_account_json")
         return self
+
+
+class ConnectionCopyRead(BaseModel):
+    """Another workspace the actor manages that holds a copy of the same key."""
+
+    workspace_id: UUID
+    workspace_name: str
 
 
 class ReuseKeyRequest(BaseModel):
@@ -167,6 +180,13 @@ class ConnectionRead(BaseModel):
     credential: CredentialMetadataRead | None = None
     latest_discovery_run: DiscoveryRunRead | None = None
     discovery_in_flight: bool = False
+
+
+class CredentialReplacementRead(ConnectionRead):
+    """The replaced connection and, when asked, the copies replaced with it."""
+
+    copies_updated: list[ConnectionCopyRead] = Field(default_factory=list)
+    copies_not_updated: list[ConnectionCopyRead] = Field(default_factory=list)
 
 
 class OAuthCallbackResponse(BaseModel):

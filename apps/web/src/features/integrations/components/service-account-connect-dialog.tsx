@@ -16,11 +16,13 @@ import { Input } from "@/components/ui/input"
 import { useConnectServiceAccountMutation } from "@/features/integrations/api/connect-service-account"
 import { useReusableKeysQuery } from "@/features/integrations/api/list-reusable-keys"
 import { useReplaceCredentialMutation } from "@/features/integrations/api/replace-credential"
+import { ReplacementCopiesField } from "@/features/integrations/components/replacement-copies"
 import { ReusableKeyChoice } from "@/features/integrations/components/reusable-key-choice"
 import {
   validateServiceAccountConnectForm,
   type ServiceAccountConnectFormState,
 } from "@/features/integrations/components/service-account-connect-form-model"
+import { useReplacementCopies } from "@/features/integrations/components/use-replacement-copies"
 import type { IntegrationConnection, IntegrationProvider } from "@/features/integrations/types"
 import { getErrorMessage } from "@/lib/api/errors"
 import { buildFieldErrors } from "@/lib/forms"
@@ -43,8 +45,10 @@ export function ServiceAccountConnectForm({
     label: replacementConnection?.label ?? "",
   }))
   const connectMutation = useConnectServiceAccountMutation(form.credentialsJson)
+  const replacementCopies = useReplacementCopies(replacementConnection)
   const replacementMutation = useReplaceCredentialMutation(replacementConnection?.id ?? "", {
     service_account_json: form.credentialsJson,
+    update_copies: replacementCopies.updateCopies,
   })
   const activeMutation = replacementConnection ? replacementMutation : connectMutation
   const reusableKeysQuery = useReusableKeysQuery(provider.provider_key, {
@@ -66,7 +70,10 @@ export function ServiceAccountConnectForm({
 
     try {
       if (replacementConnection) {
-        await replacementMutation.mutateAsync()
+        const result = await replacementMutation.mutateAsync()
+        if (replacementCopies.showResult(result)) {
+          return
+        }
       } else {
         await connectMutation.mutateAsync({
           label: form.label.trim(),
@@ -146,6 +153,7 @@ export function ServiceAccountConnectForm({
             providerKey={provider.provider_key}
             value={form.credentialsJson}
           />
+          <ReplacementCopiesField disabled={activeMutation.isPending} state={replacementCopies} />
         </FieldGroup>
       </form>
       <DialogFooter>
@@ -155,21 +163,23 @@ export function ServiceAccountConnectForm({
           type="button"
           variant="outline"
         >
-          Cancel
+          {replacementCopies.notUpdated.length > 0 ? "Done" : "Cancel"}
         </Button>
-        <Button
-          disabled={activeMutation.isPending}
-          form={`connect-${provider.provider_key}-service-account`}
-          type="submit"
-        >
-          {activeMutation.isPending
-            ? replacementConnection
-              ? "Replacing"
-              : "Connecting"
-            : replacementConnection
-              ? "Replace Service Account Key"
-              : "Connect Service Account"}
-        </Button>
+        {replacementCopies.notUpdated.length > 0 ? null : (
+          <Button
+            disabled={activeMutation.isPending}
+            form={`connect-${provider.provider_key}-service-account`}
+            type="submit"
+          >
+            {activeMutation.isPending
+              ? replacementConnection
+                ? "Replacing"
+                : "Connecting"
+              : replacementConnection
+                ? "Replace Service Account Key"
+                : "Connect Service Account"}
+          </Button>
+        )}
       </DialogFooter>
     </>
   )

@@ -216,6 +216,7 @@ async def test_new_version_is_destroyed_when_locked_rows_changed(
         deleted=False,
         revoked_at=None,
         secret_name="integrations-airtable-managed",  # noqa: S106 - inert reference name
+        principal_fingerprint="f" * 64,
     )
     reference = SecretReference(
         provider="local",

@@ -22,7 +22,9 @@ import {
   validateApiKeyConnectForm,
   type ApiKeyConnectFormState,
 } from "@/features/integrations/components/api-key-connect-form-model"
+import { ReplacementCopiesField } from "@/features/integrations/components/replacement-copies"
 import { ReusableKeyChoice } from "@/features/integrations/components/reusable-key-choice"
+import { useReplacementCopies } from "@/features/integrations/components/use-replacement-copies"
 import type { IntegrationConnection, IntegrationProvider } from "@/features/integrations/types"
 import { useCredentialLabel } from "@/integrations/registry"
 import { getErrorMessage } from "@/lib/api/errors"
@@ -47,8 +49,10 @@ export function ApiKeyConnectForm({
     label: replacementConnection?.label ?? "",
   }))
   const connectMutation = useConnectApiKeyMutation(form.apiKey)
+  const replacementCopies = useReplacementCopies(replacementConnection)
   const replacementMutation = useReplaceCredentialMutation(replacementConnection?.id ?? "", {
     api_key: form.apiKey,
+    update_copies: replacementCopies.updateCopies,
   })
   const activeMutation = replacementConnection ? replacementMutation : connectMutation
   const reusableKeysQuery = useReusableKeysQuery(provider.provider_key, {
@@ -70,7 +74,10 @@ export function ApiKeyConnectForm({
 
     try {
       if (replacementConnection) {
-        await replacementMutation.mutateAsync()
+        const result = await replacementMutation.mutateAsync()
+        if (replacementCopies.showResult(result)) {
+          return
+        }
       } else {
         await connectMutation.mutateAsync({
           label: form.label.trim(),
@@ -160,6 +167,7 @@ export function ApiKeyConnectForm({
             </FieldDescription>
             <FieldError>{fieldErrors["integration-api-key"]}</FieldError>
           </Field>
+          <ReplacementCopiesField disabled={activeMutation.isPending} state={replacementCopies} />
         </FieldGroup>
       </form>
       <DialogFooter>
@@ -169,21 +177,23 @@ export function ApiKeyConnectForm({
           type="button"
           variant="outline"
         >
-          Cancel
+          {replacementCopies.notUpdated.length > 0 ? "Done" : "Cancel"}
         </Button>
-        <Button
-          disabled={activeMutation.isPending}
-          form={`connect-${provider.provider_key}-api-key`}
-          type="submit"
-        >
-          {activeMutation.isPending
-            ? replacementConnection
-              ? "Replacing"
-              : "Connecting"
-            : replacementConnection
-              ? `Replace ${credentialLabel}`
-              : "Connect"}
-        </Button>
+        {replacementCopies.notUpdated.length > 0 ? null : (
+          <Button
+            disabled={activeMutation.isPending}
+            form={`connect-${provider.provider_key}-api-key`}
+            type="submit"
+          >
+            {activeMutation.isPending
+              ? replacementConnection
+                ? "Replacing"
+                : "Connecting"
+              : replacementConnection
+                ? `Replace ${credentialLabel}`
+                : "Connect"}
+          </Button>
+        )}
       </DialogFooter>
     </>
   )

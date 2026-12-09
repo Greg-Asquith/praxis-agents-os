@@ -6,6 +6,7 @@ from services.integrations.connections.complete_oauth_callback import complete_o
 from services.integrations.connections.connect_api_key import connect_api_key
 from services.integrations.connections.connect_service_account import connect_service_account
 from services.integrations.connections.get_connection import get_connection
+from services.integrations.connections.list_connection_copies import list_connection_copies
 from services.integrations.connections.list_connection_resources import (
     list_connection_resources,
 )
@@ -35,6 +36,7 @@ __all__ = [
     "connect_api_key",
     "connect_service_account",
     "get_connection",
+    "list_connection_copies",
     "list_connection_resources",
     "list_connections",
     "list_reusable_keys",

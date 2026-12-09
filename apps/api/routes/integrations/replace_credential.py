@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends
 from core.dependencies import AsyncDbSessionDep, CurrentUserDep, CurrentWorkspaceDep, require_owner
 from services.integrations.connections import replace_credential as replace_credential_service
 from services.integrations.connections.schemas import (
-    ConnectionRead,
+    CredentialReplacementRead,
     CredentialReplacementRequest,
 )
 
@@ -23,7 +23,7 @@ async def replace_credential(
     db: AsyncDbSessionDep,
     actor: CurrentUserDep,
     workspace_context: CurrentWorkspaceDep,
-) -> ConnectionRead:
+) -> CredentialReplacementRead:
     workspace, membership = workspace_context
     return await replace_credential_service(
         db,

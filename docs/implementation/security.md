@@ -204,6 +204,18 @@ workspace. The rule has these parts:
   workspace. Neither row holds the value.
 - A copy outlives the role that allowed it, and disconnecting one copy leaves
   the others working.
+- Replacing a key can update its copies too. The replacement dialog lists the
+  other workspaces the person still manages that hold the same key, through
+  the same maintenance-session query, matched on provider, auth mode, and
+  principal fingerprint. A copy whose key stopped working still counts, so a
+  replacement can repair it. A workspace where the person is no longer an
+  owner or admin isn't listed, counted, or updated. Each copy is updated in
+  its own savepoint inside that workspace's tenant context: a new version
+  under that workspace's secret name, the replaced credential's fingerprint
+  and label, queued discovery, and an audit row that names the person and
+  the connection they replaced. One failed copy doesn't stop the others, and
+  the response names the workspaces that weren't updated. A replacement from
+  an operator-supplied secret reference can't update copies.
 
 A disconnect deletes the key from the secrets provider, and a replacement
 destroys the earlier version; see the
