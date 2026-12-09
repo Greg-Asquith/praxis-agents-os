@@ -84,6 +84,14 @@ def test_url_routing_prefers_longest_prefix_then_domain_and_preserves_order() ->
     ]
 
 
+def test_url_routing_never_picks_a_creator_profile() -> None:
+    with pytest.raises(ModelRetry, match="select its property"):
+        url_references_for_entries(
+            (_entry("sc-creator-profile:tiktok.com/user/xyz"),),
+            ["https://tiktok.com/user/xyz"],
+        )
+
+
 def test_sitemap_routing_prefers_a_writable_match_over_a_more_specific_restricted_match() -> None:
     writable = _entry("https://example.com/", write_allowed=True)
     restricted = _entry("https://example.com/docs/")
@@ -120,6 +128,22 @@ def test_url_routing_rejects_invalid_unselected_and_duplicate_urls(
 ) -> None:
     with pytest.raises(ModelRetry, match=message):
         url_references_for_entries((_entry("https://example.com/"),), urls)
+
+
+@pytest.mark.parametrize(
+    ("url", "message"),
+    [
+        ("https://example.com/blog/%2E%2E/shop/job1", "'https://example.com/shop/job1' instead"),
+        ("https://victim.net\\.example.com/job1", "Remove backslashes"),
+    ],
+)
+def test_url_routing_refuses_urls_that_could_leave_the_selected_property(
+    url: str, message: str
+) -> None:
+    entries = (_entry("sc-domain:example.com"), _entry("https://example.com/blog/"))
+
+    with pytest.raises(ModelRetry, match=message):
+        url_references_for_entries(entries, [url])
 
 
 async def test_inspection_posts_every_argument_and_bounds_provider_content() -> None:

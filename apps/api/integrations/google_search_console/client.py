@@ -319,8 +319,13 @@ def _bounded_provider_message(value: Any) -> str | None:
     return normalized[:800] or None
 
 
+CREATOR_PROFILE_PREFIX = "sc-creator-profile:"
+
+
 def normalize_site_url(value: str) -> str:
     normalized = value.strip()
+    if normalized.startswith(CREATOR_PROFILE_PREFIX):
+        return _normalize_creator_profile(normalized)
     if normalized.startswith("sc-domain:"):
         domain = normalized.removeprefix("sc-domain:").strip().lower()
         if not domain or "/" in domain or ":" in domain:
@@ -350,13 +355,30 @@ def normalize_site_url(value: str) -> str:
     return urlunsplit((parsed.scheme.lower(), host, parsed.path, "", ""))
 
 
+def _normalize_creator_profile(value: str) -> str:
+    # Google gives no case rule for these, so the value stays as sites.list sent it.
+    profile = value.removeprefix(CREATOR_PROFILE_PREFIX)
+    host, _, path = profile.partition("/")
+    if (
+        not host
+        or not path.strip("/")
+        or ":" in profile
+        or ".." in profile
+        or any(char in profile for char in "\\?#")
+        or any(char.isspace() or not char.isprintable() for char in profile)
+    ):
+        raise _invalid_site_url()
+    return value
+
+
 def site_path(site_url: str) -> str:
     return f"sites/{quote(normalize_site_url(site_url), safe='')}"
 
 
 def _invalid_site_url() -> IntegrationValidationError:
     return IntegrationValidationError(
-        "Google Search Console site URL must be a domain property or a URL prefix ending in '/'",
+        "Google Search Console site URL must be a domain property, a URL prefix ending in '/', "
+        "or a creator profile",
         provider_key="google_search_console",
         operation="normalize_site_url",
     )

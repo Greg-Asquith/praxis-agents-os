@@ -12,6 +12,7 @@ from ..schemas import GoogleSearchConsoleSearchAnalyticsInput
 
 AI_RESULTS_START_DATE = date(2026, 5, 18)
 _AI_RESULTS_SEARCH_TYPES = frozenset({"web", "webMultimodal", "discover"})
+_AI_RESULTS_EXCLUDED_DIMENSIONS = ("query", "searchAppearance")
 
 
 def validated_search_analytics_request(
@@ -58,8 +59,13 @@ def _check_ai_results_request(values: dict[str, Any], *, start_date: date, end_d
             f"set {fields} on or after it."
         )
     filters = values.get("filters") or []
-    if "query" in values["dimensions"] or any(item.dimension == "query" for item in filters):
-        raise ModelRetry("Search Console AI results can't be grouped or filtered by query.")
+    for dimension in _AI_RESULTS_EXCLUDED_DIMENSIONS:
+        if dimension in values["dimensions"] or any(
+            item.dimension == dimension for item in filters
+        ):
+            raise ModelRetry(
+                f"Search Console AI results can't be grouped or filtered by {dimension}."
+            )
 
 
 def _absolute_date(value: str, *, field: str) -> date:

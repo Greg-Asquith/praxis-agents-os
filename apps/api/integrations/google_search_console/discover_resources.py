@@ -2,15 +2,19 @@
 
 """Discover Google Search Console properties visible to one credential."""
 
+from typing import Any
+
 from core.exceptions.integration import IntegrationValidationError
 from services.integrations.http import IntegrationRequestPolicy
 from services.integrations.plugin import DiscoveredIntegrationResource
 
-from .client import GoogleSearchConsoleClient, normalize_site_url
+from .client import CREATOR_PROFILE_PREFIX, GoogleSearchConsoleClient, normalize_site_url
 
 WEBMASTERS_SCOPE = "https://www.googleapis.com/auth/webmasters"
 INDEXING_SCOPE = "https://www.googleapis.com/auth/indexing"
 _WRITE_PERMISSION_LEVELS = frozenset({"siteOwner"})
+_PROPERTY_TYPE_ORDER = {"domain": 0, "url_prefix": 1, "creator_profile": 2}
+_PLATFORM_NAMES = {"youtube": "YouTube", "instagram": "Instagram", "tiktok": "TikTok", "x": "X"}
 
 
 async def discover_resources(
@@ -39,7 +43,7 @@ async def discover_google_search_console_sites(
         raise _invalid_sites_response()
 
     resources: dict[str, DiscoveredIntegrationResource] = {}
-    sort_keys: dict[str, tuple[str, str]] = {}
+    sort_keys: dict[str, tuple[int, str]] = {}
     for item in site_entries:
         if not isinstance(item, dict):
             continue
@@ -52,8 +56,11 @@ async def discover_google_search_console_sites(
             continue
         if external_id in resources:
             continue
-        property_type, display_name = _site_presentation(external_id)
-        writable = permission_level in _WRITE_PERMISSION_LEVELS
+        property_type, display_name, metadata = _site_presentation(external_id, item)
+        # Sitemaps, inspection, and indexing don't apply to creator profiles.
+        writable = (
+            permission_level in _WRITE_PERMISSION_LEVELS and property_type != "creator_profile"
+        )
         resources[external_id] = DiscoveredIntegrationResource(
             resource_type="google_search_console_site",
             external_id=external_id,
@@ -64,17 +71,38 @@ async def discover_google_search_console_sites(
             permissions_metadata={
                 "permission_level": permission_level,
                 "property_type": property_type,
+                **metadata,
             },
         )
-        sort_keys[external_id] = (property_type, display_name.casefold())
+        sort_keys[external_id] = (_PROPERTY_TYPE_ORDER[property_type], display_name.casefold())
     return tuple(resources[key] for key in sorted(resources, key=sort_keys.__getitem__))
 
 
-def _site_presentation(site_url: str) -> tuple[str, str]:
+def _site_presentation(site_url: str, item: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
     if site_url.startswith("sc-domain:"):
-        domain = site_url.removeprefix("sc-domain:")
-        return "domain", f"{domain}"
-    return "url_prefix", site_url
+        return "domain", site_url.removeprefix("sc-domain:"), {}
+    if not site_url.startswith(CREATOR_PROFILE_PREFIX):
+        return "url_prefix", site_url, {}
+    platform_property = item.get("platformProperty")
+    if not isinstance(platform_property, dict):
+        platform_property = {}
+    metadata = {
+        key: value
+        for key in ("platform", "handle")
+        if (value := _bounded_value(platform_property.get(key)))
+    }
+    platform_name = _PLATFORM_NAMES.get(metadata.get("platform", ""))
+    handle = metadata.get("handle")
+    display_name = (
+        f"{platform_name} · {handle}"
+        if platform_name and handle
+        else site_url.removeprefix(CREATOR_PROFILE_PREFIX)
+    )
+    return "creator_profile", display_name, metadata
+
+
+def _bounded_value(value: Any) -> str:
+    return " ".join(value.split())[:200] if isinstance(value, str) else ""
 
 
 def _invalid_sites_response() -> IntegrationValidationError:

@@ -2,6 +2,7 @@
 
 """Route requested URLs to selected Search Console properties."""
 
+import re
 from collections.abc import Sequence
 from urllib.parse import SplitResult, urlsplit
 
@@ -12,6 +13,9 @@ from integrations.google_search_console.references import (
     GoogleSearchConsoleUrlReference,
 )
 from services.integrations.context.domain import ResolvedContextEntry
+
+_PERCENT_ENCODED = re.compile(r"%([0-9A-Fa-f]{2})")
+_UNRESERVED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
 
 def url_references_for_entries(
@@ -76,8 +80,16 @@ def _url_references_for_entries(
                 f"Each URL must contain no more than {MAX_SEARCH_CONSOLE_URL_LENGTH:,} characters."
             )
         parsed = urlsplit(url)
+        if _has_ambiguous_characters(url, parsed):
+            raise ModelRetry(
+                f"Remove backslashes, control characters, and spaces in the host from {value!r}."
+            )
         if not _valid_http_url(parsed):
             raise ModelRetry(f"{value!r} is not a valid HTTP or HTTPS URL without credentials.")
+        canonical_path = _canonical_path(parsed.path)
+        if canonical_path != parsed.path:
+            canonical_url = parsed._replace(path=canonical_path).geturl()
+            raise ModelRetry(f"Use {canonical_url!r} instead of {url!r}.")
         if url in seen:
             raise ModelRetry(f"The URL {url!r} was provided more than once.")
         seen.add(url)
@@ -138,6 +150,15 @@ def _matching_entry(
     return domain_matches[0] if domain_matches else None
 
 
+def _has_ambiguous_characters(url: str, value: SplitResult) -> bool:
+    # Python and browsers disagree on the host when a URL contains these characters.
+    return (
+        "\\" in url
+        or any(not char.isprintable() for char in url)
+        or any(char.isspace() for char in value.netloc)
+    )
+
+
 def _valid_http_url(value: SplitResult) -> bool:
     try:
         valid_port = value.port is None or value.port > 0
@@ -150,3 +171,24 @@ def _valid_http_url(value: SplitResult) -> bool:
         and value.username is None
         and value.password is None
     )
+
+
+def _canonical_path(path: str) -> str:
+    """Decodes unreserved characters and removes dot segments as RFC 3986 does."""
+    decoded = _PERCENT_ENCODED.sub(
+        lambda match: (
+            char if (char := chr(int(match.group(1), 16))) in _UNRESERVED else match.group(0)
+        ),
+        path,
+    )
+    output: list[str] = []
+    segments = decoded.split("/")
+    for segment in segments:
+        if segment == "..":
+            if len(output) > 1:
+                output.pop()
+        elif segment != ".":
+            output.append(segment)
+    if segments[-1] in {".", ".."}:
+        output.append("")
+    return "/".join(output)

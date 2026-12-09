@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic_ai import RunContext
 
+from core.exceptions.integration import IntegrationValidationError
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import (
     TOOL_EFFECT_READ,
@@ -22,6 +23,7 @@ from services.integrations.operations import (
 )
 from services.integrations.read_audit import read_operation_detail
 
+from ..client import CREATOR_PROFILE_PREFIX
 from ..operations.list_sitemaps import list_sitemaps
 from .schemas import GoogleSearchConsoleListSitemapsOutput
 from .utils.bindings import GOOGLE_SEARCH_CONSOLE_BINDING, RESULTS_FIELD
@@ -32,6 +34,14 @@ async def google_search_console_list_sitemaps(
     ctx: RunContext[RuntimeDeps],
 ) -> dict[str, Any]:
     async def operation(entry: ResolvedContextEntry) -> Any:
+        if entry.external_id.startswith(CREATOR_PROFILE_PREFIX):
+            raise IntegrationValidationError(
+                "Sitemaps don't apply to creator profiles.",
+                provider_key="google_search_console",
+                operation="list_sitemaps",
+                error_code="not_applicable",
+            )
+
         async def execute() -> Any:
             client = await google_search_console_client(ctx, entry)
             result = await list_sitemaps(client, site_url=entry.external_id)

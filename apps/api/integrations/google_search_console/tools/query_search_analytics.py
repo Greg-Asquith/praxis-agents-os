@@ -163,7 +163,8 @@ DEFINITION = RuntimeToolDefinition(
         "Omit row_limit to fetch all available pages automatically; set it only for a requested "
         "top-N report. Set start_row only for an explicitly requested starting position. "
         "scope='generativeAi' data starts 2026-05-18, works only with web, webMultimodal, and "
-        "discover, can't be grouped or filtered by query, and has no position."
+        "discover, can't be grouped or filtered by query or searchAppearance, and has no "
+        "position."
     )
     + REPORT_RESULT_GUIDANCE,
     provider="google_search_console",

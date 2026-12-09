@@ -131,6 +131,8 @@ async def test_client_extracts_and_bounds_google_error_detail() -> None:
     [
         "",
         "sc-domain:",
+        "sc-creator-profile:tiktok.com/user/../../sites/victim",
+        "sc-creator-profile:tiktok.com\\user\\xyz",
     ],
 )
 def test_normalize_site_url_rejects_invalid_values(value: str) -> None:
@@ -165,6 +167,11 @@ async def test_discovery_filters_deduplicates_sorts_and_maps_permissions() -> No
                         "permissionLevel": "siteUnverifiedUser",
                     },
                     {"permissionLevel": "siteOwner"},
+                    {
+                        "siteUrl": "sc-creator-profile:tiktok.com/user/xyz",
+                        "permissionLevel": "siteOwner",
+                        "platformProperty": {"platform": "tiktok", "handle": "xyz"},
+                    },
                 ]
             }
 
@@ -174,6 +181,7 @@ async def test_discovery_filters_deduplicates_sorts_and_maps_permissions() -> No
         "sc-domain:a.example",
         "sc-domain:b.example",
         "https://z.example.com/",
+        "sc-creator-profile:tiktok.com/user/xyz",
     ]
     assert resources[0].display_name == "a.example"
     assert resources[0].writable is True
@@ -189,4 +197,12 @@ async def test_discovery_filters_deduplicates_sorts_and_maps_permissions() -> No
     assert resources[2].permissions_metadata == {
         "permission_level": "siteRestrictedUser",
         "property_type": "url_prefix",
+    }
+    assert resources[3].display_name == "TikTok · xyz"
+    assert resources[3].writable is False
+    assert resources[3].permissions_metadata == {
+        "permission_level": "siteOwner",
+        "property_type": "creator_profile",
+        "platform": "tiktok",
+        "handle": "xyz",
     }

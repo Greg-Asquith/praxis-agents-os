@@ -20,7 +20,13 @@ rows, up to 200 submitted sitemaps per selected site, and indexed-status
 inspection for up to ten requested URLs. Inspection routes each URL to the
 longest matching selected URL-prefix property before falling back to a
 matching domain property, then executes sequentially per site against the
-provider's 2,000-inspection daily property quota. Query and page values,
+provider's 2,000-inspection daily property quota. Before matching, routing
+refuses a URL with a backslash or control character, or whitespace in its
+host, because Python and browsers read the host of such a URL differently.
+It then decodes percent-encoded unreserved characters in the path and
+removes dot segments. If that changes the URL, the tool returns a retry
+naming the canonical URL instead of rewriting it, so the URL matched is
+always the URL Google receives. Query and page values,
 sitemap paths, canonicals, referring URLs, and provider error text retain
 untrusted-content provenance, while audit evidence contains parameters and
 counts rather than provider content. Its code-eligible sitemap write routes
@@ -66,7 +72,8 @@ Overviews and AI Mode in Search and generative AI features in Discover.
 Local validation returns a retry instead of changing the request when an AI
 results query uses a search type other than `web`, `webMultimodal`, or
 `discover`, starts before 2026-05-18 (`AI_RESULTS_START_DATE` in
-`tools/utils/validation.py`), or groups or filters by `query`. A property
+`tools/utils/validation.py`), or groups or filters by `query` or
+`searchAppearance`, which Google refuses for AI results. A property
 with no AI impressions returns no rows. Comparing AI results with all
 results takes two calls for the same range, which one `run_code` script can
 make.
@@ -77,6 +84,23 @@ ignores any value Google sends. Every other row must still have a finite,
 non-negative position, or the response is invalid. The card drops the
 Position column when no row has one, and adds a Results detail for AI
 results queries.
+
+### Creator profiles
+
+`sites.list` also returns creator profile properties, whose site URL starts
+with `sc-creator-profile:` (for example
+`sc-creator-profile:tiktok.com/user/xyz`) and which carry
+`platformProperty: {platform, handle}`. `normalize_site_url` keeps the value
+as Google sent it, after stripping whitespace, and refuses one with no
+path, `:`, `..`, a backslash, a query, a fragment, whitespace, or a control
+character. Discovery stores `property_type: "creator_profile"`, plus
+`platform` and `handle` when present, and names the resource
+"TikTok · xyz", falling back to the host and path. These resources are
+always read-only, because the API can't add or delete them and sitemaps,
+inspection, and indexing don't apply. URL routing never matches them, and
+sitemap listing returns a `not_applicable` entry without calling Google.
+Search Analytics queries them like any other site. Their data starts on
+the date they were verified.
 
 ### Indexing API
 

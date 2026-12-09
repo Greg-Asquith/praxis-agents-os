@@ -223,6 +223,15 @@ async def test_query_rejects_malformed_provider_responses(payload: Any) -> None:
         ({"scope": "generativeAi", "search_type": "image"}, "only available for web"),
         ({"scope": "generativeAi", "start_date": "2026-05-01"}, "start on 2026-05-18"),
         ({"scope": "generativeAi", "dimensions": ["query"]}, "grouped or filtered by query"),
+        (
+            {
+                "scope": "generativeAi",
+                "filters": [
+                    GoogleSearchConsoleFilter(dimension="searchAppearance", expression="VIDEO")
+                ],
+            },
+            "filtered by searchAppearance",
+        ),
     ],
 )
 async def test_query_validation_returns_actionable_model_retry(

@@ -12,6 +12,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Search Console creator profiles for YouTube, Instagram, TikTok, and X
+  show up as sites you can pick, named by platform and handle, such as
+  "TikTok · xyz". Agents can report their search performance. They are
+  read-only, because sitemaps, URL inspection, and indexing requests
+  don't apply to them.
 - Ask how a site shows up in Google's AI answers. With Search Console
   connected, agents can report clicks and impressions from AI Overviews, AI
   Mode, and AI features in Discover alone, by page, date, country, or
@@ -1079,6 +1084,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- Search Console tools refuse a URL that could be read as belonging to a
+  different site than the one it matched, such as a URL with `..` path
+  segments or a backslash in its host. The agent is asked to use the plain
+  form of the URL instead, so the URL checked against the selected sites is
+  always the one sent to Google.
 - Pydantic AI 2.71.0 to 2.80.0 (GHSA-hhg5-78fg-8wp7, GHSA-985j-fggj-xw7r,
   GHSA-h696-j8vf-685g, and the earlier GHSA-gm2p-369w-rcgv and
   GHSA-7xcv-6766-v6v5). None was reachable: Praxis keeps message history on

@@ -191,7 +191,7 @@ When the person has Search Console connected for the site:
   `google_search_console_query_search_analytics` with `scope` set to
   `generativeAi` and again with `overall`, for the same range and pages.
   Report the AI share of impressions and clicks. AI results start on
-  2026-05-18 and can't be grouped by query.
+  2026-05-18 and can't be grouped by query or search appearance.
 - If Search Console isn't connected, say an audit with it would show which
   pages Google has indexed and which earn traffic, and that the person can
   connect it.
