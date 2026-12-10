@@ -11,6 +11,6 @@ export function listEventsDetails(args: unknown): FanOutDetail[] {
   return compactDetails([
     { label: "When", value: start && end ? `${format(start)} to ${format(end)}` : "Today" },
     stringDetail(args, "query", "Search"),
-    { label: "Time Zone", value: stringArg(args, "time_zone") ?? "Calendar time zone" },
+    { label: "Time Zone", value: stringArg(args, "time_zone") ?? "Default time zone" },
   ])
 }

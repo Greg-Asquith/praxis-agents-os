@@ -122,7 +122,8 @@ DEFINITION = RuntimeToolDefinition(
     description=(
         "Lists events that overlap a time window (today by default, at most 62 days) in each "
         "selected iCloud calendar, with each occurrence of a repeating event listed once. "
-        "Times are in time_zone, which defaults to the calendar's zone. All-day events give "
+        "Times are in time_zone, which defaults to the zone of the current time. All-day events "
+        "give "
         "dates only. A calendar that fails returns an error entry, never an empty list."
     ),
     provider="icloud_calendar",

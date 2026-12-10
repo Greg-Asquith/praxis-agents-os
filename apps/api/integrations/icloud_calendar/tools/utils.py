@@ -11,6 +11,7 @@ from pydantic_ai import ModelRetry
 from pydantic_core import to_json
 
 from core.exceptions.integration import IntegrationAuthError
+from core.settings import settings
 from services.agents.runtime.tools.contract import IntegrationToolBinding, ToolFieldPresentation
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.context.results import serialize_fan_out_results
@@ -32,7 +33,7 @@ TimeZone = Annotated[
     str | None,
     Field(
         max_length=64,
-        description="IANA time zone, such as Europe/London. Defaults to the calendar's zone.",
+        description="IANA time zone, such as Europe/London. Defaults to the current time's zone.",
     ),
 ]
 
@@ -81,14 +82,17 @@ def requested_zone(value: str | None) -> ZoneInfo | None:
 
 
 def list_zone(entry: ResolvedContextEntry, requested: ZoneInfo | None) -> ZoneInfo:
-    """Returns the requested zone, else the calendar's own zone, else UTC."""
+    """Returns the requested zone, else the calendar's own, else the zone the agent's clock uses.
+
+    iCloud doesn't report a zone for its calendars, so the last is the usual answer.
+    """
     if requested is not None:
         return requested
     recorded = entry.permissions_metadata.get("time_zone")
     try:
-        return ZoneInfo(recorded) if isinstance(recorded, str) else ZoneInfo("UTC")
+        return ZoneInfo(recorded if isinstance(recorded, str) else settings.TIMEZONE)
     except (ZoneInfoNotFoundError, ValueError):
-        return ZoneInfo("UTC")
+        return ZoneInfo(settings.TIMEZONE)
 
 
 def collection_url(entry: ResolvedContextEntry) -> str:

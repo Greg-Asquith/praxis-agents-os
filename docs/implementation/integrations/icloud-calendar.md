@@ -50,7 +50,9 @@ relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
 | `icloud_calendar_read_event` | `REPORT calendar-multiget` for one href | Description up to 20,000 characters, up to 100 attendees with responses, the repeat rule in words, and the event URL. |
 
 - **Time zones.** Results use `time_zone`, which defaults to the calendar's
-  declared zone, else UTC. Timed events return ISO 8601 with that zone's
+  declared zone, else the deployment's `TIMEZONE`, the zone the agent's
+  current time uses. iCloud reports no zone for its calendars, so the
+  deployment zone is the usual default. Timed events return ISO 8601 with that zone's
   offset and name their own IANA zone in `event_time_zone`. All-day events
   return dates only, with an exclusive end, and are never converted. An
   event with no zone (`is_floating`) is read in the result's zone. Windows
