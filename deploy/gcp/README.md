@@ -196,16 +196,14 @@ and grants the API and worker service accounts `roles/speech.client`, so
 staged audio from the platform-private bucket as its own service agent, which
 can read buckets in the same project.
 
-Google's model cards document the following availability (checked 2026-09-07,
-and 2026-11-13 for Gemini 4):
+The catalogue uses the following Vertex locations for Gemini chat models.
 
 | Gemini model | Supported Vertex locations | Automatic default |
 |---|---|---|
 | [4 Carbon](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-carbon) | `global`, `us`, `eu` | `eu` |
-| [4 Argon](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon) | `global`, `us`, `eu` | `eu` |
+| [4 Neon](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-neon) | `global`, `us`, `eu` | `eu` |
 | [4 Hydrogen](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-hydrogen) | `global`, `us`, `eu` | `eu` |
 | [3.8 Flash](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash) | `global`, `us`, `eu` | `eu` |
-| [3.7 Flash](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-7-flash) | `global`, `us`, `eu` | `eu` |
 | [3.5 Flash-Lite](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-5-flash-lite) | `global`, `us`, `eu` | `eu` |
 | [3.1 Flash-Lite](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-1-flash-lite) | `global`, `us`, `eu` | `eu` |
 

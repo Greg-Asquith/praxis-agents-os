@@ -769,6 +769,8 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Gemini 4 Neon replaces Argon as Google's Powerful model. The migration
+  updates saved agents, workspace defaults and classifiers that use Argon.
 - Disconnecting a pasted-key connection deletes the key from the secrets
   provider, replacing a key removes its earlier version, and deleting a
   workspace disconnects its connections first. A key that another live

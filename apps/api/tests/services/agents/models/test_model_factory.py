@@ -248,7 +248,7 @@ async def test_build_google_vertex_uses_project_location_and_request_policy(
     monkeypatch.setattr(settings, "LLM_HTTP_RETRY_MAX_WAIT_SECONDS", 23.5)
 
     try:
-        model = build_model(_spec("google", "gemini-4-argon"))
+        model = build_model(_spec("google", "gemini-4-neon"))
 
         assert isinstance(model, GoogleModel)
         client = model.provider.client
@@ -270,7 +270,7 @@ async def test_google_vertex_clients_share_only_matching_locations(monkeypatch):
     try:
         flash = get_google_vertex_client("gemini-3.8-flash")
         image = get_google_vertex_client("gemini-nano-banana-2.1")
-        assert flash is get_google_vertex_client("gemini-4-argon")
+        assert flash is get_google_vertex_client("gemini-4-neon")
         assert flash is not image
         assert get_google_vertex_client() is image
         monkeypatch.setattr(settings, "GOOGLE_VERTEX_LOCATION", "us")

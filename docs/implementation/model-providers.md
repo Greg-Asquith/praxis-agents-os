@@ -86,8 +86,8 @@ and the [GPT-6.2 migration guide](https://developers.openai.com/api/docs/guides/
 
 ### Gemini 4 Neon
 
-Google released `gemini-4-neon` on 18 November 2026. It is a **Powerful**
-option alongside Argon. Neon accepts text, images, documents, audio, and video
+Google released `gemini-4-neon` on 18 November 2026. It is Google's **Powerful**
+default. Neon accepts text, images, documents, audio, and video
 and supports streaming, function calls, and structured output. Input, thinking,
 and output share a 1,048,576-token context. A foreground segment can generate
 up to 65,536 tokens. Long-decode continuation and billing remain unverified
@@ -192,8 +192,7 @@ lists standard prices of $1.50 input, $0.075 cache read, and $7.50 output per
 million tokens. Through 31 December 2026, 3.8 Flash costs half as much for
 uncached input and output. On 1 January 2027 its input and output rates
 match Hydrogen's, and its cache reads rise to $0.15. Thinking tokens count as output. Implicit
-caching has no separate write charge. Long decode is pending, as it is for
-Carbon and Argon.
+caching has no separate write charge. Long decode is pending, as it is for Carbon.
 
 ### Gemini Decision 1
 
@@ -228,8 +227,7 @@ The [Gemini API model page](https://ai.google.dev/gemini-api/docs/models/gemini-
 [Google Cloud model page](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-carbon),
 checked on 10 November 2026, list `gemini-4-carbon` as generally available
 from that date. Both transports use the same ID. Carbon is Google's **Max**
-default; Argon remains **Powerful**. Existing agent selections and native
-helper defaults remain unchanged.
+default.
 
 Carbon accepts text, images, audio, video, and PDFs, returns text, and supports
 streaming, function calls, and structured output. Input, thinking, and output
@@ -269,56 +267,22 @@ for usage on Vertex `us` or `eu`. Vertex promotional-credit
 reconciliation remains pending. Flex, Priority, and
 grounding charges remain outside standard token estimates.
 
-### Gemini 4 Argon
+### Gemini 4 Argon retirement
 
-The [Gemini API model page](https://ai.google.dev/gemini-api/docs/models/gemini-4-argon)
-and [Google Cloud model page](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon),
-checked on 13 October 2026, use `gemini-4-argon` for both transports. Argon is
-Google's **Powerful** default. It accepts text, images, audio, video, and PDFs,
-returns text, and supports streaming, function calls, and structured output.
-Input, thinking, and output share a 1,048,576-token context window.
+On 15 December 2026 the Gemini API starts routing Argon requests to Carbon.
+Praxis uses `gemini-4-neon` for the **Powerful** tier on both Google
+transports. Neon supports Argon's input types, tools, thinking levels and
+Vertex locations. Its standard input and output rates are lower than Argon's
+December rates. Google lists a separate lifecycle for Vertex. See the
+[Gemini API deprecation notice](https://aistudio.google.com/docs/deprecations#gemini-4-models)
+and the [Vertex lifecycle](https://docs.cloud.google.com/gemini/platform/models/model-versions).
 
-Vertex supports `global`, `us`, and `eu`. `GOOGLE_VERTEX_LOCATION=auto` selects
-`eu`; explicit unsupported locations fail before client construction. Gemini
-API calls use the configured API key, and Vertex calls use Application Default
-Credentials and the configured project. On 13 October 2026, live smoke tests
-confirmed streamed and non-streamed tool calls and structured output through
-the configured Gemini API key and Vertex `eu` project. Other projects require
-their own access check.
-
-Argon accepts `low`, `medium` (the provider default), and `high` thinking.
-Pydantic AI 2.66 supplies Argon's levels but not its always-on thinking, so
-`provider_model_profile` adds `thinking_always_enabled`. The UI's `minimal`
-preference and disabled thinking both send `low`. Explicit `thinking_budget` and `MINIMAL` settings are
-unsupported. Google ignores temperature, top-p, and top-k, and rejects frequency
-and presence penalties, candidate counts, explicit caches, and prefilled model
-turns. See the
-[Argon developer guide](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-4-argon).
-
-Praxis uses ordinary `generateContent` and `streamGenerateContent` calls.
-The single-request output limit includes thinking: 65,536 tokens for streaming
-and 32,768 for non-streaming HTTP calls. Long decode up to 1,048,576 tokens is
-pending: it requires Google Gen AI 2.30.1 or later, continuation handling, and
-verification of cumulative usage and context accounting. The installed 2.25.0
-SDK supports the ordinary request path. Praxis doesn't use Argon's
-provider-native computer use or agentic video processing.
-
-The [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-4-argon)
-and [Google Cloud pricing](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing),
-checked on 13 October 2026, supersede the announcement's introductory end date.
-Standard token prices are USD per million tokens:
-
-| Transport | 13 October to 30 November 2026: input / cache read / output | From 1 December 2026: input / cache read / output |
-| --- | --- | --- |
-| Gemini API and Vertex `global` | $2 / $0.10 / $10 | $4 / $0.20 / $20 |
-| Vertex `us` and `eu` | $2.20 / $0.11 / $11 | $4.40 / $0.22 / $22 |
-
-Output rates include thinking tokens. Argon supports implicit caching only,
-with no separate cache-write charge. Vertex provides its introductory discount
-through credits against net spend. Usage estimates use Gemini API and Vertex
-`global` rates for both transports, plus 10% for usage on Vertex `us` or
-`eu`. Billing-credit reconciliation is pending. Flex, Priority, and grounding charges remain outside these
-standard token estimates.
+Migration `core_0098` moves saved Google Argon selections to Neon for agents,
+workspace defaults and classifiers. It includes inactive and deleted records.
+Downgrading keeps the Neon selections because the original choice is lost.
+Historical usage retains Argon's prices. Before restarting the API and worker,
+apply the migration and replace any explicit `gemini-4-argon` environment
+overrides with `gemini-4-neon`.
 
 ### Gemini Flash retirement
 

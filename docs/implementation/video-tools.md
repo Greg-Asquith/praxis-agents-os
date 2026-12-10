@@ -366,6 +366,11 @@ The provider is the first one the deployment has, in this order:
 | `whisper-1` | `OPENAI_API_KEY` | 60 minutes and 25 MB | Receives the chunk bytes. Punctuation comes from the response text. No speaker labels. |
 | Gemini 3.8 Flash | Google on either transport | 8 minutes | Receives the chunk bytes and answers with structured words and speaker letters. Its word times are about a second out at p95, so it comes last. |
 
+In February 2027, retire the `whisper-1` fallback before OpenAI shuts it
+down on 26 February. Use Chirp 3 for new transcripts that need precise word
+timings. Check captions and pause removal against saved Whisper transcripts
+and retain historical usage pricing. See [OpenAI's retirement notice](https://developers.openai.com/api/docs/deprecations).
+
 With none of them, `transcribe_video` is hidden. Each transcription records a
 `video_transcription` usage event with the audio length; see
 [AI usage](ai-usage.md) for pricing. On GCP with `GOOGLE_VERTEX_AI=true`,
