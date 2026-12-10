@@ -2,7 +2,7 @@
 
 """Typed Gmail tool-result contracts."""
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from integrations.gmail.references import GmailMessageReference
 from services.agents.runtime.untrusted import UntrustedNode
@@ -18,29 +18,41 @@ class _StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class GmailMessageSummary(_StrictModel):
-    message_id: str
+class Address(_StrictModel):
+    name: UntrustedText
+    address: UntrustedText
+
+
+class GmailMessage(_StrictModel):
     reference: GmailMessageReference
-    sender: UntrustedText
-    to: UntrustedText
     subject: UntrustedText
-    date: UntrustedText
+    sender: Address
+    to: list[Address] = Field(max_length=50)
+    received_at: str | None
+    unread: bool
+
+
+class GmailMessageSummary(GmailMessage):
     snippet: UntrustedText
 
 
 class GmailSearchData(_StrictModel):
-    messages: list[GmailMessageSummary]
-    total: int
+    messages: list[GmailMessageSummary] = Field(max_length=25)
+    count: int = Field(ge=0, le=25)
 
 
-class GmailMessageData(_StrictModel):
-    message_id: str
-    sender: UntrustedText
-    to: UntrustedText
-    subject: UntrustedText
-    date: UntrustedText
+class Attachment(_StrictModel):
+    name: UntrustedText
+    content_type: str
+    size_bytes: int | None = Field(ge=0)
+    is_inline: bool
+
+
+class GmailMessageData(GmailMessage):
+    cc: list[Address] = Field(max_length=50)
     body: UntrustedText
     truncated: bool
+    attachments: list[Attachment] = Field(max_length=50)
 
 
 class GmailSendData(_StrictModel):

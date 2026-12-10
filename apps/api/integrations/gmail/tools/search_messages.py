@@ -7,7 +7,6 @@ from typing import Annotated, Any
 from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
 
-from integrations.gmail.references import GmailMessageReference
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import (
     TOOL_EFFECT_READ,
@@ -16,7 +15,6 @@ from services.agents.runtime.tools.contract import (
     ToolFieldPresentation,
     ToolPresentation,
 )
-from services.agents.runtime.untrusted import untrusted_content_text
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.context.fan_out import run_context_fan_out
 from services.integrations.context.results import serialize_fan_out_results
@@ -32,6 +30,7 @@ from .utils import (
     RESULTS_FIELD,
     gmail_available,
     gmail_client,
+    message_result,
 )
 
 
@@ -48,20 +47,8 @@ async def gmail_search_messages(
         async def execute() -> Any:
             client = await gmail_client(ctx, entry)
             result = await search_messages(client, query=normalized_query, limit=limit)
-            for message in result["messages"]:
-                subject = untrusted_content_text(message.get("subject")) or "(no subject)"
-                sender = untrusted_content_text(message.get("sender"))
-                date = untrusted_content_text(message.get("date"))
-                message["reference"] = GmailMessageReference(
-                    mailbox_id=entry.external_id,
-                    message_id=message["message_id"],
-                    label=subject,
-                    description=" · ".join(value for value in (sender, date) if value),
-                    scope_label=entry.display_name,
-                    sender=sender or None,
-                    date=date or None,
-                )
-            return IntegrationAuditOutcome(result)
+            messages = [message_result(entry, message) for message in result["messages"]]
+            return IntegrationAuditOutcome({"messages": messages, "count": len(messages)})
 
         return await run_audited_integration_operation(
             ctx,

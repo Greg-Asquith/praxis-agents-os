@@ -74,7 +74,7 @@ DEFINITION = RuntimeToolDefinition(
     ),
     provider="icloud_mail",
     label="Read iCloud Mail Message",
-    code_eligible=False,
+    code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
     takes_ctx=True,

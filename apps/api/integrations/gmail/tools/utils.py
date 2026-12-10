@@ -2,8 +2,11 @@
 
 """Shared Gmail tool bindings and credential access."""
 
-from pydantic_ai import ModelRetry, RunContext
+from typing import Any
 
+from pydantic_ai import RunContext
+
+from core.exceptions.integration import IntegrationAuthError
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import (
     IntegrationToolBinding,
@@ -17,6 +20,7 @@ from services.integrations.credentials import (
 )
 
 from ..client import GmailClient
+from ..references import GmailMessageReference
 from ..settings import gmail_settings
 
 GMAIL_BINDING = IntegrationToolBinding(
@@ -61,10 +65,28 @@ async def gmail_client_for_principal(
         )
         token = credential.access_token
         if not token:
-            raise ModelRetry("The Gmail connection needs to be reconnected.")
+            raise IntegrationAuthError(
+                "The Gmail connection needs to be reconnected.",
+                provider_key="gmail",
+                connection_id=str(entry.connection_id),
+                operation="resolve_credential",
+                error_code="reconnect_required",
+            )
         return token
 
     return GmailClient(access_token, send_errors=send_errors)
+
+
+def message_result(entry: ResolvedContextEntry, message: dict[str, Any]) -> dict[str, Any]:
+    # A fixed label keeps sender-controlled text out of the unframed reference.
+    return {key: value for key, value in message.items() if key != "message_id"} | {
+        "reference": GmailMessageReference(
+            mailbox_id=entry.external_id,
+            message_id=message["message_id"],
+            label="Gmail message",
+            scope_label=entry.display_name[:500],
+        )
+    }
 
 
 def gmail_available() -> bool:

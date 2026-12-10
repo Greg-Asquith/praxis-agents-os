@@ -6,7 +6,14 @@ from html.parser import HTMLParser
 from typing import Any
 
 from integrations.gmail.client import GmailClient
-from integrations.gmail.operations.utils import extract_headers, find_body_part, untrusted
+from integrations.gmail.operations.utils import (
+    addresses,
+    attachments,
+    extract_headers,
+    find_body_part,
+    message_fields,
+    untrusted,
+)
 from services.integrations.http import IntegrationRequestPolicy
 
 MAX_BODY_CHARS = 50_000
@@ -29,19 +36,16 @@ async def read_message(client: GmailClient, *, message_id: str) -> dict[str, Any
         policy=IntegrationRequestPolicy.READ,
         params={"format": "full"},
     )
-    headers = extract_headers(payload)
-    body = _extract_body(payload.get("payload") if isinstance(payload, dict) else None)
+    content = payload.get("payload") if isinstance(payload, dict) else None
+    body = _extract_body(content)
     truncated = len(body) > MAX_BODY_CHARS
     if truncated:
         body = f"{body[:MAX_BODY_CHARS]}{TRUNCATION_MARKER}"
-    return {
-        "message_id": message_id,
-        "sender": untrusted(message_id, headers.get("from", "")),
-        "to": untrusted(message_id, headers.get("to", "")),
-        "subject": untrusted(message_id, headers.get("subject", "")),
-        "date": untrusted(message_id, headers.get("date", "")),
+    return message_fields(message_id, payload) | {
+        "cc": addresses(message_id, extract_headers(payload).get("cc", "")),
         "body": untrusted(message_id, body),
         "truncated": truncated,
+        "attachments": attachments(message_id, content),
     }
 
 

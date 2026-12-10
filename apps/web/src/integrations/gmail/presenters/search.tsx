@@ -20,7 +20,7 @@ export const gmailSearchPresenter = defineIntegrationReadPresenter(gmailProvider
       emptyLabel="No matching messages found."
       items={messages}
       keyOf={(message) => message.messageId}
-      renderItem={(message) => <GmailMessageRow mailboxId={entry.externalId} message={message} />}
+      renderItem={(message) => <GmailMessageRow message={message} />}
     />
   ),
   tool: "gmail_search_messages",

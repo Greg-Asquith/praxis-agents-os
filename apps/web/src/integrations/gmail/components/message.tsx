@@ -7,36 +7,41 @@ import { ExternalContent } from "@/components/tool-ui/external-content"
 import {
   MessageDetail,
   MessageDetailSkeleton,
+  MessageFlags,
   MessagePreviewRow,
 } from "@/components/tool-ui/message"
 import { prefetchProviderPreview } from "@/components/tool-ui/provider-preview-queries"
 import { ToolConversationContext } from "@/components/tool-ui/tool-conversation-context"
 import { gmailMessagePreviewQueryOptions } from "@/integrations/gmail/api/message-preview"
 import { GmailMessageView } from "@/integrations/gmail/components/message-preview"
-import type { GmailMessage, GmailMessageSummary } from "@/integrations/gmail/lib/messages"
+import type {
+  GmailMessage,
+  GmailMessageDetail,
+  GmailMessageSummary,
+} from "@/integrations/gmail/lib/messages"
+import { MailAttachmentList } from "@/integrations/mail-attachment-list"
 import { relativeDateTime } from "@/lib/format"
 
-export function GmailMessageRow({
-  mailboxId,
-  message,
-}: {
-  mailboxId: string
-  message: GmailMessageSummary
-}) {
+function messageDate(message: GmailMessage): string {
+  return message.receivedAt ? relativeDateTime(message.receivedAt) : "Unknown date"
+}
+
+export function GmailMessageRow({ message }: { message: GmailMessageSummary }) {
   const queryClient = useQueryClient()
   const conversationId = use(ToolConversationContext)
   return (
     <MessagePreviewRow
-      date={relativeDateTime(message.date)}
+      date={messageDate(message)}
       onOpen={prefetchProviderPreview(queryClient, conversationId, (id) =>
-        gmailMessagePreviewQueryOptions(id, mailboxId, message.messageId)
+        gmailMessagePreviewQueryOptions(id, message.mailboxId, message.messageId)
       )}
+      provenance={<MessageFlags hasAttachments={false} unread={message.unread} />}
       sender={message.sender}
       snippet={message.snippet}
       subject={message.subject}
     >
       <GmailMessageView
-        mailboxId={mailboxId}
+        mailboxId={message.mailboxId}
         errorFallback={
           <p className="text-muted-foreground py-4 text-center text-sm">
             This message preview is unavailable.
@@ -49,13 +54,7 @@ export function GmailMessageRow({
   )
 }
 
-export function GmailMessageBody({
-  mailboxId,
-  message,
-}: {
-  mailboxId: string
-  message: GmailMessage
-}) {
+export function GmailMessageBody({ message }: { message: GmailMessageDetail }) {
   const plainBody = (
     <div className="grid gap-2">
       <ExternalContent label="Email body" showSource={false} value={message.body} />
@@ -69,16 +68,19 @@ export function GmailMessageBody({
   return (
     <MessageDetail
       body={
-        <GmailMessageView
-          mailboxId={mailboxId}
-          fallback={plainBody}
-          messageId={message.messageId}
-        />
+        <div className="grid min-w-0 gap-3">
+          <MailAttachmentList attachments={message.attachments} />
+          <GmailMessageView
+            mailboxId={message.mailboxId}
+            fallback={plainBody}
+            messageId={message.messageId}
+          />
+        </div>
       }
-      date={relativeDateTime(message.date)}
+      date={messageDate(message)}
       from={message.sender}
       subject={message.subject}
-      to={message.to}
+      to={message.cc ? `${message.to} · Cc ${message.cc}` : message.to}
     />
   )
 }

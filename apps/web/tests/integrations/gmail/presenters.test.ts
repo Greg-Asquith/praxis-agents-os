@@ -20,6 +20,28 @@ const NODE = (content: string, ref = "message-1") => ({
   content,
 })
 
+const MESSAGE = {
+  reference: {
+    entity_kind: "gmail_message",
+    mailbox_id: "hello@example.com",
+    message_id: "message-1",
+    label: "Gmail message",
+  },
+  subject: NODE("Quarterly update"),
+  sender: { name: NODE("Ada"), address: NODE("ada@example.com") },
+  to: [{ name: NODE(""), address: NODE("team@example.com") }],
+  received_at: "2026-07-22T09:00:00+00:00",
+  unread: true,
+}
+
+const detail = (body: string, truncated: boolean) => ({
+  ...MESSAGE,
+  cc: [],
+  body: NODE(body),
+  truncated,
+  attachments: [],
+})
+
 describe("Gmail tool presenters", () => {
   it("renders search results as inbox rows with links and partial failures", () => {
     const rendered = gmailSearchPresenter.render(
@@ -32,17 +54,8 @@ describe("Gmail tool presenters", () => {
         result: {
           results: [
             entry({
-              messages: [
-                {
-                  message_id: "message-1",
-                  sender: NODE("Ada <ada@example.com>"),
-                  to: NODE("team@example.com"),
-                  subject: NODE("Quarterly update"),
-                  date: NODE("2026-07-22T09:00:00Z"),
-                  snippet: NODE("Here is the latest progress."),
-                },
-              ],
-              total: 1,
+              messages: [{ ...MESSAGE, snippet: NODE("Here is the latest progress.") }],
+              count: 1,
             }),
             entry(null, {
               provider_key: "gmail",
@@ -107,7 +120,7 @@ describe("Gmail tool presenters", () => {
           name: "gmail_search_messages",
           status: "completed",
           result: {
-            results: [entry({ messages: [], total: 0 }), entry(null, { provider_key: "gmail" })],
+            results: [entry({ messages: [], count: 0 }), entry(null, { provider_key: "gmail" })],
           },
         })
       )
@@ -122,19 +135,9 @@ describe("Gmail tool presenters", () => {
           kind: "result",
           name: "gmail_read_message",
           status: "completed",
-          args: { message_id: "message-1" },
+          args: { message: MESSAGE.reference },
           result: {
-            results: [
-              entry({
-                message_id: "message-1",
-                sender: NODE("Ada <ada@example.com>"),
-                to: NODE("team@example.com"),
-                subject: NODE("Quarterly update"),
-                date: NODE("2026-07-22T09:00:00Z"),
-                body: NODE("**Plain external body**"),
-                truncated: true,
-              }),
-            ],
+            results: [entry(detail("**Plain external body**", true))],
           },
         })
       )
@@ -181,17 +184,7 @@ describe("Gmail tool presenters", () => {
                 name: "gmail_read_message",
                 status: "completed",
                 result: {
-                  results: [
-                    entry({
-                      message_id: "message-1",
-                      sender: NODE("Ada <ada@example.com>"),
-                      to: NODE("team@example.com"),
-                      subject: NODE("Quarterly update"),
-                      date: NODE("2026-07-22T09:00:00Z"),
-                      body: NODE("Plain fallback body"),
-                      truncated: false,
-                    }),
-                  ],
+                  results: [entry(detail("Plain fallback body", false))],
                 },
               })
             )
@@ -219,18 +212,7 @@ describe("Gmail tool presenters", () => {
           name: "gmail_read_message",
           status: "completed",
           result: {
-            results: [
-              entry({
-                message_id: "message-1",
-                sender: NODE("Ada <ada@example.com>"),
-                to: NODE("team@example.com"),
-                subject: NODE("Quarterly update"),
-                date: NODE("2026-07-22T09:00:00Z"),
-                body: NODE("Plain body"),
-                truncated: false,
-              }),
-              entry(null, { provider_key: "gmail" }),
-            ],
+            results: [entry(detail("Plain body", false)), entry(null, { provider_key: "gmail" })],
           },
         })
       )

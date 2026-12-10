@@ -31,12 +31,13 @@ from .utils import (
     RESULTS_FIELD,
     gmail_available,
     gmail_client,
+    message_result,
 )
 
 
 async def gmail_read_message(
     ctx: RunContext[RuntimeDeps],
-    message_id: Annotated[
+    message: Annotated[
         GmailMessageReference,
         Field(description="Scoped Gmail message reference returned by search."),
     ],
@@ -47,7 +48,9 @@ async def gmail_read_message(
         async def execute() -> Any:
             client = await gmail_client(ctx, entry)
             result = await read_message(client, message_id=reference.message_id)
-            return IntegrationAuditOutcome(result, external_ref=reference.message_id)
+            return IntegrationAuditOutcome(
+                message_result(entry, result), external_ref=reference.message_id
+            )
 
         return await run_audited_integration_operation(
             ctx,
@@ -60,7 +63,7 @@ async def gmail_read_message(
     results = await run_context_targets(
         ctx,
         binding=GMAIL_BINDING,
-        references=[message_id],
+        references=[message],
         operation=operation,
     )
     return {"results": serialize_fan_out_results(results)}
@@ -72,7 +75,7 @@ DEFINITION = RuntimeToolDefinition(
     description="Read one Gmail message by id from the active mailbox context.",
     provider="gmail",
     label="Read Gmail Message",
-    code_eligible=False,
+    code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
     takes_ctx=True,
@@ -87,7 +90,7 @@ DEFINITION = RuntimeToolDefinition(
         failed_label="Couldn't Read Gmail Message",
         arg_fields=(
             ToolFieldPresentation(
-                key="message_id",
+                key="message",
                 label="Message",
                 format="entity",
                 editable=True,

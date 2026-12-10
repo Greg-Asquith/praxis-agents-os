@@ -2,7 +2,6 @@
 
 import { use, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { PaperclipIcon } from "lucide-react"
 
 import { EmptyResult } from "@/components/tool-ui/empty-result"
 import { ExternalContent } from "@/components/tool-ui/external-content"
@@ -16,12 +15,9 @@ import { ProviderContentPreview } from "@/components/tool-ui/provider-content-pr
 import { prefetchProviderPreview } from "@/components/tool-ui/provider-preview-queries"
 import { ToolConversationContext } from "@/components/tool-ui/tool-conversation-context"
 import { icloudMessagePreviewQueryOptions } from "@/integrations/icloud_mail/api/message-preview"
-import type {
-  ICloudAttachment,
-  ICloudMessage,
-  ICloudMessageDetail,
-} from "@/integrations/icloud_mail/lib/messages"
-import { formatBytes, relativeDateTime } from "@/lib/format"
+import type { ICloudMessage, ICloudMessageDetail } from "@/integrations/icloud_mail/lib/messages"
+import { MailAttachmentList } from "@/integrations/mail-attachment-list"
+import { relativeDateTime } from "@/lib/format"
 
 function messageDate(message: ICloudMessage): string {
   return message.receivedAt ? relativeDateTime(message.receivedAt) : "Unknown date"
@@ -88,7 +84,7 @@ export function ICloudMessageBody({ message }: { message: ICloudMessageDetail })
     <MessageDetail
       body={
         <div className="grid min-w-0 gap-3">
-          <AttachmentList attachments={message.attachments.filter((item) => !item.inline)} />
+          <MailAttachmentList attachments={message.attachments} />
           <ICloudMessageView fallback={plainBody} message={message} />
         </div>
       }
@@ -97,33 +93,5 @@ export function ICloudMessageBody({ message }: { message: ICloudMessageDetail })
       subject={message.subject}
       to={message.cc ? `${message.to} · Cc ${message.cc}` : message.to}
     />
-  )
-}
-
-// Inline parts are usually signature images, so only real attachments are listed.
-function AttachmentList({ attachments }: { attachments: ICloudAttachment[] }) {
-  if (attachments.length === 0) {
-    return null
-  }
-  return (
-    <ul aria-label="Attachments" className="grid min-w-0 gap-1.5">
-      {attachments.map((attachment, index) => (
-        <li
-          className="flex min-w-0 items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
-          key={`${String(index)}-${attachment.name}`}
-        >
-          <PaperclipIcon aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate font-medium">{attachment.name}</span>
-          <span className="text-muted-foreground shrink-0">
-            {[
-              attachment.contentType,
-              attachment.sizeBytes === null ? null : formatBytes(attachment.sizeBytes),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </li>
-      ))}
-    </ul>
   )
 }

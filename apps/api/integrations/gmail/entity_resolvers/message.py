@@ -30,8 +30,8 @@ def _offset(cursor: str | None) -> int:
 
 def _choice(entry, message: Mapping[str, Any]) -> EntityChoice:
     subject = untrusted_content_text(message.get("subject")) or "(no subject)"
-    sender = untrusted_content_text(message.get("sender"))
-    date = untrusted_content_text(message.get("date"))
+    sender = untrusted_content_text((message.get("sender") or {}).get("address"))
+    date = message.get("received_at") or ""
     message_id = str(message.get("message_id", "")).strip()
     return EntityChoice.from_reference(
         GmailMessageReference(

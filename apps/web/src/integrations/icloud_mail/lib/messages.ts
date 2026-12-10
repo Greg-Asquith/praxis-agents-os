@@ -2,6 +2,7 @@
 
 import { contactLabel, nodeText } from "@/components/tool-ui/untrusted-node"
 import type { DataRow } from "@/components/ui/data-table-model"
+import { parseMailAttachment, type MailAttachment } from "@/integrations/mail-attachments"
 import { isNonNegativeInteger, isRecord, parseList } from "@/lib/guards"
 
 export type ICloudMessage = {
@@ -16,15 +17,8 @@ export type ICloudMessage = {
   unread: boolean
 }
 
-export type ICloudAttachment = {
-  contentType: string
-  inline: boolean
-  name: string
-  sizeBytes: number | null
-}
-
 export type ICloudMessageDetail = ICloudMessage & {
-  attachments: ICloudAttachment[]
+  attachments: MailAttachment[]
   body: string
   cc: string
   truncated: boolean
@@ -75,19 +69,6 @@ function message(value: unknown): ICloudMessage | null {
   }
 }
 
-function attachment(value: unknown): ICloudAttachment | null {
-  if (!isRecord(value) || typeof value["content_type"] !== "string") return null
-  const name = nodeText(value["name"])
-  const size = value["size_bytes"]
-  if (name === null || (size !== null && !isNonNegativeInteger(size))) return null
-  return {
-    contentType: value["content_type"],
-    inline: value["is_inline"] === true,
-    name,
-    sizeBytes: size,
-  }
-}
-
 export function searchMessages(value: unknown): ICloudMessage[] | null {
   return isRecord(value) ? parseList(value["messages"], message) : null
 }
@@ -97,7 +78,7 @@ export function readMessage(value: unknown): ICloudMessageDetail | null {
   if (!summary || !isRecord(value) || typeof value["truncated"] !== "boolean") return null
   const body = nodeText(value["body"])
   const cc = contacts(value["cc"])
-  const attachments = parseList(value["attachments"], attachment)
+  const attachments = parseList(value["attachments"], parseMailAttachment)
   if (body === null || cc === null || attachments === null) return null
   return { ...summary, attachments, body, cc, truncated: value["truncated"] }
 }

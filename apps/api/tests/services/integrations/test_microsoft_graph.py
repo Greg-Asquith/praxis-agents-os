@@ -7,6 +7,8 @@ import base64
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx2
@@ -32,6 +34,7 @@ from services.integrations.microsoft_graph import (
     pacing,
     validate_entra_tenant,
 )
+from services.integrations.microsoft_graph.connection_client import graph_client_for_principal
 from services.integrations.plugin import ExternalPrincipal
 from tests.support.process_state import reset_graph_pacing
 
@@ -473,3 +476,28 @@ async def test_pacing_holds_four_request_concurrency_per_connection(
         release.set()
         await asyncio.gather(*tasks)
     assert maximum == 4
+
+
+async def test_a_connection_without_a_token_asks_for_reconnection(monkeypatch) -> None:
+    module = "services.integrations.microsoft_graph.connection_client"
+    monkeypatch.setattr(
+        f"{module}.get_usable_connection_credential",
+        AsyncMock(return_value=SimpleNamespace(id=uuid4())),
+    )
+    monkeypatch.setattr(
+        f"{module}.ensure_fresh_credential",
+        AsyncMock(return_value=SimpleNamespace(access_token=None)),
+    )
+    client = graph_client_for_principal(
+        object(),
+        actor=object(),
+        workspace=object(),
+        entry=SimpleNamespace(connection_id=uuid4()),
+        provider_key="outlook_mail",
+        reconnect_message="The Outlook connection needs to be reconnected.",
+    )
+
+    with pytest.raises(IntegrationAuthError) as exc_info:
+        await client._access_token(False)
+
+    assert exc_info.value.error_code == "reconnect_required"

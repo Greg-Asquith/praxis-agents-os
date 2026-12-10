@@ -154,13 +154,15 @@ async function sharedSearchChecks() {
         <OutlookMessageRow message={message} />
       ) : (
         <GmailMessageRow
-          mailboxId="mailbox"
           message={{
-            date: message.receivedAt,
+            mailboxId: "mailbox",
             messageId: "gmail-message",
+            receivedAt: message.receivedAt,
             sender: message.sender,
             snippet: message.preview,
             subject: message.subject,
+            to: "",
+            unread: false,
           }}
         />
       )

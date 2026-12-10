@@ -25,7 +25,7 @@ from .utils import (
     untrusted_addresses,
 )
 
-MAX_BODY_CHARS = 20_000
+MAX_BODY_CHARS = 50_000
 MAX_MESSAGE_BYTES = 5_000_000
 MAX_ATTACHMENTS = 50
 TRUNCATION_MARKER = f"\n\n[Message body truncated at {MAX_BODY_CHARS} characters.]"

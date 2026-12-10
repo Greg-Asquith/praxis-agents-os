@@ -783,6 +783,18 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Gmail search and read results use the same shape as Outlook and iCloud
+  Mail: sender and recipients as names and addresses, the received time in
+  ISO 8601, an unread flag, and, when reading, Cc and the attachment list.
+  The Gmail card shows the unread badge and attachments.
+  `gmail_read_message` takes `message` instead of `message_id`.
+- Scripts in Code Mode can call `gmail_read_message`, `gmail_send_message`,
+  and `icloud_mail_read_message`, as they can the Outlook tools. Sends still
+  wait for approval.
+- A Gmail, Outlook, Teams, or SharePoint connection with no usable token
+  reports that it needs reconnecting, instead of asking the agent to retry.
+- iCloud Mail returns message bodies up to 50,000 characters, as Gmail and
+  Outlook do.
 - Gemini 4 Neon replaces Argon as Google's Powerful model. The migration
   updates saved agents, workspace defaults and classifiers that use Argon.
 - Disconnecting a pasted-key connection deletes the key from the secrets
@@ -1100,6 +1112,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- Gmail search results no longer carry the subject, sender, or date in the
+  message reference, which reaches the model outside the untrusted-content
+  frame. The reference has a fixed label, as Outlook and iCloud Mail do.
 - Search Console tools refuse a URL that could be read as belonging to a
   different site than the one it matched, such as a URL with `..` path
   segments or a backslash in its host. The agent is asked to use the plain

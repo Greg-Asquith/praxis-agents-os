@@ -47,7 +47,7 @@ read. Backend paths are relative to `apps/api/`; frontend paths to
 | --- | --- | --- |
 | `icloud_mail_list_folders` | `LIST "" "*"`, `STATUS (MESSAGES UNSEEN)` | Up to 200 selectable folders with their use. |
 | `icloud_mail_search_messages` | `EXAMINE`, `UID SEARCH`, `UID FETCH` of headers with `BODY.PEEK` | Filters for sender, recipient, subject, text, dates, and unread. Newest arrival first, up to 25, no bodies. |
-| `icloud_mail_read_message` | `EXAMINE`, `UID FETCH (BODY.PEEK[]<0.5000000>)` | Headers, text body up to 20,000 characters, and attachment names, types, and sizes. |
+| `icloud_mail_read_message` | `EXAMINE`, `UID FETCH (BODY.PEEK[]<0.5000000>)` | Headers, text body up to 50,000 characters, and attachment names, types, and sizes. |
 
 - Search sorts by UID, which rises with arrival, so `next_before_uid` is a
   stable cursor; pass it back as `before_uid`. iCloud matches text filters as

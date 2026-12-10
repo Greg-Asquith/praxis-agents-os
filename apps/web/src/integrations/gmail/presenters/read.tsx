@@ -11,6 +11,6 @@ export const gmailReadPresenter = defineIntegrationReadPresenter(gmailProvider, 
   heading: "Read Gmail Message",
   parseResult: parseGmailMessage,
   progressLabel: "Reading message…",
-  render: (message, entry) => <GmailMessageBody mailboxId={entry.externalId} message={message} />,
+  render: (message) => <GmailMessageBody message={message} />,
   tool: "gmail_read_message",
 })

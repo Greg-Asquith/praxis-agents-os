@@ -353,8 +353,7 @@ serialize, and already be selected and allowed for the agent, workspace, and
 context. Eligible tools defer loading like any other tool, and a script can
 still call them before the model discovers them. Support for Model Context
 Protocol (MCP) tools is pending.
-Binary or multimodal producers, faithful-render surfaces such as Gmail message reading,
-conversational acts, memory, planning, skill loading, delegation, and
+Binary or multimodal producers, conversational acts, memory, planning, skill loading, delegation, and
 completion reporting are direct-only: they are conversation-shaped, not
 data-shaped.
 

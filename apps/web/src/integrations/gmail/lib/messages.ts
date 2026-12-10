@@ -1,79 +1,77 @@
 // apps/web/src/integrations/gmail/lib/messages.ts
 
-import { isUntrustedNode, nodeText, type UntrustedNode } from "@/components/tool-ui/untrusted-node"
-import { isRecord } from "@/lib/guards"
-
-export type GmailMessageSummary = {
-  date: string
-  messageId: string
-  sender: string
-  snippet: string
-  subject: string
-}
+import { contactLabel, nodeText } from "@/components/tool-ui/untrusted-node"
+import { parseMailAttachment, type MailAttachment } from "@/integrations/mail-attachments"
+import { isRecord, parseList } from "@/lib/guards"
 
 export type GmailMessage = {
-  body: string | UntrustedNode
-  date: string
+  mailboxId: string
   messageId: string
+  receivedAt: string | null
   sender: string
   subject: string
   to: string
+  unread: boolean
+}
+
+export type GmailMessageSummary = GmailMessage & { snippet: string }
+
+export type GmailMessageDetail = GmailMessage & {
+  attachments: MailAttachment[]
+  body: string
+  cc: string
   truncated: boolean
 }
 
-export function parseGmailSearchResult(value: unknown): GmailMessageSummary[] | null {
-  if (!isRecord(value) || !Array.isArray(value["messages"]) || typeof value["total"] !== "number") {
-    return null
-  }
-  const messages = value["messages"].map(parseSummary)
-  return messages.every((message): message is GmailMessageSummary => message !== null)
-    ? messages
-    : null
+function contacts(value: unknown): string | null {
+  return parseList(value, contactLabel)?.join(", ") ?? null
 }
 
-export function parseGmailMessage(value: unknown): GmailMessage | null {
-  if (
-    !isRecord(value) ||
-    typeof value["message_id"] !== "string" ||
-    typeof value["truncated"] !== "boolean"
-  ) {
-    return null
-  }
-  const sender = nodeText(value["sender"])
+function message(value: unknown): GmailMessage | null {
+  if (!isRecord(value) || !isRecord(value["reference"])) return null
+  const ref = value["reference"]
   const subject = nodeText(value["subject"])
-  const to = nodeText(value["to"])
-  const date = nodeText(value["date"])
-  const body = value["body"]
+  const sender = contactLabel(value["sender"])
+  const to = contacts(value["to"])
+  const receivedAt = value["received_at"]
   if (
-    sender === null ||
+    ref["entity_kind"] !== "gmail_message" ||
+    typeof ref["mailbox_id"] !== "string" ||
+    typeof ref["message_id"] !== "string" ||
     subject === null ||
+    sender === null ||
     to === null ||
-    date === null ||
-    (typeof body !== "string" && !isUntrustedNode(body))
-  ) {
+    typeof value["unread"] !== "boolean" ||
+    (receivedAt !== null && typeof receivedAt !== "string")
+  )
     return null
-  }
   return {
-    body,
-    date,
-    messageId: value["message_id"],
+    mailboxId: ref["mailbox_id"],
+    messageId: ref["message_id"],
+    receivedAt: receivedAt ?? null,
     sender,
     subject,
     to,
-    truncated: value["truncated"],
+    unread: value["unread"],
   }
 }
 
-function parseSummary(value: unknown): GmailMessageSummary | null {
-  if (!isRecord(value) || typeof value["message_id"] !== "string") {
-    return null
-  }
-  const sender = nodeText(value["sender"])
-  const subject = nodeText(value["subject"])
-  const date = nodeText(value["date"])
-  const snippet = nodeText(value["snippet"])
-  if (sender === null || subject === null || date === null || snippet === null) {
-    return null
-  }
-  return { date, messageId: value["message_id"], sender, snippet, subject }
+function summary(value: unknown): GmailMessageSummary | null {
+  const parsed = message(value)
+  const snippet = isRecord(value) ? nodeText(value["snippet"]) : null
+  return parsed && snippet !== null ? { ...parsed, snippet } : null
+}
+
+export function parseGmailSearchResult(value: unknown): GmailMessageSummary[] | null {
+  return isRecord(value) ? parseList(value["messages"], summary) : null
+}
+
+export function parseGmailMessage(value: unknown): GmailMessageDetail | null {
+  const parsed = message(value)
+  if (!parsed || !isRecord(value) || typeof value["truncated"] !== "boolean") return null
+  const body = nodeText(value["body"])
+  const cc = contacts(value["cc"])
+  const attachments = parseList(value["attachments"], parseMailAttachment)
+  if (body === null || cc === null || attachments === null) return null
+  return { ...parsed, attachments, body, cc, truncated: value["truncated"] }
 }

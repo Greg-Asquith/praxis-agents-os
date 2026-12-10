@@ -2,7 +2,6 @@
 
 """Build Microsoft Graph clients from persisted personal connections."""
 
-from pydantic_ai import ModelRetry
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.integration import IntegrationAuthError
@@ -66,7 +65,13 @@ def graph_client_for_principal(
             db, credential_id=usable.id, refresh_token=refresh_oauth_credential, force=force
         )
         if not credential.access_token:
-            raise ModelRetry(reconnect_message)
+            raise IntegrationAuthError(
+                reconnect_message,
+                provider_key=provider_key,
+                connection_id=str(entry.connection_id),
+                operation="resolve_credential",
+                error_code="reconnect_required",
+            )
         return credential.access_token
 
     return MicrosoftGraphClient(
