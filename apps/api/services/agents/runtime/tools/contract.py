@@ -158,6 +158,7 @@ VALID_TOOL_ICONS = frozenset(
         "mail",
         "gmail",
         "icloud_mail",
+        "icloud_calendar",
         "google_ads",
         "google_analytics",
         "google_search_console",

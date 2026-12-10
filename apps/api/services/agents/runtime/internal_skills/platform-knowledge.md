@@ -210,7 +210,7 @@ To connect an account:
 
 New workspaces can copy pasted keys: **Use Connections From**.
 
-Services that belong to one person, such as Gmail, iCloud Mail, Outlook,
+Services that belong to one person, such as Gmail, iCloud, Outlook,
 and Notion, can be connected by any member. Services that belong to the
 whole workspace, such as Google Ads, Google Analytics, Search Console, Meta
 Ads, BigQuery, and Airtable, need an owner or admin. Integration tools only

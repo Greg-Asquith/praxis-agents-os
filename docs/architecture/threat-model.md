@@ -273,6 +273,15 @@ read. Search returns at most 25 messages and no bodies. HTML reaches only the
 person, through the sanitised, sandboxed preview. The provider test frames an
 injected instruction in a subject.
 
+iCloud Calendar adds `icloud_event` nodes for event titles, locations,
+descriptions, URLs, and organiser and attendee names and addresses, with the
+event `UID` as the source reference. Descriptions are bounded to 20,000
+characters and responses to 8 MB. CalDAV hrefs Apple returns are followed only
+over HTTPS on iCloud hosts, and an event reference must name a file inside a
+selected calendar before any request. Private events on calendars shared with
+the person keep a fixed "Private appointment" title. The provider test frames
+an injected instruction in a description.
+
 Microsoft Teams adds `teams_transcript` nodes for transcript text, find
 excerpts, and speaker names, `teams_meeting` nodes for meeting subjects,
 organiser names and addresses, and web links, and `teams_attendance` nodes

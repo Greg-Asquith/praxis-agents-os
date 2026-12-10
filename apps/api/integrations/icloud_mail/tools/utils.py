@@ -9,11 +9,8 @@ from pydantic_ai import RunContext
 from core.exceptions.integration import IntegrationAuthError
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import IntegrationToolBinding, ToolFieldPresentation
-from services.integrations.connections import mark_credential_rejected
 from services.integrations.context.domain import ResolvedContextEntry
-from services.integrations.credentials import get_usable_connection_credential
-from services.secrets import resolve_secret
-from services.secrets.domain import SecretReference
+from services.integrations.credentials import resolve_personal_password
 
 from ..client import PROVIDER_KEY, RECONNECT_MESSAGE, ICloudMailClient
 
@@ -40,39 +37,17 @@ async def client_for_connection(
     db, *, connection_id: UUID, actor, workspace, login_form: object = None
 ) -> ICloudMailClient:
     """Resolves the owner's app-specific password; a refusal asks them to replace it."""
-    try:
-        credential = await get_usable_connection_credential(
-            db, connection_id=connection_id, actor=actor, workspace=workspace
-        )
-    except IntegrationAuthError as exc:
-        raise _reconnect_error(connection_id) from exc
-    if credential.auth_mode != "api_key" or not credential.external_principal_label:
-        raise _reconnect_error(connection_id)
-    password = await resolve_secret(
-        db,
-        SecretReference(
-            provider=credential.secret_provider or "",
-            name=credential.secret_name or "",
-            version=credential.secret_version or "",
-        ),
-        workspace_id=workspace.id,
-        actor_id=actor.id,
+    secret = await resolve_personal_password(
+        db, connection_id=connection_id, actor=actor, workspace=workspace
     )
-
-    async def on_rejected() -> None:
-        await mark_credential_rejected(
-            db,
-            connection_id=connection_id,
-            credential_id=credential.id,
-            audit_workspace_id=workspace.id,
-        )
-
+    if secret is None:
+        raise _reconnect_error(connection_id)
     return ICloudMailClient(
-        account=credential.external_principal_label,
-        password=password,
+        account=secret.account,
+        password=secret.password,
         login_form=login_form if login_form in {"name", "address"} else None,
         connection_id=str(connection_id),
-        on_rejected=on_rejected,
+        on_rejected=secret.mark_rejected,
     )
 
 

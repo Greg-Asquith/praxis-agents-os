@@ -16,6 +16,8 @@ Use these focused references for provider behaviour:
 - [Google Search Console](google-search-console.md): site routing and indexing writes.
 - [iCloud Mail](icloud-mail.md): personal app-specific passwords and
   read-only IMAP folder, search, and read tools.
+- [iCloud Calendar](icloud-calendar.md): CalDAV discovery on Apple hosts,
+  local recurrence expansion, and read-only event tools.
 - [Meta Ads](meta-ads.md): System User tokens, account discovery and overview,
   app-secret setup, object listing, change history, Insights with custom
   conversion names, and approved status and budget changes.

@@ -23,6 +23,9 @@ from integrations.google_analytics.tools import (
 from integrations.google_search_console.tools import (
     TOOL_DEFINITIONS as GOOGLE_SEARCH_CONSOLE_TOOL_DEFINITIONS,
 )
+from integrations.icloud_calendar.tools import (
+    TOOL_DEFINITIONS as ICLOUD_CALENDAR_TOOL_DEFINITIONS,
+)
 from integrations.icloud_mail.tools import TOOL_DEFINITIONS as ICLOUD_MAIL_TOOL_DEFINITIONS
 from integrations.meta_ads.tools import TOOL_DEFINITIONS as META_ADS_TOOL_DEFINITIONS
 from integrations.microsoft_teams.tools import TOOL_DEFINITIONS as MICROSOFT_TEAMS_TOOL_DEFINITIONS
@@ -58,6 +61,7 @@ ALL_INTEGRATION_TOOL_DEFINITIONS = (
     *BIGQUERY_TOOL_DEFINITIONS,
     *GOOGLE_ANALYTICS_TOOL_DEFINITIONS,
     *GOOGLE_SEARCH_CONSOLE_TOOL_DEFINITIONS,
+    *ICLOUD_CALENDAR_TOOL_DEFINITIONS,
     *ICLOUD_MAIL_TOOL_DEFINITIONS,
     *NOTION_TOOL_DEFINITIONS,
     *OUTLOOK_CALENDAR_TOOL_DEFINITIONS,

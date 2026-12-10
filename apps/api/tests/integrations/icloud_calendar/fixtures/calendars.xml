@@ -1,0 +1,358 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<multistatus xmlns="DAV:">
+
+    
+    
+    <response xmlns="DAV:">
+        <href>/1234567890/calendars/</href>
+            
+                <propstat>
+                    <prop>
+                        
+                            
+                                <displayname xmlns="DAV:">Owner</displayname>
+                            
+                        
+                            
+                                <resourcetype xmlns="DAV:"><collection/></resourcetype>
+                            
+                        
+                            
+                                <supported-calendar-component-set xmlns="urn:ietf:params:xml:ns:caldav"><comp name='VEVENT' xmlns='urn:ietf:params:xml:ns:caldav'/><comp name='VTODO' xmlns='urn:ietf:params:xml:ns:caldav'/><comp name='VFREEBUSY' xmlns='urn:ietf:params:xml:ns:caldav'/></supported-calendar-component-set>
+                            
+                        
+                            
+                            
+                        
+                            
+                                <getctag xmlns="http://calendarserver.org/ns/">ctag</getctag>
+                            
+                        
+                            
+                                <current-user-privilege-set xmlns="DAV:"><privilege><read/></privilege><privilege><read-free-busy xmlns="urn:ietf:params:xml:ns:caldav"/></privilege><privilege><read-current-user-privilege-set/></privilege><privilege><write/></privilege><privilege><write-properties/></privilege><privilege><write-content/></privilege><privilege><bind/></privilege><privilege><unbind/></privilege></current-user-privilege-set>
+                            
+                        
+                    </prop>
+                    <status>HTTP/1.1 200 OK</status>
+                </propstat>
+                
+                    <propstat>
+                        <prop>
+                            
+                                
+                            
+                                
+                            
+                                
+                            
+                                
+                                    <calendar-color xmlns="http://apple.com/ns/ical/"/>
+                                
+                            
+                                
+                            
+                                
+                            
+                        </prop>
+                        <status>HTTP/1.1 404 Not Found</status>
+                    </propstat>
+                
+            
+    </response>
+    
+    
+        
+        <response xmlns="DAV:">
+            <href>/1234567890/calendars/1A7390B2-E8AF-4ACC-A102-F2F8EDEEE975/</href>
+            
+                <propstat>
+                    <prop>
+                        
+                            
+                                <displayname xmlns="DAV:">Home</displayname>
+                            
+                        
+                            
+                                <resourcetype xmlns="DAV:"><collection/><calendar xmlns="urn:ietf:params:xml:ns:caldav"/></resourcetype>
+                            
+                        
+                            
+                                <supported-calendar-component-set xmlns="urn:ietf:params:xml:ns:caldav"><comp name='VEVENT' xmlns='urn:ietf:params:xml:ns:caldav'/></supported-calendar-component-set>
+                            
+                        
+                            
+                                <calendar-color xmlns="http://apple.com/ns/ical/">#34AADCFF</calendar-color>
+                            
+                        
+                            
+                                <getctag xmlns="http://calendarserver.org/ns/">ctag</getctag>
+                            
+                        
+                            
+                                <current-user-privilege-set xmlns="DAV:"><privilege><read/></privilege><privilege><read-free-busy xmlns="urn:ietf:params:xml:ns:caldav"/></privilege><privilege><read-current-user-privilege-set/></privilege><privilege><write/></privilege><privilege><write-properties/></privilege><privilege><write-content/></privilege><privilege><bind/></privilege><privilege><unbind/></privilege></current-user-privilege-set>
+                            
+                        
+                    </prop>
+                    <status>HTTP/1.1 200 OK</status>
+                </propstat>
+                
+            
+        </response>
+        
+        <response xmlns="DAV:">
+            <href>/1234567890/calendars/7F93C100-55A4-41B3-8140-33AD9374E05A/</href>
+            
+                <propstat>
+                    <prop>
+                        
+                            
+                                <displayname xmlns="DAV:">Work</displayname>
+                            
+                        
+                            
+                                <resourcetype xmlns="DAV:"><collection/><calendar xmlns="urn:ietf:params:xml:ns:caldav"/></resourcetype>
+                            
+                        
+                            
+                                <supported-calendar-component-set xmlns="urn:ietf:params:xml:ns:caldav"><comp name='VEVENT' xmlns='urn:ietf:params:xml:ns:caldav'/></supported-calendar-component-set>
+                            
+                        
+                            
+                                <calendar-color xmlns="http://apple.com/ns/ical/">#CC73E1FF</calendar-color>
+                            
+                        
+                            
+                                <getctag xmlns="http://calendarserver.org/ns/">ctag</getctag>
+                            
+                        
+                            
+                                <current-user-privilege-set xmlns="DAV:"><privilege><read/></privilege><privilege><read-free-busy xmlns="urn:ietf:params:xml:ns:caldav"/></privilege><privilege><read-current-user-privilege-set/></privilege><privilege><write/></privilege><privilege><write-properties/></privilege><privilege><write-content/></privilege><privilege><bind/></privilege><privilege><unbind/></privilege></current-user-privilege-set>
+                            
+                        
+                    </prop>
+                    <status>HTTP/1.1 200 OK</status>
+                </propstat>
+                
+            
+        </response>
+        
+        <response xmlns="DAV:">
+            <href>/1234567890/calendars/E1B88BCC-14A7-4CD4-90CC-D0BEB0ABFFC4/</href>
+            
+                <propstat>
+                    <prop>
+                        
+                            
+                                <displayname xmlns="DAV:">Reminders</displayname>
+                            
+                        
+                            
+                                <resourcetype xmlns="DAV:"><collection/><calendar xmlns="urn:ietf:params:xml:ns:caldav"/></resourcetype>
+                            
+                        
+                            
+                                <supported-calendar-component-set xmlns="urn:ietf:params:xml:ns:caldav"><comp name='VTODO' xmlns='urn:ietf:params:xml:ns:caldav'/></supported-calendar-component-set>
+                            
+                        
+                            
+                                <calendar-color xmlns="http://apple.com/ns/ical/">#FF9500FF</calendar-color>
+                            
+                        
+                            
+                                <getctag xmlns="http://calendarserver.org/ns/">ctag</getctag>
+                            
+                        
+                            
+                                <current-user-privilege-set xmlns="DAV:"><privilege><read/></privilege><privilege><read-free-busy xmlns="urn:ietf:params:xml:ns:caldav"/></privilege><privilege><read-current-user-privilege-set/></privilege><privilege><write/></privilege><privilege><write-properties/></privilege><privilege><write-content/></privilege><privilege><bind/></privilege><privilege><unbind/></privilege></current-user-privilege-set>
+                            
+                        
+                    </prop>
+                    <status>HTTP/1.1 200 OK</status>
+                </propstat>
+                
+            
+        </response>
+        
+        <response xmlns="DAV:">
+            <href>/1234567890/calendars/inbox/</href>
+            
+                <propstat>
+                    <prop>
+                        
+                            
+                            
+                        
+                            
+                                <resourcetype xmlns="DAV:"><collection/><schedule-inbox xmlns="urn:ietf:params:xml:ns:caldav"/></resourcetype>
+                            
+                        
+                            
+                                <supported-calendar-component-set xmlns="urn:ietf:params:xml:ns:caldav"><comp name='VEVENT' xmlns='urn:ietf:params:xml:ns:caldav'/></supported-calendar-component-set>
+                            
+                        
+                            
+                            
+                        
+                            
+                                <getctag xmlns="http://calendarserver.org/ns/">ctag</getctag>
+                            
+                        
+                            
+                                <current-user-privilege-set xmlns="DAV:"><privilege><read/></privilege><privilege><read-free-busy xmlns="urn:ietf:params:xml:ns:caldav"/></privilege><privilege><read-current-user-privilege-set/></privilege><privilege><write/></privilege><privilege><write-properties/></privilege><privilege><write-content/></privilege><privilege><bind/></privilege><privilege><unbind/></privilege><privilege><schedule-deliver xmlns="urn:ietf:params:xml:ns:caldav"/></privilege></current-user-privilege-set>
+                            
+                        
+                    </prop>
+                    <status>HTTP/1.1 200 OK</status>
+                </propstat>
+                
+                    <propstat>
+                        <prop>
+                            
+                                
+                                    <displayname xmlns="DAV:"/>
+                                
+                            
+                                
+                            
+                                
+                            
+                                
+                                    <calendar-color xmlns="http://apple.com/ns/ical/"/>
+                                
+                            
+                                
+                            
+                                
+                            
+                        </prop>
+                        <status>HTTP/1.1 404 Not Found</status>
+                    </propstat>
+                
+            
+        </response>
+        
+        <response xmlns="DAV:">
+            <href>/1234567890/calendars/notification/</href>
+            
+                <propstat>
+                    <prop>
+                        
+                            
+                            
+                        
+                            
+                                <resourcetype xmlns="DAV:"><collection/><notification xmlns="http://calendarserver.org/ns/"/></resourcetype>
+                            
+                        
+                            
+                            
+                        
+                            
+                            
+                        
+                            
+                                <getctag xmlns="http://calendarserver.org/ns/">ctag</getctag>
+                            
+                        
+                            
+                                <current-user-privilege-set xmlns="DAV:"><privilege><read/></privilege><privilege><read-current-user-privilege-set/></privilege><privilege><unbind/></privilege></current-user-privilege-set>
+                            
+                        
+                    </prop>
+                    <status>HTTP/1.1 200 OK</status>
+                </propstat>
+                
+                    <propstat>
+                        <prop>
+                            
+                                
+                                    <displayname xmlns="DAV:"/>
+                                
+                            
+                                
+                            
+                                
+                                    <supported-calendar-component-set xmlns="urn:ietf:params:xml:ns:caldav"/>
+                                
+                            
+                                
+                                    <calendar-color xmlns="http://apple.com/ns/ical/"/>
+                                
+                            
+                                
+                            
+                                
+                            
+                        </prop>
+                        <status>HTTP/1.1 404 Not Found</status>
+                    </propstat>
+                
+            
+        </response>
+        
+        <response xmlns="DAV:">
+            <href>/1234567890/calendars/outbox/</href>
+            
+                <propstat>
+                    <prop>
+                        
+                            
+                            
+                        
+                            
+                                <resourcetype xmlns="DAV:"><collection/><schedule-outbox xmlns="urn:ietf:params:xml:ns:caldav"/></resourcetype>
+                            
+                        
+                            
+                                <supported-calendar-component-set xmlns="urn:ietf:params:xml:ns:caldav"><comp name='VEVENT' xmlns='urn:ietf:params:xml:ns:caldav'/><comp name='VTODO' xmlns='urn:ietf:params:xml:ns:caldav'/></supported-calendar-component-set>
+                            
+                        
+                            
+                            
+                        
+                            
+                            
+                        
+                            
+                                <current-user-privilege-set xmlns="DAV:"><privilege><read/></privilege><privilege><read-free-busy xmlns="urn:ietf:params:xml:ns:caldav"/></privilege><privilege><read-current-user-privilege-set/></privilege><privilege><schedule-send xmlns="urn:ietf:params:xml:ns:caldav"/></privilege></current-user-privilege-set>
+                            
+                        
+                    </prop>
+                    <status>HTTP/1.1 200 OK</status>
+                </propstat>
+                
+                    <propstat>
+                        <prop>
+                            
+                                
+                                    <displayname xmlns="DAV:"/>
+                                
+                            
+                                
+                            
+                                
+                            
+                                
+                                    <calendar-color xmlns="http://apple.com/ns/ical/"/>
+                                
+                            
+                                
+                                    <getctag xmlns="http://calendarserver.org/ns/"/>
+                                
+                            
+                                
+                            
+                        </prop>
+                        <status>HTTP/1.1 404 Not Found</status>
+                    </propstat>
+                
+            
+        </response>
+        
+    
+    
+    
+    
+
+
+</multistatus>

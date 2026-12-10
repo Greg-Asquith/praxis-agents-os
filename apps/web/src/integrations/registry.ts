@@ -18,6 +18,7 @@ const MODULE_LOADERS: Record<string, IntegrationUiModuleLoader> = {
   google_ads: () => import("@/integrations/google_ads"),
   google_analytics: () => import("@/integrations/google_analytics"),
   google_search_console: () => import("@/integrations/google_search_console"),
+  icloud_calendar: () => import("@/integrations/icloud_calendar"),
   icloud_mail: () => import("@/integrations/icloud_mail"),
   meta_ads: () => import("@/integrations/meta_ads"),
   microsoft_teams: () => import("@/integrations/microsoft_teams"),

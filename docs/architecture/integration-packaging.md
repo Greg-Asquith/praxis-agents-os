@@ -677,8 +677,8 @@ The six existing integration feature call sites are `add-account-button.tsx`,
 `api-key-connect-dialog.tsx`, `api-key-connect-form-model.ts`,
 `connection-row.tsx`, `connection-status.ts`, and `connection-status-badge.tsx`.
 They use the same label for connection, replacement, and recovery copy. Meta Ads
-sets **Access token**, iCloud Mail **App-specific password**; other providers
-retain **API key**. This exception adds
+sets **Access token**, iCloud Mail and iCloud Calendar **App-specific
+password**; other providers retain **API key**. This exception adds
 no provider branch or backend contract change.
 
 ## 9. Provider set
@@ -703,8 +703,8 @@ late responses cannot replace another selection. Refreshes update display
 evidence without changing the operator's decision or executable edits.
 
 The shipped providers are Gmail, Google Ads, Airtable, BigQuery, Google
-Analytics, iCloud Mail, Meta Ads, Notion, Outlook Mail, Outlook Calendar,
-SharePoint, and Microsoft Teams.
+Analytics, iCloud Mail, iCloud Calendar, Meta Ads, Notion, Outlook Mail,
+Outlook Calendar, SharePoint, and Microsoft Teams.
 Each follows the section 8 checklist. There is no sample provider in product
 code: contract and loader tests use a suite-local test provider registered
 through the loader in test code — fixtures under the test tree — with provider
@@ -942,3 +942,11 @@ during a tool call, the package calls the provider-neutral
 `mark_credential_rejected` so the connection asks for a new one. Its three read
 tools reuse the shared message kit and preview route. See the
 [iCloud Mail reference](../implementation/integrations/icloud-mail.md).
+
+iCloud Calendar uses the same personal pasted-secret flow and the shared
+`resolve_personal_password` helper. CalDAV is HTTP, so its client sends
+`PROPFIND` and `REPORT` through the shared HTTP seam and follows hrefs only on
+iCloud hosts. It expands recurring events locally with `icalendar` and
+`dateutil` rather than a CalDAV library, which would bring its own HTTP stack.
+Its two read tools reuse the shared calendar kit. See the
+[iCloud Calendar reference](../implementation/integrations/icloud-calendar.md).
