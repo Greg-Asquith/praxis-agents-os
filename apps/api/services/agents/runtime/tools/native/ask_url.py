@@ -171,7 +171,8 @@ class AskUrlResult(BaseModel):
             ToolFieldPresentation(
                 key="provider",
                 label="Provider",
-                editable=True,
+                # With no provider to offer, the tool is hidden and the field has no choices.
+                editable=bool(_REGISTERED_PROVIDERS),
                 options=_REGISTERED_PROVIDERS,
             ),
         ),

@@ -1037,6 +1037,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 - A run with a long conversation no longer fails while it saves its final
   messages or pauses for approval. That save has its own 30-second limit
   instead of sharing the three-second limit for stopping a run.
+- The API and worker start when a deployment has no image model, video
+  model, or web search provider it can call, for example with
+  `GOOGLE_VERTEX_LOCATION=eu` and no Runway key. They used to stop at startup
+  with "Editable fields for optional input arguments must be secondary or
+  declare options". The tools that need the missing provider are hidden.
 - **Reprocess** on a Knowledge Base upload whose text extraction failed now
   extracts the file again, so you no longer need to delete and re-upload it.
   While extraction is still running, the document waits as **Queued**

@@ -114,7 +114,8 @@ class EditImageOutput(BaseModel):
             ToolFieldPresentation(
                 key="model",
                 label="Image Model",
-                editable=True,
+                # With no model to offer, the tool is hidden and the field has no choices.
+                editable=bool(_EDIT_MODEL_LABELS),
                 options=tuple(_EDIT_MODEL_LABELS),
                 option_labels=_EDIT_MODEL_LABELS,
             ),

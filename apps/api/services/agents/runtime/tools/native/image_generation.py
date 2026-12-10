@@ -312,7 +312,8 @@ class GenerateImageOutput(BaseModel):
             ToolFieldPresentation(
                 key="model",
                 label="Image Model",
-                editable=True,
+                # With no model to offer, the tool is hidden and the field has no choices.
+                editable=bool(_GENERATE_MODEL_LABELS),
                 options=tuple(_GENERATE_MODEL_LABELS),
                 option_labels=_GENERATE_MODEL_LABELS,
             ),

@@ -2,6 +2,7 @@
 
 """Clean-process import smoke test for deployed API and worker entrypoints."""
 
+import os
 import subprocess
 import sys
 
@@ -34,6 +35,34 @@ assert set(settings.INTEGRATIONS_ENABLED_PROVIDERS) == set(PROVIDER_MANIFESTS)
         [sys.executable, "-c", statement],
         capture_output=True,
         check=False,
+        text=True,
+        timeout=30,
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_catalogs_assemble_without_a_media_or_search_provider() -> None:
+    statement = """
+from services.runtime_catalogs import assemble_runtime_catalogs
+from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
+assemble_runtime_catalogs()
+for name in ("generate_image", "edit_image", "generate_video", "edit_video", "ask_url", "web_search"):
+    assert RUNTIME_TOOL_CATALOG[name].availability_check() is False, name
+"""
+    result = subprocess.run(  # noqa: S603 - fixed interpreter and audited statement
+        [sys.executable, "-c", statement],
+        capture_output=True,
+        check=False,
+        env={
+            **os.environ,
+            "ANTHROPIC_API_KEY": "",
+            "ANTHROPIC_VERTEX_AI": "false",
+            "GOOGLE_API_KEY": "",
+            "GOOGLE_VERTEX_AI": "false",
+            "OPENAI_API_KEY": "",
+            "RUNWAY_API_KEY": "",
+        },
         text=True,
         timeout=30,
     )

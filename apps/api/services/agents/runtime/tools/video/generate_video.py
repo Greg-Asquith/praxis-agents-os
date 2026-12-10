@@ -247,7 +247,8 @@ class GenerateVideoOutput(BaseModel):
             ToolFieldPresentation(
                 key="model",
                 label="Video Model",
-                editable=True,
+                # With no model to offer, the tool is hidden and the field has no choices.
+                editable=bool(_MODEL_LABELS),
                 options=tuple(_MODEL_LABELS),
                 option_labels=_MODEL_LABELS,
             ),
