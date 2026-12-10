@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { describe, expect, it } from "vitest"
 
 import { ConnectionRow } from "@/features/integrations/components/connection-row"
+import { credentialIsReplaceable } from "@/features/integrations/components/connection-status"
 import { ServiceAccountKeyField } from "@/features/integrations/components/service-account-connect-dialog"
 import { integrationAuthModeLabel } from "@/features/integrations/format"
 import type { IntegrationConnection, IntegrationProvider } from "@/features/integrations/types"
@@ -75,6 +76,12 @@ describe("ConnectionRow", () => {
     expect(html).toContain("Replace Service Account Key")
     expect(html).not.toContain("Sign in again")
     expect(html).not.toContain("Refresh Access")
+  })
+
+  it("lets a working pasted key be replaced, but not a sign-in or a disconnected one", () => {
+    expect(credentialIsReplaceable({ authMode: "api_key", status: "active" })).toBe(true)
+    expect(credentialIsReplaceable({ authMode: "oauth", status: "active" })).toBe(false)
+    expect(credentialIsReplaceable({ authMode: "api_key", status: "revoked" })).toBe(false)
   })
 
   it("names the provider's own account on the sign-in label", () => {

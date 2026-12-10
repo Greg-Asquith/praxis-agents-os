@@ -35,6 +35,12 @@ The following contracts apply in this area:
   predicates, and be added to `tests/security/test_workspace_rls.py`.
   Missing GUCs must continue to fail closed. Never grant the runtime role
   `BYPASSRLS`, ownership, or superuser privileges.
+- A policy must read a tenant GUC as
+  `NULLIF(current_setting('app.current_workspace_id', true), '')::uuid`, and
+  the same for `app.current_user_id`. A transaction-local GUC reads back as an
+  empty string in later transactions on a pooled connection, so a bare
+  `::uuid` cast raises whenever a transaction sets only one of the two IDs.
+  Migration `core_0099` rewrote the earlier policies this way.
 - Protected application tables have a `maintenance_access` policy that grants
   the migration account cross-workspace reads and writes. This supports managed
   Postgres without superuser or `BYPASSRLS` privileges. The runtime role must

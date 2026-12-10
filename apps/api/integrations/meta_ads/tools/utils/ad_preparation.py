@@ -54,6 +54,7 @@ from ..schemas.ads import (
 )
 from ..schemas.launch import MetaAdsLaunchCampaignRequest
 from ..schemas.objects import UNDELETED_AD_STATUSES, MetaAdsObject
+from .client import meta_ads_client_for_principal
 from .create_operation import validated
 
 _OPERATION = "create_ads"
@@ -251,6 +252,23 @@ async def _live_ad_sets(
             "Some selected ad sets are no longer in this ad account. Choose them again."
         )
     return live
+
+
+async def check_identities_before_approval(
+    deps: RuntimeDeps, entry: ResolvedContextEntry, request: SharedAdSettings
+) -> None:
+    """Refuses a Page or Instagram account the ad account can't use, so the agent chooses again.
+
+    The approval card re-reads both. Without this check, one the account can't use leaves the
+    card without details and gives the agent no error to act on.
+    """
+    client = await meta_ads_client_for_principal(
+        deps.db, actor=deps.user, workspace=deps.workspace, entry=entry
+    )
+    try:
+        await _check_identities(client, entry, request)
+    except IntegrationError as exc:
+        raise ModelRetry(exc.user_message) from None
 
 
 async def _check_identities(

@@ -678,6 +678,37 @@ async def test_user_owned_integrations_remain_visible_across_workspaces(
                 )
 
 
+async def test_an_empty_tenant_setting_left_on_a_connection_matches_no_row_without_failing(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = uuid4()
+    async with get_maintenance_async_db_session_factory()() as maintenance_db:
+        async with maintenance_db.begin_nested():
+            await maintenance_db.execute(sa.text("SET LOCAL session_replication_role = replica"))
+            _credential_id, connection_id = await _seed_integration_parents(
+                maintenance_db, workspace_id=workspace_id, marker="pooled"
+            )
+            connections = await _reflect_table(maintenance_db, "integration_connections")
+            await maintenance_db.flush()
+            await maintenance_db.execute(sa.text("SET LOCAL session_replication_role = origin"))
+
+        async def visible(workspace: str, user: str) -> list[UUID]:
+            async with db_session_factory() as runtime_db:
+                # A pooled connection keeps "" for a setting an earlier transaction set.
+                for name, value in (("workspace", workspace), ("user", user)):
+                    await runtime_db.execute(
+                        sa.text(f"SELECT set_config('app.current_{name}_id', :value, true)"),
+                        {"value": value},
+                    )
+                rows = await runtime_db.scalars(
+                    sa.select(connections.c.id).where(connections.c.id == connection_id)
+                )
+                return list(rows)
+
+        assert await visible(str(workspace_id), "") == [connection_id]
+        assert await visible("", str(uuid4())) == []
+
+
 PLATFORM_FAMILIES = (
     ("kb_documents", "kb_chunks", "document_id", None, None),
     ("files", "file_revisions", "file_id", "current_revision_id", "published_revision_id"),
@@ -1097,15 +1128,10 @@ async def test_platform_content_keeps_upload_targets_and_consuming_references_lo
             async with db_session_factory() as runtime:
                 await set_session_tenant_context(runtime, workspace_id=owner)
                 statement = sa.select(references.c.id).where(references.c.id == reference_id)
-                if owner is None:
-                    # The unchanged reference policy rejects an empty UUID context.
-                    with pytest.raises(DBAPIError, match="invalid input syntax for type uuid"):
-                        async with runtime.begin_nested():
-                            await runtime.scalar(statement)
-                else:
-                    assert await runtime.scalar(statement) == (
-                        reference_id if owner == workspace_id else None
-                    )
+                # An empty workspace context matches no row, as another workspace's does.
+                assert await runtime.scalar(statement) == (
+                    reference_id if owner == workspace_id else None
+                )
 
 
 async def test_platform_upload_target_check_ignores_temporary_table_shadowing(db_session_factory):

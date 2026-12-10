@@ -74,6 +74,7 @@ from .schemas.launch import (
 )
 from .utils.ad_preparation import (
     ads_as_reviewed,
+    check_identities_before_approval,
     distinct_media,
     hydrate_references,
     read_ad_inputs,
@@ -299,7 +300,7 @@ def _turned_on(run: LaunchRun, key: str) -> str | None:
 
 
 async def _validate_args(ctx: RunContext[RuntimeDeps], **values: Any) -> None:
-    """Checks the whole build against itself before approval; preparation checks it live."""
+    """Checks the build against itself and its Page before approval; preparation checks it live."""
     request = validated(MetaAdsLaunchCampaignRequest, values)
     entry = _account_entry(ctx.deps, request.account_id)
     _raise_problems(launch_problems(request))
@@ -312,6 +313,7 @@ async def _validate_args(ctx: RunContext[RuntimeDeps], **values: Any) -> None:
         await resolve_sources(ctx.deps, request)
     except IntegrationError as exc:
         raise ModelRetry(exc.user_message) from None
+    await check_identities_before_approval(ctx.deps, entry, request)
 
 
 async def _approval_display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dict[str, Any]:

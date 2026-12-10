@@ -406,6 +406,22 @@ async def test_an_asset_from_another_ad_account_cant_be_named():
         await tool_module._validate_args(runtime_ctx(entry), **values)
 
 
+async def test_a_page_the_account_cant_advertise_as_is_refused_before_approval(monkeypatch):
+    other_page = {**PAGE, "page_id": "99", "label": "Other Page"}
+    values = launch(page=other_page).model_dump(mode="json")
+    entry = replace(context_entry("123"), write_allowed=True)
+    http = httpx2.AsyncClient(transport=httpx2.MockTransport(LaunchGraph().handle))
+
+    async def client(*_args, **_kwargs):
+        return MetaAdsClient(static_token, client=http)
+
+    monkeypatch.setattr(preparation_module, "meta_ads_client_for_principal", client)
+
+    async with http:
+        with pytest.raises(ModelRetry, match="can't advertise as the Page Other Page"):
+            await tool_module._validate_args(runtime_ctx(entry), **values)
+
+
 async def test_evidence_for_a_launch_at_the_maximum_size_stays_within_the_bound():
     regions = [
         {"kind": "region", "key": f"{index:032d}", "country_code": "GB"} for index in range(200)

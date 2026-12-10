@@ -1028,6 +1028,19 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- Discovery and table schema jobs no longer fail with `invalid input syntax
+  for type uuid` on a pooled database connection. Migration `core_0099`
+  rewrites the older tenant policies to read an empty tenant setting as
+  unset, so it matches no row.
+- Meta Ads lists up to 1,000 Pages and Instagram accounts for an ad account,
+  100 at a time, so an agency account's Pages past the first 100 can be
+  chosen and launched with.
+- Meta Ads refuses a Page or Instagram account the ad account can't use
+  before approval, so the agent chooses again instead of showing an approval
+  card with no details.
+- A working API-key or service-account connection can have its key replaced
+  from its actions menu, for example with one that has more permissions,
+  without disconnecting it first.
 - On an approval card you can fill in an optional setting the agent left
   out, such as an end date, a time zone, or attendees, and clear one it
   proposed. Approving used to fail with "This request can no longer be

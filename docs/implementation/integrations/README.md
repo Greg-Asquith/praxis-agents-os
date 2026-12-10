@@ -222,7 +222,11 @@ never both; see
 - Integration recovery actions derive from the connection credential's
   `auth_mode`, never from the provider's supported-mode list. OAuth may offer
   sign-in/refresh; API-key and service-account connections offer obscured,
-  in-place credential replacement only when the persisted status requests it.
+  in-place credential replacement. A connection in `needs_credential` shows
+  it as a button. Any other connection that isn't revoked has it in the
+  actions menu, so a working key can be swapped for one with more
+  permissions; discovery then checks the new key and keeps the selected
+  resources.
 
 ## Frontend package layout
 

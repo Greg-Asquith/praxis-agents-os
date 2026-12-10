@@ -33,7 +33,9 @@ from .values import bounded_string, excerpt, https_url, invalid_response, squash
 
 _OPERATION = "list_assets"
 _MEDIA_LIMIT = 50
-_IDENTITY_LIMIT = 100
+# An agency's ad account can advertise as hundreds of Pages, so identities are read in full.
+_IDENTITY_LIMIT = 1000
+_IDENTITY_PAGE_SIZE = 100
 # Pixels, apps, and audiences returned per kind, read in pages Meta answers quickly.
 _TARGETING_ASSET_LIMIT = 200
 _TARGETING_PAGE_SIZE = 100
@@ -167,6 +169,8 @@ async def read_page_references(
         "id,name,picture.width(128).height(128){url}",
         _IDENTITY_LIMIT,
         budget,
+        page_size=_IDENTITY_PAGE_SIZE,
+        max_pages=_IDENTITY_LIMIT // _IDENTITY_PAGE_SIZE,
     )
     pages = [
         _reference(
@@ -194,6 +198,8 @@ async def read_instagram_references(
         "id,username,profile_pic",
         _IDENTITY_LIMIT,
         budget,
+        page_size=_IDENTITY_PAGE_SIZE,
+        max_pages=_IDENTITY_LIMIT // _IDENTITY_PAGE_SIZE,
     )
     accounts = []
     for row in rows:
@@ -715,6 +721,7 @@ async def _read(
     params: dict[str, Any] | None = None,
     include: Callable[[dict[str, Any]], bool] | None = None,
     page_size: int | None = None,
+    max_pages: int = _MAX_PAGES,
 ) -> tuple[list[dict[str, Any]], bool]:
     return await read_pages(
         client,
@@ -725,7 +732,7 @@ async def _read(
         budget=budget,
         operation=_OPERATION,
         page_size=page_size or limit,
-        max_pages=_MAX_PAGES,
+        max_pages=max_pages,
         include=include,
     )
 

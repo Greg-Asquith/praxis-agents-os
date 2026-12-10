@@ -57,6 +57,7 @@ from .utils.ad_preparation import (
     Prepared,
     ads_as_reviewed,
     check_designs,
+    check_identities_before_approval,
     distinct_ad_sets,
     distinct_media,
     hydrate_references,
@@ -165,7 +166,7 @@ def _account_entry(deps: RuntimeDeps, account_id: str) -> ResolvedContextEntry:
 async def _validate_args(ctx: RunContext[RuntimeDeps], **values: Any) -> None:
     """Rejects what Meta or this tool won't accept before approval, so the agent can fix it."""
     request = validated(MetaAdsCreateAdsRequest, values)
-    _account_entry(ctx.deps, request.account_id)
+    entry = _account_entry(ctx.deps, request.account_id)
     ad_sets = distinct_ad_sets(request)
     check_designs(request, ad_sets)
     require_ready_videos(request)
@@ -176,6 +177,7 @@ async def _validate_args(ctx: RunContext[RuntimeDeps], **values: Any) -> None:
     planned = plan_ads(request, {key: ref.label for key, ref in ad_sets.items()})
     if name := duplicate_name(planned, {}):
         raise ModelRetry(f"Two ads would be called {name} in one ad set. Rename one.")
+    await check_identities_before_approval(ctx.deps, entry, request)
 
 
 def _pending_operation_detail(

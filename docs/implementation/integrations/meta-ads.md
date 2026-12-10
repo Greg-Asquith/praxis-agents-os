@@ -381,8 +381,8 @@ doesn't hide the others:
 
 | Kind | Meta edge | Returned |
 | --- | --- | --- |
-| `pages` | `act_{id}/promote_pages` | Up to 100 Pages, as `MetaAdsPageReference` (`meta_ads_page`) |
-| `instagram_accounts` | `act_{id}/connected_instagram_accounts` | Up to 100 accounts, as `MetaAdsInstagramAccountReference` (`meta_ads_instagram_account`) with `instagram_user_id` |
+| `pages` | `act_{id}/promote_pages` | Up to 1,000 Pages, as `MetaAdsPageReference` (`meta_ads_page`) |
+| `instagram_accounts` | `act_{id}/connected_instagram_accounts` | Up to 1,000 accounts, as `MetaAdsInstagramAccountReference` (`meta_ads_instagram_account`) with `instagram_user_id` |
 | `images` | `act_{id}/adimages` | Up to 50 active images, as `MetaAdsMediaReference` with `image_hash` |
 | `videos` | `act_{id}/advideos` | Up to 50 videos, as `MetaAdsMediaReference` with `video_id` and `media_status` |
 | `posts` | `{page_id}/published_posts` and `{ig_user_id}/media` | The 25 most recent posts of each of the first 5 Pages and 5 Instagram accounts, as `MetaAdsPostReference` (`meta_ads_post`) beside each post's text |
@@ -390,6 +390,11 @@ doesn't hide the others:
 | `apps` | `act_{id}/advertisable_applications` | Up to 200 apps, as `MetaAdsApplicationReference` (`meta_ads_application`) with `store_urls` |
 | `audiences` | `act_{id}/customaudiences` | Up to 200 custom and lookalike audiences, as `MetaAdsAudienceReference` (`meta_ads_audience`) with `subtype` and an approximate size range |
 | `dsa_suggestions` | `act_{id}/dsa_recommendations` | Up to 20 names Meta suggests as the payer and beneficiary of ads shown in the EU, as plain text |
+
+Pages and Instagram accounts are read 100 at a time, up to 1,000 of each,
+because an agency's ad account can advertise as hundreds of Pages. The Page
+selector, the write tools' Page checks, post lookups, and Page picture
+previews read the same list, so they find any Page in it.
 
 The tool reads automatically, supports Code Mode, and uses retained results.
 `kinds` limits the read; without it, only `pages`, `instagram_accounts`,
@@ -1445,7 +1450,11 @@ The tool rejects, so the agent can correct the call:
 - videos that aren't ready, and Files that are videos or fail the media
   policy;
 - a post from another Page or Instagram account than the call's, and an
-  Instagram post whose reference says Meta won't boost it.
+  Instagram post whose reference says Meta won't boost it;
+- a Page the ad account can't advertise as, or an Instagram account that
+  isn't connected to it. This is the validator's one read from Meta
+  (`check_identities_before_approval`). The approval card re-reads both, so
+  without it the card would have no details and the agent no error to act on.
 
 #### Automatic changes
 
@@ -1958,7 +1967,8 @@ The validator also checks each ad set against the campaign the launch
 creates, and each ad against its new ad sets (`launch_problems` in
 `operations/launch_campaign.py`), the dates in the account's time zone, that
 videos are ready, and that each workspace File is an image the workspace can
-use.
+use. Like `meta_ads_create_ads`, it then reads Meta once to refuse a Page the
+account can't advertise as, or an Instagram account that isn't connected.
 
 #### Approval display
 

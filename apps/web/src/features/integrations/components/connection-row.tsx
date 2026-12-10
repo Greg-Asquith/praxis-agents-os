@@ -6,6 +6,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   EllipsisIcon,
+  KeyRoundIcon,
   RefreshCwIcon,
   ShieldAlertIcon,
   Trash2Icon,
@@ -31,7 +32,10 @@ import { useTestConnectionMutation } from "@/features/integrations/api/test-conn
 import { ConnectOAuthButton } from "@/features/integrations/components/connect-oauth-button"
 import { ConnectionLabelEditor } from "@/features/integrations/components/connection-label-editor"
 import { ConnectionStatusBadge } from "@/features/integrations/components/connection-status-badge"
-import { connectionStatusPresentation } from "@/features/integrations/components/connection-status"
+import {
+  connectionStatusPresentation,
+  credentialIsReplaceable,
+} from "@/features/integrations/components/connection-status"
 import { CredentialReplacementDialog } from "@/features/integrations/components/credential-replacement-dialog"
 import { ResourceSelectionPanel } from "@/features/integrations/components/resource-selection-panel"
 import {
@@ -81,6 +85,19 @@ export function ConnectionRow({
   const canEditResources = connectionResourcesAreEditable(canEdit, connection.status)
   const previousStatus = useRef(connection.status)
   const replacementTriggerRef = useRef<HTMLButtonElement>(null)
+  const actionsTriggerRef = useRef<HTMLButtonElement>(null)
+  const replacementLabel =
+    connection.credential?.auth_mode === "service_account"
+      ? "Replace Service Account Key"
+      : `Replace ${credentialLabel}`
+  // A working connection keeps the action in the menu; one that needs a key shows the button.
+  const canReplaceFromMenu =
+    canManageCredentials &&
+    status.action !== "replace_credential" &&
+    credentialIsReplaceable({
+      authMode: connection.credential?.auth_mode,
+      status: connection.status,
+    })
   const hasMultipleAuthModes =
     Object.values(provider.configured_auth_modes).filter(Boolean).length > 1
 
@@ -111,7 +128,7 @@ export function ConnectionRow({
     setReplacementOpen(nextOpen)
     if (!nextOpen) {
       requestAnimationFrame(() => {
-        replacementTriggerRef.current?.focus()
+        ;(replacementTriggerRef.current ?? actionsTriggerRef.current)?.focus()
       })
     }
   }
@@ -228,9 +245,7 @@ export function ConnectionRow({
               type="button"
               variant="outline"
             >
-              {connection.credential?.auth_mode === "service_account"
-                ? "Replace Service Account Key"
-                : `Replace ${credentialLabel}`}
+              {replacementLabel}
             </Button>
           ) : null}
           {canUseLifecycleActions ? (
@@ -239,6 +254,7 @@ export function ConnectionRow({
                 render={
                   <Button
                     aria-label={`Actions for ${connection.label}`}
+                    ref={actionsTriggerRef}
                     size="icon-sm"
                     variant="ghost"
                   />
@@ -263,6 +279,16 @@ export function ConnectionRow({
                   >
                     <RefreshCwIcon />
                     Refresh Access
+                  </DropdownMenuItem>
+                ) : null}
+                {canReplaceFromMenu ? (
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setReplacementOpen(true)
+                    }}
+                  >
+                    <KeyRoundIcon />
+                    {replacementLabel}
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuSeparator />

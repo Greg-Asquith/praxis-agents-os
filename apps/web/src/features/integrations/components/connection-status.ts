@@ -102,6 +102,17 @@ export function connectionStatusPresentation({
   return needsAttention()
 }
 
+/** Whether a pasted key or service account key can be swapped in place, whatever the status. */
+export function credentialIsReplaceable({
+  authMode,
+  status,
+}: {
+  authMode: string | undefined
+  status: string
+}): boolean {
+  return status !== "revoked" && (authMode === "api_key" || authMode === "service_account")
+}
+
 function needsAttention(): ConnectionStatusPresentation {
   return {
     action: null,

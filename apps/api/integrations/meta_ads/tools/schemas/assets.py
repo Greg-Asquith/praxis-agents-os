@@ -40,8 +40,8 @@ class MetaAdsPostAsset(MetaAdsStrictModel):
 
 
 class MetaAdsAssetsData(MetaAdsStrictModel):
-    pages: list[MetaAdsPageReference] = Field(max_length=100)
-    instagram_accounts: list[MetaAdsInstagramAccountReference] = Field(max_length=100)
+    pages: list[MetaAdsPageReference] = Field(max_length=1000)
+    instagram_accounts: list[MetaAdsInstagramAccountReference] = Field(max_length=1000)
     images: list[MetaAdsMediaReference] = Field(max_length=50)
     videos: list[MetaAdsMediaReference] = Field(max_length=50)
     # 25 per Page and Instagram account, for up to 5 of each.

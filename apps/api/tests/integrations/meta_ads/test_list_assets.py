@@ -129,6 +129,21 @@ async def test_inactive_and_short_pages_do_not_hide_later_active_images():
     assert result.truncated == []
 
 
+async def test_pages_past_the_first_hundred_are_listed():
+    first = [{"id": str(1000 + number), "name": f"Client {number}"} for number in range(100)]
+
+    def pages(request: httpx2.Request) -> httpx2.Response:
+        if request.url.params.get("after") == "p2":
+            return httpx2.Response(200, json={"data": [{"id": "11", "name": "Acme"}]})
+        next_url = f"https://graph.facebook.com{request.url.path}?after=p2"
+        return httpx2.Response(200, json={"data": first, "paging": {"next": next_url}})
+
+    result = await read(pages, kinds=["pages"])
+
+    assert len(result.pages) == 101 and result.pages[-1].page_id == "11"
+    assert result.truncated == []
+
+
 async def test_malformed_page_id_fails_as_a_typed_error_without_the_value():
     page_id = "9" * 200
 

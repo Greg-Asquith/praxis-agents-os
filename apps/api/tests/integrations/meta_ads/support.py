@@ -217,6 +217,7 @@ def runtime_ctx(*entries: ResolvedContextEntry, tool_name: str = "meta_ads_tool"
         deps=SimpleNamespace(
             active_context=ResolvedActiveContext(entries=entries),
             db=None,
+            user=SimpleNamespace(id=uuid4()),
             workspace=SimpleNamespace(id=uuid4()),
             agent=SimpleNamespace(id=uuid4(), name="Ads agent"),
             run=SimpleNamespace(id=uuid4(), user_id=uuid4()),
