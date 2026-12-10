@@ -20,6 +20,7 @@ from services.agents.runtime.tools.contract import (
 )
 from services.integrations.context.targeted import run_context_scope
 from services.integrations.operations import run_audited_integration_operation
+from services.integrations.write_inputs import model_input
 from services.integrations.write_lifecycle import PreparedIntegrationWrite
 
 from ..operations.respond_to_event import respond_to_event
@@ -34,7 +35,6 @@ from .utils import (
     bounded_output,
     calendar_client,
     event_calendar_entry,
-    model_input,
     outlook_calendar_available,
     pending_write_detail,
     write_display_args,

@@ -114,8 +114,7 @@ def apple(monkeypatch):
         )
     )
     for module in ("send_message", "reply_to_message"):
-        monkeypatch.setattr(f"integrations.icloud_mail.tools.{module}.icloud_mail_client", client)
-    monkeypatch.setattr("integrations.icloud_mail.tools.reply_to_message.client_for_entry", client)
+        monkeypatch.setattr(f"integrations.icloud_mail.tools.{module}.client_for_entry", client)
     monkeypatch.setattr(
         "services.integrations.operations.record_integration_operation_audit_event", apple.audit
     )
@@ -211,6 +210,17 @@ async def test_a_refused_recipient_sends_to_nobody(apple):
 
 
 @pytest.mark.usefixtures("no_listed_recipients")
+async def test_a_message_apple_refuses_after_the_data_is_failed_and_not_filed(apple):
+    apple.smtp.data_reply = (554, b"5.7.1 message refused")
+
+    result = await icloud_mail_send_message(_context("icloud_mail_send_message"), **SEND_ARGS)
+
+    data = result["results"][0]["data"]
+    assert (data["outcome"], data["error_code"]) == ("failed", "send_refused")
+    assert not apple.imap.folders["Sent Messages"].messages
+
+
+@pytest.mark.usefixtures("no_listed_recipients")
 async def test_only_a_lost_reply_after_the_data_is_unverified(apple):
     apple.smtp.data_error = TimeoutError("timed out")
 
@@ -248,14 +258,16 @@ async def test_a_reply_goes_to_reply_to_in_the_same_thread_and_leaves_the_origin
     apple, monkeypatch
 ):
     ctx = _context("icloud_mail_reply_to_message")
-    display = await _approve_reply(monkeypatch, ctx, body_html="<p>Confirmed.</p>")
+    display = await _approve_reply(monkeypatch, ctx, body_html="<p>Confirmed.</p>", reply_all=False)
     assert (display["to"], display["cc"], display["subject"]) == (
         ["replies@supplier.example"],
         [],
         "Re: Invoice 1042",
     )
 
-    await icloud_mail_reply_to_message(ctx, message=REFERENCE, body_html="<p>Confirmed.</p>")
+    await icloud_mail_reply_to_message(
+        ctx, message=REFERENCE, body_html="<p>Confirmed.</p>", reply_all=False
+    )
 
     sent = _sent(apple)
     assert apple.smtp.envelope == ["replies@supplier.example"]
@@ -287,7 +299,9 @@ async def test_a_reply_without_approved_details_performs_no_provider_io(apple):
     ctx.tool_call_approved = False
 
     with pytest.raises(ModelRetry, match="approved details are unavailable"):
-        await icloud_mail_reply_to_message(ctx, message=REFERENCE, body_html="<p>Hi</p>")
+        await icloud_mail_reply_to_message(
+            ctx, message=REFERENCE, body_html="<p>Hi</p>", reply_all=False
+        )
 
     assert apple.imap.commands == [] and apple.smtp.commands == []
     apple.audit.assert_not_awaited()
@@ -335,11 +349,11 @@ async def test_a_reply_to_a_listed_sender_sends_nothing(
     )
     await db_session.flush()
     ctx = _context("icloud_mail_reply_to_message", db=db_session, workspace=workspace)
-    display = await _approve_reply(monkeypatch, ctx, body_html="<p>Confirmed.</p>")
+    display = await _approve_reply(monkeypatch, ctx, body_html="<p>Confirmed.</p>", reply_all=False)
     assert display["_do_not_email"]
 
     result = await icloud_mail_reply_to_message(
-        ctx, message=REFERENCE, body_html="<p>Confirmed.</p>"
+        ctx, message=REFERENCE, body_html="<p>Confirmed.</p>", reply_all=False
     )
 
     data = result["results"][0]["data"]
@@ -348,15 +362,12 @@ async def test_a_reply_to_a_listed_sender_sends_nothing(
 
 
 @pytest.mark.usefixtures("no_listed_recipients")
-async def test_changing_reply_all_on_the_card_never_sends_to_the_recipients_shown_before(
-    apple, monkeypatch
-):
+async def test_a_reply_whose_reply_all_differs_from_the_one_shown_sends_nothing(apple, monkeypatch):
     ctx = _context("icloud_mail_reply_to_message")
-    await _approve_reply(monkeypatch, ctx, body_html="<p>Thanks.</p>")
+    await _approve_reply(monkeypatch, ctx, body_html="<p>Thanks.</p>", reply_all=False)
 
     with pytest.raises(ModelRetry, match="Prepare the reply again"):
         await icloud_mail_reply_to_message(
-            ctx, message=REFERENCE, body_html="<p>Thanks.</p>", reply_all=True
+            ctx, message=REFERENCE, body_html="<p>Thanks.</p>", reply_all=True, cc=[]
         )
-
     assert apple.smtp.commands == []

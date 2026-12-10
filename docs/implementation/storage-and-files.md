@@ -168,7 +168,9 @@ Workspace creation enqueues `storage.provision_workspace_bucket`, while
 first writes and signed uploads retain an idempotent provisioning backstop.
 The backstop inspects the bucket once per API instance. GCS and Azure write
 settings only when they differ from the baseline, so a hardened bucket gets no
-write. S3 does the same for CORS rules, the HTTPS-only policy, and tags, and
+write. When GCS rejects that write because another instance changed the bucket
+first, the provider reads the bucket again and fails unless every baseline
+setting is in place. S3 does the same for CORS rules, the HTTPS-only policy, and tags, and
 re-applies public access block, encryption, ownership, and versioning each
 time.
 Cloud identities must be able to inspect, create, harden, and read/write

@@ -23,6 +23,7 @@ from services.integrations.operations import (
     IntegrationAuditOutcome,
     run_audited_integration_operation,
 )
+from services.integrations.write_inputs import model_input
 
 from ..operations.get_schedule import get_schedule
 from .schemas import AvailabilityOutput
@@ -35,7 +36,6 @@ from .utils import (
     bounded_output,
     calendar_client,
     entry_time_zone,
-    model_input,
     outlook_calendar_available,
     run_once_per_connection,
 )

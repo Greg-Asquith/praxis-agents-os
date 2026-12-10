@@ -22,6 +22,7 @@ from services.agents.runtime.tools.contract import (
 )
 from services.integrations.context.targeted import run_context_scope
 from services.integrations.operations import run_audited_integration_operation
+from services.integrations.write_inputs import model_input
 from services.integrations.write_lifecycle import PreparedIntegrationWrite
 
 from ..operations.writes import CalendarWriteState, EventFields, create_event, new_event
@@ -30,6 +31,7 @@ from .mutations import CreateEventInput
 from .schemas import WriteOutput
 from .utils import (
     RESULTS_FIELD,
+    LocalDateTime,
     TimeZone,
     bounded_output,
     calendar_client,
@@ -44,21 +46,11 @@ from .writes import (
     approved_default,
     event_time,
     event_uid,
-    model_input,
     pending_write_detail,
     refuse_self_invite,
     select_calendar_entry,
     write_display_args,
 )
-
-type LocalDateTime = Annotated[
-    str,
-    Field(
-        min_length=10,
-        max_length=32,
-        description="Local date and time without a UTC offset, such as 2026-11-16T09:00:00.",
-    ),
-]
 
 
 def _validate_args(ctx: RunContext[RuntimeDeps], **args) -> None:

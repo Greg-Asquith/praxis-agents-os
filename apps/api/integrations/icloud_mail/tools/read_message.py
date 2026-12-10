@@ -26,7 +26,7 @@ from services.integrations.operations import (
 from ..operations.read_message import read_message
 from ..references import ICloudMailMessageReference
 from .schemas import MessageOutput
-from .utils import ICLOUD_MAIL_BINDING, RESULTS_FIELD, icloud_mail_client
+from .utils import ICLOUD_MAIL_BINDING, RESULTS_FIELD, client_for_entry
 
 
 async def icloud_mail_read_message(
@@ -40,7 +40,7 @@ async def icloud_mail_read_message(
         reference: ICloudMailMessageReference = references[0]
 
         async def execute() -> IntegrationAuditOutcome:
-            client = await icloud_mail_client(ctx, entry)
+            client = await client_for_entry(ctx.deps, entry)
             result = await read_message(
                 client,
                 folder=reference.folder,

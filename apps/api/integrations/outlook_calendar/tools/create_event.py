@@ -23,6 +23,7 @@ from services.integrations.local_time import parse_local_datetime
 from services.integrations.microsoft_graph.time import graph_date_time, validate_time_zone
 from services.integrations.operations import run_audited_integration_operation
 from services.integrations.previews.sanitize import sanitize_preview_html
+from services.integrations.write_inputs import model_input
 from services.integrations.write_lifecycle import PreparedIntegrationWrite
 
 from ..operations.create_event import create_event
@@ -39,7 +40,6 @@ from .utils import (
     approved_default,
     bounded_output,
     calendar_client,
-    model_input,
     outlook_calendar_available,
     pending_write_detail,
     select_calendar_entry,

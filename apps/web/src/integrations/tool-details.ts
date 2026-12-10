@@ -1,7 +1,7 @@
 // apps/web/src/integrations/tool-details.ts
 
 import type { FanOutDetail } from "@/components/tool-ui/fan-out-shell"
-import { isRecord } from "@/lib/guards"
+import { isRecord, stringList } from "@/lib/guards"
 
 // Readers accept the raw tool arguments so presenters never repeat the record checks.
 export function stringArg(args: unknown, key: string): string | null {
@@ -21,10 +21,7 @@ export function booleanArg(args: unknown, key: string): boolean | null {
 }
 
 function stringListArg(args: unknown, key: string): string[] {
-  if (!isRecord(args) || !Array.isArray(args[key])) {
-    return []
-  }
-  return args[key].filter((item): item is string => typeof item === "string")
+  return isRecord(args) ? stringList(args[key]) : []
 }
 
 export function stringDetail(

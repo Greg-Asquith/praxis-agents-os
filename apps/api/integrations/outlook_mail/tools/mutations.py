@@ -7,6 +7,7 @@ from typing import Annotated, Self
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from core.exceptions.general import AppValidationError
+from services.integrations.write_inputs import validate_single_line, validate_text
 from utils.validation import validate_bare_email
 
 from ..references import OutlookMessageReference
@@ -18,23 +19,6 @@ def validate_address(value: str) -> str:
         validate_bare_email(value)
     except AppValidationError:
         raise ValueError("Enter one email address without a display name.") from None
-    return value
-
-
-def validate_text(value: str) -> str:
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        raise ValueError("Enter valid Unicode text.") from None
-    if any(ord(char) < 32 and char not in "\n\r\t" for char in value):
-        raise ValueError("Text cannot contain control characters.")
-    return value
-
-
-def validate_single_line(value: str) -> str:
-    validate_text(value)
-    if any(char in value for char in "\n\r\t"):
-        raise ValueError("Enter a single line of text.")
     return value
 
 

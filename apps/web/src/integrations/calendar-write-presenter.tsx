@@ -1,4 +1,4 @@
-// apps/web/src/integrations/icloud_calendar/presenters/write-presenter.tsx
+// apps/web/src/integrations/calendar-write-presenter.tsx
 
 import { CalendarCheckIcon, CalendarClockIcon, CalendarX2Icon } from "lucide-react"
 
@@ -8,11 +8,8 @@ import {
   type MessageOutcome,
   type MessageOutcomeView,
 } from "@/components/tool-ui/message-outcome"
-import {
-  icloudCalendarWriteResult,
-  type ICloudCalendarWriteResult,
-} from "@/integrations/icloud_calendar/lib/write-results"
-import { icloudCalendarProvider } from "@/integrations/icloud_calendar/provider"
+import { calendarWriteResult, type CalendarWriteResult } from "@/integrations/calendar-writes"
+import type { IntegrationProviderUi } from "@/integrations/provider-ui"
 import { integrationWriteCopy, type IntegrationWriteCopySpec } from "@/integrations/write-copy"
 import {
   defineIntegrationWriteVariant,
@@ -25,17 +22,24 @@ const CALENDAR_OUTCOME_ICONS = {
   unverified: CalendarClockIcon,
 }
 
-const FAILED: ICloudCalendarWriteResult = {
+const FAILED: CalendarWriteResult = {
   action: "",
   detail: null,
-  event: null,
+  joinUrl: null,
   outcome: "failed",
+  url: null,
 }
 
-type CalendarOutcomeView = Omit<MessageOutcomeView, "body" | "icons" | "linkLabel">
-type Approval<Args> = IntegrationWriteVariant<Args, ICloudCalendarWriteResult>["approval"]
+type Approval<Args> = IntegrationWriteVariant<Args, CalendarWriteResult>["approval"]
 
-export type ICloudCalendarWriteVariant<Args> = {
+export type CalendarWriteProvider = {
+  eventReference: (value: unknown) => unknown
+  // Null when the provider gives events no web link.
+  linkLabel: string | null
+  provider: IntegrationProviderUi
+}
+
+type CalendarWriteVariant<Args> = {
   approveLabel: string
   copy: IntegrationWriteCopySpec
   details: (args: Args | null) => FanOutDetail[]
@@ -44,14 +48,19 @@ export type ICloudCalendarWriteVariant<Args> = {
   renderSummary?: Approval<Args>["renderSummary"]
   validateArgs?: (value: unknown) => string | null
   visibleFields?: Approval<Args>["visibleFields"]
-  view: (args: Args | null, result: ICloudCalendarWriteResult) => CalendarOutcomeView
+  view: (
+    args: Args | null,
+    result: CalendarWriteResult
+  ) => Omit<MessageOutcomeView, "body" | "icons" | "linkLabel">
 }
 
-// iCloud gives events no web link, so outcomes carry no Open button.
-export function defineICloudCalendarWriteVariant<Args>(variant: ICloudCalendarWriteVariant<Args>) {
-  const { failedDescription } = integrationWriteCopy(icloudCalendarProvider, variant.copy)
+export function defineCalendarWriteVariant<Args>(
+  { eventReference, linkLabel, provider }: CalendarWriteProvider,
+  variant: CalendarWriteVariant<Args>
+) {
+  const { failedDescription } = integrationWriteCopy(provider, variant.copy)
   const outcome = (
-    result: ICloudCalendarWriteResult,
+    result: CalendarWriteResult,
     args: Args | null,
     description: string | null,
     state: MessageOutcome = result.outcome
@@ -59,16 +68,16 @@ export function defineICloudCalendarWriteVariant<Args>(variant: ICloudCalendarWr
     <MessageWriteOutcome
       description={description}
       outcome={state}
-      url={null}
+      url={linkLabel ? result.url : null}
       view={{
         ...variant.view(args, result),
         body: null,
         icons: CALENDAR_OUTCOME_ICONS,
-        linkLabel: () => "",
+        linkLabel: () => linkLabel ?? "",
       }}
     />
   )
-  return defineIntegrationWriteVariant<Args, ICloudCalendarWriteResult>(icloudCalendarProvider, {
+  return defineIntegrationWriteVariant<Args, CalendarWriteResult>(provider, {
     approval: {
       approveLabel: variant.approveLabel,
       parseArgs: variant.parseArgs,
@@ -82,7 +91,7 @@ export function defineICloudCalendarWriteVariant<Args>(variant: ICloudCalendarWr
     },
     copy: variant.copy,
     details: variant.details,
-    parseResult: icloudCalendarWriteResult,
+    parseResult: (value) => calendarWriteResult(value, eventReference),
     renderFailure: (args, description, result, disposition) =>
       outcome(
         result ?? FAILED,

@@ -22,8 +22,7 @@ down_revision = "core_0098"
 branch_labels = None
 depends_on = None
 
-# Policies are rewritten from the catalogue, so each keeps its command, roles, and
-# every other condition. The pattern is how Postgres prints the unguarded cast.
+# Rewritten from the catalogue, so each policy keeps its command, roles, and other conditions.
 _REWRITE_POLICIES = r"""
 DO $migration$
 DECLARE
@@ -64,6 +63,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # The guarded cast allows and denies the same rows wherever the unguarded one
-    # didn't raise, so the policies stay as they are.
+    # The guarded cast allows the same rows wherever the unguarded one didn't raise.
     pass

@@ -6,8 +6,7 @@ iCloud Calendar is a personal provider. Each person connects with their Apple
 Account email and an app-specific password, chooses which calendars agents can
 see, and agents list and read events. With approval each time, agents create,
 change, and cancel events, and iCloud emails the attendees. Backend paths are
-relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
-[370](../../plans/apple/370-icloud-calendar.md).
+relative to `apps/api/`; frontend paths to `apps/web/`.
 
 ## Connection
 
@@ -55,7 +54,7 @@ relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
 | Tool | CalDAV request | Notes |
 | --- | --- | --- |
 | `icloud_calendar_list_events` | `REPORT calendar-query` with `time-range`, per selected calendar | Window defaults to today and is at most 62 days. Optional text filter on title and location. Up to 100 events per calendar, by start. |
-| `icloud_calendar_read_event` | `REPORT calendar-multiget` for one href | Description up to 20,000 characters, up to 100 attendees with responses and what iCloud did with each invitation (`invitation`: `sent`, `delivered`, `failed`, or `not_sent`, with iCloud's code as `invitation_code`, from the attendee's `SCHEDULE-STATUS`), the repeat rule in words, and the event URL. |
+| `icloud_calendar_read_event` | `REPORT calendar-multiget` for one href | Description up to 20,000 characters, up to 100 attendees with responses and what iCloud did with each invitation (`invitation`: `sent`, `delivered`, `failed`, or `not_sent`, with iCloud's code as `invitation_code` when it is a plain status code, from the attendee's `SCHEDULE-STATUS`), the repeat rule in words, and the event URL. |
 | `icloud_calendar_create_event` | `PUT` with `If-None-Match: *` | Approval required. One selected calendar the person can edit; up to 100 attendees. |
 | `icloud_calendar_update_event` | `calendar-multiget`, then `PUT` with `If-Match` | Approval required. Subject, times, attendees, description, or location of one event or occurrence. |
 | `icloud_calendar_cancel_event` | `calendar-multiget`, then `DELETE`, or `PUT` with `If-Match` for an occurrence | Approval required. Only meetings the account organises. |
@@ -127,9 +126,10 @@ does.
 - **Occurrences.** Changing an occurrence of a repeating event adds or edits
   a moved copy (a `VEVENT` with `RECURRENCE-ID` in the series' own zone), so
   the rest of the series and its repeat rule stay as they were. Cancelling an
-  occurrence adds an `EXDATE` and drops any moved copy. A reference without
-  an occurrence changes or deletes the whole resource. Repeat rules are never
-  edited.
+  occurrence adds an `EXDATE` and drops any moved copy. A reference to a
+  repeating event without an occurrence is refused before any write
+  (`error_code="occurrence_required"`), so a whole series is never changed or
+  deleted. Repeat rules are never edited.
 - **Organiser.** iCloud rewrites the organiser of a saved event, even one
   with no attendees, to the account's principal path (such as
   `/aMTg.../principal/`), so the account is recognised by any of its

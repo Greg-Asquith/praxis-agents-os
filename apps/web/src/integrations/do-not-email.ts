@@ -1,6 +1,6 @@
 // apps/web/src/integrations/do-not-email.ts
 
-import { isRecord } from "@/lib/guards"
+import { isRecord, stringList } from "@/lib/guards"
 
 const RECIPIENT_KEYS = ["to", "cc", "bcc"] as const
 
@@ -21,10 +21,4 @@ export function doNotEmailProblem(args: unknown, fix: string): string | null {
   const last = remaining.slice(-1).join("")
   const names = remaining.length === 1 ? last : `${remaining.slice(0, -1).join(", ")} and ${last}`
   return `${names} ${remaining.length === 1 ? "is" : "are"} on this workspace's Do Not Email list. ${fix}`
-}
-
-function stringList(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : []
 }

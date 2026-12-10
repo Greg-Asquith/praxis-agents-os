@@ -5,12 +5,13 @@ import {
   outlookUpdateEventArgs,
   validateOutlookUpdateEventArgs,
 } from "@/integrations/outlook_calendar/lib/write-args"
-import { defineOutlookCalendarWriteVariant } from "@/integrations/outlook_calendar/presenters/write-presenter"
+import { outlookCalendarWrites } from "@/integrations/outlook_calendar/provider"
+import { defineCalendarWriteVariant } from "@/integrations/calendar-write-presenter"
 import { createIntegrationWritePresenter } from "@/integrations/write-presenter"
 
 export const outlookCalendarUpdateEventPresenter = createIntegrationWritePresenter({
   variants: {
-    outlook_calendar_update_event: defineOutlookCalendarWriteVariant({
+    outlook_calendar_update_event: defineCalendarWriteVariant(outlookCalendarWrites, {
       approveLabel: "Approve & Send",
       copy: {
         check: "Check the event in Outlook before trying again.",

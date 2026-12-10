@@ -7,6 +7,7 @@ from typing import Annotated, Self
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from core.exceptions.general import AppValidationError
+from services.integrations.write_inputs import validate_single_line, validate_text
 from utils.validation import validate_bare_email
 
 from ..operations.send_message import MAX_RECIPIENTS
@@ -34,18 +35,6 @@ def _unique(values: list[str]) -> list[str]:
     return list(unique.values())
 
 
-def _text(value: str) -> str:
-    if any(ord(char) < 32 and char not in "\n\r\t" for char in value):
-        raise ValueError("Text cannot contain control characters.")
-    return value
-
-
-def _single_line(value: str) -> str:
-    if any(ord(char) < 32 for char in value):
-        raise ValueError("Enter a single line of text.")
-    return value
-
-
 type MailAddress = Annotated[str, Field(strict=True, max_length=320), AfterValidator(_address)]
 type Recipients = Annotated[
     list[MailAddress],
@@ -56,9 +45,9 @@ type OptionalRecipients = Annotated[
     list[MailAddress], Field(strict=True, max_length=MAX_RECIPIENTS), AfterValidator(_unique)
 ]
 type Subject = Annotated[
-    str, Field(strict=True, min_length=1, max_length=998), AfterValidator(_single_line)
+    str, Field(strict=True, min_length=1, max_length=998), AfterValidator(validate_single_line)
 ]
-type MailBody = Annotated[str, Field(strict=True, max_length=50_000), AfterValidator(_text)]
+type MailBody = Annotated[str, Field(strict=True, max_length=50_000), AfterValidator(validate_text)]
 
 
 class _StrictInput(BaseModel):

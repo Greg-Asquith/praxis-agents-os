@@ -201,8 +201,16 @@ class GcsStorageProvider:
                     bucket=bucket.name,
                     original_error=exc,
                 ) from exc
-            # A concurrent caller applied the same settings; reload drops the rejected changes.
+            # A concurrent caller changed the bucket; reload shows what it left.
             await asyncio.to_thread(bucket.reload)
+            if self._workspace_bucket_needs_hardening(bucket, workspace_id):
+                raise StorageError(
+                    "Workspace GCS bucket is not hardened",
+                    provider_key=self.provider_key,
+                    operation="ensure_workspace_bucket",
+                    bucket=bucket.name,
+                    original_error=exc,
+                ) from exc
         self._remember_ensured_workspace_bucket(workspace_id, bucket)
 
     def _workspace_bucket_needs_hardening(self, bucket: Any, workspace_id: UUID) -> bool:

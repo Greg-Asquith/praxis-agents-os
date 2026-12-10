@@ -264,6 +264,42 @@ def terminal_applied_operation_detail(
     )
 
 
+def terminal_failed_operation_detail(
+    pending: PendingIntegrationOperationDetail,
+    *,
+    action: str,
+    ambiguous: bool,
+    error_code: str,
+) -> TerminalIntegrationOperationDetail:
+    """Close one single-item operation that failed, or whose effect is unknown."""
+    status = "unverified" if ambiguous else "failed"
+    counts = IntegrationOperationCounts(
+        applied=0, skipped=0, failed=int(not ambiguous), unverified=int(ambiguous)
+    )
+    return TerminalIntegrationOperationDetail(
+        target=pending.target,
+        intent_groups=pending.intent_groups,
+        outcome_groups=[
+            IntegrationOperationOutcomeGroup(
+                key=pending.intent_groups[0].key,
+                outcomes=[
+                    IntegrationOperationOutcome(
+                        intent_index=0,
+                        status=status,
+                        effects=[
+                            IntegrationOperationEffect(
+                                status=status, error_code=error_code, fields={"action": action}
+                            )
+                        ],
+                    )
+                ],
+            )
+        ],
+        intent_counts=counts,
+        effect_counts=counts,
+    )
+
+
 def validate_checkpoint_bounds(checkpoints: Sequence[IntegrationOperationCheckpoint]) -> None:
     """Rejects checkpoints whose combined evidence exceeds the operation detail byte limit."""
     _enforce_serialized_size([checkpoint.model_dump(mode="json") for checkpoint in checkpoints])

@@ -8,6 +8,13 @@ export function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string")
 }
 
+// The strings in a list, or none when the value is not a list.
+export function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : []
+}
+
 export function normalizeRecord(value: unknown): Record<string, unknown> | null {
   if (isRecord(value)) {
     return value

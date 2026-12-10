@@ -5,7 +5,8 @@ import {
   outlookRespondArgs,
   type OutlookRespondArgs,
 } from "@/integrations/outlook_calendar/lib/write-args"
-import { defineOutlookCalendarWriteVariant } from "@/integrations/outlook_calendar/presenters/write-presenter"
+import { outlookCalendarWrites } from "@/integrations/outlook_calendar/provider"
+import { defineCalendarWriteVariant } from "@/integrations/calendar-write-presenter"
 import { createIntegrationWritePresenter } from "@/integrations/write-presenter"
 
 const RESPONSES = { accept: "Accept", decline: "Decline", tentative: "Tentative" }
@@ -22,7 +23,7 @@ function respondDetails(args: OutlookRespondArgs | null) {
 
 export const outlookCalendarRespondPresenter = createIntegrationWritePresenter({
   variants: {
-    outlook_calendar_respond_to_event: defineOutlookCalendarWriteVariant({
+    outlook_calendar_respond_to_event: defineCalendarWriteVariant(outlookCalendarWrites, {
       approveLabel: "Approve & Respond",
       copy: {
         check: "Check the invitation in Outlook before trying again.",

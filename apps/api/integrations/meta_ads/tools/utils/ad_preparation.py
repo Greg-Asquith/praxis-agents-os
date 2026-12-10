@@ -257,11 +257,7 @@ async def _live_ad_sets(
 async def check_identities_before_approval(
     deps: RuntimeDeps, entry: ResolvedContextEntry, request: SharedAdSettings
 ) -> None:
-    """Refuses a Page or Instagram account the ad account can't use, so the agent chooses again.
-
-    The approval card re-reads both. Without this check, one the account can't use leaves the
-    card without details and gives the agent no error to act on.
-    """
+    """Refuses a Page or Instagram account the ad account can't use, so the agent chooses again."""
     client = await meta_ads_client_for_principal(
         deps.db, actor=deps.user, workspace=deps.workspace, entry=entry
     )

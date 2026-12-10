@@ -617,7 +617,9 @@ Every resume stream ends with `done`. When the worker returns without one
 reads the saved run: a settled or parked run gets its final events, and a run
 still `running` gets `done` with `agent_run_resume_already_handled`, or
 `agent_run_resume_failed` when this worker raised (the lease reaper settles
-that run).
+that run). A history that no longer matches its approval snapshot is one such
+failure: the worker checks it when it claims the continuation, after the
+reservation is committed, so the request itself doesn't return a conflict.
 
 Resume and the expiry sweep apply the same earliest pending family deadline.
 The sweep also settles a running root whose reservation outlived its owner

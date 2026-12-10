@@ -266,6 +266,7 @@ class FakeSmtpServer:
         self.password = password
         self.refuse = refuse
         self.data_error = data_error
+        self.data_reply = (250, b"2.0.0 OK queued")
         self.commands: list[str] = []
         self.envelope: list[str] = []
         self.messages: list[bytes] = []
@@ -310,7 +311,7 @@ class FakeSmtp:
         self._server.messages.append(message)
         if self._server.data_error is not None:
             raise self._server.data_error
-        return 250, b"2.0.0 OK queued"
+        return self._server.data_reply
 
     def quit(self) -> None:
         self._server.commands.append("QUIT")

@@ -26,7 +26,7 @@ from services.integrations.operations import (
 
 from ..operations.search_messages import SearchFilters, search_messages
 from .schemas import SearchOutput
-from .utils import ICLOUD_MAIL_BINDING, RESULTS_FIELD, icloud_mail_client, message_result
+from .utils import ICLOUD_MAIL_BINDING, RESULTS_FIELD, client_for_entry, message_result
 
 # iCloud matches nothing for a one-letter term.
 type SearchTerm = Annotated[str | None, Field(min_length=2, max_length=200)]
@@ -58,7 +58,7 @@ async def icloud_mail_search_messages(
 
     async def operation(entry: ResolvedContextEntry) -> Any:
         async def execute() -> IntegrationAuditOutcome:
-            client = await icloud_mail_client(ctx, entry)
+            client = await client_for_entry(ctx.deps, entry)
             result = await search_messages(
                 client, folder=folder, filters=filters, before_uid=before_uid, limit=limit
             )

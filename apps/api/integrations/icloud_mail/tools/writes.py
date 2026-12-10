@@ -9,26 +9,26 @@ from uuid import NAMESPACE_URL, uuid5
 from pydantic import BaseModel, ValidationError
 from pydantic_ai import ModelRetry
 
-from core.exceptions.integration import IntegrationError, IntegrationFailureDisposition
+from core.exceptions.integration import IntegrationError
 from services.agents.runtime.tools.contract import IntegrationToolBinding
 from services.audit_events import (
     AuditStatus,
-    IntegrationOperationCounts,
-    IntegrationOperationEffect,
     IntegrationOperationIntent,
     IntegrationOperationIntentGroup,
-    IntegrationOperationOutcome,
-    IntegrationOperationOutcomeGroup,
     IntegrationOperationTarget,
     PendingIntegrationOperationDetail,
-    TerminalIntegrationOperationDetail,
     terminal_applied_operation_detail,
+    terminal_failed_operation_detail,
 )
 from services.email_suppressions import refuse_suppressed_recipients
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.operations import IntegrationAuditOutcome
 from services.integrations.utils import integration_failure_code
-from services.integrations.write_lifecycle import IntegrationWriteCallbacks
+from services.integrations.write_lifecycle import (
+    IntegrationWriteCallbacks,
+    attach_cancelled_write,
+    failure_is_ambiguous,
+)
 
 from ..client import PROVIDER_KEY, ICloudMailClient
 from ..operations.send_message import OutgoingMail, build_message
@@ -96,16 +96,6 @@ def outgoing_message_id(ctx, account: str) -> str:
     return f"<{token}@{account.rsplit('@', 1)[-1]}>"
 
 
-async def refuse_listed_recipients(ctx, recipients: list[str], *, operation: str) -> None:
-    await refuse_suppressed_recipients(
-        ctx.deps.db,
-        workspace_id=ctx.deps.workspace.id,
-        addresses=recipients,
-        provider_key=PROVIDER_KEY,
-        operation=operation,
-    )
-
-
 async def send_and_file(
     ctx,
     client: ICloudMailClient,
@@ -116,7 +106,13 @@ async def send_and_file(
     operation: str,
 ) -> None:
     """Sends the email, then files a copy with its Bcc in Sent Messages."""
-    await refuse_listed_recipients(ctx, mail.recipients, operation=operation)
+    await refuse_suppressed_recipients(
+        ctx.deps.db,
+        workspace_id=ctx.deps.workspace.id,
+        addresses=mail.recipients,
+        provider_key=PROVIDER_KEY,
+        operation=operation,
+    )
     now = datetime.now(UTC)
     message = build_message(mail, sender=sender, message_id=state.message_id, now=now)
     await client.send(operation, message, mail.recipients)
@@ -174,7 +170,9 @@ class MailWriteCallbacks(IntegrationWriteCallbacks):
             prepare_operation=prepare_operation,
             successful=lambda pending: _successful_outcome(pending, state),
             failed=lambda pending, exc: _failed_outcome(pending, state, exc),
-            cancelled=lambda exc, pending: _attach_cancellation(exc, pending, state),
+            cancelled=lambda exc, pending: attach_cancelled_write(
+                exc, pending, action=state.action
+            ),
         )
 
 
@@ -199,45 +197,8 @@ def _successful_outcome(pending, state: MailWriteState):
     )
 
 
-def _failed_detail(pending, state: MailWriteState, *, ambiguous: bool, error_code: str):
-    status = "unverified" if ambiguous else "failed"
-    counts = {
-        "applied": 0,
-        "skipped": 0,
-        "failed": int(not ambiguous),
-        "unverified": int(ambiguous),
-    }
-    return TerminalIntegrationOperationDetail(
-        target=pending.target,
-        intent_groups=pending.intent_groups,
-        outcome_groups=[
-            IntegrationOperationOutcomeGroup(
-                key=pending.intent_groups[0].key,
-                outcomes=[
-                    IntegrationOperationOutcome(
-                        intent_index=0,
-                        status=status,
-                        effects=[
-                            IntegrationOperationEffect(
-                                status=status,
-                                error_code=error_code,
-                                fields={"action": state.action},
-                            )
-                        ],
-                    )
-                ],
-            )
-        ],
-        intent_counts=IntegrationOperationCounts(**counts),
-        effect_counts=IntegrationOperationCounts(**counts),
-    )
-
-
 def _failed_outcome(pending, state: MailWriteState, exc):
-    ambiguous = getattr(exc, "failure_disposition", None) in {
-        None,
-        IntegrationFailureDisposition.AMBIGUOUS,
-    }
+    ambiguous = failure_is_ambiguous(exc)
     error_code = "unverified_mutation" if ambiguous else integration_failure_code(exc)
     unverified = _UNVERIFIED_DRAFT if state.action in _DRAFT_ACTIONS else _UNVERIFIED_SEND
     detail = unverified if ambiguous else getattr(exc, "user_message", None)
@@ -248,17 +209,8 @@ def _failed_outcome(pending, state: MailWriteState, exc):
         result,
         status=AuditStatus.UNVERIFIED if ambiguous else AuditStatus.FAILURE,
         external_ref=state.message_id,
-        operation_detail=_failed_detail(pending, state, ambiguous=ambiguous, error_code=error_code),
+        operation_detail=terminal_failed_operation_detail(
+            pending, action=state.action, ambiguous=ambiguous, error_code=error_code
+        ),
         unverified_result=result if ambiguous else None,
-    )
-
-
-def _attach_cancellation(exc, pending, state: MailWriteState):
-    disposition = getattr(exc, "failure_disposition", IntegrationFailureDisposition.AMBIGUOUS)
-    exc.failure_disposition = disposition
-    exc.operation_detail = _failed_detail(
-        pending,
-        state,
-        ambiguous=disposition is IntegrationFailureDisposition.AMBIGUOUS,
-        error_code="cancelled",
     )

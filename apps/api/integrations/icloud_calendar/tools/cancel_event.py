@@ -23,13 +23,13 @@ from services.agents.runtime.tools.contract import (
 )
 from services.integrations.context.targeted import run_context_scope
 from services.integrations.operations import run_audited_integration_operation
+from services.integrations.write_inputs import model_input
 from services.integrations.write_lifecycle import PreparedIntegrationWrite
 
 from ..operations.writes import (
     Account,
     CalendarWriteState,
     StoredEvent,
-    cancel_target,
     cancelled_event,
     delete_event,
     invitees,
@@ -37,6 +37,7 @@ from ..operations.writes import (
     organised_elsewhere,
     read_stored_event,
     save_event,
+    write_target,
 )
 from ..references import ICloudEventReference
 from .mutations import CancelEventInput
@@ -47,7 +48,6 @@ from .writes import (
     CalendarWriteCallbacks,
     account,
     event_write_entry,
-    model_input,
     pending_write_detail,
     write_display_args,
 )
@@ -59,9 +59,9 @@ def _validate_args(ctx: RunContext[RuntimeDeps], **args) -> None:
 
 def _plan(stored: StoredEvent, reference: ICloudEventReference, owner: Account, zone, state):
     """Decides the cancellation from the stored event: the iCalendar to save, or None to delete."""
-    target = cancel_target(
-        stored, uid=reference.uid, recurrence_id=reference.recurrence_id, zone=zone
-    )
+    target = write_target(
+        stored.calendar, reference.uid, reference.recurrence_id, zone, operation="cancel_event"
+    ).component
     if organised_elsewhere(target, owner):
         raise not_organizer("cancel_event")
     others = invitees(target, owner)

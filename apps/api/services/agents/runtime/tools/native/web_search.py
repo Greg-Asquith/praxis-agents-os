@@ -155,7 +155,6 @@ class NativeWebSearchResult(BaseModel):
                 key="model_provider",
                 label="Search Provider",
                 # With no provider to offer, the tool is hidden and the field has no choices.
-                # With no provider to offer, the tool is hidden and the field has no choices.
                 editable=bool(_REGISTERED_NATIVE_SEARCH_PROVIDERS),
                 options=_REGISTERED_NATIVE_SEARCH_PROVIDERS,
             ),

@@ -28,6 +28,14 @@ TIME_ZONE_FIELD = ToolFieldPresentation(
     key="time_zone", label="Time Zone", format="text", editable=True, secondary=True
 )
 MAX_RESULT_BYTES = 768 * 1024
+type LocalDateTime = Annotated[
+    str,
+    Field(
+        min_length=10,
+        max_length=32,
+        description="Local date and time without a UTC offset, such as 2026-11-16T09:00:00.",
+    ),
+]
 TimeZone = Annotated[
     str | None,
     Field(

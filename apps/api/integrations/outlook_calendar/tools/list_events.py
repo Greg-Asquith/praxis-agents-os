@@ -23,6 +23,7 @@ from services.integrations.operations import (
     IntegrationAuditOutcome,
     run_audited_integration_operation,
 )
+from services.integrations.write_inputs import model_input
 
 from ..operations.list_calendar_view import list_calendar_view
 from ..settings import outlook_calendar_settings
@@ -38,7 +39,6 @@ from .utils import (
     can_view_private,
     entry_time_zone,
     event_result,
-    model_input,
     outlook_calendar_available,
 )
 

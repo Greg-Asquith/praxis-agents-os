@@ -36,7 +36,7 @@ from ..operations.send_message import (
 from ..references import ICloudMailMessageReference
 from .mutations import CreateDraftInput
 from .schemas import WriteOutput
-from .utils import RESULTS_FIELD, client_for_entry
+from .utils import RESULTS_FIELD, AddressList, client_for_entry
 from .writes import (
     ICLOUD_MAIL_WRITE_BINDING,
     MailWriteCallbacks,
@@ -47,8 +47,6 @@ from .writes import (
     parse_input,
     pending_write_detail,
 )
-
-type AddressList = Annotated[list[str], Field(max_length=100)]
 
 
 def _validate_args(ctx: RunContext[RuntimeDeps], **args) -> None:

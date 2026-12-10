@@ -26,7 +26,7 @@ from services.integrations.write_lifecycle import PreparedIntegrationWrite
 from ..operations.send_message import OutgoingMail
 from .mutations import SendMessageInput
 from .schemas import WriteOutput
-from .utils import RESULTS_FIELD, icloud_mail_client
+from .utils import RESULTS_FIELD, AddressList, client_for_entry
 from .writes import (
     ICLOUD_MAIL_WRITE_BINDING,
     MailWriteCallbacks,
@@ -37,8 +37,6 @@ from .writes import (
     pending_write_detail,
     send_and_file,
 )
-
-type AddressList = Annotated[list[str], Field(max_length=100)]
 
 
 def _validate_args(ctx: RunContext[RuntimeDeps], **args) -> None:
@@ -79,7 +77,7 @@ async def icloud_mail_send_message(
 
     async def operation(entry):
         async def prepare() -> PreparedIntegrationWrite:
-            client = await icloud_mail_client(ctx, entry)
+            client = await client_for_entry(ctx.deps, entry)
             pending = pending_write_detail(
                 entry,
                 state,

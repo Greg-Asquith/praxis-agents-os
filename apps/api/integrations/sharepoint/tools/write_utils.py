@@ -30,6 +30,7 @@ from services.integrations.utils import integration_failure_code
 from services.integrations.write_lifecycle import (
     IntegrationWriteCallbacks,
     PreparedIntegrationWrite,
+    failure_is_ambiguous,
 )
 
 from ..operations.file_source import load_file_source, resolve_file_source
@@ -241,10 +242,7 @@ def write_outcome(entry, pending, state, *, status, error_code=None, detail=None
 
 
 def failed_write_outcome(entry, pending, state, exc):
-    ambiguous = getattr(exc, "failure_disposition", None) in {
-        None,
-        IntegrationFailureDisposition.AMBIGUOUS,
-    }
+    ambiguous = failure_is_ambiguous(exc)
     return write_outcome(
         entry,
         pending,

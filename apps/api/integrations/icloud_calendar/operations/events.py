@@ -3,6 +3,7 @@
 """List and read iCloud events with CalDAV REPORT requests."""
 
 import asyncio
+import re
 import time
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
@@ -34,6 +35,7 @@ _RESPONSES = {
     "NEEDS-ACTION": "needs_action",
 }
 # RFC 6638 delivery codes that iCloud writes on an attendee as SCHEDULE-STATUS.
+_STATUS_CODES = re.compile(r"\d\.\d{1,2}(,\d\.\d{1,2}){0,3}")
 _INVITATIONS = {"1": "sent", "2": "delivered", "3": "failed", "5": "failed"}
 
 
@@ -186,8 +188,11 @@ def event_detail(
                 "status": _RESPONSES.get(
                     str(attendee.params.get("PARTSTAT", "")).upper(), "needs_action"
                 ),
-                "invitation": _invitation(str(attendee.params.get("SCHEDULE-STATUS", ""))),
-                "invitation_code": str(attendee.params.get("SCHEDULE-STATUS", ""))[:20] or None,
+                "invitation": _invitation(
+                    status := str(attendee.params.get("SCHEDULE-STATUS", ""))
+                ),
+                # Codes only: on someone else's invitation the sender wrote this parameter.
+                "invitation_code": status if _STATUS_CODES.fullmatch(status) else None,
             }
             for attendee in attendees
         ],

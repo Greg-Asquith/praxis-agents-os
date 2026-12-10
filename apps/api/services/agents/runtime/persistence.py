@@ -156,19 +156,14 @@ async def load_captured_history_span(
     ).all()
     if _span_digest(row[:3] for row in rows) != span.digest:
         return None
-    if not rows:
-        return []
-    messages = list(ModelMessagesTypeAdapter.validate_python([row.parts for row in rows]))
     own_rows = [row.agent_run_id == str(run_id) for row in rows]
-    return close_dangling_tool_calls(_with_run_ids(messages, own_rows), keep_open=keep_open)
+    return close_dangling_tool_calls(
+        _with_run_ids(_messages_from_rows(rows), own_rows), keep_open=keep_open
+    )
 
 
 def _with_run_ids(messages: list[ModelMessage], own_rows: list[bool]) -> list[ModelMessage]:
-    """Gives the run's eagerly saved rows the Pydantic AI run id they had in memory.
-
-    Trimming finds the current run by that id, so a prompt saved without it would count
-    as an earlier turn.
-    """
+    """Restores the in-memory run id on the run's eagerly saved rows; trimming finds the run by it."""
     next_run_id: str | None = None
     restored = list(messages)
     for index in range(len(restored) - 1, -1, -1):
@@ -226,7 +221,7 @@ def _span_digest(rows: Iterable[Sequence[Any]]) -> str:
     return digest.hexdigest()
 
 
-def _messages_from_rows(rows: Sequence[ConversationMessage]) -> list[ModelMessage]:
+def _messages_from_rows(rows: Sequence[Any]) -> list[ModelMessage]:
     if not rows:
         return []
     return list(ModelMessagesTypeAdapter.validate_python([row.parts for row in rows]))

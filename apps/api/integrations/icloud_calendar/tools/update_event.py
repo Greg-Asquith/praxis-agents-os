@@ -23,6 +23,7 @@ from services.agents.runtime.tools.contract import (
 )
 from services.integrations.context.targeted import run_context_scope
 from services.integrations.operations import run_audited_integration_operation
+from services.integrations.write_inputs import model_input
 from services.integrations.write_lifecycle import PreparedIntegrationWrite
 
 from ..operations.writes import (
@@ -37,6 +38,7 @@ from .mutations import UpdateEventInput
 from .schemas import WriteOutput
 from .utils import (
     RESULTS_FIELD,
+    LocalDateTime,
     TimeZone,
     bounded_output,
     calendar_client,
@@ -51,21 +53,12 @@ from .writes import (
     approved_default,
     event_time,
     event_write_entry,
-    model_input,
     pending_write_detail,
     refuse_self_invite,
     write_display_args,
 )
 
 _CHANGE_KEYS = ("subject", "start", "attendees", "description", "location")
-type LocalDateTime = Annotated[
-    str | None,
-    Field(
-        min_length=10,
-        max_length=32,
-        description="Local date and time without a UTC offset, such as 2026-11-16T09:00:00.",
-    ),
-]
 
 
 def _validate_args(ctx: RunContext[RuntimeDeps], **args) -> None:
@@ -79,8 +72,8 @@ async def icloud_calendar_update_event(
         ICloudEventReference, Field(description="Event to change, from list or read events.")
     ],
     subject: Annotated[str | None, Field(max_length=255)] = None,
-    start: LocalDateTime = None,
-    end: LocalDateTime = None,
+    start: LocalDateTime | None = None,
+    end: LocalDateTime | None = None,
     time_zone: TimeZone = None,
     attendees: Annotated[
         list[str] | None,

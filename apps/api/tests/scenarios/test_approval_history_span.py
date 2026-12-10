@@ -111,3 +111,15 @@ async def test_resume_is_refused_when_a_stored_row_changes_after_the_pause(
 
     with pytest.raises(ConflictError, match="changed after this approval"):
         await suspended_history(db_session_factory, run)
+
+
+async def test_resume_is_refused_when_the_reviewed_call_differs_from_the_stored_rows(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    _context, run = await _pause_after_turns(db_session_factory)
+    state = run.metadata_json["approval_state"]
+    [approval] = state["deferred_tool_requests"]["approvals"]
+    approval["args"] = {"a": 200, "b": 3}
+
+    with pytest.raises(ConflictError, match="changed after this approval"):
+        await suspended_history(db_session_factory, run)

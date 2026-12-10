@@ -7,6 +7,10 @@ import { describe, expect, it } from "vitest"
 
 import type { ToolActivity } from "@/integrations/contract"
 import { messageKey } from "@/integrations/icloud_mail/lib/messages"
+import {
+  parseICloudMailReplyArgs,
+  staleReplyRecipients,
+} from "@/integrations/icloud_mail/lib/write-args"
 import { icloudMailFoldersPresenter } from "@/integrations/icloud_mail/presenters/folders"
 import { icloudMailReadPresenter } from "@/integrations/icloud_mail/presenters/read"
 import { icloudMailSearchPresenter } from "@/integrations/icloud_mail/presenters/search"
@@ -142,7 +146,33 @@ describe("iCloud Mail tool presenters", () => {
     expect(html).toContain("Draft saved")
     expect(html).not.toContain("accepted it for sending")
   })
+
+  it("holds a reply whose message or Reply All changed until the recipients are checked", () => {
+    const reply = (extra: Record<string, unknown>) => {
+      const args = parseICloudMailReplyArgs({
+        body_html: "<p>Hi</p>",
+        cc: [],
+        message: REPLY_TARGET,
+        reply_all: false,
+        to: ["kai@example.com"],
+        ...extra,
+      })
+      if (!args) throw new Error("Reply arguments did not parse")
+      return args
+    }
+    const shown = reply({})
+
+    expect(staleReplyRecipients(shown, shown)).toBeNull()
+    expect(
+      staleReplyRecipients(reply({ cc: ["sam@example.com"], reply_all: true }), shown)
+    ).not.toBeNull()
+    expect(
+      staleReplyRecipients(reply({ message: { ...REPLY_TARGET, uid: 43 } }), shown)
+    ).not.toBeNull()
+  })
 })
+
+const REPLY_TARGET = { folder: "INBOX", mailbox_id: "m1", uid: 42, uidvalidity: 7 }
 
 function props(name: string, data: unknown) {
   const activity: ToolActivity = {

@@ -1,7 +1,7 @@
 // apps/web/src/integrations/mail-merge.ts
 
 import { pluralize } from "@/lib/format"
-import { isOneOf, isRecord } from "@/lib/guards"
+import { isOneOf, isRecord, stringList } from "@/lib/guards"
 
 type RowStatus = "ready" | "needs_attention" | "skipped"
 type SkipReason = "duplicate" | "sender" | "do_not_email"
@@ -274,10 +274,4 @@ function textRecord(value: unknown): Record<string, string> {
       return typeof item === "string" || typeof item === "number" ? [[key, String(item)]] : []
     })
   )
-}
-
-function stringList(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : []
 }

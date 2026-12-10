@@ -7,9 +7,13 @@ import re
 _EMAIL = re.compile(r"[^\s@<>\"',;]+@[^\s@<>\"',;]+\.[^\s@<>\"',;]+")
 
 
+def _well_formed(value: str) -> bool:
+    return len(value) <= 320 and _EMAIL.fullmatch(value) is not None
+
+
 def is_address(value: str) -> bool:
     """Returns whether the value is one plain ASCII address that SMTP can send to."""
-    return value.isascii() and len(value) <= 320 and _EMAIL.fullmatch(value) is not None
+    return value.isascii() and _well_formed(value)
 
 
 def validate_addresses(addresses: list[str], *, limit: int, field: str) -> list[str]:
@@ -22,7 +26,7 @@ def validate_addresses(addresses: list[str], *, limit: int, field: str) -> list[
     seen: set[str] = set()
     for value in addresses:
         address = value.strip()
-        if not _EMAIL.fullmatch(address) or len(address) > 320:
+        if not _well_formed(address):
             raise ValueError(f"{field} must contain email addresses, such as dana@example.com.")
         if address.casefold() not in seen:
             seen.add(address.casefold())

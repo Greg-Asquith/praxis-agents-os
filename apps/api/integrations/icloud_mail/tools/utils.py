@@ -2,10 +2,10 @@
 
 """Shared iCloud Mail tool binding and credential access."""
 
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic_ai import RunContext
+from pydantic import Field
 
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import IntegrationToolBinding, ToolFieldPresentation
@@ -20,12 +20,7 @@ ICLOUD_MAIL_BINDING = IntegrationToolBinding(
     resource_types=frozenset({"icloud_mailbox"}),
 )
 RESULTS_FIELD = (ToolFieldPresentation(key="results", label="Mailboxes", format="list"),)
-
-
-async def icloud_mail_client(
-    ctx: RunContext[RuntimeDeps], entry: ResolvedContextEntry
-) -> ICloudMailClient:
-    return await client_for_entry(ctx.deps, entry)
+type AddressList = Annotated[list[str], Field(max_length=100)]
 
 
 async def client_for_entry(deps: RuntimeDeps, entry: ResolvedContextEntry) -> ICloudMailClient:

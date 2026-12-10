@@ -22,6 +22,7 @@ from services.integrations.operations import (
     IntegrationAuditOutcome,
     run_audited_integration_operation,
 )
+from services.integrations.write_inputs import model_input
 
 from ..operations.get_event import get_event
 from ..references import OutlookEventReference
@@ -36,7 +37,6 @@ from .utils import (
     can_view_private,
     entry_time_zone,
     event_result,
-    model_input,
     outlook_calendar_available,
 )
 

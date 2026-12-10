@@ -8,31 +8,17 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from services.integrations.email_addresses import validate_addresses
-from services.integrations.local_time import parse_local_datetime
+from services.integrations.write_inputs import (
+    check_event_times,
+    local_datetime,
+    validate_single_line,
+    validate_text,
+)
 
 from ..references import ICloudCalendarReference, ICloudEventReference
 
 MAX_ATTENDEES = 100
 MAX_EVENT_DAYS = 62
-
-
-def _text(value: str) -> str:
-    if any(ord(char) < 32 and char not in "\n\r\t" for char in value):
-        raise ValueError("Text cannot contain control characters.")
-    return value
-
-
-def _single_line(value: str) -> str:
-    if any(ord(char) < 32 for char in value):
-        raise ValueError("Enter a single line of text.")
-    return value
-
-
-def _local(field: str):
-    def validate(value: str) -> str:
-        return parse_local_datetime(value, field=field).isoformat(timespec="seconds")
-
-    return AfterValidator(validate)
 
 
 def _zone(value: str) -> str:
@@ -49,33 +35,22 @@ def _attendees(value: list[str]) -> list[str]:
 
 
 type Subject = Annotated[
-    str, Field(strict=True, min_length=1, max_length=255), AfterValidator(_single_line)
+    str, Field(strict=True, min_length=1, max_length=255), AfterValidator(validate_single_line)
 ]
-type Start = Annotated[str, Field(strict=True, max_length=32), _local("start")]
-type End = Annotated[str, Field(strict=True, max_length=32), _local("end")]
+type Start = Annotated[str, Field(strict=True, max_length=32), local_datetime("start")]
+type End = Annotated[str, Field(strict=True, max_length=32), local_datetime("end")]
 type TimeZone = Annotated[str, Field(strict=True, max_length=64), AfterValidator(_zone)]
 type Attendees = Annotated[
     list[Annotated[str, Field(strict=True, max_length=320)]],
     Field(strict=True, max_length=MAX_ATTENDEES),
     AfterValidator(_attendees),
 ]
-type Description = Annotated[str, Field(strict=True, max_length=20_000), AfterValidator(_text)]
-type Location = Annotated[str, Field(strict=True, max_length=255), AfterValidator(_single_line)]
-
-
-def _check_times(start: str, end: str, *, is_all_day: bool = False) -> None:
-    start_at = parse_local_datetime(start, field="start")
-    end_at = parse_local_datetime(end, field="end")
-    if end_at <= start_at:
-        raise ValueError("end must be after start.")
-    if (end_at - start_at).days > MAX_EVENT_DAYS:
-        raise ValueError(f"An event can last at most {MAX_EVENT_DAYS} days.")
-    if is_all_day and (
-        start_at.time() != end_at.time() or start_at.time().isoformat() != "00:00:00"
-    ):
-        raise ValueError(
-            "An all-day event starts and ends at midnight, such as 2026-11-16T00:00:00."
-        )
+type Description = Annotated[
+    str, Field(strict=True, max_length=20_000), AfterValidator(validate_text)
+]
+type Location = Annotated[
+    str, Field(strict=True, max_length=255), AfterValidator(validate_single_line)
+]
 
 
 class _StrictInput(BaseModel):
@@ -95,7 +70,7 @@ class CreateEventInput(_StrictInput):
 
     @model_validator(mode="after")
     def validate_times(self) -> Self:
-        _check_times(self.start, self.end, is_all_day=self.is_all_day)
+        check_event_times(self.start, self.end, max_days=MAX_EVENT_DAYS, is_all_day=self.is_all_day)
         return self
 
 
@@ -119,7 +94,7 @@ class UpdateEventInput(_StrictInput):
         if self.start is None and self.time_zone is not None:
             raise ValueError("Set start and end with time_zone to move the event.")
         if self.start is not None and self.end is not None:
-            _check_times(self.start, self.end)
+            check_event_times(self.start, self.end, max_days=MAX_EVENT_DAYS)
         return self
 
 

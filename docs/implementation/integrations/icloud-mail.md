@@ -5,8 +5,8 @@
 iCloud Mail is a personal provider. Each person connects their own mailbox
 with their iCloud Mail address and an app-specific password. Agents can list
 folders, search, and read messages without marking them as read, and save
-or change drafts. With approval each time they send email and replies. Backend paths are relative to `apps/api/`; frontend paths to
-`apps/web/`. Plan: [369](../../plans/apple/369-icloud-mail.md).
+or change drafts. With approval each time, they send email and replies.
+Backend paths are relative to `apps/api/`; frontend paths to `apps/web/`.
 
 ## Connection
 
@@ -95,9 +95,12 @@ or change drafts. With approval each time they send email and replies. Backend p
   the account's own address; and the original's recipients when the account
   sent it. The send uses the recipients the approver saw, read from the
   retained display (`approved_display_args`), not from the agent's arguments.
-  Every field is editable. If the approver changes the message or
-  `reply_all`, the card asks them to update To and Cc, and the send refuses
-  to use recipients shown for the earlier choice.
+  Every field is editable. `message` and `reply_all` are approval review
+  fields: after the approver changes either, the card offers **Check
+  Recipients**, which works the recipients out again through the approval
+  review route, and approval is refused until that check is done. To or Cc
+  the approver typed are kept. The send refuses a message or `reply_all`
+  that differs from the one shown.
   Only well-formed ASCII addresses from the headers become recipients. The
   subject gets `Re:` once, and `In-Reply-To` and `References` (the first and
   the latest nine) keep the reply in its conversation. The original isn't
@@ -110,7 +113,9 @@ or change drafts. With approval each time they send email and replies. Backend p
 - The client names every recipient with `RCPT` before any data. If Apple
   refuses one, it resets the transaction, so nobody gets the email, and the
   result is `recipient_refused`. Any failure before `DATA` is a plain failure
-  (`icloud_unavailable`, `send_refused`, or `reconnect_required`). A timeout or
+  (`icloud_unavailable`, `send_refused`, or `reconnect_required`). So is a
+  coded refusal of the message itself after `DATA` (`send_refused`): nothing
+  was sent, and no copy is filed in Sent Messages. A timeout or
   dropped connection after the data went out is `unverified`: the email may
   have been sent, the runtime doesn't retry it, and the card asks the person to
   check Sent Messages.

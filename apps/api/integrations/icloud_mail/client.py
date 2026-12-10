@@ -265,7 +265,7 @@ class ICloudMailClient:
                 original_error=exc,
                 failure_disposition=_write_disposition(session_type, session),
             ) from exc
-        except (OSError, imaplib.IMAP4.abort) as exc:
+        except (OSError, imaplib.IMAP4.error) as exc:
             raise IntegrationConnectionError(
                 "Couldn't reach iCloud Mail. Try again shortly.",
                 provider_key=PROVIDER_KEY,
@@ -290,7 +290,10 @@ class ICloudMailClient:
             smtp.login(self._account, self._password)
             self._envelope(smtp, operation, recipients)
             data_sent = True
-            smtp.data(message.as_bytes())
+            code, reply = smtp.data(message.as_bytes())
+            # smtplib returns the reply to the message itself, so a refusal isn't raised.
+            if code != 250:
+                raise smtplib.SMTPDataError(code, reply)
         except smtplib.SMTPAuthenticationError as exc:
             raise self._reconnect(operation) from exc
         except smtplib.SMTPResponseException as exc:

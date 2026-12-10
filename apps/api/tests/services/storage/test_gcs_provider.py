@@ -150,10 +150,13 @@ class _FakeGcsBucket:
         self.soft_delete_policy = SimpleNamespace(retention_duration_seconds=None)
         self.patch_calls = 0
         self.patch_error: Exception | None = None
+        self.versioning_after_reload: bool | None = None
 
     def reload(self) -> None:
         if self.name not in self.client.existing_buckets:
             raise _GcsNotFoundError()
+        if self.versioning_after_reload is not None:
+            self.versioning_enabled = self.versioning_after_reload
 
     def patch(self) -> None:
         self.patch_calls += 1
@@ -371,6 +374,14 @@ async def test_gcs_workspace_bucket_survives_a_concurrent_settings_update() -> N
     await provider.ensure_workspace_bucket(WORKSPACE_ID)
 
     assert bucket.patch_calls == 1
+
+    # A conflict that leaves the bucket without the settings is not trusted.
+    unhardened_workspace_id = uuid4()
+    unhardened = provider._workspace_bucket(unhardened_workspace_id)
+    unhardened.patch_error = _GcsConflictError()
+    unhardened.versioning_after_reload = False
+    with pytest.raises(StorageError):
+        await provider.ensure_workspace_bucket(unhardened_workspace_id)
 
     other_workspace_id = uuid4()
     provider._workspace_bucket(other_workspace_id).patch_error = RuntimeError("forbidden")

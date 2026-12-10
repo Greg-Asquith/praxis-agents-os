@@ -23,13 +23,13 @@ from services.integrations.operations import (
 
 from ..operations.list_folders import list_folders
 from .schemas import FoldersOutput
-from .utils import ICLOUD_MAIL_BINDING, RESULTS_FIELD, icloud_mail_client
+from .utils import ICLOUD_MAIL_BINDING, RESULTS_FIELD, client_for_entry
 
 
 async def icloud_mail_list_folders(ctx: RunContext[RuntimeDeps]) -> dict[str, Any]:
     async def operation(entry: ResolvedContextEntry) -> Any:
         async def execute() -> IntegrationAuditOutcome:
-            client = await icloud_mail_client(ctx, entry)
+            client = await client_for_entry(ctx.deps, entry)
             return IntegrationAuditOutcome(await list_folders(client))
 
         return await run_audited_integration_operation(

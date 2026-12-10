@@ -6,7 +6,11 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from services.audit_events import PendingIntegrationOperationDetail
+from core.exceptions.integration import IntegrationFailureDisposition
+from services.audit_events import (
+    PendingIntegrationOperationDetail,
+    terminal_failed_operation_detail,
+)
 from services.integrations.operations import IntegrationAuditOutcome
 
 
@@ -41,3 +45,25 @@ class IntegrationWriteCallbacks:
         except Exception as exc:
             return self.failed(prepared.pending, exc)
         return self.successful(prepared.pending)
+
+
+def failure_is_ambiguous(exc: BaseException) -> bool:
+    """Says whether the provider may have applied the write: no disposition means unknown."""
+    return getattr(exc, "failure_disposition", None) in {
+        None,
+        IntegrationFailureDisposition.AMBIGUOUS,
+    }
+
+
+def attach_cancelled_write(
+    exc: asyncio.CancelledError, pending: PendingIntegrationOperationDetail, *, action: str
+) -> None:
+    """Records a cancelled single-item write as unverified unless it never reached the provider."""
+    disposition = getattr(exc, "failure_disposition", IntegrationFailureDisposition.AMBIGUOUS)
+    exc.failure_disposition = disposition
+    exc.operation_detail = terminal_failed_operation_detail(
+        pending,
+        action=action,
+        ambiguous=disposition is IntegrationFailureDisposition.AMBIGUOUS,
+        error_code="cancelled",
+    )

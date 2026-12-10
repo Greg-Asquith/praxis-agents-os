@@ -801,8 +801,8 @@ minor release. Patch releases contain backward-compatible fixes only.
   history in `agent_runs.metadata_json`. It stores the range of
   `conversation_messages` rows it resumes from and a SHA-256 digest of
   them, and rebuilds the history when it resumes. A resume is refused if
-  those rows changed after the pause. Runs paused before this change still
-  resume from their stored copy.
+  those rows changed after the pause. A run paused before this change can no
+  longer be resumed.
 - Gmail search and read results use the same shape as Outlook and iCloud
   Mail: sender and recipients as names and addresses, the received time in
   ISO 8601, an unread flag, and, when reading, Cc and the attachment list.
@@ -1163,6 +1163,19 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- iCloud Mail reports an email as failed when Apple refuses the message
+  itself after receiving it. It used to report the email as sent and file a
+  copy in Sent Messages.
+- iCloud Calendar refuses to change or cancel a repeating event unless the
+  request names one occurrence, so a whole series can't be moved or deleted
+  by mistake.
+- On Google Cloud Storage, when two API instances update a workspace
+  bucket's settings at once, the one that loses checks the bucket again and
+  refuses to use it unless public access prevention, uniform access,
+  versioning, and the other baseline settings are in place.
+- The web app's development tooling resolves `shadcn` 4.24.1 (was 4.17.0),
+  which drops its zod 3 dependency (GHSA-mrhx-c7xc-m3w5). Development only;
+  nothing shipped to browsers changes.
 - Gmail search results no longer carry the subject, sender, or date in the
   message reference, which reaches the model outside the untrusted-content
   frame. The reference has a fixed label, as Outlook and iCloud Mail do.

@@ -2,7 +2,6 @@
 
 """iCloud Calendar write targets, approved values, and audit evidence."""
 
-from collections.abc import Callable
 from datetime import date, datetime
 from uuid import NAMESPACE_URL, uuid5
 from zoneinfo import ZoneInfo
@@ -10,27 +9,26 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 from pydantic_ai import ModelRetry
 
-from core.exceptions.integration import IntegrationFailureDisposition
 from services.agents.runtime.tools.contract import IntegrationToolBinding
 from services.audit_events import (
     AuditStatus,
-    IntegrationOperationCounts,
-    IntegrationOperationEffect,
     IntegrationOperationIntent,
     IntegrationOperationIntentGroup,
-    IntegrationOperationOutcome,
-    IntegrationOperationOutcomeGroup,
     IntegrationOperationTarget,
     PendingIntegrationOperationDetail,
-    TerminalIntegrationOperationDetail,
     terminal_applied_operation_detail,
+    terminal_failed_operation_detail,
 )
 from services.integrations.approved_display_args import approved_display_args
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.local_time import parse_local_datetime
 from services.integrations.operations import IntegrationAuditOutcome
 from services.integrations.utils import integration_failure_code
-from services.integrations.write_lifecycle import IntegrationWriteCallbacks
+from services.integrations.write_lifecycle import (
+    IntegrationWriteCallbacks,
+    attach_cancelled_write,
+    failure_is_ambiguous,
+)
 
 from ..operations.writes import Account, CalendarWriteState, identity
 from ..references import ICloudCalendarReference, ICloudEventReference
@@ -47,14 +45,6 @@ _FAILURE_DETAIL = {
 }
 
 
-def model_input[T](parse: Callable[[], T]) -> T:
-    """Returns the parsed input, turning a validation message into a model retry."""
-    try:
-        return parse()
-    except ValueError as exc:
-        raise ModelRetry(str(exc)) from None
-
-
 def writable_entries(holder) -> tuple[ResolvedContextEntry, ...]:
     """Returns the selected calendars that agents can write to, from deps or a resolver."""
     active = holder.active_context
@@ -63,7 +53,7 @@ def writable_entries(holder) -> tuple[ResolvedContextEntry, ...]:
 
 
 def calendar_reference(entry: ResolvedContextEntry) -> ICloudCalendarReference:
-    # The calendar name is the person's own label for a resource they selected.
+    # The name is the selected calendar's own, which on a shared calendar its owner chose.
     return ICloudCalendarReference(
         calendar_id=entry.external_id, label=entry.display_name[:500] or "iCloud calendar"
     )
@@ -179,7 +169,9 @@ class CalendarWriteCallbacks(IntegrationWriteCallbacks):
             prepare_operation=prepare_operation,
             successful=lambda pending: _successful_outcome(entry, pending, state),
             failed=lambda pending, exc: _failed_outcome(entry, pending, state, exc),
-            cancelled=lambda exc, pending: _attach_cancellation(exc, pending, state),
+            cancelled=lambda exc, pending: attach_cancelled_write(
+                exc, pending, action=state.action
+            ),
         )
 
 
@@ -219,45 +211,8 @@ def _successful_outcome(entry, pending, state: CalendarWriteState):
     )
 
 
-def _failed_detail(pending, state: CalendarWriteState, *, ambiguous: bool, error_code: str):
-    status = "unverified" if ambiguous else "failed"
-    counts = {
-        "applied": 0,
-        "skipped": 0,
-        "failed": int(not ambiguous),
-        "unverified": int(ambiguous),
-    }
-    return TerminalIntegrationOperationDetail(
-        target=pending.target,
-        intent_groups=pending.intent_groups,
-        outcome_groups=[
-            IntegrationOperationOutcomeGroup(
-                key=pending.intent_groups[0].key,
-                outcomes=[
-                    IntegrationOperationOutcome(
-                        intent_index=0,
-                        status=status,
-                        effects=[
-                            IntegrationOperationEffect(
-                                status=status,
-                                error_code=error_code,
-                                fields={"action": state.action},
-                            )
-                        ],
-                    )
-                ],
-            )
-        ],
-        intent_counts=IntegrationOperationCounts(**counts),
-        effect_counts=IntegrationOperationCounts(**counts),
-    )
-
-
 def _failed_outcome(entry, pending, state: CalendarWriteState, exc):
-    ambiguous = getattr(exc, "failure_disposition", None) in {
-        None,
-        IntegrationFailureDisposition.AMBIGUOUS,
-    }
+    ambiguous = failure_is_ambiguous(exc)
     error_code = "unverified_mutation" if ambiguous else integration_failure_code(exc)
     detail = (
         "iCloud didn't confirm the change. Check the calendar before trying again."
@@ -275,17 +230,8 @@ def _failed_outcome(entry, pending, state: CalendarWriteState, exc):
         result,
         status=AuditStatus.UNVERIFIED if ambiguous else AuditStatus.FAILURE,
         external_ref=state.href,
-        operation_detail=_failed_detail(pending, state, ambiguous=ambiguous, error_code=error_code),
+        operation_detail=terminal_failed_operation_detail(
+            pending, action=state.action, ambiguous=ambiguous, error_code=error_code
+        ),
         unverified_result=result if ambiguous else None,
-    )
-
-
-def _attach_cancellation(exc, pending, state: CalendarWriteState):
-    disposition = getattr(exc, "failure_disposition", IntegrationFailureDisposition.AMBIGUOUS)
-    exc.failure_disposition = disposition
-    exc.operation_detail = _failed_detail(
-        pending,
-        state,
-        ambiguous=disposition is IntegrationFailureDisposition.AMBIGUOUS,
-        error_code="cancelled",
     )

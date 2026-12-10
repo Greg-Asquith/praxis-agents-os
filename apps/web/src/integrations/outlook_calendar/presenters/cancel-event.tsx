@@ -5,7 +5,8 @@ import {
   outlookCancelArgs,
   type OutlookCancelArgs,
 } from "@/integrations/outlook_calendar/lib/write-args"
-import { defineOutlookCalendarWriteVariant } from "@/integrations/outlook_calendar/presenters/write-presenter"
+import { outlookCalendarWrites } from "@/integrations/outlook_calendar/provider"
+import { defineCalendarWriteVariant } from "@/integrations/calendar-write-presenter"
 import { createIntegrationWritePresenter } from "@/integrations/write-presenter"
 
 function cancelDetails(args: OutlookCancelArgs | null) {
@@ -15,7 +16,7 @@ function cancelDetails(args: OutlookCancelArgs | null) {
 
 export const outlookCalendarCancelPresenter = createIntegrationWritePresenter({
   variants: {
-    outlook_calendar_cancel_event: defineOutlookCalendarWriteVariant({
+    outlook_calendar_cancel_event: defineCalendarWriteVariant(outlookCalendarWrites, {
       approveLabel: "Approve & Cancel",
       copy: {
         check: "Check the event in Outlook before trying again.",

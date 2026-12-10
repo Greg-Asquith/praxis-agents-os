@@ -213,6 +213,16 @@ async def test_cancelling_one_occurrence_removes_only_that_occurrence(server):
     assert result["results"][0]["data"]["outcome"] == "applied"
 
 
+async def test_a_reference_to_a_whole_series_is_refused_before_any_write(server):
+    result = await icloud_calendar_cancel_event(
+        context(entry(writable=True), tool_name="icloud_calendar_cancel_event"),
+        event=_reference(SERIES_HREF, SERIES_UID),
+    )
+
+    assert server.writes() == []
+    assert result["results"][0]["error_code"] == "occurrence_required"
+
+
 async def test_cancelling_your_own_meeting_deletes_it_so_icloud_tells_attendees(server):
     result = await icloud_calendar_cancel_event(
         context(entry(writable=True), tool_name="icloud_calendar_cancel_event"),

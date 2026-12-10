@@ -28,6 +28,7 @@ from services.audit_events.integration_operation_detail import (
     PendingIntegrationOperationDetail,
     TerminalIntegrationOperationDetail,
     terminal_applied_operation_detail,
+    terminal_failed_operation_detail,
     validate_checkpoint_bounds,
 )
 from services.audit_events.list_events import list_audit_events_for_workspace
@@ -70,5 +71,6 @@ __all__ = [
     "safe_record_independent_operation_audit_event",
     "safe_record_operation_audit_event",
     "terminal_applied_operation_detail",
+    "terminal_failed_operation_detail",
     "validate_checkpoint_bounds",
 ]

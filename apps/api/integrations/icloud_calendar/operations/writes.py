@@ -1,12 +1,9 @@
 # apps/api/integrations/icloud_calendar/operations/writes.py
 
-"""Builds iCalendar for approved writes and sends each as one conditional CalDAV request.
-
-The account organises the events Praxis creates with attendees, so iCloud sends the
-invitations, updates, and cancellations itself (CalDAV scheduling, RFC 6638).
-"""
+"""Builds iCalendar for approved writes; iCloud emails attendees itself (RFC 6638)."""
 
 import asyncio
+import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
@@ -22,7 +19,7 @@ from core.exceptions.integration import (
 
 from ..client import NS, PROVIDER_KEY, ICloudCalendarClient
 from .events import NOT_FOUND_MESSAGE, multiget_body
-from .recurrence import find_occurrence, listed, parse_slot, slot_key
+from .recurrence import Occurrence, find_occurrence, listed, parse_slot, slot_key
 
 PRODID = "-//Praxis Agents//iCloud Calendar//EN"
 NOT_ORGANIZER_MESSAGE = (
@@ -57,11 +54,7 @@ class EventFields:
 
 @dataclass(frozen=True)
 class Account:
-    """How iCloud names the account: email addresses and the paths of its principal.
-
-    iCloud rewrites the organiser of a saved event to the account's principal path, such
-    as `/aMTg.../principal/`, so an email address alone can't recognise the account.
-    """
+    """The account's addresses and principal paths; iCloud saves an organiser as a path."""
 
     # Apple's preferred address first; it organises new meetings.
     addresses: tuple[str, ...]
@@ -131,11 +124,7 @@ def changed_event(
     zone: tzinfo,
     now: datetime,
 ) -> str:
-    """Returns the resource with one event, or one occurrence of a series, changed.
-
-    Changing an occurrence writes a moved copy of it, which leaves the rest of the series
-    and its repeat rule as they are.
-    """
+    """Returns the resource with one event changed, or one occurrence as a moved copy."""
     component = _target(stored.calendar, uid, recurrence_id, zone)
     if not isinstance(component.get("DTSTART").dt, datetime) and fields.start is not None:
         # An all-day event stays all day; a move keeps the days the approver saw.
@@ -165,12 +154,23 @@ def cancelled_event(
     return _serialize(stored.calendar)
 
 
-def cancel_target(stored: StoredEvent, *, uid: str, recurrence_id: str | None, zone: tzinfo):
-    """Returns the event or occurrence a cancellation removes."""
-    occurrence = find_occurrence(stored.calendar, uid, recurrence_id, zone)
+def write_target(
+    calendar: Calendar, uid: str, recurrence_id: str | None, zone: tzinfo, *, operation: str
+) -> Occurrence:
+    """Returns the event or occurrence a write names, refusing a whole repeating series."""
+    occurrence = find_occurrence(calendar, uid, recurrence_id, zone)
     if occurrence is None:
-        raise event_missing("cancel_event")
-    return occurrence.component
+        raise event_missing(operation)
+    if recurrence_id is None and occurrence.recurring:
+        raise IntegrationValidationError(
+            "This event repeats, and only one occurrence can be changed or cancelled. List "
+            "events to find the occurrence.",
+            provider_key=PROVIDER_KEY,
+            operation=operation,
+            failure_disposition=IntegrationFailureDisposition.NOT_DISPATCHED,
+            error_code="occurrence_required",
+        )
+    return occurrence
 
 
 def apply_fields(component: Event, fields: EventFields, *, account: Account, now: datetime):
@@ -193,7 +193,11 @@ def apply_fields(component: Event, fields: EventFields, *, account: Account, now
 def invitees(component: Event, account: Account) -> list[str]:
     """Returns the attendees other than the account itself."""
     attendees = listed(component.get("ATTENDEE"))
-    return [_address(item) for item in attendees if not account.is_self(item)]
+    return [
+        re.sub(r"(?i)^mailto:", "", str(item).strip())
+        for item in attendees
+        if not account.is_self(item)
+    ]
 
 
 def organised_elsewhere(component: Event, account: Account) -> bool:
@@ -252,9 +256,7 @@ def event_missing(operation: str) -> IntegrationNotFoundError:
 
 
 def _target(calendar: Calendar, uid: str, recurrence_id: str | None, zone: tzinfo) -> Event:
-    occurrence = find_occurrence(calendar, uid, recurrence_id, zone)
-    if occurrence is None:
-        raise event_missing("update_event")
+    occurrence = write_target(calendar, uid, recurrence_id, zone, operation="update_event")
     if recurrence_id is None or occurrence.component.get("RECURRENCE-ID") is not None:
         return occurrence.component
     master = occurrence.component
@@ -335,11 +337,6 @@ def _invitee(address: str) -> vCalAddress:
     attendee.params["PARTSTAT"] = "NEEDS-ACTION"
     attendee.params["RSVP"] = "TRUE"
     return attendee
-
-
-def _address(value: Any) -> str:
-    text = str(value).strip()
-    return text[7:] if text.lower().startswith("mailto:") else text
 
 
 def _replace(component: Event, key: str, value: Any) -> None:

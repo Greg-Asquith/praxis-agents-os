@@ -239,7 +239,8 @@ Resume is a fresh entry: `POST /agent-runs/{id}/resume` with the decision re-ent
 by passing `message_history` and `DeferredToolResults` back to Pydantic AI. The
 rebuild closes earlier unanswered tool calls but leaves the pending approval calls
 open. If the rows no longer match the digest, or a pending call doesn't appear
-exactly once with its reviewed name and arguments, the resume is refused. Approved
+exactly once with its reviewed name and arguments, the worker refuses the resume
+when it claims the continuation: the stream ends with an error and nothing runs. Approved
 decisions may include `override_args`; these are mapped to
 `ToolApproved(override_args=...)` so an operator can correct a proposed tool call before
 execution. Denials use `ToolDenied` with explicit model-facing text that states

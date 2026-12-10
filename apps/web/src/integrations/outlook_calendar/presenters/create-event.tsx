@@ -5,13 +5,13 @@ import {
   type CalendarEventOptionKey,
 } from "@/components/tool-ui/calendar/calendar-event-options"
 import { AVAILABILITY_LABELS } from "@/integrations/outlook_calendar/lib/events"
-import { isRecord } from "@/lib/guards"
-import { eventWriteRows } from "@/integrations/calendar-writes"
+import { createEventFields, eventWriteRows } from "@/integrations/calendar-writes"
 import {
   outlookCreateEventArgs,
   validateOutlookCreateEventArgs,
 } from "@/integrations/outlook_calendar/lib/write-args"
-import { defineOutlookCalendarWriteVariant } from "@/integrations/outlook_calendar/presenters/write-presenter"
+import { outlookCalendarWrites } from "@/integrations/outlook_calendar/provider"
+import { defineCalendarWriteVariant } from "@/integrations/calendar-write-presenter"
 import { createIntegrationWritePresenter } from "@/integrations/write-presenter"
 
 // The options line replaces these fields, and the picker goes when there is one calendar.
@@ -28,7 +28,7 @@ const HIDDEN = new Set(Object.values(OPTION_KEYS))
 
 export const outlookCalendarCreateEventPresenter = createIntegrationWritePresenter({
   variants: {
-    outlook_calendar_create_event: defineOutlookCalendarWriteVariant({
+    outlook_calendar_create_event: defineCalendarWriteVariant(outlookCalendarWrites, {
       approveLabel: "Approve & Send",
       copy: {
         check: "Check the calendar in Outlook before trying again.",
@@ -56,12 +56,7 @@ export const outlookCalendarCreateEventPresenter = createIntegrationWritePresent
         )
       },
       validateArgs: validateOutlookCreateEventArgs,
-      visibleFields: (fields, args) => {
-        const single = isRecord(args) && args["_calendar_choice"] === false
-        return fields.filter(
-          (field) => !HIDDEN.has(field.key) && !(single && field.key === "calendar")
-        )
-      },
+      visibleFields: (fields, args) => createEventFields(fields, args, HIDDEN),
       view: (args, result) => ({
         note:
           [

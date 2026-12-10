@@ -36,6 +36,7 @@ from services.integrations.utils import integration_failure_code
 from services.integrations.write_lifecycle import (
     IntegrationWriteCallbacks,
     PreparedIntegrationWrite,
+    failure_is_ambiguous,
 )
 
 from ..operations.utils import MailWriteState, untrusted
@@ -203,10 +204,7 @@ def failed_write_detail(pending, state: MailWriteState, *, ambiguous: bool, erro
 
 
 def failed_write_outcome(entry, pending, state: MailWriteState, exc):
-    ambiguous = getattr(exc, "failure_disposition", None) in {
-        None,
-        IntegrationFailureDisposition.AMBIGUOUS,
-    }
+    ambiguous = failure_is_ambiguous(exc)
     error_code = (
         "unverified_mutation"
         if ambiguous

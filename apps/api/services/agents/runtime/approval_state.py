@@ -8,12 +8,7 @@ from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
 from pydantic_ai import DeferredToolRequests
-from pydantic_ai.messages import (
-    ModelMessage,
-    ModelMessagesTypeAdapter,
-    ToolCallPart,
-    ToolReturnPart,
-)
+from pydantic_ai.messages import ModelMessage, ToolCallPart, ToolReturnPart
 from pydantic_core import to_jsonable_python
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,8 +25,6 @@ from services.agents.runtime.persistence import HistorySpan, load_captured_histo
 
 APPROVAL_STATE_METADATA_KEY = "approval_state"
 APPROVAL_STATE_VERSION = 2
-# Version 1 stored a full copy of the history; runs paused before version 2 still resume.
-_STORED_HISTORY_VERSION = 1
 
 _DEFERRED_REQUESTS_ADAPTER = TypeAdapter(DeferredToolRequests)
 
@@ -43,8 +36,7 @@ class SuspendedRunState:
     deferred_tool_requests: DeferredToolRequests
     pending_tool_call_ids: list[str]
     approval_batch_id: UUID
-    history_span: HistorySpan | None = None
-    stored_history: list[ModelMessage] | None = None
+    history_span: HistorySpan
 
 
 def build_suspended_run_metadata(
@@ -89,8 +81,7 @@ def load_suspended_run_state(run: AgentRun) -> SuspendedRunState:
             details={"run_id": str(run.id), "run_status": run.status},
         )
 
-    version = raw.get("version")
-    if version not in {APPROVAL_STATE_VERSION, _STORED_HISTORY_VERSION}:
+    if raw.get("version") != APPROVAL_STATE_VERSION:
         raise ConflictError(
             "Agent run approval state version is not supported",
             conflicting_resource="agent_run",
@@ -131,14 +122,7 @@ def load_suspended_run_state(run: AgentRun) -> SuspendedRunState:
     batch_id = validate_approval_identity_metadata(raw)
 
     try:
-        history_span = (
-            HistorySpan(**raw["history_span"]) if version == APPROVAL_STATE_VERSION else None
-        )
-        stored_history = (
-            list(ModelMessagesTypeAdapter.validate_python(raw["message_history"]))
-            if version == _STORED_HISTORY_VERSION
-            else None
-        )
+        history_span = HistorySpan(**raw["history_span"])
         deferred_tool_requests = _DEFERRED_REQUESTS_ADAPTER.validate_python(
             raw["deferred_tool_requests"]
         )
@@ -167,22 +151,19 @@ def load_suspended_run_state(run: AgentRun) -> SuspendedRunState:
         pending_tool_call_ids=pending_ids,
         approval_batch_id=batch_id,
         history_span=history_span,
-        stored_history=stored_history,
     )
 
 
 async def load_suspended_message_history(db: AsyncSession, run: AgentRun) -> list[ModelMessage]:
     """Rebuilds the history a paused run resumes from, refusing one that no longer matches."""
     state = load_suspended_run_state(run)
-    history = state.stored_history
-    if state.history_span is not None:
-        history = await load_captured_history_span(
-            db,
-            conversation_id=run.conversation_id,
-            run_id=run.id,
-            span=state.history_span,
-            keep_open=state.pending_tool_call_ids,
-        )
+    history = await load_captured_history_span(
+        db,
+        conversation_id=run.conversation_id,
+        run_id=run.id,
+        span=state.history_span,
+        keep_open=state.pending_tool_call_ids,
+    )
     if history is None or not _has_each_pending_call_once(history, state.deferred_tool_requests):
         raise invalid_approval_state("The conversation changed after this approval was requested")
     return history

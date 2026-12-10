@@ -34,7 +34,7 @@ from ..operations.send_message import (
 from ..references import ICloudMailMessageReference
 from .mutations import ReplyInput
 from .schemas import WriteOutput
-from .utils import RESULTS_FIELD, client_for_entry, icloud_mail_client
+from .utils import RESULTS_FIELD, AddressList, client_for_entry
 from .writes import (
     ICLOUD_MAIL_WRITE_BINDING,
     MailWriteCallbacks,
@@ -45,8 +45,6 @@ from .writes import (
     pending_write_detail,
     send_and_file,
 )
-
-type AddressList = Annotated[list[str], Field(max_length=100)]
 
 
 def _validate_args(ctx: RunContext[RuntimeDeps], **args) -> None:
@@ -65,9 +63,10 @@ async def icloud_mail_reply_to_message(
             description="HTML reply body. A plain-text alternative is derived automatically.",
         ),
     ],
+    # Required so the approval always holds a value to compare with the one reviewed.
     reply_all: Annotated[
         bool, Field(description="Also reply to everyone else the message was sent to.")
-    ] = False,
+    ],
     to: Annotated[
         AddressList | None,
         Field(description="Leave out to reply to the sender, as most replies should."),
@@ -88,7 +87,7 @@ async def icloud_mail_reply_to_message(
 
     async def operation(entry):
         async def prepare() -> PreparedIntegrationWrite:
-            client = await icloud_mail_client(ctx, entry)
+            client = await client_for_entry(ctx.deps, entry)
             original = await read_original(
                 client,
                 folder=reference.folder,
@@ -146,7 +145,10 @@ async def icloud_mail_reply_to_message(
 
 
 def _approved_recipients(ctx: RunContext[RuntimeDeps], args: ReplyInput) -> ReplyInput:
-    """Returns the recipients the approver saw, unless they changed them on the card."""
+    """Returns the recipients the approver saw, unless they changed them on the card.
+
+    Approval already requires a recipient check after the message or Reply All changes.
+    """
     shown = approved_display_args(ctx)
     message = shown.get("message")
     shown_key = (
@@ -161,20 +163,19 @@ def _approved_recipients(ctx: RunContext[RuntimeDeps], args: ReplyInput) -> Repl
         target.uidvalidity,
         target.uid,
     )
-    if not same_reply and args.to is None:
-        # The shown recipients came from another message or reply setting.
+    to = args.to if args.to is not None else shown.get("to")
+    if not to or not same_reply:
         raise ModelRetry(
             "The message or Reply All changed after the recipients were shown. Prepare the "
             "reply again so the card shows who it goes to."
         )
-    fallback = shown if same_reply else {}
     return parse_input(
         ReplyInput,
         {
             **args.model_dump(exclude={"message"}),
             "message": args.message,
-            "to": args.to if args.to is not None else fallback.get("to"),
-            "cc": args.cc if args.cc is not None else fallback.get("cc"),
+            "to": to,
+            "cc": args.cc if args.cc is not None else shown.get("cc"),
         },
     )
 
@@ -220,6 +221,7 @@ DEFINITION = RuntimeToolDefinition(
     output_model=WriteOutput,
     integration_binding=ICLOUD_MAIL_WRITE_BINDING,
     approval_display_args=reply_display_args,
+    approval_review_fields=("message", "reply_all"),
     approval_input_model=ReplyInput,
     presentation=ToolPresentation(
         icon="icloud_mail",

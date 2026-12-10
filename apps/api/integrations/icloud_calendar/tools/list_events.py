@@ -30,6 +30,7 @@ from .utils import (
     ICLOUD_CALENDAR_BINDING,
     RESULTS_FIELD,
     TIME_ZONE_FIELD,
+    LocalDateTime,
     TimeZone,
     bounded_output,
     calendar_client,
@@ -41,14 +42,6 @@ from .utils import (
 )
 
 MAX_RANGE_DAYS = 62
-type LocalDateTime = Annotated[
-    str | None,
-    Field(
-        min_length=10,
-        max_length=32,
-        description="Local date and time without a UTC offset, such as 2026-11-16T09:00:00.",
-    ),
-]
 
 
 def _window(start: str | None, end: str | None) -> tuple[datetime, datetime] | None:
@@ -65,8 +58,8 @@ def _window(start: str | None, end: str | None) -> tuple[datetime, datetime] | N
 
 async def icloud_calendar_list_events(
     ctx: RunContext[RuntimeDeps],
-    start: LocalDateTime = None,
-    end: LocalDateTime = None,
+    start: LocalDateTime | None = None,
+    end: LocalDateTime | None = None,
     time_zone: TimeZone = None,
     query: Annotated[
         str | None, Field(max_length=200, description="Words in the title or location.")

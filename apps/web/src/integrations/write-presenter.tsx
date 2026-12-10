@@ -16,10 +16,8 @@ import {
   type ParsedFanOutData,
 } from "@/components/tool-ui/fan-out"
 import { DeclinedFanOut, FanOutShell, FanOutSkeleton } from "@/components/tool-ui/fan-out-shell"
-import type { ApprovalDisplayRefresh } from "@/integrations/approval-display-query"
 import type { ToolRowPresenter, ToolRowPresenterProps } from "@/integrations/contract"
 import { IntegrationToolHeading, type IntegrationProviderUi } from "@/integrations/provider-ui"
-import { RefreshedWriteApproval } from "@/integrations/refreshed-write-approval"
 import {
   integrationWriteCopy,
   type IntegrationWriteCopy,
@@ -33,7 +31,6 @@ type ApprovalSpec<Args> = {
   label?: string
   parseArgs: (value: unknown) => Args | null
   prompt: string | ((args: Args) => string)
-  refreshDisplay?: { fields: readonly string[]; refresh: ApprovalDisplayRefresh }
   renderFields?: boolean
   renderInvalidDraft?: boolean
   renderSummary?: (
@@ -95,30 +92,7 @@ export function defineIntegrationWriteVariant<Args, Result>(
     const { activity, approvalDecision, defaultOpen } = context
     const args = variant.approval.parseArgs(activity.args)
 
-    if (approvalDecision) {
-      const refresh = variant.approval.refreshDisplay
-      if (
-        args !== null &&
-        !approvalDisplayError(activity.args) &&
-        refresh?.fields.some((key) => Object.hasOwn(approvalDecision.decision.edits, key))
-      ) {
-        return (
-          <RefreshedWriteApproval
-            args={mergeApprovalArgs(activity.args, approvalDecision.decision.edits)}
-            locked={
-              Boolean(approvalDecision.disabled) ||
-              approvalDecision.submitting ||
-              approvalDecision.decision.decision !== "pending"
-            }
-            refresh={refresh.refresh}
-            toolName={activity.name}
-          >
-            {(value, error) => renderApproval(context, args, provider, variant, { value, error })}
-          </RefreshedWriteApproval>
-        )
-      }
-      return renderApproval(context, args, provider, variant)
-    }
+    if (approvalDecision) return renderApproval(context, args, provider, variant)
 
     if (activity.status === "running" || activity.status === "awaiting_approval") {
       return (
@@ -272,8 +246,7 @@ function renderApproval<Args, Result>(
   { activity, approvalDecision, ui }: ToolRowPresenterProps,
   args: Args | null,
   provider: IntegrationProviderUi,
-  variant: ResolvedVariant<Args, Result>,
-  refreshed?: { value: unknown; error: string | null }
+  variant: ResolvedVariant<Args, Result>
 ) {
   if (!approvalDecision) return null
   const provenance = {
@@ -306,16 +279,13 @@ function renderApproval<Args, Result>(
   }
   const allFields = ui?.arg_fields ?? []
   const fields = variant.approval.visibleFields?.(allFields, activity.args) ?? allFields
-  const currentArgs = refreshed
-    ? refreshed.value
-    : mergeApprovalArgs(activity.args, approvalDecision.decision.edits)
+  const currentArgs = mergeApprovalArgs(activity.args, approvalDecision.decision.edits)
   const currentParsedArgs = variant.approval.parseArgs(currentArgs)
   const displayError = approvalDisplayError(currentArgs)
   const argsError = displayError
     ? null
     : (variant.approval.validateArgs?.(currentArgs, args) ?? null)
   const validationError =
-    refreshed?.error ??
     displayError ??
     argsError ??
     (currentParsedArgs === null
@@ -341,14 +311,7 @@ function renderApproval<Args, Result>(
       args={activity.args}
       controls={approvalDecision}
       {...provenance}
-      fallbackFields={
-        renderFields
-          ? approvalFallbackFields(
-              mergeApprovalArgs(activity.args, approvalDecision.decision.edits),
-              allFields
-            )
-          : []
-      }
+      fallbackFields={renderFields ? approvalFallbackFields(currentArgs, allFields) : []}
       fields={renderFields ? fields : []}
       icon={icon}
       label={variant.approval.label}
@@ -357,7 +320,7 @@ function renderApproval<Args, Result>(
       toolName={activity.name}
       validationError={validationError}
     >
-      {refreshed?.error || displayError || (argsError && !variant.approval.renderInvalidDraft)
+      {displayError || (argsError && !variant.approval.renderInvalidDraft)
         ? null
         : variant.approval.renderSummary?.(
             currentArgs,

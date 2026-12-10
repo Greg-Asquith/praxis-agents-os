@@ -4,28 +4,31 @@ import { FilePenLineIcon, type LucideIcon } from "lucide-react"
 
 import { MessageWriteOutcome, type MessageOutcome } from "@/components/tool-ui/message-outcome"
 import { MAIL_OUTCOME_ICONS } from "@/components/tool-ui/message-outcome-icons"
+import { Button } from "@/components/ui/button"
 import { doNotEmailProblem } from "@/integrations/do-not-email"
 import {
-  icloudMailRecipientRows,
-  icloudMailWriteDetails,
   icloudMailWriteResult,
   parseICloudMailDraftArgs,
   parseICloudMailReplyArgs,
-  parseICloudMailSendArgs,
   staleReplyRecipients,
   type ICloudMailDraftArgs,
   type ICloudMailReplyArgs,
-  type ICloudMailSendArgs,
   type ICloudMailWriteResult,
 } from "@/integrations/icloud_mail/lib/write-args"
 import { icloudMailProvider } from "@/integrations/icloud_mail/provider"
+import {
+  mailRecipientRows,
+  mailWriteDetails,
+  parseMailSendArgs,
+  type MailSendArgs,
+} from "@/integrations/mail-writes"
 import { integrationWriteCopy, type IntegrationWriteCopySpec } from "@/integrations/write-copy"
 import {
   createIntegrationWritePresenter,
   defineIntegrationWriteVariant,
 } from "@/integrations/write-presenter"
 
-type MailArgs = ICloudMailDraftArgs | ICloudMailReplyArgs | ICloudMailSendArgs
+type MailArgs = ICloudMailDraftArgs | ICloudMailReplyArgs | MailSendArgs
 
 type MailVariant<Args extends MailArgs> = {
   /** Replaces the sent-mail icon on a confirmed outcome. */
@@ -35,6 +38,8 @@ type MailVariant<Args extends MailArgs> = {
   note: string
   parseArgs: (value: unknown) => Args | null
   prompt: string
+  /** Names the card's check button, shown while `validateArgs` reports a problem. */
+  reviewLabel?: string
   titles: Record<MessageOutcome, string>
   validateArgs?: (value: Args | null, retained: Args) => string | null
 }
@@ -75,6 +80,7 @@ export const icloudMailWritePresenter = createIntegrationWritePresenter({
       note: SENT_NOTE,
       parseArgs: parseICloudMailReplyArgs,
       prompt: "Your reply is sent in the same conversation, without the quoted message.",
+      reviewLabel: "Check Recipients",
       validateArgs: staleReplyRecipients,
       titles: {
         applied: "Reply sent",
@@ -85,7 +91,7 @@ export const icloudMailWritePresenter = createIntegrationWritePresenter({
     icloud_mail_send_message: mailVariant({
       copy: { check: CHECK_SENT, effect: "sent", object: "email", verb: "Send" },
       note: SENT_NOTE,
-      parseArgs: parseICloudMailSendArgs,
+      parseArgs: parseMailSendArgs,
       prompt: "The agent wants to send this email from your iCloud Mail.",
       titles: { applied: "Email sent", failed: "Email not sent", unverified: "Send not confirmed" },
     }),
@@ -107,7 +113,7 @@ function mailVariant<Args extends MailArgs>(variant: MailVariant<Args>) {
           : MAIL_OUTCOME_ICONS,
         linkLabel: () => "",
         note: variant.note,
-        rows: args ? icloudMailRecipientRows(args) : [],
+        rows: args ? mailRecipientRows(args) : [],
         subject: args?.subject ?? null,
         titles: variant.titles,
       }}
@@ -117,13 +123,30 @@ function mailVariant<Args extends MailArgs>(variant: MailVariant<Args>) {
     approval: {
       parseArgs: variant.parseArgs,
       prompt: variant.prompt,
+      ...(variant.reviewLabel
+        ? {
+            renderInvalidDraft: true,
+            renderSummary: (value, retained, _onFieldEdit, disabled, controls) =>
+              variant.validateArgs?.(variant.parseArgs(value), retained) ? (
+                <Button
+                  className="justify-self-start"
+                  disabled={disabled || !controls.onReview}
+                  onClick={controls.onReview}
+                  type="button"
+                  variant="outline"
+                >
+                  {variant.reviewLabel}
+                </Button>
+              ) : null,
+          }
+        : {}),
       validateArgs: (value, retained) =>
         doNotEmailProblem(value, "Remove them from the recipients to send this email.") ??
         variant.validateArgs?.(variant.parseArgs(value), retained) ??
         null,
     },
     copy: variant.copy,
-    details: icloudMailWriteDetails,
+    details: mailWriteDetails,
     parseResult: icloudMailWriteResult,
     renderFailure: (args, description, _result, disposition) =>
       outcome(args, description, disposition === "unconfirmed" ? "unverified" : "failed"),
