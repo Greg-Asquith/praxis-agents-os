@@ -468,6 +468,13 @@ lists, records, and entity pickers full width and everything else half.
 `show_empty` makes an editable secondary field show its empty editor instead
 of an "Add" button, for optional choices the operator should always see.
 
+`secondary=True` marks an input the tool doesn't require. Only a secondary
+field accepts an edit that clears a proposed value. An edit that adds a value
+the agent left out is accepted on a secondary field or a field that declares
+`options`, and refused on any other. Tool registration therefore fails for an
+editable field whose input the tool's schema doesn't require, unless the
+field is secondary or declares `options`.
+
 Editable date-time fields use the shared input with `type="datetime-local"`
 and `step={60}`. Preserve the raw value, including supplied seconds, and remove
 an edit when the input is cleared. Boolean fields use the shared labelled

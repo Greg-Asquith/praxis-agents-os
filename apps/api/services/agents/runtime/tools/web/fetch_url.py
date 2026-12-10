@@ -122,6 +122,7 @@ class FetchUrlOutput(BaseModel):
                 label="Add to Knowledge Base",
                 format="boolean",
                 editable=True,
+                secondary=True,
             ),
             ToolFieldPresentation(key="save_to_files", label="Save to Files", format="boolean"),
             ToolFieldPresentation(key="format", label="Format", secondary=True),

@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from pydantic_ai import DeferredToolResults, ToolApproved, ToolDenied
-from pydantic_ai.messages import ToolCallPart, ToolReturnPart
 from pydantic_core import to_jsonable_python
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -84,7 +83,6 @@ async def compile_approval_decisions(
     for node in leaves:
         leaf = node.leaf if isinstance(node, WorkflowApprovalNode) else node
         owner = runs[leaf.owner_run_id]
-        _validate_native_history(owner, node)
         result = results_by_run.setdefault(owner.id, DeferredToolResults())
         decision = decisions[_identity(node)]
         canonical = None
@@ -113,12 +111,6 @@ async def compile_approval_decisions(
             continue
         if node.child_run_id is None:
             raise invalid_approval_state("Delegated approval ownership is unavailable")
-        parent_call = next(
-            call
-            for call in root_state.deferred_tool_requests.approvals
-            if call.tool_call_id == node.parent_tool_call_id
-        )
-        _validate_history_call(root, parent_call)
         root_result.approvals[node.parent_tool_call_id] = ToolApproved()
         root_result.metadata[node.parent_tool_call_id] = {
             **root_state.deferred_tool_requests.metadata[node.parent_tool_call_id],
@@ -162,39 +154,6 @@ def _resolve_decisions(
     ):
         raise _refresh_required()
     return {str(key): decision for key, decision in zip(keys, payload.decisions, strict=True)}
-
-
-def _validate_native_history(run: AgentRun, node: ApprovalLeaf) -> None:
-    from services.agents.runtime.approval_projection import WorkflowApprovalNode
-
-    if isinstance(node, WorkflowApprovalNode):
-        state = load_suspended_run_state(run)
-        call = next(
-            call
-            for call in state.deferred_tool_requests.approvals
-            if call.tool_call_id == node.outer_tool_call_id
-        )
-    else:
-        call = node.call
-    _validate_history_call(run, call)
-
-
-def _validate_history_call(run: AgentRun, call: ToolCallPart) -> None:
-    state = load_suspended_run_state(run)
-    matches = [
-        part
-        for message in state.message_history
-        for part in message.parts
-        if isinstance(part, ToolCallPart | ToolReturnPart)
-        and part.tool_call_id == call.tool_call_id
-    ]
-    if (
-        len(matches) != 1
-        or not isinstance(matches[0], ToolCallPart)
-        or matches[0].tool_name != call.tool_name
-        or proposal_digest(matches[0].args_as_dict()) != proposal_digest(call.args_as_dict())
-    ):
-        raise _refresh_required()
 
 
 def _add_leaf_result(

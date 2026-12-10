@@ -29,6 +29,7 @@ from services.agents.runtime.progress_review.verdict import (
 )
 from services.agents.runtime.run_persistence import restored_run_usage
 from services.agents.runtime.usage_limits import BudgetLimitExceeded
+from tests.support.approvals import suspended_history
 from tests.support.scenario import (
     ScenarioContext,
     ToolCall,
@@ -241,7 +242,7 @@ async def test_grant_survives_an_approval_pause(committed_db_session_factory, mo
         model=model,
         prompt=None,
         expected_status="awaiting_approval",
-        message_history=state.message_history,
+        message_history=await suspended_history(committed_db_session_factory, parked.run),
         deferred_tool_results=DeferredToolResults(
             approvals={state.pending_tool_call_ids[0]: ToolApproved()}
         ),

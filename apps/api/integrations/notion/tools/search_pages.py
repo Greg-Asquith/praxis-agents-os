@@ -157,7 +157,7 @@ DEFINITION = RuntimeToolDefinition(
         completed_label="Searched Notion",
         failed_label="Couldn't Search Notion",
         arg_fields=(
-            ToolFieldPresentation(key="query", label="Title", editable=True),
+            ToolFieldPresentation(key="query", label="Title", editable=True, secondary=True),
             ToolFieldPresentation(
                 key="kind",
                 label="Type",

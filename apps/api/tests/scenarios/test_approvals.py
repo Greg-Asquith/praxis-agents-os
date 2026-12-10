@@ -32,7 +32,7 @@ from services.agents.runtime.tools.contract import ToolFieldPresentation, ToolPr
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from services.artifacts import create_artifact, get_artifact
 from tests.factories import build_conversation
-from tests.support.approvals import ScenarioDecision, compile_scenario_decisions
+from tests.support.approvals import ScenarioDecision, compile_scenario_decisions, suspended_history
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -72,7 +72,7 @@ async def test_approval_suspend_then_override_args_and_execute(
         model=model,
         prompt=None,
         expected_status=RUN_STATUS_AWAITING_APPROVAL,
-        message_history=state.message_history,
+        message_history=await suspended_history(db_session_factory, suspended.run),
         deferred_tool_results=DeferredToolResults(
             approvals={
                 state.pending_tool_call_ids[0]: ToolApproved(override_args={"value": "approved"})
@@ -135,7 +135,7 @@ async def test_workspace_approval_policy_suspends_an_inheriting_agent_until_appr
         model=model,
         prompt=None,
         expected_status=RUN_STATUS_AWAITING_APPROVAL,
-        message_history=state.message_history,
+        message_history=await suspended_history(db_session_factory, suspended.run),
         deferred_tool_results=DeferredToolResults(
             approvals={state.pending_tool_call_ids[0]: ToolApproved()}
         ),
@@ -177,7 +177,6 @@ async def test_scalar_approval_validates_before_resumed_execution(db_session_fac
     suspended = await run_scenario(db_session_factory, context, model=model)
     assert suspended.run.status == RUN_STATUS_AWAITING_APPROVAL
     assert executed == []
-    state = load_suspended_run_state(suspended.run)
 
     async with db_session_factory() as db:
 
@@ -204,7 +203,7 @@ async def test_scalar_approval_validates_before_resumed_execution(db_session_fac
         model=model,
         prompt=None,
         expected_status=RUN_STATUS_AWAITING_APPROVAL,
-        message_history=state.message_history,
+        message_history=await suspended_history(db_session_factory, suspended.run),
         deferred_tool_results=DeferredToolResults(approvals={"scalar-call": approved}),
     )
     assert resumed.run.status == "completed"
@@ -239,7 +238,6 @@ async def test_model_reads_which_fields_the_approver_changed(db_session_factory,
         seen_requests=seen,
     )
     suspended = await run_scenario(db_session_factory, context, model=model)
-    state = load_suspended_run_state(suspended.run)
     async with db_session_factory() as db:
         results = await compile_scenario_decisions(
             db,
@@ -264,7 +262,7 @@ async def test_model_reads_which_fields_the_approver_changed(db_session_factory,
         model=model,
         prompt=None,
         expected_status=RUN_STATUS_AWAITING_APPROVAL,
-        message_history=state.message_history,
+        message_history=await suspended_history(db_session_factory, suspended.run),
         deferred_tool_results=results,
     )
 
@@ -403,7 +401,7 @@ async def test_approval_denial_is_audited_and_visible_in_persisted_history(
         model=model,
         prompt=None,
         expected_status=RUN_STATUS_AWAITING_APPROVAL,
-        message_history=state.message_history,
+        message_history=await suspended_history(db_session_factory, suspended.run),
         deferred_tool_results=DeferredToolResults(
             approvals={tool_call_id: ToolDenied(model_message)},
             metadata={tool_call_id: {"reason": reason}},
@@ -467,7 +465,7 @@ async def test_denial_remains_provider_valid_when_continuation_is_interrupted(
             ),
             prompt=None,
             expected_status=RUN_STATUS_AWAITING_APPROVAL,
-            message_history=state.message_history,
+            message_history=await suspended_history(db_session_factory, suspended.run),
             deferred_tool_results=DeferredToolResults(
                 approvals={state.pending_tool_call_ids[0]: ToolDenied("User declined the action")}
             ),

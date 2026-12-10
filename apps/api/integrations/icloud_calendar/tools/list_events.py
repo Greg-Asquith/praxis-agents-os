@@ -141,8 +141,12 @@ DEFINITION = RuntimeToolDefinition(
         completed_label="Listed iCloud events",
         failed_label="Couldn't List iCloud Events",
         arg_fields=(
-            ToolFieldPresentation(key="start", label="From", format="datetime", editable=True),
-            ToolFieldPresentation(key="end", label="To", format="datetime", editable=True),
+            ToolFieldPresentation(
+                key="start", label="From", format="datetime", editable=True, secondary=True
+            ),
+            ToolFieldPresentation(
+                key="end", label="To", format="datetime", editable=True, secondary=True
+            ),
             ToolFieldPresentation(key="query", label="Search", editable=True, secondary=True),
             TIME_ZONE_FIELD,
             ToolFieldPresentation(

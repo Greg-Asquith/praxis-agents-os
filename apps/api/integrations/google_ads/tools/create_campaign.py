@@ -785,12 +785,17 @@ DEFINITION = RuntimeToolDefinition(
                 ),
             ),
             ToolFieldPresentation(
-                key="ad_groups", label="Ad Groups", editable=True, format="structured"
+                key="ad_groups",
+                label="Ad Groups",
+                editable=True,
+                secondary=True,
+                format="structured",
             ),
             ToolFieldPresentation(
                 key="asset_groups",
                 label="Asset Groups",
                 editable=True,
+                secondary=True,
                 format="structured",
                 entity_kinds=("google_ads_asset", "google_ads_audience"),
             ),

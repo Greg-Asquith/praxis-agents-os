@@ -28,6 +28,7 @@ from services.agents.delegation_approval import (
 from services.agents.runtime.approval_state import build_suspended_run_metadata
 from tests.factories import build_user, build_workspace
 from tests.services.agent_runs.test_approval_state import ApprovalStateContext
+from tests.support.approvals import UNUSED_HISTORY_SPAN
 
 pytestmark = pytest.mark.asyncio
 pytest_plugins = ("tests.services.agent_runs.test_approval_state",)
@@ -264,7 +265,7 @@ async def _suspend_run(
     run.metadata_json = build_suspended_run_metadata(
         run=run,
         conversation=conversation,
-        message_history=[],
+        history_span=UNUSED_HISTORY_SPAN,
         deferred_tool_requests=requests,
     )
     await mark_run_awaiting_approval(db, run)

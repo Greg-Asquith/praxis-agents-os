@@ -343,7 +343,7 @@ async def create_artifact(
                 editable=True,
                 entity_kind="artifact",
             ),
-            ToolFieldPresentation(key="title", label="Title", editable=True),
+            ToolFieldPresentation(key="title", label="Title", editable=True, secondary=True),
             ToolFieldPresentation(
                 key="content",
                 label="Content",

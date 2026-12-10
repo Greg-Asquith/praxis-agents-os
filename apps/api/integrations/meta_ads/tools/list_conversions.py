@@ -102,7 +102,11 @@ DEFINITION = RuntimeToolDefinition(
         failed_label="Couldn't list Meta Ads conversion actions",
         arg_fields=(
             ToolFieldPresentation(
-                key="limit", label="Maximum custom conversions", format="number", editable=True
+                key="limit",
+                label="Maximum custom conversions",
+                format="number",
+                editable=True,
+                secondary=True,
             ),
         ),
         result_fields=RESULTS_FIELD,

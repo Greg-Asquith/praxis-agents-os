@@ -97,8 +97,9 @@ async def execute_run(
   and drains a `StreamSink` to the HTTP response.
 - **Scheduled turn:** the worker claims a run, opens (or reuses) the run's
   `conversation_id`, and calls `execute_run` with a `NullSink`, awaiting completion.
-- **Approval resume:** `POST /agent-runs/{id}/resume` rehydrates the suspended
-  message history and deferred tool requests, then re-enters `execute_run`.
+- **Approval resume:** `POST /agent-runs/{id}/resume` rebuilds the suspended
+  message history from stored messages, loads the deferred tool requests, then
+  re-enters `execute_run`.
 - **Delegated child run:** `delegate_to_agent` creates an `agent_call`
   conversation and delegated child `agent_run`, then calls `execute_run` with an
   isolated session and shared usage accounting.
@@ -219,9 +220,11 @@ When a tool needs approval, Pydantic AI returns `DeferredToolRequests`. At that
 point `execute_run`:
 
 1. Persists message history and usage. If no terminal verdict wins, it saves
-   history and pending deferred requests in the versioned
-   `agent_runs.metadata_json["approval_state"]` snapshot and commits
-   `awaiting_approval`.
+   the pending deferred requests and the location of the history in the
+   versioned `agent_runs.metadata_json["approval_state"]` snapshot and commits
+   `awaiting_approval`. The snapshot records the `conversation_messages`
+   sequence range the run's history spans and a SHA-256 digest of those rows,
+   not a copy of the history.
 2. Inspects the committed run row. Only a durable `awaiting_approval` result
    emits `tool.approval_required` and returns actionable deferred requests.
 3. Emits final status from the committed verdict and returns without keeping
@@ -232,8 +235,11 @@ For deadline and cancellation handling, see
 [Finalisation and interruption](../implementation/agent-runs.md#finalisation-and-interruption).
 
 Resume is a fresh entry: `POST /agent-runs/{id}/resume` with the decision re-enters
-`execute_run`, which rehydrates from the run's approval-state snapshot and continues
-by passing `message_history` and `DeferredToolResults` back to Pydantic AI. Approved
+`execute_run`, which rebuilds the history from the snapshot's row range and continues
+by passing `message_history` and `DeferredToolResults` back to Pydantic AI. The
+rebuild closes earlier unanswered tool calls but leaves the pending approval calls
+open. If the rows no longer match the digest, or a pending call doesn't appear
+exactly once with its reviewed name and arguments, the resume is refused. Approved
 decisions may include `override_args`; these are mapped to
 `ToolApproved(override_args=...)` so an operator can correct a proposed tool call before
 execution. Denials use `ToolDenied` with explicit model-facing text that states

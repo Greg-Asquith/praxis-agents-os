@@ -93,7 +93,9 @@ DEFINITION = RuntimeToolDefinition(
         completed_label="Search Outlook messages",
         failed_label="Could not search outlook messages",
         arg_fields=(
-            ToolFieldPresentation(key="query", label="Query", format="text", editable=True),
+            ToolFieldPresentation(
+                key="query", label="Query", format="text", editable=True, secondary=True
+            ),
             ToolFieldPresentation(
                 key="folder", label="Folder", format="text", editable=True, secondary=True
             ),

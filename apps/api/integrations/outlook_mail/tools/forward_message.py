@@ -152,7 +152,9 @@ DEFINITION = RuntimeToolDefinition(
                 entity_kind="outlook_message",
             ),
             ToolFieldPresentation(key="to", label="To", format="list", editable=True),
-            ToolFieldPresentation(key="body_html", label="Message", format="html", editable=True),
+            ToolFieldPresentation(
+                key="body_html", label="Message", format="html", editable=True, secondary=True
+            ),
         ),
         result_fields=RESULTS_FIELD,
     ),

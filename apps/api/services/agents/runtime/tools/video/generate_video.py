@@ -262,6 +262,7 @@ class GenerateVideoOutput(BaseModel):
                 key="duration_seconds",
                 label="Seconds",
                 editable=True,
+                secondary=True,
                 format="number",
             ),
             ToolFieldPresentation(

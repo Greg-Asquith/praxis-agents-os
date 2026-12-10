@@ -674,6 +674,21 @@ def _validate_presentation(definition: RuntimeToolDefinition) -> None:
             "Runtime tool presentation arg fields must name input arguments: "
             f"{', '.join(missing_keys)}"
         )
+    # The card refuses an edit that adds a value the agent left out of any other field.
+    required = set(schema.get("required", [])) if isinstance(schema, dict) else set()
+    unmarked_optional = sorted(
+        field.key
+        for field in presentation.arg_fields
+        if field.editable
+        and field.key not in required
+        and not field.secondary
+        and not field.options
+    )
+    if unmarked_optional:
+        raise RuntimeError(
+            "Editable fields for optional input arguments must be secondary or declare options: "
+            f"{', '.join(unmarked_optional)}"
+        )
     for field in presentation.arg_fields:
         dependencies = set(field.depends_on)
         if field.options_by_field is not None:

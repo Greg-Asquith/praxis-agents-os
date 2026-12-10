@@ -119,7 +119,7 @@ DEFINITION = RuntimeToolDefinition(
         completed_label="Listed Google Analytics Report Fields",
         failed_label="Couldn't List Google Analytics Report Fields",
         arg_fields=(
-            ToolFieldPresentation(key="search", label="Search", editable=True),
+            ToolFieldPresentation(key="search", label="Search", editable=True, secondary=True),
             ToolFieldPresentation(
                 key="kind",
                 label="Field Type",
@@ -136,6 +136,7 @@ DEFINITION = RuntimeToolDefinition(
                 label="Limit Per Type",
                 format="number",
                 editable=True,
+                secondary=True,
             ),
         ),
         result_fields=RESULTS_FIELD,

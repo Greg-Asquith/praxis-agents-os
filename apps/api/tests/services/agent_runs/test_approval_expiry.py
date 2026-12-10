@@ -48,6 +48,7 @@ from services.jobs.handlers.sweep_expired_agent_run_approvals import (
 )
 from services.storage.errors import StorageNotFoundError
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.approvals import UNUSED_HISTORY_SPAN
 from tests.support.storage import reset_storage_provider_cache
 
 pytestmark = pytest.mark.asyncio
@@ -141,10 +142,8 @@ async def _park_approval(
             workspace_id=workspace.id,
             run_id=run.id,
             new_messages=messages,
-            all_messages=messages,
             deferred_tool_requests=deferred_requests,
         )
-        messages = staged.all_messages
         deferred_requests = staged.deferred_tool_requests
         approval_args = deferred_requests.approvals[0].args
         assert isinstance(approval_args, dict)
@@ -154,7 +153,7 @@ async def _park_approval(
     run.metadata_json = build_suspended_run_metadata(
         run=run,
         conversation=conversation,
-        message_history=messages,
+        history_span=UNUSED_HISTORY_SPAN,
         deferred_tool_requests=deferred_requests,
     )
     await mark_run_awaiting_approval(db, run)

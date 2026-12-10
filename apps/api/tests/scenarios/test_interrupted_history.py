@@ -22,12 +22,12 @@ from core.database import set_session_tenant_context
 from models.agent_run import AgentRun
 from models.conversation import ConversationMessage
 from models.jobs import Job
-from services.agents.runtime.approval_state import load_suspended_run_state
 from services.agents.runtime.execution_control import InterruptionReason
 from services.agents.runtime.interrupted_history import INTERRUPTED_HISTORY_JOB_KIND
 from services.agents.runtime.persistence import SYNTHESIZED_TOOL_RETURN_CONTENT
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from services.jobs.handlers.persist_interrupted_history import persist_interrupted_history
+from tests.support.approvals import suspended_history
 from tests.support.scenario import (
     ScenarioBarrier,
     ToolCall,
@@ -172,7 +172,6 @@ async def test_failed_approval_continuation_keeps_real_return_and_decision_metad
     )
     assert suspended.run.status == "awaiting_approval"
     assert effects == []
-    state = load_suspended_run_state(suspended.run)
     with pytest.raises(AssertionError, match="more requests than declared turns"):
         await run_scenario(
             committed_db_session_factory,
@@ -180,7 +179,7 @@ async def test_failed_approval_continuation_keeps_real_return_and_decision_metad
             model=scripted_model(turns=[]),
             prompt=None,
             expected_status="awaiting_approval",
-            message_history=state.message_history,
+            message_history=await suspended_history(committed_db_session_factory, suspended.run),
             deferred_tool_results=DeferredToolResults(
                 approvals={
                     "approved-write": ToolApproved(override_args={"value": "approved"}),
@@ -265,7 +264,6 @@ async def test_cancelled_approved_tool_persists_interrupted_return_without_repea
         ),
     )
     assert suspended.run.status == "awaiting_approval"
-    state = load_suspended_run_state(suspended.run)
     async with barrier.running(
         run_scenario(
             committed_db_session_factory,
@@ -273,7 +271,7 @@ async def test_cancelled_approved_tool_persists_interrupted_return_without_repea
             model=scripted_model(turns=[]),
             prompt=None,
             expected_status="awaiting_approval",
-            message_history=state.message_history,
+            message_history=await suspended_history(committed_db_session_factory, suspended.run),
             deferred_tool_results=DeferredToolResults(
                 approvals={"approved-write": ToolApproved(override_args={"value": "approved"})}
             ),

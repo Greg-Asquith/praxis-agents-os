@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from models.agent_run import AgentRun
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
-from services.agents.runtime.approval_state import load_suspended_run_state
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.run_persistence import restored_run_usage
 from services.agents.runtime.tools.contract import (
@@ -94,7 +93,6 @@ async def resume_scenario(
         runs = {member.id: member for member in family}
         graph = build_approval_graph(run, runs)
         payload = approval_submission(graph, decisions)
-        state = load_suspended_run_state(run)
         usage = restored_run_usage(run)
         results = await compile_scenario_decisions(
             db,
@@ -120,7 +118,7 @@ async def resume_scenario(
             owner_instance_id=str(reservation.owner_instance_id),
         )
         assert claimed is not None
-        state, results = claimed
+        history, results = claimed
     return await run_scenario(
         session_factory,
         context,
@@ -128,7 +126,7 @@ async def resume_scenario(
         prompt=None,
         expected_status="running",
         owner_instance_id=str(reservation.owner_instance_id),
-        message_history=state.message_history,
+        message_history=history,
         deferred_tool_results=results,
         usage=usage,
     )

@@ -70,6 +70,7 @@ from services.agents.runtime.untrusted import (
     UntrustedNode,
 )
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.approvals import suspended_history
 from tests.support.sinks import CollectingSink
 
 pytestmark = pytest.mark.asyncio
@@ -595,7 +596,9 @@ async def test_read_only_role_cannot_execute_an_approved_write_replay(
                     model_name="dispatch-role-approval",
                 ),
                 expected_status=RUN_STATUS_AWAITING_APPROVAL,
-                message_history=suspended_state.message_history,
+                message_history=await suspended_history(
+                    committed_db_session_factory, suspended.run
+                ),
                 deferred_tool_results=deferred_tool_results,
             )
 

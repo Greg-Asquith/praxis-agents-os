@@ -571,6 +571,7 @@ DEFINITION = RuntimeToolDefinition(
                 key="page",
                 label="Facebook Page",
                 editable=True,
+                secondary=True,
                 format="entity",
                 entity_kind="meta_ads_page",
                 width="half",
@@ -579,6 +580,7 @@ DEFINITION = RuntimeToolDefinition(
                 key="pixel",
                 label="Pixel",
                 editable=True,
+                secondary=True,
                 format="entity",
                 entity_kind="meta_ads_pixel",
                 width="half",
@@ -587,6 +589,7 @@ DEFINITION = RuntimeToolDefinition(
                 key="app",
                 label="App",
                 editable=True,
+                secondary=True,
                 format="entity",
                 entity_kind="meta_ads_application",
                 width="half",
@@ -595,6 +598,7 @@ DEFINITION = RuntimeToolDefinition(
                 key="conversion_event",
                 label="Conversion Event",
                 editable=True,
+                secondary=True,
                 options=get_args(MetaAdsConversionEvent.__value__),
                 width="half",
             ),
@@ -602,26 +606,37 @@ DEFINITION = RuntimeToolDefinition(
                 key="custom_conversion_id",
                 label="Custom Conversion",
                 editable=True,
+                secondary=True,
                 width="half",
             ),
             ToolFieldPresentation(
                 key="app_store",
                 label="App Store",
                 editable=True,
+                secondary=True,
                 options=("google_play", "app_store"),
             ),
-            ToolFieldPresentation(key="budget", label="Budget", editable=True, format="structured"),
             ToolFieldPresentation(
-                key="placements", label="Placements", editable=True, format="structured"
+                key="budget", label="Budget", editable=True, secondary=True, format="structured"
+            ),
+            ToolFieldPresentation(
+                key="placements",
+                label="Placements",
+                editable=True,
+                secondary=True,
+                format="structured",
             ),
             ToolFieldPresentation(
                 key="bid_strategy",
                 label="Bid Strategy",
                 editable=True,
+                secondary=True,
                 options=tuple(BID_STRATEGIES),
             ),
-            ToolFieldPresentation(key="start_date", label="Start Date", editable=True),
-            ToolFieldPresentation(key="end_date", label="End Date", editable=True),
+            ToolFieldPresentation(
+                key="start_date", label="Start Date", editable=True, secondary=True
+            ),
+            ToolFieldPresentation(key="end_date", label="End Date", editable=True, secondary=True),
             ToolFieldPresentation(
                 key="bid_amount", label="Bid Amount", editable=True, secondary=True
             ),

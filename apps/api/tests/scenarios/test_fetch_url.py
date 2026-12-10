@@ -24,6 +24,7 @@ from services.agents.runtime.tools.native import (
 from services.agents.runtime.tools.web import fetch_url as fetch_url_tools
 from services.agents.runtime.untrusted import UNTRUSTED_CONTENT_START
 from services.ai_usage.domain import PURPOSE_WEB_FETCH
+from tests.support.approvals import suspended_history
 from tests.support.scenario import (
     ScenarioResult,
     ToolCall,
@@ -184,14 +185,17 @@ async def _suspend_for_knowledge_base(
     )
     suspended = await run_scenario(db_session_factory, context, model=model)
     assert suspended.run.status == RUN_STATUS_AWAITING_APPROVAL
-    return context, model, load_suspended_run_state(suspended.run)
+    state = load_suspended_run_state(suspended.run)
+    return context, model, state, await suspended_history(db_session_factory, suspended.run)
 
 
 async def test_fetch_url_add_to_knowledge_base_waits_under_auto_and_denial_adds_nothing(
     db_session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    context, model, state = await _suspend_for_knowledge_base(db_session_factory, monkeypatch)
+    context, model, state, history = await _suspend_for_knowledge_base(
+        db_session_factory, monkeypatch
+    )
 
     resumed = await run_scenario(
         db_session_factory,
@@ -199,7 +203,7 @@ async def test_fetch_url_add_to_knowledge_base_waits_under_auto_and_denial_adds_
         model=model,
         prompt=None,
         expected_status=RUN_STATUS_AWAITING_APPROVAL,
-        message_history=state.message_history,
+        message_history=history,
         deferred_tool_results=DeferredToolResults(
             approvals={state.pending_tool_call_ids[0]: ToolDenied("Not this one")}
         ),
@@ -214,7 +218,9 @@ async def test_fetch_url_approved_knowledge_base_source_belongs_to_the_calling_w
     db_session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    context, model, state = await _suspend_for_knowledge_base(db_session_factory, monkeypatch)
+    context, model, state, history = await _suspend_for_knowledge_base(
+        db_session_factory, monkeypatch
+    )
 
     resumed = await run_scenario(
         db_session_factory,
@@ -222,7 +228,7 @@ async def test_fetch_url_approved_knowledge_base_source_belongs_to_the_calling_w
         model=model,
         prompt=None,
         expected_status=RUN_STATUS_AWAITING_APPROVAL,
-        message_history=state.message_history,
+        message_history=history,
         deferred_tool_results=DeferredToolResults(
             approvals={state.pending_tool_call_ids[0]: ToolApproved()}
         ),

@@ -59,6 +59,7 @@ from services.conversation_summaries.safe_enqueue_history_summary import (
 
 from .finalize import (
     CANCEL_FINALIZE_TIMEOUT,
+    FINALIZE_TIMEOUT,
     finalize_terminal_run,
 )
 from .settle_failure import settle_failure
@@ -312,7 +313,7 @@ async def execute_run(
             metering.freeze()
             usage_events = metering.events()
 
-            async with asyncio.timeout(CANCEL_FINALIZE_TIMEOUT):
+            async with asyncio.timeout(FINALIZE_TIMEOUT):
                 result = await finalize_terminal_run(
                     db,
                     event_sink=event_sink,

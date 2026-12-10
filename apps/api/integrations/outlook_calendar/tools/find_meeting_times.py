@@ -117,7 +117,11 @@ DEFINITION = RuntimeToolDefinition(
             ToolFieldPresentation(key="start", label="From", format="datetime", editable=True),
             ToolFieldPresentation(key="end", label="To", format="datetime", editable=True),
             ToolFieldPresentation(
-                key="duration_minutes", label="Duration Minutes", format="number", editable=True
+                key="duration_minutes",
+                label="Duration Minutes",
+                format="number",
+                editable=True,
+                secondary=True,
             ),
             TIME_ZONE_FIELD,
             ToolFieldPresentation(

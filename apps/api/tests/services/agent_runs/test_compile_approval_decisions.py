@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 from pydantic_ai import DeferredToolRequests
-from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.messages import ToolCallPart
 
 from core.exceptions.general import ConflictError
 from models.agent_run import AgentRun
@@ -22,7 +22,7 @@ from services.agents.runtime.approval_state import build_suspended_run_metadata
 from services.agents.runtime.code_mode.approval import build_code_mode_approval_metadata
 from services.agents.runtime.code_mode.state import build_code_mode_state_metadata
 from services.agents.runtime.dispatch import digest_args
-from tests.support.approvals import ScenarioDecision, approval_submission
+from tests.support.approvals import UNUSED_HISTORY_SPAN, ScenarioDecision, approval_submission
 
 
 def saved_run(parent=None, *, workflow=False):
@@ -84,7 +84,7 @@ def suspend(run, calls, metadata):
     run.metadata_json = build_suspended_run_metadata(
         run=run,
         conversation=Conversation(id=run.conversation_id),
-        message_history=[ModelResponse(parts=calls)],
+        history_span=UNUSED_HISTORY_SPAN,
         deferred_tool_requests=DeferredToolRequests(approvals=calls, metadata=metadata),
     )
 

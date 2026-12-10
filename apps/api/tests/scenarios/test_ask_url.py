@@ -13,6 +13,7 @@ from core.settings import settings
 from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL
 from services.agents.runtime.approval_state import load_suspended_run_state
 from services.agents.runtime.tools.native import ask_url as ask_url_tools
+from tests.support.approvals import suspended_history
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -71,7 +72,9 @@ async def test_ask_url_approval_exposes_full_url_and_resumes_with_edited_questio
 
     assert suspended.run.status == RUN_STATUS_AWAITING_APPROVAL
     state = load_suspended_run_state(suspended.run)
-    pending_json = json.dumps(state.message_history, default=str)
+    pending_json = json.dumps(
+        await suspended_history(db_session_factory, suspended.run), default=str
+    )
     assert original_url in pending_json
     assert asked == []
 
@@ -81,7 +84,7 @@ async def test_ask_url_approval_exposes_full_url_and_resumes_with_edited_questio
         model=model,
         prompt=None,
         expected_status=RUN_STATUS_AWAITING_APPROVAL,
-        message_history=state.message_history,
+        message_history=await suspended_history(db_session_factory, suspended.run),
         deferred_tool_results=DeferredToolResults(
             approvals={
                 state.pending_tool_call_ids[0]: ToolApproved(

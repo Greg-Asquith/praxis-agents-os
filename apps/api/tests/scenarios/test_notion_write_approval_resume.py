@@ -22,7 +22,7 @@ from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from services.audit_events import AuditStatus
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.context.execution import _run_authorized_entries
-from tests.support.approvals import ScenarioDecision, compile_scenario_decisions
+from tests.support.approvals import ScenarioDecision, compile_scenario_decisions, suspended_history
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -184,7 +184,7 @@ async def test_direct_create_resume_reauthorizes_edited_parent_and_records_exact
         model=model,
         prompt=None,
         expected_status="awaiting_approval",
-        message_history=state.message_history,
+        message_history=await suspended_history(db_session_factory, suspended.run),
         deferred_tool_results=deferred,
     )
 

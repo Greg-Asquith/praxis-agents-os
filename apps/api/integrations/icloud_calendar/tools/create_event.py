@@ -203,9 +203,16 @@ DEFINITION = RuntimeToolDefinition(
                 key="end", label="End", format="datetime", editable=True, width="third"
             ),
             ToolFieldPresentation(
-                key="time_zone", label="Time Zone", format="text", editable=True, width="third"
+                key="time_zone",
+                label="Time Zone",
+                format="text",
+                editable=True,
+                secondary=True,
+                width="third",
             ),
-            ToolFieldPresentation(key="attendees", label="Attendees", format="list", editable=True),
+            ToolFieldPresentation(
+                key="attendees", label="Attendees", format="list", editable=True, secondary=True
+            ),
             ToolFieldPresentation(
                 key="location",
                 label="Location",

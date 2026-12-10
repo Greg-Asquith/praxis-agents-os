@@ -95,8 +95,8 @@ async def test_review_one_delegated_leaf_preserves_sibling_and_replays_selection
         == canonical
     )
     assert (
-        child.metadata_json["approval_state"]["message_history"]
-        == before[child.id]["approval_state"]["message_history"]
+        child.metadata_json["approval_state"]["history_span"]
+        == before[child.id]["approval_state"]["history_span"]
     )
     assert child.metadata_json.get("code_mode_state") == before[child.id].get("code_mode_state")
     sibling = next(run for run in runs.values() if run.id not in {root.id, child.id})

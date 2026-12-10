@@ -2,10 +2,14 @@
 
 """Resets for module-level caches that would otherwise leak between tests."""
 
+from importlib import import_module
+
 from integrations.notion import pacing as notion_pacing
 from services.integrations import utils as integration_utils
 from services.integrations.microsoft_graph import pacing as graph_pacing
-from services.security import ensure_application_encryption_keys_loaded as encryption_loader
+
+# The package re-exports the function under the module's name, hiding the module.
+encryption_loader = import_module("services.security.ensure_application_encryption_keys_loaded")
 
 
 def reset_notion_pacing() -> None:

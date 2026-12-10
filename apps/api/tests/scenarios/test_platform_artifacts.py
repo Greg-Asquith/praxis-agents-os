@@ -17,8 +17,8 @@ from models.artifacts import Artifact, ArtifactRevision
 from models.audit_event import AuditEvent
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership, WorkspaceRole
-from services.agents.runtime.approval_state import load_suspended_run_state
 from services.agents.runtime.untrusted import UNTRUSTED_CONTENT_END, UNTRUSTED_CONTENT_START
+from tests.support.approvals import suspended_history
 from tests.support.platform_artifacts import add_platform_artifact_revision, seed_published_artifact
 from tests.support.scenario import (
     ToolCall,
@@ -172,7 +172,6 @@ async def test_platform_artifact_approval_resume_rechecks_publication_version_an
     )
     suspended = await run_scenario(db_session_factory, context, model=model)
     assert suspended.run.status == "awaiting_approval"
-    state = load_suspended_run_state(suspended.run)
     async with maintenance_async_db_session() as db:
         row = await db.get(Artifact, artifact.id)
         if change == "stale":
@@ -201,7 +200,7 @@ async def test_platform_artifact_approval_resume_rechecks_publication_version_an
             model=model,
             prompt=None,
             expected_status="awaiting_approval",
-            message_history=state.message_history,
+            message_history=await suspended_history(db_session_factory, suspended.run),
             deferred_tool_results=DeferredToolResults(
                 approvals={"platform-update": ToolApproved()}
             ),

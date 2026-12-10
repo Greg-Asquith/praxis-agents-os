@@ -24,6 +24,7 @@ from services.agents.runtime.approval_state import (
 )
 from services.agents.runtime.code_mode.approval import build_code_mode_approval_metadata
 from services.agents.runtime.code_mode.state import build_code_mode_state_metadata
+from tests.support.approvals import UNUSED_HISTORY_SPAN
 
 
 def saved_run(*, parent=None, calls=None, metadata=None):
@@ -47,7 +48,7 @@ def suspend(run, calls, metadata=None):
     run.metadata_json = build_suspended_run_metadata(
         run=run,
         conversation=Conversation(id=run.conversation_id),
-        message_history=[],
+        history_span=UNUSED_HISTORY_SPAN,
         deferred_tool_requests=DeferredToolRequests(approvals=calls, metadata=metadata or {}),
     )
 

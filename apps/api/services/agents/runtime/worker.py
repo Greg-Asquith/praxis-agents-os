@@ -132,8 +132,7 @@ async def run_resume_worker(
                 )
                 if claimed is None:
                     return
-                suspended, deferred_tool_results = claimed
-                message_history = suspended.message_history
+                message_history, deferred_tool_results = claimed
         await execute_run(
             session,
             conversation_id=conversation_id,

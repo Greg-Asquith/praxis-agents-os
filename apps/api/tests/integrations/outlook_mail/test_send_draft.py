@@ -25,6 +25,7 @@ from services.agents.runtime.approval_state import build_suspended_run_metadata
 from services.agents.runtime.code_mode.approval import build_code_mode_approval_metadata
 from services.integrations.approved_display_args import approved_display_args
 from tests.integrations.outlook_mail.support import context, draft_payload, entry
+from tests.support.approvals import UNUSED_HISTORY_SPAN
 
 REFERENCE = OutlookMessageReference(
     mailbox_id="mailbox", message_id="draft/==", label="Draft to send"
@@ -54,7 +55,7 @@ def draft_context(monkeypatch):
     ctx.deps.run.metadata_json = build_suspended_run_metadata(
         run=ctx.deps.run,
         conversation=SimpleNamespace(id=ctx.deps.run.conversation_id),
-        message_history=[],
+        history_span=UNUSED_HISTORY_SPAN,
         deferred_tool_requests=requests,
     )
     client = AsyncMock()

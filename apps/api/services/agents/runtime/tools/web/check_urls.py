@@ -116,7 +116,11 @@ class CheckUrlsOutput(BaseModel):
         arg_fields=(
             ToolFieldPresentation(key="urls", label="URLs", format="list", editable=True),
             ToolFieldPresentation(
-                key="page_facts", label="Read Page Facts", format="boolean", editable=True
+                key="page_facts",
+                label="Read Page Facts",
+                format="boolean",
+                editable=True,
+                secondary=True,
             ),
             ToolFieldPresentation(key="user_agent", label="Browser", secondary=True),
         ),

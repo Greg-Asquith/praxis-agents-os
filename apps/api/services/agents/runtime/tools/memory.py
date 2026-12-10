@@ -97,6 +97,7 @@ def _service_retry(exc: Exception) -> ModelRetry:
                 label="Importance",
                 format="number",
                 editable=True,
+                secondary=True,
             ),
             ToolFieldPresentation(
                 key="memory_type",
@@ -270,18 +271,20 @@ async def search_memory(
                 editable=True,
                 entity_kind="memory",
             ),
-            ToolFieldPresentation(key="title", label="Title", editable=True),
+            ToolFieldPresentation(key="title", label="Title", editable=True, secondary=True),
             ToolFieldPresentation(
                 key="content",
                 label="Details",
                 format="markdown",
                 editable=True,
+                secondary=True,
             ),
             ToolFieldPresentation(
                 key="importance",
                 label="Importance",
                 format="number",
                 editable=True,
+                secondary=True,
             ),
             ToolFieldPresentation(
                 key="expires_in_days",

@@ -298,10 +298,13 @@ DEFINITION = RuntimeToolDefinition(
                 key="special_ad_categories",
                 label="Special Ad Categories",
                 editable=True,
+                secondary=True,
                 format="structured",
             ),
-            ToolFieldPresentation(key="start_date", label="Start Date", editable=True),
-            ToolFieldPresentation(key="end_date", label="End Date", editable=True),
+            ToolFieldPresentation(
+                key="start_date", label="Start Date", editable=True, secondary=True
+            ),
+            ToolFieldPresentation(key="end_date", label="End Date", editable=True, secondary=True),
             ToolFieldPresentation(
                 key="spend_limit", label="Spending Limit", editable=True, secondary=True
             ),

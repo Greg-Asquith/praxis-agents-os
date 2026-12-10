@@ -42,6 +42,7 @@ from services.agents.runtime.tools.contract import (
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG, runtime_tool
 from services.agents.runtime.worker import run_resume_worker
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.approvals import suspended_history
 from workers.agent_runner import run_once
 
 pytestmark = pytest.mark.asyncio
@@ -374,7 +375,7 @@ async def test_worker_external_write_pauses_resumes_and_finalizes_schedule(
         conversation_id=conversation_id,
         workspace_id=workspace_id,
         user_id=user_id,
-        message_history=suspended_state.message_history,
+        message_history=await suspended_history(committed_db_session_factory, agent_run),
         deferred_tool_results=DeferredToolResults(approvals={tool_call_id: ToolApproved()}),
         sink=NullSink(run_id=run_id, conversation_id=conversation_id),
         model=model,
@@ -450,7 +451,7 @@ async def test_worker_request_budget_is_cumulative_across_approval_resume(
         conversation_id=conversation_id,
         workspace_id=workspace_id,
         user_id=user_id,
-        message_history=suspended_state.message_history,
+        message_history=await suspended_history(committed_db_session_factory, agent_run),
         deferred_tool_results=DeferredToolResults(approvals={tool_call_id: ToolApproved()}),
         sink=NullSink(run_id=run_id, conversation_id=conversation_id),
         model=model,

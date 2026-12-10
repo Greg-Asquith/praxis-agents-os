@@ -2,9 +2,10 @@
 
 """Round-trip Pydantic AI messages through ConversationMessage rows."""
 
+import hashlib
 import json
-from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -20,7 +21,7 @@ from pydantic_ai.messages import (
     UserContent,
     UserPromptPart,
 )
-from sqlalchemy import func, not_, or_, select
+from sqlalchemy import Text, cast, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.settings import settings
@@ -95,6 +96,136 @@ async def load_message_history_span(
     return _messages_from_rows(list((await db.scalars(stmt)).all()))
 
 
+@dataclass(frozen=True)
+class HistorySpan:
+    """Stored rows a paused run resumes from, and a digest of their contents."""
+
+    # None means the run's history started at the conversation's first row.
+    start_sequence: int | None
+    end_sequence: int
+    digest: str
+
+
+async def capture_history_span(
+    db: AsyncSession, *, conversation_id: UUID, run_id: UUID
+) -> HistorySpan:
+    """Records where a pausing run's history sits, after its new rows are flushed."""
+    await db.flush()
+    filters = _pydantic_message_filters(conversation_id)
+    last_sequence = await db.scalar(select(func.max(ConversationMessage.sequence)).where(*filters))
+    end_sequence = int(last_sequence or 0) + 1
+    run_start = await db.scalar(
+        select(func.min(ConversationMessage.sequence)).where(
+            *filters, ConversationMessage.metadata_json["agent_run_id"].astext == str(run_id)
+        )
+    )
+    start_sequence = await _history_window_start(
+        db,
+        conversation_id=conversation_id,
+        before_sequence=end_sequence if run_start is None else run_start,
+    )
+    rows = await db.execute(
+        select(ConversationMessage.id, ConversationMessage.sequence, _row_digest())
+        .where(*_span_filters(conversation_id, start_sequence, end_sequence))
+        .order_by(ConversationMessage.sequence)
+    )
+    return HistorySpan(start_sequence, end_sequence, _span_digest(rows.all()))
+
+
+async def load_captured_history_span(
+    db: AsyncSession,
+    *,
+    conversation_id: UUID,
+    run_id: UUID,
+    span: HistorySpan,
+    keep_open: Collection[str],
+) -> list[ModelMessage] | None:
+    """Rebuilds a paused run's history, or returns None if its rows changed since the pause."""
+    rows = (
+        await db.execute(
+            select(
+                ConversationMessage.id,
+                ConversationMessage.sequence,
+                _row_digest(),
+                ConversationMessage.parts,
+                ConversationMessage.metadata_json["agent_run_id"].astext.label("agent_run_id"),
+            )
+            .where(*_span_filters(conversation_id, span.start_sequence, span.end_sequence))
+            .order_by(ConversationMessage.sequence)
+        )
+    ).all()
+    if _span_digest(row[:3] for row in rows) != span.digest:
+        return None
+    if not rows:
+        return []
+    messages = list(ModelMessagesTypeAdapter.validate_python([row.parts for row in rows]))
+    own_rows = [row.agent_run_id == str(run_id) for row in rows]
+    return close_dangling_tool_calls(_with_run_ids(messages, own_rows), keep_open=keep_open)
+
+
+def _with_run_ids(messages: list[ModelMessage], own_rows: list[bool]) -> list[ModelMessage]:
+    """Gives the run's eagerly saved rows the Pydantic AI run id they had in memory.
+
+    Trimming finds the current run by that id, so a prompt saved without it would count
+    as an earlier turn.
+    """
+    next_run_id: str | None = None
+    restored = list(messages)
+    for index in range(len(restored) - 1, -1, -1):
+        if not own_rows[index]:
+            continue
+        message = restored[index]
+        if message.run_id is not None:
+            next_run_id = message.run_id
+        elif next_run_id is not None:
+            restored[index] = replace(message, run_id=next_run_id)
+    return restored
+
+
+async def _history_window_start(
+    db: AsyncSession, *, conversation_id: UUID, before_sequence: int
+) -> int | None:
+    """Returns the first row of the window load_message_history read below a run's rows."""
+    if settings.AGENT_HISTORY_MAX_TURNS is None:
+        return None
+    return await db.scalar(
+        select(ConversationMessage.sequence)
+        .where(
+            *_pydantic_message_filters(conversation_id),
+            ConversationMessage.sequence < before_sequence,
+        )
+        .order_by(ConversationMessage.sequence.desc())
+        .offset(settings.AGENT_HISTORY_DB_MAX_MESSAGES - 1)
+        .limit(1)
+    )
+
+
+def _span_filters(conversation_id: UUID, start_sequence: int | None, end_sequence: int):
+    filters = [
+        *_pydantic_message_filters(conversation_id),
+        ConversationMessage.sequence < end_sequence,
+    ]
+    if start_sequence is not None:
+        # The windowed load also keeps capability loads from before the window.
+        filters.append(
+            or_(ConversationMessage.sequence >= start_sequence, _capability_load_filter())
+        )
+    return filters
+
+
+def _row_digest():
+    return func.encode(
+        func.sha256(func.convert_to(cast(ConversationMessage.parts, Text), "UTF8")), "hex"
+    )
+
+
+def _span_digest(rows: Iterable[Sequence[Any]]) -> str:
+    digest = hashlib.sha256()
+    for row_id, sequence, row_digest in rows:
+        digest.update(f"{row_id}:{sequence}:{row_digest}\n".encode())
+    return digest.hexdigest()
+
+
 def _messages_from_rows(rows: Sequence[ConversationMessage]) -> list[ModelMessage]:
     if not rows:
         return []
@@ -107,7 +238,10 @@ SYNTHESIZED_TOOL_RETURN_CONTENT = (
 
 
 def close_dangling_tool_calls(
-    messages: list[ModelMessage], *, interrupted: bool = False
+    messages: list[ModelMessage],
+    *,
+    interrupted: bool = False,
+    keep_open: Collection[str] = (),
 ) -> list[ModelMessage]:
     """Synthesize returns for tool calls that never got a recorded result.
 
@@ -128,6 +262,8 @@ def close_dangling_tool_calls(
             for part in message.parts:
                 if isinstance(part, ToolReturnPart) and part.tool_call_id:
                     open_calls.pop(part.tool_call_id, None)
+    for tool_call_id in keep_open:
+        open_calls.pop(tool_call_id, None)
     if not open_calls:
         return messages
 

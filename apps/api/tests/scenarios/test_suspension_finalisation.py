@@ -23,6 +23,7 @@ from tests.support.sinks import CollectingSink
 pytestmark = pytest.mark.asyncio
 
 finalize_module = importlib.import_module("services.agents.runtime.execute.finalize")
+execute_module = importlib.import_module("services.agents.runtime.execute.execute_run")
 
 
 async def _approval_context(session_factory: async_sessionmaker[AsyncSession]):
@@ -60,6 +61,19 @@ async def test_failure_after_suspension_commit_keeps_the_approval_request(
     assert APPROVAL_STATE_METADATA_KEY in result.run.metadata_json
     done = [event for event in result.events if event.event == "done"]
     assert [event.data["status"] for event in done] == [RUN_STATUS_AWAITING_APPROVAL]
+
+
+async def test_suspension_save_is_not_bound_by_the_interruption_cleanup_limit(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context, model = await _approval_context(db_session_factory)
+    # A zero limit expires at the save's first await if the save were bound by it.
+    monkeypatch.setattr(execute_module, "CANCEL_FINALIZE_TIMEOUT", 0)
+
+    result = await run_scenario(db_session_factory, context, model=model)
+
+    assert result.run.status == RUN_STATUS_AWAITING_APPROVAL
 
 
 class _CancelOnDoneSink(CollectingSink):

@@ -105,7 +105,6 @@ async def test_stages_write_file_approval_content_without_persisting_body(
         workspace_id=workspace_id,
         run_id=run_id,
         new_messages=[ModelResponse(parts=[call])],
-        all_messages=[ModelResponse(parts=[call])],
         deferred_tool_requests=DeferredToolRequests(approvals=[call]),
     )
 
@@ -115,7 +114,7 @@ async def test_stages_write_file_approval_content_without_persisting_body(
     assert WRITE_FILE_CONTENT_REF_ARG in approval.args
     assert (
         "sensitive draft body"
-        not in ModelMessagesTypeAdapter.dump_json(staged.all_messages).decode()
+        not in ModelMessagesTypeAdapter.dump_json(staged.new_messages).decode()
     )
     display_args = tool_args_for_display(
         tool_name="write_file",
@@ -298,7 +297,6 @@ async def test_edited_write_file_approval_uses_staged_content(
         workspace_id=context.workspace.id,
         run_id=context.run.id,
         new_messages=[ModelResponse(parts=[call])],
-        all_messages=[ModelResponse(parts=[call])],
         deferred_tool_requests=DeferredToolRequests(approvals=[call]),
     )
     approval_args = staged.deferred_tool_requests.approvals[0].args

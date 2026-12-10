@@ -519,7 +519,7 @@ DEFINITION = RuntimeToolDefinition(
             ),
             # Structured, so only the card's own Go Live control edits it.
             ToolFieldPresentation(
-                key="go_live", label="Go Live", editable=True, format="structured"
+                key="go_live", label="Go Live", editable=True, secondary=True, format="structured"
             ),
         ),
         result_fields=RESULTS_FIELD,

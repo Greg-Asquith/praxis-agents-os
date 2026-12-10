@@ -786,6 +786,12 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- A run paused for approval no longer stores a copy of the conversation
+  history in `agent_runs.metadata_json`. It stores the range of
+  `conversation_messages` rows it resumes from and a SHA-256 digest of
+  them, and rebuilds the history when it resumes. A resume is refused if
+  those rows changed after the pause. Runs paused before this change still
+  resume from their stored copy.
 - Gmail search and read results use the same shape as Outlook and iCloud
   Mail: sender and recipients as names and addresses, the received time in
   ISO 8601, an unread flag, and, when reading, Cc and the attachment list.
@@ -1022,6 +1028,15 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- On an approval card you can fill in an optional setting the agent left
+  out, such as an end date, a time zone, or attendees, and clear one it
+  proposed. Approving used to fail with "This request can no longer be
+  edited" on many of these fields. Tool registration now refuses an editable
+  field for an optional input unless it's marked `secondary` or declares
+  `options`.
+- A run with a long conversation no longer fails while it saves its final
+  messages or pauses for approval. That save has its own 30-second limit
+  instead of sharing the three-second limit for stopping a run.
 - **Reprocess** on a Knowledge Base upload whose text extraction failed now
   extracts the file again, so you no longer need to delete and re-upload it.
   While extraction is still running, the document waits as **Queued**

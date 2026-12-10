@@ -34,7 +34,6 @@ class StagedDeferredToolContent:
     """Messages and approvals with bulky tool content replaced by staged refs."""
 
     new_messages: list[ModelMessage]
-    all_messages: list[ModelMessage]
     deferred_tool_requests: DeferredToolRequests
 
 
@@ -43,7 +42,6 @@ async def stage_write_file_approval_content(
     workspace_id: UUID,
     run_id: UUID,
     new_messages: Sequence[ModelMessage],
-    all_messages: Sequence[ModelMessage],
     deferred_tool_requests: DeferredToolRequests,
 ) -> StagedDeferredToolContent:
     """Stage durable write_file content and redact deferred approval args."""
@@ -93,13 +91,11 @@ async def stage_write_file_approval_content(
     if not staged_args_by_call_id and metadata == deferred_tool_requests.metadata:
         return StagedDeferredToolContent(
             new_messages=list(new_messages),
-            all_messages=list(all_messages),
             deferred_tool_requests=deferred_tool_requests,
         )
 
     return StagedDeferredToolContent(
         new_messages=_sanitize_messages(new_messages, staged_args_by_call_id),
-        all_messages=_sanitize_messages(all_messages, staged_args_by_call_id),
         deferred_tool_requests=DeferredToolRequests(
             calls=list(deferred_tool_requests.calls),
             approvals=[

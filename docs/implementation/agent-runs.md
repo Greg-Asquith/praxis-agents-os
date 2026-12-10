@@ -484,9 +484,11 @@ and deferred output describe an approval wait. If a resumed delegate becomes
 unavailable, the locked child row still controls failure results. A completed
 child remains completed, but unavailable-target output is not returned.
 
-Finalisation has a three-second wait bound. Failure settlement has the same
-bound. Cancellation during execution or failure settlement follows the same
-interruption path and preserves the original cancellation signal.
+Finalisation of a completed or suspended run has a 30-second wait bound,
+because its save time grows with the history. A stop still cancels it at
+once. Failure settlement has a three-second bound. Cancellation during
+execution or failure settlement follows the same interruption path and
+preserves the original cancellation signal.
 During interruption, the execution task rolls back its own session
 within a three-second bound, then starts isolated settlement. The isolated
 task has three seconds to finish and three seconds to cancel and join.

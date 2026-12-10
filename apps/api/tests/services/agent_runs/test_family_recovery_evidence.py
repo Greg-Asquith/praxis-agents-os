@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from pydantic_ai import DeferredToolRequests, DeferredToolResults, ToolApproved, ToolDenied
-from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.messages import ToolCallPart
 from pydantic_core import to_jsonable_python
 
 from models.agent_run import AgentRun
@@ -29,6 +29,7 @@ from services.agents.runtime.code_mode.approval import (
     build_code_mode_decision_metadata,
 )
 from tests.factories import build_user
+from tests.support.approvals import UNUSED_HISTORY_SPAN
 from tests.support.scenario import build_scenario_agent
 
 pytestmark = pytest.mark.asyncio
@@ -74,7 +75,7 @@ async def recovery_family(committed_db_session_factory):
             run.metadata_json = build_suspended_run_metadata(
                 run=run,
                 conversation=conversation,
-                message_history=[ModelResponse(parts=calls)],
+                history_span=UNUSED_HISTORY_SPAN,
                 deferred_tool_requests=DeferredToolRequests(approvals=calls, metadata=metadata),
             )
             run.status = "running"

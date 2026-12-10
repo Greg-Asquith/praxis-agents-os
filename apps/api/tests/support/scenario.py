@@ -43,6 +43,7 @@ from tests.factories import (
     build_workspace,
     build_workspace_membership,
 )
+from tests.support.approvals import suspended_history
 from tests.support.sinks import CollectingSink
 
 
@@ -373,7 +374,7 @@ async def resume_code_mode_scenario(
         model=model,
         prompt=None,
         expected_status="awaiting_approval",
-        message_history=state.message_history,
+        message_history=await suspended_history(session_factory, suspended.run),
         deferred_tool_results=DeferredToolResults(
             approvals={outer_call_id: ToolApproved()},
             metadata={

@@ -5,6 +5,7 @@
 from uuid import UUID
 
 from pydantic_ai import DeferredToolResults
+from pydantic_ai.messages import ModelMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.general import ConflictError
@@ -15,7 +16,7 @@ from services.agent_runs.continuation_state import (
 )
 from services.agent_runs.execution_state import require_execution_owner
 from services.agent_runs.settle_run_family import lock_run_family
-from services.agents.runtime.approval_state import SuspendedRunState, load_suspended_run_state
+from services.agents.runtime.approval_state import load_suspended_message_history
 from services.audit_events import (
     AuditAction,
     AuditActorType,
@@ -26,8 +27,8 @@ from services.audit_events import (
 
 async def claim_approval_continuation(
     db: AsyncSession, *, run_id: UUID, owner_instance_id: str
-) -> tuple[SuspendedRunState, DeferredToolResults] | None:
-    """Loads accepted decisions once; repeated starts cannot replay approved effects."""
+) -> tuple[list[ModelMessage], DeferredToolResults] | None:
+    """Loads accepted decisions and the resume history once; repeated starts cannot replay effects."""
     family = await lock_run_family(db, run_id=run_id)
     if not family or family[0].id != run_id:
         raise ConflictError("The approval root is unavailable", conflicting_resource="agent_run")
@@ -40,7 +41,7 @@ async def claim_approval_continuation(
         )
     if reservation.phase == "started":
         return None
-    suspended = load_suspended_run_state(run)
+    history = await load_suspended_message_history(db, run)
     results = DEFERRED_RESULTS_ADAPTER.validate_python(reservation.deferred_tool_results)
     reservation.phase = "started"
     store_approval_continuation(run, reservation)
@@ -58,4 +59,4 @@ async def claim_approval_continuation(
         },
     )
     await db.commit()
-    return suspended, results
+    return history, results

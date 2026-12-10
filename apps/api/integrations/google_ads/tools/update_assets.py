@@ -929,6 +929,7 @@ DEFINITION = RuntimeToolDefinition(
                 key="entries",
                 label="Assets",
                 editable=True,
+                secondary=True,
                 format="structured",
                 # The first kind authorises a review; the others are the targets' kinds.
                 entity_kinds=("google_ads_campaign", "google_ads_ad_group", "google_ads_asset"),
@@ -937,6 +938,7 @@ DEFINITION = RuntimeToolDefinition(
                 key="change",
                 label="Asset Changes",
                 editable=True,
+                secondary=True,
                 format="structured",
                 entity_kinds=("google_ads_asset",),
             ),

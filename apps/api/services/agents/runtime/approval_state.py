@@ -2,27 +2,36 @@
 
 """Serialize and rehydrate suspended approval state for an agent run."""
 
-import json
-from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
 from pydantic_ai import DeferredToolRequests
-from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelMessagesTypeAdapter,
+    ToolCallPart,
+    ToolReturnPart,
+)
 from pydantic_core import to_jsonable_python
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.general import ConflictError
 from models.agent_run import AgentRun
 from models.conversation import Conversation
 from services.agents.runtime.approval_identity import (
     APPROVAL_BATCH_KEY,
+    invalid_approval_state,
+    proposal_digest,
     validate_approval_identity_metadata,
 )
+from services.agents.runtime.persistence import HistorySpan, load_captured_history_span
 
 APPROVAL_STATE_METADATA_KEY = "approval_state"
-APPROVAL_STATE_VERSION = 1
+APPROVAL_STATE_VERSION = 2
+# Version 1 stored a full copy of the history; runs paused before version 2 still resume.
+_STORED_HISTORY_VERSION = 1
 
 _DEFERRED_REQUESTS_ADAPTER = TypeAdapter(DeferredToolRequests)
 
@@ -31,17 +40,18 @@ _DEFERRED_REQUESTS_ADAPTER = TypeAdapter(DeferredToolRequests)
 class SuspendedRunState:
     """Rehydratable state for a run waiting on tool approval."""
 
-    message_history: list[ModelMessage]
     deferred_tool_requests: DeferredToolRequests
     pending_tool_call_ids: list[str]
     approval_batch_id: UUID
+    history_span: HistorySpan | None = None
+    stored_history: list[ModelMessage] | None = None
 
 
 def build_suspended_run_metadata(
     *,
     run: AgentRun,
     conversation: Conversation,
-    message_history: Sequence[ModelMessage],
+    history_span: HistorySpan,
     deferred_tool_requests: DeferredToolRequests,
 ) -> dict[str, Any]:
     """Return run metadata with a fresh approval-state snapshot."""
@@ -53,7 +63,7 @@ def build_suspended_run_metadata(
         "run_id": str(run.id),
         "conversation_id": str(conversation.id),
         "agent_id": str(run.agent_id),
-        "message_history": _dump_messages(message_history),
+        "history_span": asdict(history_span),
         "deferred_tool_requests": to_jsonable_python(deferred_tool_requests),
         "pending_tool_call_ids": pending_tool_call_ids(deferred_tool_requests),
     }
@@ -79,7 +89,8 @@ def load_suspended_run_state(run: AgentRun) -> SuspendedRunState:
             details={"run_id": str(run.id), "run_status": run.status},
         )
 
-    if raw.get("version") != APPROVAL_STATE_VERSION:
+    version = raw.get("version")
+    if version not in {APPROVAL_STATE_VERSION, _STORED_HISTORY_VERSION}:
         raise ConflictError(
             "Agent run approval state version is not supported",
             conflicting_resource="agent_run",
@@ -120,7 +131,14 @@ def load_suspended_run_state(run: AgentRun) -> SuspendedRunState:
     batch_id = validate_approval_identity_metadata(raw)
 
     try:
-        message_history = list(ModelMessagesTypeAdapter.validate_python(raw["message_history"]))
+        history_span = (
+            HistorySpan(**raw["history_span"]) if version == APPROVAL_STATE_VERSION else None
+        )
+        stored_history = (
+            list(ModelMessagesTypeAdapter.validate_python(raw["message_history"]))
+            if version == _STORED_HISTORY_VERSION
+            else None
+        )
         deferred_tool_requests = _DEFERRED_REQUESTS_ADAPTER.validate_python(
             raw["deferred_tool_requests"]
         )
@@ -145,11 +163,29 @@ def load_suspended_run_state(run: AgentRun) -> SuspendedRunState:
         )
 
     return SuspendedRunState(
-        message_history=message_history,
         deferred_tool_requests=deferred_tool_requests,
         pending_tool_call_ids=pending_ids,
         approval_batch_id=batch_id,
+        history_span=history_span,
+        stored_history=stored_history,
     )
+
+
+async def load_suspended_message_history(db: AsyncSession, run: AgentRun) -> list[ModelMessage]:
+    """Rebuilds the history a paused run resumes from, refusing one that no longer matches."""
+    state = load_suspended_run_state(run)
+    history = state.stored_history
+    if state.history_span is not None:
+        history = await load_captured_history_span(
+            db,
+            conversation_id=run.conversation_id,
+            run_id=run.id,
+            span=state.history_span,
+            keep_open=state.pending_tool_call_ids,
+        )
+    if history is None or not _has_each_pending_call_once(history, state.deferred_tool_requests):
+        raise invalid_approval_state("The conversation changed after this approval was requested")
+    return history
 
 
 def pending_tool_call_ids(requests: DeferredToolRequests) -> list[str]:
@@ -157,5 +193,22 @@ def pending_tool_call_ids(requests: DeferredToolRequests) -> list[str]:
     return [approval.tool_call_id for approval in requests.approvals]
 
 
-def _dump_messages(messages: Sequence[ModelMessage]) -> list[dict[str, Any]]:
-    return json.loads(ModelMessagesTypeAdapter.dump_json(list(messages)))
+def _has_each_pending_call_once(
+    history: list[ModelMessage], requests: DeferredToolRequests
+) -> bool:
+    """Checks that resuming executes exactly the calls the person reviewed."""
+    parts_by_id: dict[str, list[ToolCallPart | ToolReturnPart]] = {}
+    for message in history:
+        for part in message.parts:
+            if isinstance(part, ToolCallPart | ToolReturnPart):
+                parts_by_id.setdefault(part.tool_call_id, []).append(part)
+    for call in requests.approvals:
+        matches = parts_by_id.get(call.tool_call_id, [])
+        if (
+            len(matches) != 1
+            or not isinstance(matches[0], ToolCallPart)
+            or matches[0].tool_name != call.tool_name
+            or proposal_digest(matches[0].args_as_dict()) != proposal_digest(call.args_as_dict())
+        ):
+            return False
+    return True

@@ -711,6 +711,40 @@ describe("optional entity approval edits", () => {
     ])
   })
 
+  it("sets an optional date the agent left out and clears one it proposed", () => {
+    const date = (key: string): ApprovalField => ({
+      ...field,
+      key,
+      label: key,
+      format: "text",
+      entity_kind: null,
+    })
+    expect(
+      buildResumeDecisions(
+        [
+          {
+            ...approvalIdentity("create"),
+            tool_call_id: "create",
+            name: "meta_ads_create_campaign",
+            args: { name: "Launch", start_date: "2026-12-11" },
+          },
+        ],
+        {
+          create: {
+            decision: "approved",
+            message: "",
+            edits: { start_date: null, end_date: "2026-12-31" },
+          },
+        },
+        () => [date("start_date"), date("end_date")]
+      )
+    ).toEqual([
+      expect.objectContaining({
+        override_args: { name: "Launch", start_date: null, end_date: "2026-12-31" },
+      }),
+    ])
+  })
+
   it.each([undefined, { ...field, secondary: false }, { ...field, editable: false }])(
     "rejects clearing without an editable optional entity declaration: %j",
     (declaration) => {

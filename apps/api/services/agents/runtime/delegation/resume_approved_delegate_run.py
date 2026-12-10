@@ -29,7 +29,7 @@ from services.agents.delegation_approval import (
     DELEGATED_APPROVAL_KIND,
     DELEGATED_APPROVAL_KIND_KEY,
 )
-from services.agents.runtime.approval_state import load_suspended_run_state
+from services.agents.runtime.approval_state import load_suspended_message_history
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.delegation.approvals import (
     raise_delegate_approval_required,
@@ -133,7 +133,7 @@ async def resume_approved_delegate_run(
 
             raise AgentRunResumeRequiresRecoveryError() from None
 
-        suspended_state = load_suspended_run_state(child_run)
+        message_history = await load_suspended_message_history(session, child_run)
         await claim_child_approval(
             session,
             root=family[0],
@@ -155,7 +155,7 @@ async def resume_approved_delegate_run(
             sink=NullSink(run_id=child_run.id, conversation_id=child_conversation.id),
             owner_instance_id=owner_id,
             expected_status=RUN_STATUS_RUNNING,
-            message_history=suspended_state.message_history,
+            message_history=message_history,
             deferred_tool_results=child_deferred_results,
             usage=ctx.usage,
             inherited_usage_limits=EffectiveUsageLimits.from_sdk(ctx.usage_limits),

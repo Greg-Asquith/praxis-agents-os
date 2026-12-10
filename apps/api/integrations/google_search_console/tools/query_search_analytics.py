@@ -187,23 +187,26 @@ DEFINITION = RuntimeToolDefinition(
             ToolFieldPresentation(key="start_date", label="Start Date", editable=True),
             ToolFieldPresentation(key="end_date", label="End Date", editable=True),
             ToolFieldPresentation(
-                key="dimensions", label="Dimensions", format="list", editable=True
+                key="dimensions", label="Dimensions", format="list", editable=True, secondary=True
             ),
             ToolFieldPresentation(
                 key="filters",
                 label="Filters",
                 format="records",
                 editable=True,
+                secondary=True,
                 columns=(
                     ToolFieldColumn(key="dimension", label="Dimension", required=True),
                     ToolFieldColumn(key="operator", label="Operator", required=True),
                     ToolFieldColumn(key="expression", label="Expression", required=True),
                 ),
             ),
-            ToolFieldPresentation(key="search_type", label="Search Type", editable=True),
-            ToolFieldPresentation(key="scope", label="Results", editable=True),
             ToolFieldPresentation(
-                key="row_limit", label="Row Limit", format="number", editable=True
+                key="search_type", label="Search Type", editable=True, secondary=True
+            ),
+            ToolFieldPresentation(key="scope", label="Results", editable=True, secondary=True),
+            ToolFieldPresentation(
+                key="row_limit", label="Row Limit", format="number", editable=True, secondary=True
             ),
         ),
         result_fields=RESULTS_FIELD,

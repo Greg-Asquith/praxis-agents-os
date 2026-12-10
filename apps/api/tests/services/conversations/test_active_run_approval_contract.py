@@ -9,11 +9,12 @@ import pytest
 from core.exceptions.general import ConflictError
 from models.agent_run import AgentRun
 from services.conversations.active_run import _saved_approval_revision
+from tests.support.approvals import UNUSED_HISTORY_SPAN
 
 
 def test_active_run_revision_reads_saved_value_without_mutating_metadata() -> None:
     from pydantic_ai import DeferredToolRequests
-    from pydantic_ai.messages import ModelResponse, ToolCallPart
+    from pydantic_ai.messages import ToolCallPart
 
     from models.conversation import Conversation
     from services.agents.runtime.approval_state import build_suspended_run_metadata
@@ -25,7 +26,7 @@ def test_active_run_revision_reads_saved_value_without_mutating_metadata() -> No
     run.metadata_json = build_suspended_run_metadata(
         run=run,
         conversation=Conversation(id=run.conversation_id),
-        message_history=[ModelResponse(parts=[call])],
+        history_span=UNUSED_HISTORY_SPAN,
         deferred_tool_requests=DeferredToolRequests(approvals=[call]),
     )
     state = run.metadata_json["approval_state"]

@@ -60,6 +60,7 @@ from services.agents.runtime.persist_interrupted_messages import (
     persist_interrupted_messages,
 )
 from services.agents.runtime.persistence import (
+    capture_history_span,
     persist_new_messages,
     unpersisted_messages,
 )
@@ -127,7 +128,6 @@ async def persist_suspended_run(
         workspace_id=run.workspace_id,
         run_id=run.id,
         new_messages=new_messages,
-        all_messages=terminal_result.all_messages(),
         deferred_tool_requests=deferred_tool_requests,
     )
 
@@ -177,7 +177,7 @@ async def persist_suspended_run(
     run.metadata_json = build_suspended_run_metadata(
         run=run,
         conversation=conversation,
-        message_history=staged.all_messages,
+        history_span=await capture_history_span(db, conversation_id=conversation.id, run_id=run.id),
         deferred_tool_requests=staged.deferred_tool_requests,
     )
     await mark_run_awaiting_approval(db, run)

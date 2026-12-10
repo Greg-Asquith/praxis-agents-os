@@ -175,7 +175,9 @@ DEFINITION = RuntimeToolDefinition(
             ToolFieldPresentation(
                 key="subject", label="Subject", format="text", editable=True, secondary=True
             ),
-            ToolFieldPresentation(key="body_html", label="Message", format="html", editable=True),
+            ToolFieldPresentation(
+                key="body_html", label="Message", format="html", editable=True, secondary=True
+            ),
             ToolFieldPresentation(
                 key="cc", label="Cc", format="list", editable=True, secondary=True
             ),

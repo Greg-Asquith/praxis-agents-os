@@ -54,6 +54,8 @@ from .errors import public_run_error
 from .types import ExecuteRunResult
 
 CANCEL_FINALIZE_TIMEOUT = 3.0
+# The normal save grows with the history; a stop still cancels it at once.
+FINALIZE_TIMEOUT = 30.0
 logger = logging.getLogger(__name__)
 
 

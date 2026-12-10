@@ -207,20 +207,39 @@ function mergeEditedValue(original: unknown, edit: EditedValue, field?: Approval
   return mergeKeyValueEdit(optionalKeyValue ? {} : original, edit)
 }
 
+// Only an optional field can be cleared, and only from a value of its own kind.
 function mergeClearedValue(original: unknown, field?: ApprovalField): unknown {
-  if (field?.format === "list" && field.editable && field.secondary) {
-    return original == null ? NO_CHANGE : Array.isArray(original) ? null : INVALID_EDIT
-  }
-  if (field?.format === "multiline" && field.editable && field.secondary) {
-    return original == null ? NO_CHANGE : typeof original === "string" ? null : INVALID_EDIT
-  }
-  if (field?.format === "entity_list" && field.editable && field.secondary) {
-    if (original == null) return NO_CHANGE
-    return Array.isArray(original) && original.every(isEntityReference) ? null : INVALID_EDIT
-  }
-  if (field?.format !== "entity" || !field.editable || !field.secondary) return INVALID_EDIT
+  if (!field?.editable || !field.secondary) return INVALID_EDIT
   if (original == null) return NO_CHANGE
-  return isEntityReference(original) ? null : INVALID_EDIT
+  return clearableValue(original, field) ? null : INVALID_EDIT
+}
+
+function clearableValue(value: unknown, field: ApprovalField): boolean {
+  switch (field.format) {
+    case "entity":
+      return isEntityReference(value)
+    case "entity_list":
+      return Array.isArray(value) && value.every(isEntityReference)
+    case "list":
+    case "records":
+      return Array.isArray(value)
+    case "keyvalue":
+      return isRecord(value)
+    case "boolean":
+      return typeof value === "boolean"
+    case "number":
+      return typeof value === "number"
+    case "text":
+    case "multiline":
+    case "markdown":
+    case "html":
+    case "datetime":
+      return typeof value === "string"
+    case "bytes":
+    case "url":
+    case "structured":
+      return false
+  }
 }
 
 function mergeKeyValueEdit(original: unknown, edit: EditedValue): unknown {

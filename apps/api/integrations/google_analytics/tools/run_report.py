@@ -248,6 +248,7 @@ DEFINITION = RuntimeToolDefinition(
                 label="Row Limit",
                 format="number",
                 editable=True,
+                secondary=True,
             ),
         ),
         result_fields=RESULTS_FIELD,

@@ -2,6 +2,7 @@
 
 """Runtime tools that let agents find, follow, and write skills."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -418,7 +419,11 @@ async def create_skill(
         approval_title="Update skill?",
         approval_prompt="Review these changes. Every agent using this skill follows them.",
         approve_label="Update Skill",
-        arg_fields=(ToolFieldPresentation(key="name", label="Skill"), *_SKILL_TEXT_FIELDS),
+        arg_fields=(
+            ToolFieldPresentation(key="name", label="Skill"),
+            # An update changes only the fields it names.
+            *(replace(field, secondary=True) for field in _SKILL_TEXT_FIELDS),
+        ),
     ),
 )
 async def update_skill(

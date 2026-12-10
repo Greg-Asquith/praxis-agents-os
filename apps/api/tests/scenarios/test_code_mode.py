@@ -67,7 +67,7 @@ from services.conversations.shared_projection import project_shared_message
 from services.files.utils import private_ref_from_key
 from services.storage.errors import StorageNotFoundError
 from services.storage.factory import get_storage_provider
-from tests.support.approvals import ScenarioDecision, compile_scenario_decisions
+from tests.support.approvals import ScenarioDecision, compile_scenario_decisions, suspended_history
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -796,7 +796,6 @@ async def test_batch_override_executes_and_audits_only_the_edited_rows(
         seen_requests=seen,
     )
     suspended = await run_scenario(db_session_factory, context, model=model)
-    state = load_suspended_run_state(suspended.run)
     async with db_session_factory() as db:
         actor = await db.get(User, context.user_id)
         workspace = await db.get(Workspace, context.workspace_id)
@@ -830,7 +829,7 @@ async def test_batch_override_executes_and_audits_only_the_edited_rows(
         model=model,
         prompt=None,
         expected_status="awaiting_approval",
-        message_history=state.message_history,
+        message_history=await suspended_history(db_session_factory, suspended.run),
         deferred_tool_results=deferred_results,
     )
 
@@ -943,7 +942,6 @@ async def test_google_ads_status_edit_inside_a_script_reaches_the_model(
     suspended = await run_scenario(db_session_factory, context, model=model)
     assert suspended.run.status == "awaiting_approval"
     assert [body["validateOnly"] for body in mutates] == [True]
-    state = load_suspended_run_state(suspended.run)
     async with db_session_factory() as db:
         results = await compile_scenario_decisions(
             db,
@@ -971,7 +969,7 @@ async def test_google_ads_status_edit_inside_a_script_reaches_the_model(
         model=model,
         prompt=None,
         expected_status="awaiting_approval",
-        message_history=state.message_history,
+        message_history=await suspended_history(db_session_factory, suspended.run),
         deferred_tool_results=results,
     )
 

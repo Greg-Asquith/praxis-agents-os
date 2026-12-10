@@ -110,8 +110,8 @@ DEFINITION = RuntimeToolDefinition(
         completed_label="Searched iCloud Mail",
         failed_label="Couldn't Search iCloud Mail",
         arg_fields=(
-            ToolFieldPresentation(key="text", label="Search", editable=True),
-            ToolFieldPresentation(key="sender", label="From", editable=True),
+            ToolFieldPresentation(key="text", label="Search", editable=True, secondary=True),
+            ToolFieldPresentation(key="sender", label="From", editable=True, secondary=True),
             ToolFieldPresentation(key="subject", label="Subject", editable=True, secondary=True),
             ToolFieldPresentation(key="recipient", label="To", editable=True, secondary=True),
             ToolFieldPresentation(key="folder", label="Folder", editable=True, secondary=True),

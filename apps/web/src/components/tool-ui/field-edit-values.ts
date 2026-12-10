@@ -98,7 +98,7 @@ function mergeStringEdit(original: unknown, edit: string, field?: ApprovalField)
     original == null &&
     field?.editable &&
     field.secondary &&
-    ["text", "multiline"].includes(field.format)
+    ["text", "multiline", "markdown", "html", "datetime"].includes(field.format)
   )
     return edit
   if (original == null && field?.editable && field.options.includes(edit)) return edit

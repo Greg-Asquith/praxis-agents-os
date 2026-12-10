@@ -18,6 +18,7 @@ from services.agent_runs import create_agent_run, mark_run_awaiting_approval
 from services.agent_runs.utils import transition_run_status
 from services.agents.runtime.approval_state import build_suspended_run_metadata
 from tests.factories import build_user, build_workspace, build_workspace_membership
+from tests.support.approvals import UNUSED_HISTORY_SPAN
 from tests.support.auth import bearer_headers
 
 pytestmark = pytest.mark.asyncio
@@ -68,7 +69,7 @@ async def test_pending_approvals_route_returns_safe_projection(
     run.metadata_json = build_suspended_run_metadata(
         run=run,
         conversation=conversation,
-        message_history=[],
+        history_span=UNUSED_HISTORY_SPAN,
         deferred_tool_requests=DeferredToolRequests(approvals=[call]),
     )
     await mark_run_awaiting_approval(db_session, run)

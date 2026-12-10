@@ -7,12 +7,19 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from pydantic_ai.messages import ModelMessage
 from sqlalchemy import select
 
+from core.database import set_session_tenant_context
 from models.agent_run import AgentRun
 from services.agent_runs.compile_approval_decisions import compile_approval_decisions
 from services.agent_runs.schemas import AgentRunResumeDecision, AgentRunResumeRequest
 from services.agents.runtime.approval_projection import build_approval_graph, project_approval_graph
+from services.agents.runtime.approval_state import load_suspended_message_history
+from services.agents.runtime.persistence import HistorySpan
+
+# For approval state whose tests never resume, so no stored rows back it.
+UNUSED_HISTORY_SPAN = HistorySpan(start_sequence=None, end_sequence=1, digest="0" * 64)
 
 
 @dataclass
@@ -70,3 +77,10 @@ def approval_submission(graph, decisions: Sequence[ScenarioDecision]):
     return AgentRunResumeRequest(
         approval_revision=projection.approval_revision, decisions=submitted
     )
+
+
+async def suspended_history(session_factory, run: AgentRun) -> list[ModelMessage]:
+    """Rebuilds the history a paused run resumes from, as the resume paths do."""
+    async with session_factory() as db:
+        await set_session_tenant_context(db, workspace_id=run.workspace_id, user_id=run.user_id)
+        return await load_suspended_message_history(db, run)

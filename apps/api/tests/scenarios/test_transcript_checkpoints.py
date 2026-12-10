@@ -18,6 +18,7 @@ from models.agent_run import AgentRun
 from models.conversation import ConversationMessage
 from services.agents.runtime.approval_state import load_suspended_run_state
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
+from tests.support.approvals import suspended_history
 from tests.support.scenario import (
     ScenarioBarrier,
     ToolCall,
@@ -151,13 +152,13 @@ async def test_checkpointed_write_approval_stages_once_and_updates_saved_call(
     assert "Retained approval body" not in str([row.parts for row in result.messages])
     assert not any(
         isinstance(part, ToolReturnPart)
-        for message in state.message_history
+        for message in await suspended_history(committed_db_session_factory, result.run)
         for part in message.parts
     )
     assert (
         sum(
             isinstance(part, ToolCallPart)
-            for message in state.message_history
+            for message in await suspended_history(committed_db_session_factory, result.run)
             for part in message.parts
         )
         == 1

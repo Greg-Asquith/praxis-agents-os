@@ -24,10 +24,10 @@ from models.conversation import ConversationMessage
 from models.conversation_summary import ConversationSummary
 from models.jobs import Job
 from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL
-from services.agents.runtime.approval_state import load_suspended_run_state
 from services.agents.runtime.history import AUTOMATIC_SUMMARY_PREFIX
 from services.conversation_summaries.domain import SUMMARIZE_HISTORY_JOB_KIND
 from services.conversation_summaries.summarize_history_job import summarize_history_job
+from tests.support.approvals import suspended_history
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -205,7 +205,6 @@ async def test_approval_resume_reuses_the_exact_watermark_summary(
     async with db_session_factory() as db:
         run = await db.get(AgentRun, context.run_id)
         assert run is not None
-        suspended_state = load_suspended_run_state(run)
         summary = await db.scalar(
             select(ConversationSummary).where(
                 ConversationSummary.conversation_id == context.conversation_id,
@@ -224,7 +223,7 @@ async def test_approval_resume_reuses_the_exact_watermark_summary(
         model=scripted_model(turns=["approved"], seen_requests=resumed_requests),
         prompt=None,
         expected_status=RUN_STATUS_AWAITING_APPROVAL,
-        message_history=suspended_state.message_history,
+        message_history=await suspended_history(db_session_factory, run),
         deferred_tool_results=DeferredToolResults(approvals={"approval-call": ToolApproved()}),
     )
 

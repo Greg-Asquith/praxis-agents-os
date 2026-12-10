@@ -18,6 +18,7 @@ from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL
 from services.agents.runtime.approval_state import load_suspended_run_state
 from services.agents.runtime.execution_control import InterruptionReason
 from services.agents.runtime.run_persistence import restored_run_usage
+from tests.support.approvals import suspended_history
 from tests.support.scenario import (
     ScenarioBarrier,
     ToolCall,
@@ -116,7 +117,7 @@ async def test_failed_approval_resume_excludes_persisted_baseline(
             model=model,
             prompt=None,
             expected_status=RUN_STATUS_AWAITING_APPROVAL,
-            message_history=state.message_history,
+            message_history=await suspended_history(db_session_factory, suspended.run),
             deferred_tool_results=DeferredToolResults(
                 approvals={state.pending_tool_call_ids[0]: ToolApproved()}
             ),
@@ -153,7 +154,6 @@ async def test_cancelled_stream_records_usage_after_last_checkpoint(
             turns=[ToolTurn((ToolCall("scenario_external_write", {"value": "ok"}, "write"),))]
         ),
     )
-    state = load_suspended_run_state(suspended.run)
     barrier = ScenarioBarrier()
 
     async def partial_stream(_messages, _info):
@@ -167,7 +167,7 @@ async def test_cancelled_stream_records_usage_after_last_checkpoint(
             model=FunctionModel(stream_function=partial_stream),
             prompt=None,
             expected_status=RUN_STATUS_AWAITING_APPROVAL,
-            message_history=state.message_history,
+            message_history=await suspended_history(committed_db_session_factory, suspended.run),
             deferred_tool_results=DeferredToolResults(approvals={"write": ToolApproved()}),
             usage=restored_run_usage(suspended.run),
         )

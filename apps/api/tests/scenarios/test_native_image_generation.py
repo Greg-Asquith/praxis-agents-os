@@ -23,6 +23,7 @@ from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL
 from services.agents.runtime.approval_state import load_suspended_run_state
 from services.files.utils import private_ref_from_key
 from services.storage.factory import get_storage_provider
+from tests.support.approvals import suspended_history
 from tests.support.google_native import google_image_response, mock_google_native
 from tests.support.openai_images import image_request, image_response, mock_openai_images
 from tests.support.runway import TASK_ID, mock_runway, request_body
@@ -99,7 +100,7 @@ async def test_vertex_image_approval_uses_real_adapter_and_persists_once(
             model=model,
             prompt=None,
             expected_status=RUN_STATUS_AWAITING_APPROVAL,
-            message_history=state.message_history,
+            message_history=await suspended_history(db_session_factory, suspended.run),
             deferred_tool_results=DeferredToolResults(
                 approvals={
                     state.pending_tool_call_ids[0]: ToolApproved(),
@@ -163,7 +164,9 @@ async def test_generate_image_approval_shows_default_model_and_runs_the_chosen_o
 
     assert suspended.run.status == RUN_STATUS_AWAITING_APPROVAL
     state = load_suspended_run_state(suspended.run)
-    assert "A blue fox" in json.dumps(state.message_history, default=str)
+    assert "A blue fox" in json.dumps(
+        await suspended_history(db_session_factory, suspended.run), default=str
+    )
     [call_id] = state.pending_tool_call_ids
     display = state.deferred_tool_requests.metadata[call_id]["display_args"]
     assert display["model"] == "nano-banana-3"
@@ -175,7 +178,7 @@ async def test_generate_image_approval_shows_default_model_and_runs_the_chosen_o
         model=model,
         prompt=None,
         expected_status=RUN_STATUS_AWAITING_APPROVAL,
-        message_history=state.message_history,
+        message_history=await suspended_history(db_session_factory, suspended.run),
         deferred_tool_results=DeferredToolResults(
             approvals={
                 state.pending_tool_call_ids[0]: ToolApproved(
@@ -479,7 +482,7 @@ async def test_revoked_image_approval_makes_no_provider_request(
             model=model,
             prompt=None,
             expected_status=RUN_STATUS_AWAITING_APPROVAL,
-            message_history=state.message_history,
+            message_history=await suspended_history(db_session_factory, suspended.run),
             deferred_tool_results=DeferredToolResults(
                 approvals={state.pending_tool_call_ids[0]: ToolApproved()}
             ),
