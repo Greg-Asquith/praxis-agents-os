@@ -12,6 +12,7 @@ from services.integrations.connections.list_connection_resources import (
 )
 from services.integrations.connections.list_connections import list_connections
 from services.integrations.connections.list_reusable_keys import list_reusable_keys
+from services.integrations.connections.mark_credential_rejected import mark_credential_rejected
 from services.integrations.connections.notify_connection_event import notify_connection_event
 from services.integrations.connections.recompute_connection_status import (
     recompute_connection_status,
@@ -41,6 +42,7 @@ __all__ = [
     "list_connection_resources",
     "list_connections",
     "list_reusable_keys",
+    "mark_credential_rejected",
     "notify_connection_event",
     "recompute_connection_status",
     "refresh_connection",

@@ -677,7 +677,8 @@ The six existing integration feature call sites are `add-account-button.tsx`,
 `api-key-connect-dialog.tsx`, `api-key-connect-form-model.ts`,
 `connection-row.tsx`, `connection-status.ts`, and `connection-status-badge.tsx`.
 They use the same label for connection, replacement, and recovery copy. Meta Ads
-sets **Access token**; other providers retain **API key**. This exception adds
+sets **Access token**, iCloud Mail **App-specific password**; other providers
+retain **API key**. This exception adds
 no provider branch or backend contract change.
 
 ## 9. Provider set
@@ -702,8 +703,8 @@ late responses cannot replace another selection. Refreshes update display
 evidence without changing the operator's decision or executable edits.
 
 The shipped providers are Gmail, Google Ads, Airtable, BigQuery, Google
-Analytics, Meta Ads, Notion, Outlook Mail, Outlook Calendar, SharePoint, and
-Microsoft Teams.
+Analytics, iCloud Mail, Meta Ads, Notion, Outlook Mail, Outlook Calendar,
+SharePoint, and Microsoft Teams.
 Each follows the section 8 checklist. There is no sample provider in product
 code: contract and loader tests use a suite-local test provider registered
 through the loader in test code — fixtures under the test tree — with provider
@@ -929,3 +930,15 @@ The complete serialized output of every Notion tool is capped at 768 KiB; an
 oversized result asks the model to retry with a lower result count. The lazy
 frontend module contributes the provider mark, connection guidance, and
 read-result presenters.
+
+iCloud Mail is the first personal pasted-secret provider: each person connects
+their own mailbox with an address and an app-specific password, because Apple
+offers no OAuth scope for iCloud Mail. It speaks IMAP, not HTTP, so its package
+owns a small `imaplib` client against a fixed Apple host instead of using the
+shared HTTP seam, and runs each short session off the event loop. The client's
+only command surface opens folders with `EXAMINE` and fetches with
+`BODY.PEEK`, so reads can't mark mail as read. When Apple refuses the password
+during a tool call, the package calls the provider-neutral
+`mark_credential_rejected` so the connection asks for a new one. Its three read
+tools reuse the shared message kit and preview route. See the
+[iCloud Mail reference](../implementation/integrations/icloud-mail.md).

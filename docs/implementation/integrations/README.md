@@ -14,6 +14,8 @@ Use these focused references for provider behaviour:
 - [BigQuery](bigquery.md): discovery, schema cache, query bounds, and row scopes.
 - [Google Analytics](google-analytics.md): property discovery and reporting.
 - [Google Search Console](google-search-console.md): site routing and indexing writes.
+- [iCloud Mail](icloud-mail.md): personal app-specific passwords and
+  read-only IMAP folder, search, and read tools.
 - [Meta Ads](meta-ads.md): System User tokens, account discovery and overview,
   app-secret setup, object listing, change history, Insights with custom
   conversion names, and approved status and budget changes.
@@ -209,6 +211,12 @@ never both; see
   there, once per key. The response adds `connections_copied` and
   `connections_not_copied` (connection labels); when any copy fails, the
   dialog stays open and names them.
+- When a provider refuses a pasted personal credential during a tool call,
+  the provider calls `mark_credential_rejected`
+  (`services/integrations/connections/`). It moves the connection to
+  `needs_credential` in its own committed transaction, unless the credential
+  was replaced meanwhile, so the person is notified and offered replacement.
+  Discovery does the same for every pasted credential.
 - Integration recovery actions derive from the connection credential's
   `auth_mode`, never from the provider's supported-mode list. OAuth may offer
   sign-in/refresh; API-key and service-account connections offer obscured,
@@ -280,7 +288,8 @@ forbid one provider directory importing another.
   is the shared Microsoft variant.
 
 The seams build on the engine-owned kits in `src/components/tool-ui/`:
-`FanOutShell`, `ToolResultCard`, `EmptyResult`, `DetailList`, `MessageList`
-and `MessageHeaderRows`, `MessageWriteOutcome` for mail-shaped write receipts,
+`FanOutShell`, `ToolResultCard`, `EmptyResult`, `DetailList`, `MessageList`,
+`MessageFlags` (unread, importance, and attachment badges), and
+`MessageHeaderRows`, `MessageWriteOutcome` for mail-shaped write receipts,
 and `prefetchProviderPreview` for warming provider content previews. Add kit
 logic there, not in a provider package.

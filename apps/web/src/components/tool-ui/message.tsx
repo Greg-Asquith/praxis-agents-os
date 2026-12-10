@@ -1,8 +1,9 @@
 // apps/web/src/components/tool-ui/message.tsx
 
 import { Fragment, useState, type ReactElement, type ReactNode } from "react"
-import { MailIcon } from "lucide-react"
+import { AlertCircleIcon, MailIcon, PaperclipIcon } from "lucide-react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Popover,
@@ -130,6 +131,38 @@ export function MessagePreviewRow({
         </PopoverContent>
       ) : null}
     </Popover>
+  )
+}
+
+// Row badges for the states a mail provider reports; renders nothing when none apply.
+export function MessageFlags({
+  hasAttachments,
+  important = false,
+  unread,
+}: {
+  hasAttachments: boolean
+  important?: boolean
+  unread: boolean
+}) {
+  if (!unread && !important && !hasAttachments) {
+    return null
+  }
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {unread ? <Badge variant="secondary">Unread</Badge> : null}
+      {important ? (
+        <Badge variant="warning">
+          <AlertCircleIcon />
+          High importance
+        </Badge>
+      ) : null}
+      {hasAttachments ? (
+        <Badge variant="outline">
+          <PaperclipIcon />
+          Attachment
+        </Badge>
+      ) : null}
+    </div>
   )
 }
 

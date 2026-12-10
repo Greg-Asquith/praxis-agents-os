@@ -264,6 +264,15 @@ suggestions echo only the addresses the agent asked about. Event references
 carry a fixed display label. Calendar people search shares the Outlook Mail
 `outlook_person` framing through the Microsoft Graph seam.
 
+iCloud Mail adds `icloud_mail_message` nodes for subjects, sender and
+recipient names and addresses, text bodies, and attachment names, with the
+message's `{uidvalidity}-{uid}-{folder}` key as the source reference. Folder
+names are the mailbox owner's own and stay plain. Bodies are text bounded to
+20,000 characters and fetched only up to 5 MB; attachment content is never
+read. Search returns at most 25 messages and no bodies. HTML reaches only the
+person, through the sanitised, sandboxed preview. The provider test frames an
+injected instruction in a subject.
+
 Microsoft Teams adds `teams_transcript` nodes for transcript text, find
 excerpts, and speaker names, `teams_meeting` nodes for meeting subjects,
 organiser names and addresses, and web links, and `teams_attendance` nodes

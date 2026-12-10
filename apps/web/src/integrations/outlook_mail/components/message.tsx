@@ -2,18 +2,17 @@
 
 import { use, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { AlertCircleIcon, PaperclipIcon } from "lucide-react"
 
 import { EmptyResult } from "@/components/tool-ui/empty-result"
 import { ExternalContent } from "@/components/tool-ui/external-content"
 import {
   MessageDetail,
   MessageDetailSkeleton,
+  MessageFlags,
   MessagePreviewRow,
 } from "@/components/tool-ui/message"
 import { prefetchProviderPreview } from "@/components/tool-ui/provider-preview-queries"
 import { ToolConversationContext } from "@/components/tool-ui/tool-conversation-context"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { outlookMessagePreviewQueryOptions } from "@/integrations/outlook_mail/api/message-preview"
 import { OutlookAttachmentRow } from "@/integrations/outlook_mail/components/attachment"
@@ -35,7 +34,13 @@ export function OutlookMessageRow({ message }: { message: OutlookMessage }) {
       onOpen={prefetchProviderPreview(queryClient, conversationId, (id) =>
         outlookMessagePreviewQueryOptions(id, message.mailboxId, message.messageId)
       )}
-      provenance={<MessageFlags message={message} />}
+      provenance={
+        <MessageFlags
+          hasAttachments={message.hasAttachments}
+          important={message.important}
+          unread={message.unread}
+        />
+      }
       sender={message.sender}
       snippet={message.preview}
       subject={message.subject}
@@ -47,29 +52,6 @@ export function OutlookMessageRow({ message }: { message: OutlookMessage }) {
         messageId={message.messageId}
       />
     </MessagePreviewRow>
-  )
-}
-
-function MessageFlags({ message }: { message: OutlookMessage }) {
-  if (!message.unread && !message.important && !message.hasAttachments) {
-    return null
-  }
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-      {message.unread ? <Badge variant="secondary">Unread</Badge> : null}
-      {message.important ? (
-        <Badge variant="warning">
-          <AlertCircleIcon />
-          High importance
-        </Badge>
-      ) : null}
-      {message.hasAttachments ? (
-        <Badge variant="outline">
-          <PaperclipIcon />
-          Attachment
-        </Badge>
-      ) : null}
-    </div>
   )
 }
 

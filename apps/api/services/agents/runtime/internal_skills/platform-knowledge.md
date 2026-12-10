@@ -51,8 +51,8 @@ Every member of a workspace has one of four roles:
 - **Owner** and **Admin**: can do everything a member can. They also manage
   workspace settings, tools, the default model, invitations, and members,
   and they can change or delete anyone's schedule. They connect
-  integrations that belong to the whole workspace, connect any account that
-  uses an API key or service account, create artifact share links, and view
+  integrations that belong to the whole workspace, including those that use
+  an API key or service account, create artifact share links, and view
   the **Audit Log**. Only an owner sees **Delete** for a team workspace.
 - **Member**: can create and edit agents, skills, files, Knowledge Base
   documents, context groups, and artifacts, and can edit memories. Members
@@ -210,8 +210,8 @@ To connect an account:
 
 New workspaces can copy pasted keys: **Use Connections From**.
 
-Services that belong to one person, such as Gmail, Outlook, Notion, and
-SharePoint, can be connected by any member. Services that belong to the
+Services that belong to one person, such as Gmail, iCloud Mail, Outlook,
+and Notion, can be connected by any member. Services that belong to the
 whole workspace, such as Google Ads, Google Analytics, Search Console, Meta
 Ads, BigQuery, and Airtable, need an owner or admin. Integration tools only
 work when a matching account is selected as active context.
