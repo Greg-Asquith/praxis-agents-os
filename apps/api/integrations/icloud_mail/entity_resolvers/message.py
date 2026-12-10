@@ -60,7 +60,7 @@ async def search_icloud_mail_messages(ctx, search, _dependent_args, page_size, c
     except ValueError:
         offset = 0
     term = search.strip()
-    filters = SearchFilters(text=term if len(term) >= 2 and term.isascii() else None)
+    filters = SearchFilters(text=term if len(term) >= 2 else None)
 
     async def search_entry(entry) -> list[EntityChoice]:
         result = await search_messages(
@@ -92,7 +92,7 @@ async def resolve_icloud_mail_messages(ctx, values: Sequence[Any], _dependent_ar
     for entry in ctx.active_context.compatible_entries(ICLOUD_MAIL_BINDING):
         entries_by_mailbox[entry.external_id].append(entry)
     grouped: dict[tuple[str, str, int], list[int]] = defaultdict(list)
-    for value in list(values)[:25]:
+    for value in list(values)[:MAX_SEARCH_CHOICES]:
         try:
             reference = ICloudMailMessageReference.model_validate(value)
         except ValueError:

@@ -16,7 +16,8 @@ from typing import Any
 from dateutil.rrule import rruleset, rrulestr
 from icalendar import Calendar, Event
 
-# A daily series from decades ago stays well inside this before reaching a window.
+# Counts every start generated from the first one. A daily series reaches a window 130 years
+# after it starts.
 MAX_GENERATED_STARTS = 50_000
 _WEEKDAYS = {
     "MO": "Monday",
@@ -196,7 +197,11 @@ def _starts(
     anchor = _native(first, first, zone)
     rules = rruleset()
     rules.rdate(anchor)
-    for rule in _listed(master.get("RRULE")):
+    for rule in listed(master.get("RRULE")):
+        # dateutil steps through every period of a rule that never matches without yielding,
+        # which is only affordable for the frequencies calendar apps offer.
+        if str(_first(rule.get("FREQ"))) not in _UNITS:
+            raise ValueError("Unsupported repeat frequency")
         rules.rrule(rrulestr(_rule_text(rule, anchor, zone), dtstart=anchor))
     for value in _dates(master.get("RDATE")):
         rules.rdate(_native(value, anchor, zone))
@@ -205,10 +210,11 @@ def _starts(
     low = _native(start - duration, anchor, zone)
     high = _native(end, anchor, zone)
     values: list[When] = []
-    for index, value in enumerate(rules.xafter(low, inc=True)):
+    for index, value in enumerate(rules):
         if value >= high or index >= MAX_GENERATED_STARTS:
             break
-        values.append(value if isinstance(first, datetime) else value.date())
+        if value >= low:
+            values.append(value if isinstance(first, datetime) else value.date())
     return values
 
 
@@ -236,10 +242,10 @@ def _rule_text(rule, anchor: datetime, zone: tzinfo) -> str:
 
 
 def _dates(property_value: Any) -> list[Any]:
-    return [item.dt for entry in _listed(property_value) for item in getattr(entry, "dts", [])]
+    return [item.dt for entry in listed(property_value) for item in getattr(entry, "dts", [])]
 
 
-def _listed(value: Any) -> list[Any]:
+def listed(value: Any) -> list[Any]:
     if value is None:
         return []
     return value if isinstance(value, list) else [value]

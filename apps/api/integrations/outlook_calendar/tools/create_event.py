@@ -19,11 +19,8 @@ from services.agents.runtime.tools.contract import (
     ToolPresentation,
 )
 from services.integrations.context.targeted import run_context_scope
-from services.integrations.microsoft_graph.time import (
-    graph_date_time,
-    parse_local_datetime,
-    validate_time_zone,
-)
+from services.integrations.local_time import parse_local_datetime
+from services.integrations.microsoft_graph.time import graph_date_time, validate_time_zone
 from services.integrations.operations import run_audited_integration_operation
 from services.integrations.previews.sanitize import sanitize_preview_html
 from services.integrations.write_lifecycle import PreparedIntegrationWrite

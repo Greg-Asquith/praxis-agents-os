@@ -17,7 +17,8 @@ from services.agents.runtime.tools.contract import (
     ToolPresentation,
 )
 from services.integrations.context.fan_out import run_context_fan_out
-from services.integrations.microsoft_graph.time import bounded_window, validate_time_zone
+from services.integrations.local_time import bounded_window
+from services.integrations.microsoft_graph.time import validate_time_zone
 from services.integrations.operations import (
     IntegrationAuditOutcome,
     run_audited_integration_operation,

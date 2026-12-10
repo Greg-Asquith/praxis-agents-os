@@ -451,7 +451,7 @@ async def _has_eu_defaults(client: MetaAdsClient, account_id: str) -> bool:
 
 
 async def _account_filter(client: MetaAdsClient, account_id: str) -> MetaAdsInventoryFilter | None:
-    """Reads the ad account's inventory filter; None when it can't be read (step 0)."""
+    """Reads the ad account's inventory filter; None when it can't be read."""
     ensure_account_available(account_id, operation=_OPERATION)
     try:
         raw = await client.graph_get(

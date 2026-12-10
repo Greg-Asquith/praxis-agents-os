@@ -16,7 +16,7 @@ from integrations.microsoft_teams.operations.find_in_transcript import find_in_t
 from integrations.microsoft_teams.operations.list_meetings import list_meetings
 from integrations.microsoft_teams.operations.read_transcript_window import read_transcript_window
 from services.agents.runtime.untrusted import UntrustedNode
-from services.integrations.microsoft_graph.time import parse_local_datetime
+from services.integrations.local_time import parse_local_datetime
 from tests.integrations.microsoft_teams.support import (
     JOIN_URL,
     attendee,

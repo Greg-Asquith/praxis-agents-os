@@ -1,8 +1,8 @@
 // apps/web/src/integrations/icloud_mail/lib/messages.ts
 
-import { nodeText } from "@/components/tool-ui/untrusted-node"
+import { contactLabel, nodeText } from "@/components/tool-ui/untrusted-node"
 import type { DataRow } from "@/components/ui/data-table-model"
-import { isNonNegativeInteger, isRecord } from "@/lib/guards"
+import { isNonNegativeInteger, isRecord, parseList } from "@/lib/guards"
 
 export type ICloudMessage = {
   hasAttachments: boolean
@@ -38,26 +38,15 @@ export function messageKey(folder: string, uidvalidity: number, uid: number): st
   return `${String(uidvalidity)}-${String(uid)}-${encoded}`
 }
 
-// Shows "Name <address>", or just the address when there is no distinct name.
-function contact(value: unknown): string | null {
-  if (!isRecord(value)) return null
-  const address = nodeText(value["address"])
-  if (address === null) return null
-  const name = nodeText(value["name"])?.trim()
-  return name && name !== address ? `${name} <${address}>` : address
-}
-
 function contacts(value: unknown): string | null {
-  if (!Array.isArray(value)) return null
-  const items = value.map(contact)
-  return items.every((item) => item !== null) ? items.join(", ") : null
+  return parseList(value, contactLabel)?.join(", ") ?? null
 }
 
 function message(value: unknown): ICloudMessage | null {
   if (!isRecord(value) || !isRecord(value["reference"])) return null
   const ref = value["reference"]
   const subject = nodeText(value["subject"])
-  const sender = contact(value["sender"])
+  const sender = contactLabel(value["sender"])
   const to = contacts(value["to"])
   const receivedAt = value["received_at"]
   if (
@@ -100,29 +89,16 @@ function attachment(value: unknown): ICloudAttachment | null {
 }
 
 export function searchMessages(value: unknown): ICloudMessage[] | null {
-  if (!isRecord(value) || !Array.isArray(value["messages"])) return null
-  const messages = value["messages"].map(message)
-  return messages.every((item) => item !== null) ? messages : null
+  return isRecord(value) ? parseList(value["messages"], message) : null
 }
 
 export function readMessage(value: unknown): ICloudMessageDetail | null {
   const summary = message(value)
-  if (
-    !summary ||
-    !isRecord(value) ||
-    !Array.isArray(value["attachments"]) ||
-    typeof value["truncated"] !== "boolean"
-  )
-    return null
+  if (!summary || !isRecord(value) || typeof value["truncated"] !== "boolean") return null
   const body = nodeText(value["body"])
   const cc = contacts(value["cc"])
-  const attachments = value["attachments"].map(attachment)
-  if (
-    body === null ||
-    cc === null ||
-    !attachments.every((item): item is ICloudAttachment => item !== null)
-  )
-    return null
+  const attachments = parseList(value["attachments"], attachment)
+  if (body === null || cc === null || attachments === null) return null
   return { ...summary, attachments, body, cc, truncated: value["truncated"] }
 }
 

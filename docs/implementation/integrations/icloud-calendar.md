@@ -17,8 +17,9 @@ relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
   [iCloud Mail](icloud-mail.md). It is a separate connection from iCloud
   Mail; connect help suggests a password named "Praxis Calendar".
 - Both iCloud providers resolve the account and password through
-  `resolve_personal_password` in `services/integrations/credentials/`, which
-  also returns the `mark_credential_rejected` callback for a refused password.
+  `resolve_personal_password` in `services/integrations/credentials/`. It
+  raises the reconnect error when the connection needs a new password, and
+  returns the `mark_credential_rejected` callback for a refused one.
 - Enable it by adding `icloud_calendar` to `INTEGRATIONS_ENABLED_PROVIDERS`.
   It needs no settings or secrets of its own.
 
@@ -64,6 +65,13 @@ relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
   `RECURRENCE-ID` values with `TZID` and others in UTC. The server query is
   padded by 14 hours each side so floating and all-day events aren't missed,
   then events are filtered against the exact window.
+- **Hostile repeat rules.** Invitations from other people land in the
+  calendar, so a rule is untrusted input. Parsing and expansion run off the
+  event loop. A series stops after 50,000 starts generated from its first
+  one, which keeps a daily series complete for about 130 years. An event
+  whose rule repeats hourly or faster is left out of the list. A calendar
+  that takes more than 20 seconds to expand returns
+  `error_code="response_too_large"`.
 - **References.** An `icloud_event` reference holds the calendar path, the
   event href, the `UID`, and the occurrence's UTC slot. Before any request,
   the calendar must be selected in active context and the href must name a
@@ -71,7 +79,8 @@ relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
   in your selected iCloud calendars" message.
 - **Private events.** On a calendar shared with the person, an event marked
   `CLASS:PRIVATE` or `CONFIDENTIAL` shows "Private appointment" with no
-  location, description, or attendees. `sensitivity` is always returned.
+  location, description, organiser, or attendees. `sensitivity` is always
+  returned.
 - **Untrusted content.** Titles, locations, descriptions, URLs, and organiser
   and attendee names and addresses are untrusted nodes with
   `source_kind="icloud_event"` and the `UID` as the source reference.

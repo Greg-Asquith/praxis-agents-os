@@ -3,7 +3,7 @@
 import type { DataRow, DataTableTab } from "@/components/ui/data-table"
 import { collapseSpaces } from "@/integrations/ads/lib/keyword-notation"
 import { formatGoogleAdsAccountId } from "@/lib/format"
-import { isRecord, isStringArray } from "@/lib/guards"
+import { isRecord, isStringArray, parseList } from "@/lib/guards"
 
 const COMPETITION = new Set(["LOW", "MEDIUM", "HIGH"])
 const MATCH_TYPES = new Set(["EXACT", "PHRASE", "BROAD"])
@@ -91,13 +91,6 @@ function parseAdGroup(value: unknown): KeywordResearchResult["adGroups"][number]
     : null
 }
 
-function parseAll<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
-  if (!Array.isArray(value)) return null
-  const items = value.map(parse)
-  const parsed = items.filter((item) => item !== null)
-  return parsed.length === items.length ? parsed : null
-}
-
 export function parseKeywordResearch(value: unknown): KeywordResearchResult | null {
   if (
     !isRecord(value) ||
@@ -105,9 +98,9 @@ export function parseKeywordResearch(value: unknown): KeywordResearchResult | nu
     typeof value["currency"] !== "string"
   )
     return null
-  const ideas = parseAll(value["ideas"], parseIdea)
-  const locations = parseAll(value["locations"], parsePlace)
-  const adGroups = parseAll(value["ad_groups"] ?? [], parseAdGroup)
+  const ideas = parseList(value["ideas"], parseIdea)
+  const locations = parseList(value["locations"], parsePlace)
+  const adGroups = parseList(value["ad_groups"] ?? [], parseAdGroup)
   const language = value["language"] === null ? null : parsePlace(value["language"])
   if (!ideas || !locations || !adGroups || (value["language"] !== null && !language)) return null
   const total = value["total_ideas"]

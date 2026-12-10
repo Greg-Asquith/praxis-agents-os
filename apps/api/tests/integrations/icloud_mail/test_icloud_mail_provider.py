@@ -3,6 +3,7 @@
 """iCloud Mail IMAP reads, unread preservation, and reconnect rules."""
 
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 
@@ -19,12 +20,13 @@ from integrations.icloud_mail.folders import decode_folder_name, encode_folder_n
 from integrations.icloud_mail.operations.list_folders import list_folders
 from integrations.icloud_mail.operations.read_message import read_message
 from integrations.icloud_mail.operations.search_messages import SearchFilters, search_messages
-from integrations.icloud_mail.tools.utils import client_for_connection
+from integrations.icloud_mail.tools.utils import client_for_connection, message_result
 from models.integrations import IntegrationConnection
 from models.workspace import WorkspaceRole
 from services.agents.runtime.untrusted import UntrustedContent
 from services.integrations.connections import connect_api_key
 from services.integrations.connections.schemas import ApiKeyConnectRequest
+from services.integrations.context.domain import ResolvedContextEntry
 from services.secrets import factory as secrets_factory
 from tests.integrations.icloud_mail.support import (
     FakeFolder,
@@ -92,6 +94,25 @@ async def test_finding_and_reading_an_unread_message_leaves_it_unread() -> None:
     assert isinstance(message["subject"], UntrustedContent)
     assert message["subject"].content == INJECTED
     assert message["subject"].source_kind == "icloud_mail_message"
+    # The reference travels unframed, so it carries none of the sender's text.
+    mailbox = ResolvedContextEntry(
+        integration_resource_id=uuid4(),
+        provider_key="icloud_mail",
+        resource_type="icloud_mailbox",
+        external_id=ACCOUNT,
+        display_name=ACCOUNT,
+        connection_id=uuid4(),
+        connection_label="iCloud Mail",
+        connection_status="active",
+        write_allowed=False,
+        is_personal=True,
+    )
+    reference = message_result(mailbox, "INBOX", 7, summary)["reference"]
+    assert reference.uid == 42
+    assert (
+        "invoice" not in reference.model_dump_json()
+        and "billing" not in reference.model_dump_json()
+    )
 
 
 async def test_search_pages_older_messages_by_uid() -> None:

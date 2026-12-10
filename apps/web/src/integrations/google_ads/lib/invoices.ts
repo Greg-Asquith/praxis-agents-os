@@ -2,7 +2,7 @@
 
 import type { DataRow, DataTableTab } from "@/components/ui/data-table"
 import { formatGoogleAdsAccountId } from "@/lib/format"
-import { isNullableString, isOneOf, isRecord } from "@/lib/guards"
+import { isNullableString, isOneOf, isRecord, parseList } from "@/lib/guards"
 
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const STATES = new Set(["listed", "not_monthly_invoicing", "manager_account"] as const)
@@ -113,17 +113,11 @@ function parseSetup(value: unknown): GoogleAdsInvoices["billingSetups"][number] 
     : null
 }
 
-function parseAll<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
-  if (!Array.isArray(value)) return null
-  const parsed = value.map(parse).filter((item) => item !== null)
-  return parsed.length === value.length ? parsed : null
-}
-
 export function parseGoogleAdsInvoices(value: unknown): GoogleAdsInvoices | null {
   if (!isRecord(value)) return null
   const { customer_id: customerId, end_month: endMonth, start_month: startMonth, state } = value
-  const invoices = parseAll(value["invoices"], parseInvoice)
-  const billingSetups = parseAll(value["billing_setups"], parseSetup)
+  const invoices = parseList(value["invoices"], parseInvoice)
+  const billingSetups = parseList(value["billing_setups"], parseSetup)
   if (
     typeof customerId !== "string" ||
     typeof startMonth !== "string" ||

@@ -1,6 +1,6 @@
 # apps/api/tests/integrations/icloud_calendar/support.py
 
-"""An in-memory iCloud CalDAV server built from the step 0 responses."""
+"""An in-memory iCloud CalDAV server built from recorded iCloud responses."""
 
 import base64
 from pathlib import Path

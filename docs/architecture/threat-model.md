@@ -269,8 +269,9 @@ recipient names and addresses, text bodies, and attachment names, with the
 message's `{uidvalidity}-{uid}-{folder}` key as the source reference. Folder
 names are the mailbox owner's own and stay plain. Bodies are text bounded to
 20,000 characters and fetched only up to 5 MB; attachment content is never
-read. Search returns at most 25 messages and no bodies. HTML reaches only the
-person, through the sanitised, sandboxed preview. The provider test frames an
+read. Search returns at most 25 messages and no bodies. Message references
+carry a fixed display label. HTML reaches only the person, through the
+sanitised, sandboxed preview. The provider test frames an
 injected instruction in a subject.
 
 iCloud Calendar adds `icloud_event` nodes for event titles, locations,
@@ -278,8 +279,12 @@ descriptions, URLs, and organiser and attendee names and addresses, with the
 event `UID` as the source reference. Descriptions are bounded to 20,000
 characters and responses to 8 MB. CalDAV hrefs Apple returns are followed only
 over HTTPS on iCloud hosts, and an event reference must name a file inside a
-selected calendar before any request. Private events on calendars shared with
-the person keep a fixed "Private appointment" title. The provider test frames
+selected calendar before any request. Repeat rules come from other people's
+invitations: expansion runs off the event loop, stops at 50,000 generated
+starts, skips rules that repeat hourly or faster, and has a 20-second limit
+for each calendar. Event
+references carry a fixed display label. Private events on calendars shared with
+the person keep a fixed "Private appointment" title and hide the organiser. The provider test frames
 an injected instruction in a description.
 
 Microsoft Teams adds `teams_transcript` nodes for transcript text, find

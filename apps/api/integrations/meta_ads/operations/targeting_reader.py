@@ -100,7 +100,7 @@ RETIRED_POSITIONS = {
     "messenger:story": "Meta no longer offers Messenger stories; they're removed from this ad set.",
 }
 _DEVICES = {("desktop", "mobile"): "all", ("mobile",): "mobile", ("desktop",): "desktop"}
-# Inventory filter values by platform prefix and level suffix, such as AN_STRICT (step 0).
+# Inventory filter values by platform prefix and level suffix, such as AN_STRICT.
 _FILTER_PLATFORMS = {"FACEBOOK": "facebook", "AN": "audience_network"}
 _FILTER_LEVELS: dict[str, MetaAdsInventoryLevel] = {
     "RELAXED": "expanded",

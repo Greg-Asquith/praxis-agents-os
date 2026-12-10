@@ -1,7 +1,7 @@
 // apps/web/src/features/conversations/native-tools/brand-kit-tools.ts
 
 import type { BrandLogoShape, BrandLogoVariant } from "@/features/brand-kits/types"
-import { isOneOf, isRecord } from "@/lib/guards"
+import { isOneOf, isRecord, parseList } from "@/lib/guards"
 
 export const GET_BRAND_KIT_TOOL_NAME = "get_brand_kit"
 export const USE_BRAND_KIT_TOOL_NAME = "use_brand_kit"
@@ -40,17 +40,6 @@ export type BrandKitToolResult = {
 
 function unwrap(value: unknown): unknown {
   return isRecord(value) && isRecord(value["return_value"]) ? value["return_value"] : value
-}
-
-function mapAll<T extends object>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
-  if (!Array.isArray(value)) return null
-  const items: T[] = []
-  for (const raw of value) {
-    const item = parse(raw)
-    if (!item) return null
-    items.push(item)
-  }
-  return items
 }
 
 function strings(value: unknown): string[] {
@@ -102,9 +91,9 @@ function parseKitSummary(value: unknown) {
 function parseKit(value: unknown): BrandKitToolKit | null {
   const summary = parseKitSummary(value)
   if (!summary || !isRecord(value)) return null
-  const colours = mapAll(value["colours"], parseColour)
-  const fonts = mapAll(value["fonts"], parseFont)
-  const logos = mapAll(value["logos"], parseLogo)
+  const colours = parseList(value["colours"], parseColour)
+  const fonts = parseList(value["fonts"], parseFont)
+  const logos = parseList(value["logos"], parseLogo)
   if (!colours || !fonts || !logos) return null
   const voice = isRecord(value["voice"]) ? value["voice"] : {}
   const rules = isRecord(value["rules"]) ? value["rules"] : {}
@@ -135,6 +124,6 @@ export function brandKitToolResult(value: unknown): BrandKitToolResult | null {
   const rawKit = result["kit"]
   const kit = rawKit === null ? null : parseKit(rawKit)
   if (rawKit !== null && !kit) return null
-  const kits = result["kits"] === undefined ? [] : mapAll(result["kits"], parseKitSummary)
+  const kits = result["kits"] === undefined ? [] : parseList(result["kits"], parseKitSummary)
   return kits ? { kit, mode: parseMode(result["mode"]), kits } : null
 }

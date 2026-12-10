@@ -2,6 +2,8 @@
 
 """List and read iCloud events with CalDAV REPORT requests."""
 
+import asyncio
+import time
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
 from urllib.parse import unquote, urljoin, urlsplit
@@ -10,14 +12,15 @@ from xml.sax.saxutils import escape
 
 from icalendar import Calendar, Event
 
-from core.exceptions.integration import IntegrationNotFoundError
+from core.exceptions.integration import IntegrationNotFoundError, IntegrationValidationError
 from services.agents.runtime.untrusted import UntrustedNode
 
 from ..client import NS, PROVIDER_KEY, ICloudCalendarClient
-from .recurrence import Occurrence, describe_rule, expand, find_occurrence
+from .recurrence import Occurrence, describe_rule, expand, find_occurrence, listed
 
 MAX_BODY_CHARS = 20_000
 MAX_ATTENDEES = 100
+MAX_EXPANSION_SECONDS = 20
 PRIVATE_SUBJECT = "Private appointment"
 NOT_FOUND_MESSAGE = "That event isn't in your selected iCloud calendars."
 # Floating and all-day events match the server's UTC filter at any offset within this.
@@ -56,17 +59,31 @@ async def list_events(
     )
     url, root = await client.report(collection_url, body, operation="list_events")
     needle = (query or "").strip().casefold()
-    events = []
-    for href, calendar in _resources(url, root, collection_url):
-        try:
-            occurrences = expand(calendar, start, end, zone)
-        except (TypeError, ValueError):
-            # One event with an unreadable repeat rule shouldn't hide the rest of the day.
-            continue
-        for occurrence in occurrences:
-            event = event_summary(href, occurrence, zone, hide_private=hide_private)
-            if not needle or needle in _searchable(event):
-                events.append(event)
+
+    def expand_all() -> list[dict[str, Any]]:
+        deadline = time.monotonic() + MAX_EXPANSION_SECONDS
+        events = []
+        for href, calendar in _resources(url, root, collection_url):
+            if time.monotonic() > deadline:
+                raise IntegrationValidationError(
+                    "iCloud Calendar returned too much data. Ask for a shorter time window.",
+                    provider_key=PROVIDER_KEY,
+                    operation="list_events",
+                    error_code="response_too_large",
+                )
+            try:
+                occurrences = expand(calendar, start, end, zone)
+            except (TypeError, ValueError):
+                # One event with an unreadable repeat rule shouldn't hide the rest of the day.
+                continue
+            for occurrence in occurrences:
+                event = event_summary(href, occurrence, zone, hide_private=hide_private)
+                if not needle or needle in _searchable(event):
+                    events.append(event)
+        return events
+
+    # Parsing and repeat rules are CPU work on invitation text, so they stay off the event loop.
+    events = await asyncio.to_thread(expand_all)
     events.sort(key=lambda item: (_sort_key(item, zone), item["href"]))
     return events[:limit]
 
@@ -87,12 +104,22 @@ async def read_event(
         f"<d:href>{escape(href)}</d:href></c:calendar-multiget>"
     )
     url, root = await client.report(collection_url, body, operation="read_event")
-    for found_href, calendar in _resources(url, root, collection_url):
-        if found_href != href:
-            continue
-        occurrence = find_occurrence(calendar, uid, recurrence_id, zone)
-        if occurrence is not None:
-            return event_detail(href, occurrence, zone, hide_private=hide_private)
+
+    def find() -> dict[str, Any] | None:
+        for found_href, calendar in _resources(url, root, collection_url):
+            if found_href != href:
+                continue
+            try:
+                occurrence = find_occurrence(calendar, uid, recurrence_id, zone)
+            except (TypeError, ValueError):
+                continue
+            if occurrence is not None:
+                return event_detail(href, occurrence, zone, hide_private=hide_private)
+        return None
+
+    event = await asyncio.to_thread(find)
+    if event is not None:
+        return event
     raise IntegrationNotFoundError(
         NOT_FOUND_MESSAGE, provider_key=PROVIDER_KEY, operation="read_event"
     )
@@ -114,7 +141,8 @@ def event_summary(
     masked = hide_private and _sensitivity(component) != "public"
     all_day = not isinstance(occurrence.start, datetime)
     floating = not all_day and occurrence.start.tzinfo is None
-    attendees = _listed(component.get("ATTENDEE"))
+    attendees = listed(component.get("ATTENDEE"))
+    organizer = component.get("ORGANIZER")
     return {
         "href": href,
         "uid": uid,
@@ -126,8 +154,8 @@ def event_summary(
         "is_all_day": all_day,
         "is_floating": floating,
         "location": _untrusted(uid, None if masked else component.get("LOCATION"), 500),
-        "organizer": _person(uid, component.get("ORGANIZER")),
-        "attendee_count": len(attendees),
+        "organizer": _person(uid, organizer) if organizer is not None and not masked else None,
+        "attendee_count": 0 if masked else len(attendees),
         "is_recurring": occurrence.recurring,
         "status": _STATUSES.get(str(component.get("STATUS", "")).upper(), "confirmed"),
         "sensitivity": _sensitivity(component),
@@ -142,14 +170,14 @@ def event_detail(
     uid = result["uid"]
     masked = hide_private and result["sensitivity"] != "public"
     description = "" if masked else str(component.get("DESCRIPTION", ""))
-    attendees = [] if masked else _listed(component.get("ATTENDEE"))[:MAX_ATTENDEES]
+    attendees = [] if masked else listed(component.get("ATTENDEE"))[:MAX_ATTENDEES]
     url = component.get("URL")
     result.update(
         body=_untrusted(uid, description[:MAX_BODY_CHARS]),
         truncated=len(description) > MAX_BODY_CHARS,
         attendees=[
             {
-                **_person_fields(uid, attendee),
+                **_person(uid, attendee),
                 "status": _RESPONSES.get(
                     str(attendee.params.get("PARTSTAT", "")).upper(), "needs_action"
                 ),
@@ -203,11 +231,7 @@ def _sensitivity(component: Event) -> str:
     return {"PRIVATE": "private", "CONFIDENTIAL": "confidential"}.get(value, "public")
 
 
-def _person(uid: str, value: Any) -> dict[str, UntrustedNode] | None:
-    return _person_fields(uid, value) if value is not None else None
-
-
-def _person_fields(uid: str, value: Any) -> dict[str, UntrustedNode]:
+def _person(uid: str, value: Any) -> dict[str, UntrustedNode]:
     address = str(value)
     if address.lower().startswith("mailto:"):
         address = address[7:]
@@ -231,12 +255,6 @@ def _searchable(event: dict[str, Any]) -> str:
     return " ".join(
         part.content if isinstance(part, UntrustedNode) else str(part) for part in parts
     ).casefold()
-
-
-def _listed(value: Any) -> list[Any]:
-    if value is None:
-        return []
-    return value if isinstance(value, list) else [value]
 
 
 def _utc(value: datetime) -> str:

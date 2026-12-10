@@ -37,7 +37,7 @@ class SearchFilters:
     unread_only: bool = False
 
     def terms(self) -> list[tuple[str, str]]:
-        """The text criteria iCloud matches as case-insensitive substrings (step 0)."""
+        """The text criteria, which iCloud matches as case-insensitive substrings."""
         pairs = (
             ("FROM", self.sender),
             ("TO", self.recipient),

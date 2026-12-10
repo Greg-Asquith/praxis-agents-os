@@ -2,17 +2,18 @@
 
 """Shared iCloud Mail tool binding and credential access."""
 
+from typing import Any
 from uuid import UUID
 
 from pydantic_ai import RunContext
 
-from core.exceptions.integration import IntegrationAuthError
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import IntegrationToolBinding, ToolFieldPresentation
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.credentials import resolve_personal_password
 
 from ..client import PROVIDER_KEY, RECONNECT_MESSAGE, ICloudMailClient
+from ..references import ICloudMailMessageReference
 
 ICLOUD_MAIL_BINDING = IntegrationToolBinding(
     provider_keys=frozenset({PROVIDER_KEY}),
@@ -38,10 +39,13 @@ async def client_for_connection(
 ) -> ICloudMailClient:
     """Resolves the owner's app-specific password; a refusal asks them to replace it."""
     secret = await resolve_personal_password(
-        db, connection_id=connection_id, actor=actor, workspace=workspace
+        db,
+        connection_id=connection_id,
+        actor=actor,
+        workspace=workspace,
+        provider_key=PROVIDER_KEY,
+        reconnect_message=RECONNECT_MESSAGE,
     )
-    if secret is None:
-        raise _reconnect_error(connection_id)
     return ICloudMailClient(
         account=secret.account,
         password=secret.password,
@@ -51,11 +55,17 @@ async def client_for_connection(
     )
 
 
-def _reconnect_error(connection_id: UUID) -> IntegrationAuthError:
-    return IntegrationAuthError(
-        RECONNECT_MESSAGE,
-        provider_key=PROVIDER_KEY,
-        connection_id=str(connection_id),
-        operation="resolve_credential",
-        error_code="reconnect_required",
-    )
+def message_result(
+    entry: ResolvedContextEntry, folder: str, uidvalidity: int, message: dict[str, Any]
+) -> dict[str, Any]:
+    # A fixed label keeps sender-controlled text out of the unframed reference.
+    return {key: value for key, value in message.items() if key != "uid"} | {
+        "reference": ICloudMailMessageReference(
+            mailbox_id=entry.external_id,
+            folder=folder,
+            uidvalidity=uidvalidity,
+            uid=message["uid"],
+            label="iCloud Mail message",
+            scope_label=entry.display_name[:500],
+        )
+    }

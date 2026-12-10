@@ -1,8 +1,8 @@
 // apps/web/src/integrations/icloud_calendar/lib/events.ts
 
 import { isLocalDateTime } from "@/components/tool-ui/calendar/calendar-time"
-import { nodeText } from "@/components/tool-ui/untrusted-node"
-import { isNonNegativeInteger, isRecord } from "@/lib/guards"
+import { contactLabel, nodeText } from "@/components/tool-ui/untrusted-node"
+import { isNonNegativeInteger, isRecord, parseList } from "@/lib/guards"
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -48,25 +48,6 @@ function wallClock(value: unknown, allDay: boolean): string | null {
   return isLocalDateTime(local) ? local : null
 }
 
-function person(value: unknown): string | null {
-  if (!isRecord(value)) return null
-  const address = nodeText(value["address"])
-  const name = nodeText(value["name"])?.trim()
-  if (address === null) return null
-  return name && name !== address ? `${name} <${address}>` : address
-}
-
-function list<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
-  if (!Array.isArray(value)) return null
-  const items: T[] = []
-  for (const item of value) {
-    const parsed = parse(item)
-    if (parsed === null) return null
-    items.push(parsed)
-  }
-  return items
-}
-
 function event(value: unknown, timeZone: string): ICloudEvent | null {
   if (!isRecord(value) || !isRecord(value["reference"])) return null
   const { reference } = value
@@ -92,7 +73,7 @@ function event(value: unknown, timeZone: string): ICloudEvent | null {
     end,
     key: `${reference["href"]}#${occurrence}`,
     location,
-    organizer: value["organizer"] === null ? null : person(value["organizer"]),
+    organizer: value["organizer"] === null ? null : contactLabel(value["organizer"]),
     private: value["sensitivity"] === "private" || value["sensitivity"] === "confidential",
     recurring: value["is_recurring"] === true,
     start,
@@ -103,7 +84,7 @@ function event(value: unknown, timeZone: string): ICloudEvent | null {
 }
 
 function attendee(value: unknown): ICloudAttendee | null {
-  const label = person(value)
+  const label = contactLabel(value)
   if (label === null || !isRecord(value)) return null
   return {
     label,
@@ -114,7 +95,7 @@ function attendee(value: unknown): ICloudAttendee | null {
 export function parseEvents(value: unknown): ICloudEvents | null {
   if (!isRecord(value) || typeof value["time_zone"] !== "string") return null
   const timeZone = value["time_zone"]
-  const events = list(value["events"], (item) => event(item, timeZone))
+  const events = parseList(value["events"], (item) => event(item, timeZone))
   return events ? { events, timeZone } : null
 }
 
@@ -122,7 +103,7 @@ export function parseEventDetail(value: unknown): ICloudEventDetail | null {
   if (!isRecord(value) || typeof value["time_zone"] !== "string") return null
   const summary = event(value, value["time_zone"])
   const body = nodeText(value["body"])
-  const attendees = list(value["attendees"], attendee)
+  const attendees = parseList(value["attendees"], attendee)
   if (!summary || body === null || attendees === null) return null
   return {
     ...summary,

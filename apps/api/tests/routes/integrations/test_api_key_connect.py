@@ -204,12 +204,18 @@ async def test_personal_connection_is_refused_to_an_admin_in_the_same_workspace(
     admin, _workspace, _membership, admin_headers = await create_identity(
         db_session, role=WorkspaceRole.ADMIN, workspace=workspace
     )
-    without_account = await db_async_client.post(
-        PERSONAL_CONNECT_URL,
-        headers=member_headers,
-        json={"provider_key": PERSONAL_PROVIDER, "label": "Mail", "api_key": "app-password"},
-    )
-    assert without_account.status_code == 400
+    for account in (None, "person@example.com\r\nA1 LOGOUT"):
+        refused = await db_async_client.post(
+            PERSONAL_CONNECT_URL,
+            headers=member_headers,
+            json={
+                "provider_key": PERSONAL_PROVIDER,
+                "label": "Mail",
+                "account": account,
+                "api_key": "app-password",
+            },
+        )
+        assert refused.status_code == 400
 
     connected = await db_async_client.post(
         PERSONAL_CONNECT_URL,

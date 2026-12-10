@@ -145,8 +145,9 @@ async def connect_api_key(
 def _account(required_fields: tuple[str, ...], account: str | None) -> str | None:
     if "account" not in required_fields:
         return None
-    if account is None:
+    # The account becomes a login name, so it can't carry anything a protocol reads as a separator.
+    if account is None or any(char.isspace() or not char.isprintable() for char in account):
         raise IntegrationValidationError(
-            "Enter the account you sign in with", operation="connect_api_key"
+            "Enter the account you sign in with, without spaces", operation="connect_api_key"
         )
     return account

@@ -25,3 +25,12 @@ export function nodeText(value: unknown): string | null {
   }
   return isUntrustedNode(value) ? value.content : null
 }
+
+// Shows "Name <address>", or just the address when there is no distinct name.
+export function contactLabel(value: unknown): string | null {
+  if (!isRecord(value)) return null
+  const address = nodeText(value["address"])
+  if (address === null) return null
+  const name = nodeText(value["name"])?.trim()
+  return name && name !== address ? `${name} <${address}>` : address
+}

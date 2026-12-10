@@ -12,7 +12,8 @@ from integrations.outlook_calendar.operations.get_event import get_event
 from integrations.outlook_calendar.operations.list_calendar_view import list_calendar_view
 from integrations.outlook_calendar.operations.utils import PRIVATE_SUBJECT, event_summary
 from services.agents.runtime.untrusted import UntrustedNode
-from services.integrations.microsoft_graph.time import parse_local_datetime, validate_time_zone
+from services.integrations.local_time import parse_local_datetime
+from services.integrations.microsoft_graph.time import validate_time_zone
 from tests.integrations.outlook_calendar.support import graph_event
 
 HOSTILE = (

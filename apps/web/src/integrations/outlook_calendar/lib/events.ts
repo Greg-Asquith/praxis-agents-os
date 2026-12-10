@@ -1,9 +1,9 @@
 // apps/web/src/integrations/outlook_calendar/lib/events.ts
 
 import { isLocalDateTime } from "@/components/tool-ui/calendar/calendar-time"
-import { nodeText } from "@/components/tool-ui/untrusted-node"
+import { contactLabel, nodeText } from "@/components/tool-ui/untrusted-node"
 import type { DataRow } from "@/components/ui/data-table-model"
-import { isNonNegativeInteger, isRecord, isStringArray } from "@/lib/guards"
+import { isNonNegativeInteger, isRecord, isStringArray, parseList } from "@/lib/guards"
 
 export const RESPONSE_LABELS: Record<string, string> = {
   accepted: "Accepted",
@@ -74,31 +74,12 @@ export type OutlookMeetingTimes = {
   timeZone: string
 }
 
-function person(value: unknown): string | null {
-  if (!isRecord(value)) return null
-  const address = nodeText(value["address"])
-  const name = nodeText(value["name"])?.trim()
-  if (address === null) return null
-  return name && name !== address ? `${name} <${address}>` : address
-}
-
-function list<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
-  if (!Array.isArray(value)) return null
-  const items: T[] = []
-  for (const item of value) {
-    const parsed = parse(item)
-    if (parsed === null) return null
-    items.push(parsed)
-  }
-  return items
-}
-
 function event(value: unknown): OutlookEvent | null {
   if (!isRecord(value) || !isRecord(value["reference"])) return null
   const eventId = value["reference"]["event_id"]
   const subject = nodeText(value["subject"])
   const location = nodeText(value["location"])
-  const organizer = person(value["organizer"])
+  const organizer = contactLabel(value["organizer"])
   const { start, end } = value
   if (
     typeof eventId !== "string" ||
@@ -144,7 +125,7 @@ function attendee(value: unknown): OutlookAttendee | null {
 
 export function parseEvents(value: unknown): OutlookEvents | null {
   if (!isRecord(value) || typeof value["time_zone"] !== "string") return null
-  const events = list(value["events"], event)
+  const events = parseList(value["events"], event)
   return events ? { events, timeZone: value["time_zone"] } : null
 }
 
@@ -152,7 +133,7 @@ export function parseEventDetail(value: unknown): OutlookEventDetail | null {
   const summary = event(value)
   if (!summary || !isRecord(value)) return null
   const body = nodeText(value["body"])
-  const attendees = list(value["attendees"], attendee)
+  const attendees = parseList(value["attendees"], attendee)
   if (body === null || attendees === null) return null
   return {
     ...summary,
@@ -187,7 +168,7 @@ function workingHours(value: unknown): string | null {
 
 function schedule(value: unknown): OutlookSchedule | null {
   if (!isRecord(value) || typeof value["address"] !== "string") return null
-  const busyPeriods = list(value["busy_periods"], busyPeriod)
+  const busyPeriods = parseList(value["busy_periods"], busyPeriod)
   if (busyPeriods === null) return null
   return {
     address: value["address"],
@@ -199,14 +180,14 @@ function schedule(value: unknown): OutlookSchedule | null {
 
 export function parseAvailability(value: unknown): OutlookAvailability | null {
   if (!isRecord(value) || typeof value["time_zone"] !== "string") return null
-  const schedules = list(value["schedules"], schedule)
+  const schedules = parseList(value["schedules"], schedule)
   return schedules ? { schedules, timeZone: value["time_zone"] } : null
 }
 
 function suggestion(value: unknown): OutlookSuggestion | null {
   if (!isRecord(value)) return null
   const { start, end, confidence } = value
-  const attendees = list(value["attendee_availability"], (item) =>
+  const attendees = parseList(value["attendee_availability"], (item) =>
     isRecord(item) &&
     typeof item["address"] === "string" &&
     typeof item["availability"] === "string"
@@ -219,7 +200,7 @@ function suggestion(value: unknown): OutlookSuggestion | null {
 
 export function parseMeetingTimes(value: unknown): OutlookMeetingTimes | null {
   if (!isRecord(value) || typeof value["time_zone"] !== "string") return null
-  const suggestions = list(value["suggestions"], suggestion)
+  const suggestions = parseList(value["suggestions"], suggestion)
   if (suggestions === null) return null
   const reason = value["empty_suggestions_reason"]
   return {
@@ -232,7 +213,7 @@ export function parseMeetingTimes(value: unknown): OutlookMeetingTimes | null {
 export function peopleRows(value: unknown): DataRow[] | null {
   if (!isRecord(value)) return null
   const fields = ["name", "address", "job_title", "department"]
-  return list(value["people"], (item) => {
+  return parseList(value["people"], (item) => {
     if (!isRecord(item)) return null
     const cells = fields.map((key) => nodeText(item[key]))
     if (cells.some((cell) => cell === null)) return null

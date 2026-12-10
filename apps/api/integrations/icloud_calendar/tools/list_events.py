@@ -18,7 +18,7 @@ from services.agents.runtime.tools.contract import (
     ToolPresentation,
 )
 from services.integrations.context.fan_out import run_context_fan_out
-from services.integrations.microsoft_graph.time import bounded_window
+from services.integrations.local_time import bounded_window
 from services.integrations.operations import (
     IntegrationAuditOutcome,
     run_audited_integration_operation,
@@ -123,8 +123,7 @@ DEFINITION = RuntimeToolDefinition(
         "Lists events that overlap a time window (today by default, at most 62 days) in each "
         "selected iCloud calendar, with each occurrence of a repeating event listed once. "
         "Times are in time_zone, which defaults to the zone of the current time. All-day events "
-        "give "
-        "dates only. A calendar that fails returns an error entry, never an empty list."
+        "give dates only. A calendar that fails returns an error entry, never an empty list."
     ),
     provider="icloud_calendar",
     label="List iCloud Events",

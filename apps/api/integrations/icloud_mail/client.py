@@ -25,7 +25,7 @@ PROVIDER_KEY = "icloud_mail"
 IMAP_HOST = "imap.mail.me.com"
 IMAP_PORT = 993
 TIMEOUT_SECONDS = 30
-# Apple accepted 13 concurrent sessions in step 0; this cap is ours (iCloud terms §V.B.10).
+# Apple accepts more concurrent sessions than this; the cap is ours (iCloud terms §V.B.10).
 MAX_SESSIONS_PER_ACCOUNT = 3
 RECONNECT_MESSAGE = (
     "Apple refused the app-specific password, or this address has no iCloud Mail. "

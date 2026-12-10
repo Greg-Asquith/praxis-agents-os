@@ -57,7 +57,8 @@ read. Backend paths are relative to `apps/api/`; frontend paths to
 - A message reference (`icloud_mail_message`) holds the address, folder,
   `UIDVALIDITY`, and UID. When the folder's `UIDVALIDITY` has changed, or the
   message is gone, reads fail with `error_code="message_moved"` and the agent
-  searches again.
+  searches again. A reference in a tool result carries a fixed label, so the
+  subject and sender reach the model only as untrusted content.
 - Subjects, names, addresses, bodies, and attachment names are untrusted
   content with `source_kind="icloud_mail_message"`. Reads go through the
   shared audit runner, like Gmail reads.

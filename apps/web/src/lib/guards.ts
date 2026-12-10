@@ -86,3 +86,15 @@ export function parsePositiveDecimal(value: unknown): string | null {
 export function isNullableFiniteNumber(value: unknown): value is number | null {
   return value === null || (typeof value === "number" && Number.isFinite(value))
 }
+
+// Parses every item, or returns null when the value is not a list or any item fails.
+export function parseList<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
+  if (!Array.isArray(value)) return null
+  const items: T[] = []
+  for (const item of value) {
+    const parsed = parse(item)
+    if (parsed === null) return null
+    items.push(parsed)
+  }
+  return items
+}

@@ -16,7 +16,6 @@ from services.agents.runtime.tools.contract import (
     ToolFieldPresentation,
     ToolPresentation,
 )
-from services.agents.runtime.untrusted import untrusted_content_text
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.context.fan_out import run_context_fan_out
 from services.integrations.context.results import serialize_fan_out_results
@@ -26,11 +25,10 @@ from services.integrations.operations import (
 )
 
 from ..operations.search_messages import SearchFilters, search_messages
-from ..references import ICloudMailMessageReference
 from .schemas import SearchOutput
-from .utils import ICLOUD_MAIL_BINDING, RESULTS_FIELD, icloud_mail_client
+from .utils import ICLOUD_MAIL_BINDING, RESULTS_FIELD, icloud_mail_client, message_result
 
-# iCloud matched nothing for a one-letter term in step 0.
+# iCloud matches nothing for a one-letter term.
 type SearchTerm = Annotated[str | None, Field(min_length=2, max_length=200)]
 
 
@@ -65,7 +63,7 @@ async def icloud_mail_search_messages(
                 client, folder=folder, filters=filters, before_uid=before_uid, limit=limit
             )
             messages = [
-                _with_reference(entry, result["folder"], result["uidvalidity"], message)
+                message_result(entry, result["folder"], result["uidvalidity"], message)
                 for message in result["messages"]
             ]
             return IntegrationAuditOutcome(
@@ -87,27 +85,6 @@ async def icloud_mail_search_messages(
 
     results = await run_context_fan_out(ctx, binding=ICLOUD_MAIL_BINDING, operation=operation)
     return {"results": serialize_fan_out_results(results)}
-
-
-def _with_reference(
-    entry: ResolvedContextEntry, folder: str, uidvalidity: int, message: dict[str, Any]
-) -> dict[str, Any]:
-    summary = {key: value for key, value in message.items() if key != "uid"}
-    subject = untrusted_content_text(message["subject"]) or "(no subject)"
-    sender = untrusted_content_text(message["sender"]["address"])
-    date_text = message["received_at"]
-    summary["reference"] = ICloudMailMessageReference(
-        mailbox_id=entry.external_id,
-        folder=folder,
-        uidvalidity=uidvalidity,
-        uid=message["uid"],
-        label=subject[:500],
-        description=" · ".join(value for value in (sender, date_text) if value) or None,
-        scope_label=entry.display_name,
-        sender=sender[:500] or None,
-        date=date_text,
-    )
-    return summary
 
 
 DEFINITION = RuntimeToolDefinition(

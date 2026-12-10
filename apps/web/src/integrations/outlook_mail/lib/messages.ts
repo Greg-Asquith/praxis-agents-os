@@ -1,6 +1,6 @@
 // apps/web/src/integrations/outlook_mail/lib/messages.ts
 
-import { nodeText } from "@/components/tool-ui/untrusted-node"
+import { contactLabel, nodeText } from "@/components/tool-ui/untrusted-node"
 import { relativeDateTime } from "@/lib/format"
 import { isNonNegativeInteger, isRecord } from "@/lib/guards"
 
@@ -36,15 +36,6 @@ export function messageDate(message: OutlookMessage): string {
   return message.receivedAt ? relativeDateTime(message.receivedAt) : "Unknown date"
 }
 
-// Shows "Name <address>" like Gmail headers, or just the address when no name exists.
-function contact(value: unknown): string | null {
-  if (!isRecord(value)) return null
-  const address = nodeText(value["address"])
-  if (address === null) return null
-  const name = nodeText(value["name"])?.trim()
-  return name && name !== address ? `${name} <${address}>` : address
-}
-
 export function attachmentReference(value: unknown): Record<string, unknown> | null {
   if (
     !isRecord(value) ||
@@ -75,7 +66,7 @@ function message(value: unknown): OutlookMessage | null {
   if (!isRecord(value) || !isRecord(value["reference"])) return null
   const ref = value["reference"]
   const subject = nodeText(value["subject"])
-  const sender = contact(value["from"])
+  const sender = contactLabel(value["from"])
   const preview = nodeText(value["preview"])
   if (
     ref["entity_kind"] !== "outlook_message" ||
@@ -119,7 +110,7 @@ export function readMessage(value: unknown): OutlookMessageDetail | null {
   )
     return null
   const body = nodeText(value["body"])
-  const recipients = value["to"].map(contact)
+  const recipients = value["to"].map(contactLabel)
   const attachments = value["attachments"].map(attachment)
   if (
     body === null ||

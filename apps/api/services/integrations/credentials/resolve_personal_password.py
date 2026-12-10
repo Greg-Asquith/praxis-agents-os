@@ -3,7 +3,7 @@
 """Resolve the account and pasted password behind a personal API-key connection."""
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,23 +22,40 @@ from services.secrets.domain import SecretReference
 @dataclass(frozen=True)
 class PersonalPassword:
     account: str
-    password: str
+    password: str = field(repr=False)
     # Call when the provider refuses the password, so the owner is asked for a new one.
     mark_rejected: Callable[[], Awaitable[None]]
 
 
 async def resolve_personal_password(
-    db: AsyncSession, *, connection_id: UUID, actor: User, workspace: Workspace
-) -> PersonalPassword | None:
-    """Returns the owner's account and password, or None when the connection can't be used."""
+    db: AsyncSession,
+    *,
+    connection_id: UUID,
+    actor: User,
+    workspace: Workspace,
+    provider_key: str,
+    reconnect_message: str,
+) -> PersonalPassword:
+    """Returns the owner's account and password.
+
+    Raises:
+        IntegrationAuthError: With `reconnect_message` when the connection needs a new password.
+    """
+    reconnect = IntegrationAuthError(
+        reconnect_message,
+        provider_key=provider_key,
+        connection_id=str(connection_id),
+        operation="resolve_credential",
+        error_code="reconnect_required",
+    )
     try:
         credential = await get_usable_connection_credential(
             db, connection_id=connection_id, actor=actor, workspace=workspace
         )
     except IntegrationAuthError:
-        return None
+        raise reconnect from None
     if credential.auth_mode != "api_key" or not credential.external_principal_label:
-        return None
+        raise reconnect
     password = await resolve_secret(
         db,
         SecretReference(

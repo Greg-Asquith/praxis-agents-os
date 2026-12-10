@@ -85,12 +85,7 @@ class ICloudCalendarClient:
         try:
             return final_url, fromstring(content)
         except (ParseError, DefusedXmlException) as exc:
-            raise IntegrationValidationError(
-                "iCloud Calendar returned a response Praxis couldn't read.",
-                provider_key=PROVIDER_KEY,
-                operation=operation,
-                original_error=exc,
-            ) from exc
+            raise _unreadable(operation, exc) from exc
 
     async def _send(
         self, method: str, url: str, body: str, depth: str, operation: str
@@ -131,7 +126,7 @@ class ICloudCalendarClient:
                 failure_disposition=IntegrationFailureDisposition.REJECTED,
                 error_code="reconnect_required",
             )
-        # Step 0 couldn't delete a calendar, so 403 and 404 both mean it has gone.
+        # Apple doesn't document which it sends for a deleted calendar, so both mean it has gone.
         if response.status_code in {403, 404}:
             return IntegrationNotFoundError(
                 CALENDAR_MISSING_MESSAGE,
@@ -178,9 +173,12 @@ async def _bounded(response: httpx2.Response, operation: str) -> _Reply:
     return _Reply(response.status_code, response.headers.get("Location"), bytes(body))
 
 
-def _unreadable(operation: str) -> IntegrationValidationError:
+def _unreadable(
+    operation: str, original_error: Exception | None = None
+) -> IntegrationValidationError:
     return IntegrationValidationError(
         "iCloud Calendar returned a response Praxis couldn't read.",
         provider_key=PROVIDER_KEY,
         operation=operation,
+        original_error=original_error,
     )

@@ -10,7 +10,6 @@ from pydantic import Field
 from pydantic_ai import ModelRetry
 from pydantic_core import to_json
 
-from core.exceptions.integration import IntegrationAuthError
 from core.settings import settings
 from services.agents.runtime.tools.contract import IntegrationToolBinding, ToolFieldPresentation
 from services.integrations.context.domain import ResolvedContextEntry
@@ -52,16 +51,13 @@ async def client_for_connection(
 ) -> ICloudCalendarClient:
     """Resolves the owner's app-specific password; a refusal asks them to replace it."""
     secret = await resolve_personal_password(
-        db, connection_id=connection_id, actor=actor, workspace=workspace
+        db,
+        connection_id=connection_id,
+        actor=actor,
+        workspace=workspace,
+        provider_key=PROVIDER_KEY,
+        reconnect_message=RECONNECT_MESSAGE,
     )
-    if secret is None:
-        raise IntegrationAuthError(
-            RECONNECT_MESSAGE,
-            provider_key=PROVIDER_KEY,
-            connection_id=str(connection_id),
-            operation="resolve_credential",
-            error_code="reconnect_required",
-        )
     return ICloudCalendarClient(
         account=secret.account,
         password=secret.password,

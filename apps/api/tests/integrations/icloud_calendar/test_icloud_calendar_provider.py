@@ -13,6 +13,7 @@ from pydantic_ai import ModelRetry
 from core.exceptions.integration import IntegrationNotFoundError, IntegrationValidationError
 from core.settings import settings
 from integrations.icloud_calendar.discover_resources import find_calendars
+from integrations.icloud_calendar.operations import recurrence
 from integrations.icloud_calendar.operations.events import list_events, read_event
 from integrations.icloud_calendar.references import ICloudEventReference
 from integrations.icloud_calendar.tools.list_events import (
@@ -39,6 +40,7 @@ from tests.integrations.icloud_calendar.support import (
     FakeCalDav,
     context,
     entry,
+    ics,
 )
 from tests.routes.integrations.conftest import create_identity
 
@@ -127,6 +129,24 @@ async def test_a_moved_occurrence_reads_at_its_new_time_with_its_series_rule() -
     assert event["recurrence_summary"] == "Every week, 20 times"
 
 
+async def test_a_hostile_repeat_rule_is_cut_off_or_skipped(monkeypatch) -> None:
+    # An invitation can carry a rule built to generate starts without end.
+    monkeypatch.setattr(recurrence, "MAX_GENERATED_STARTS", 100)
+    daily = ics("UID:flood\r\nSUMMARY:Flood\r\nDTSTART:20260101T090000Z\r\nRRULE:FREQ=DAILY")
+    hourly = ics("UID:hourly\r\nSUMMARY:Hourly\r\nDTSTART:20270322T090000Z\r\nRRULE:FREQ=HOURLY")
+
+    events = await _list(
+        FakeCalDav(
+            extra_events=((f"{HOME_PATH}flood.ics", daily), (f"{HOME_PATH}hourly.ics", hourly))
+        ),
+        datetime(2027, 3, 22, tzinfo=LONDON),
+        datetime(2027, 3, 23, tzinfo=LONDON),
+        LONDON,
+    )
+
+    assert [event["uid"] for event in events] == [SERIES_UID]
+
+
 async def test_event_text_stays_framed_and_private_events_on_shared_calendars_are_masked():
     server = FakeCalDav(extra_events=EXTRA_EVENTS)
     href = f"{HOME_PATH}briefing.ics"
@@ -144,6 +164,7 @@ async def test_event_text_stays_framed_and_private_events_on_shared_calendars_ar
     assert own["attendees"][0]["status"] == "accepted"
     assert shared["subject"] == "Private appointment"
     assert shared["body"].content == "" and shared["attendees"] == []
+    assert shared["organizer"] is None and shared["attendee_count"] == 0
 
 
 async def test_discovery_keeps_event_calendars_on_the_partition_host() -> None:
