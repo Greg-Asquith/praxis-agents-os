@@ -6,12 +6,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
 from services.storage.domain import StorageBucket, make_storage_object_ref
 from services.storage.errors import (
+    StorageError,
     StoragePreconditionError,
     StorageValidationError,
 )
@@ -32,6 +33,10 @@ class _GcsNotFoundError(Exception):
 
 class _GcsPreconditionError(Exception):
     code = 412
+
+
+class _GcsConflictError(Exception):
+    code = 409
 
 
 class _FakeGcsBlob:
@@ -144,6 +149,7 @@ class _FakeGcsBucket:
         self.versioning_enabled = False
         self.soft_delete_policy = SimpleNamespace(retention_duration_seconds=None)
         self.patch_calls = 0
+        self.patch_error: Exception | None = None
 
     def reload(self) -> None:
         if self.name not in self.client.existing_buckets:
@@ -151,6 +157,8 @@ class _FakeGcsBucket:
 
     def patch(self) -> None:
         self.patch_calls += 1
+        if self.patch_error is not None:
+            raise self.patch_error
 
     def blob(self, key: str) -> _FakeGcsBlob:
         return _FakeGcsBlob(self, key)
@@ -343,6 +351,31 @@ async def test_gcs_workspace_bucket_is_hardened_and_handle_is_cached() -> None:
         }
     ]
     assert provider._workspace_bucket(WORKSPACE_ID) is bucket
+
+    # A later cold start finds the settings in place and doesn't update them again.
+    await _provider(client).ensure_workspace_bucket(WORKSPACE_ID)
+    assert bucket.patch_calls == 1
+
+    bucket.versioning_enabled = False
+    await _provider(client).ensure_workspace_bucket(WORKSPACE_ID)
+    assert bucket.versioning_enabled is True
+
+
+async def test_gcs_workspace_bucket_survives_a_concurrent_settings_update() -> None:
+    client = _FakeGcsClient()
+    provider = _provider(client)
+    bucket = client.bucket(WORKSPACE_BUCKET)
+    bucket.patch_error = _GcsConflictError()
+
+    await provider.ensure_workspace_bucket(WORKSPACE_ID)
+    await provider.ensure_workspace_bucket(WORKSPACE_ID)
+
+    assert bucket.patch_calls == 1
+
+    other_workspace_id = uuid4()
+    provider._workspace_bucket(other_workspace_id).patch_error = RuntimeError("forbidden")
+    with pytest.raises(StorageError):
+        await provider.ensure_workspace_bucket(other_workspace_id)
 
 
 async def test_gcs_platform_objects_remain_private_and_sign_in_the_platform_bucket() -> None:

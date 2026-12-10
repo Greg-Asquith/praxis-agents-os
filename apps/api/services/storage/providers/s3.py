@@ -255,15 +255,14 @@ class S3StorageProvider:
                 for tag in existing_tags
             }
             tag_key = "praxis-platform" if workspace_id is None else "praxis-workspace"
-            tags_by_key[tag_key] = {
-                "Key": tag_key,
-                "Value": "true" if workspace_id is None else str(workspace_id),
-            }
-            await asyncio.to_thread(
-                self.client.put_bucket_tagging,
-                Bucket=bucket_name,
-                Tagging={"TagSet": list(tags_by_key.values())},
-            )
+            tag = {"Key": tag_key, "Value": "true" if workspace_id is None else str(workspace_id)}
+            if tags_by_key.get(tag_key) != tag:
+                tags_by_key[tag_key] = tag
+                await asyncio.to_thread(
+                    self.client.put_bucket_tagging,
+                    Bucket=bucket_name,
+                    Tagging={"TagSet": list(tags_by_key.values())},
+                )
         except Exception as exc:
             raise StorageError(
                 "Failed to harden private S3 bucket",
@@ -810,6 +809,8 @@ class S3StorageProvider:
             "Resource": [f"arn:aws:s3:::{bucket_name}", f"arn:aws:s3:::{bucket_name}/*"],
             "Condition": {"Bool": {"aws:SecureTransport": "false"}},
         }
+        if https_only_statement in statements:
+            return
         policy["Statement"] = [
             statement
             for statement in statements
@@ -849,12 +850,15 @@ class S3StorageProvider:
                 existing_rules = []
             else:
                 existing_rules = response.get("CORSRules", [])
+            browser_rule = _s3_browser_cors_rule(self.cors_origins)
+            if browser_rule in existing_rules:
+                return
             rules = [
                 rule
                 for rule in existing_rules
                 if not isinstance(rule, dict) or rule.get("ID") != S3_BROWSER_CORS_RULE_ID
             ]
-            rules.append(_s3_browser_cors_rule(self.cors_origins))
+            rules.append(browser_rule)
             await asyncio.to_thread(
                 self.client.put_bucket_cors,
                 Bucket=bucket_name,

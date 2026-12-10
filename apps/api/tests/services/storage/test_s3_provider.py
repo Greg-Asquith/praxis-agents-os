@@ -90,6 +90,7 @@ class _FakeS3Client:
         self.bucket_tags: dict[str, list[dict[str, str]]] = {}
         self.bucket_policies: dict[str, dict] = {}
         self.bucket_cors: dict[str, list[dict]] = {}
+        self.merged_setting_writes = 0
 
     def head_bucket(self, **params) -> None:
         if params["Bucket"] not in self.buckets:
@@ -119,6 +120,7 @@ class _FakeS3Client:
         return {"CORSRules": [dict(rule) for rule in rules]}
 
     def put_bucket_cors(self, **params) -> None:
+        self.merged_setting_writes += 1
         rules = params["CORSConfiguration"]["CORSRules"]
         self.bucket_configuration.setdefault(params["Bucket"], {}).update(params)
         self.bucket_cors[params["Bucket"]] = [dict(rule) for rule in rules]
@@ -131,6 +133,7 @@ class _FakeS3Client:
         return {"Policy": json.dumps(policy)}
 
     def put_bucket_policy(self, **params) -> None:
+        self.merged_setting_writes += 1
         policy = json.loads(params["Policy"])
         self.bucket_configuration.setdefault(params["Bucket"], {}).update({"Policy": policy})
         self.bucket_policies[params["Bucket"]] = policy
@@ -143,6 +146,7 @@ class _FakeS3Client:
         return {"TagSet": [dict(tag) for tag in tags]}
 
     def put_bucket_tagging(self, **params) -> None:
+        self.merged_setting_writes += 1
         self.bucket_configuration.setdefault(params["Bucket"], {}).update(params)
         self.bucket_tags[params["Bucket"]] = [dict(tag) for tag in params["Tagging"]["TagSet"]]
 
@@ -368,6 +372,15 @@ async def test_s3_workspace_bucket_is_hardened_and_signed_urls_are_confined() ->
     assert config["Tagging"]["TagSet"] == [{"Key": "praxis-workspace", "Value": str(WORKSPACE_ID)}]
     assert client.presigned_calls[-1]["Params"]["Bucket"] == WORKSPACE_BUCKET
     assert signed.ref == ref
+
+    # A later cold start leaves the CORS rules, policy, and tags it finds in place alone.
+    writes = client.merged_setting_writes
+    await _provider(client).ensure_workspace_bucket(WORKSPACE_ID)
+    assert client.merged_setting_writes == writes
+
+    client.bucket_policies[WORKSPACE_BUCKET]["Statement"][0]["Effect"] = "Allow"
+    await _provider(client).ensure_workspace_bucket(WORKSPACE_ID)
+    assert client.bucket_policies[WORKSPACE_BUCKET]["Statement"][0]["Effect"] == "Deny"
 
 
 async def test_s3_public_upload_converges_cors_once_and_preserves_other_rules() -> None:

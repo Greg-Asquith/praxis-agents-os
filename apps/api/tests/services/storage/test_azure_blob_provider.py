@@ -130,6 +130,7 @@ class _FakeContainer:
         self.metadata: dict[str, str] = {}
         self.public_access = "container"
         self.signed_identifiers: dict = {}
+        self.setting_writes = 0
 
     def get_blob_client(self, key: str) -> _FakeBlobClient:
         return _FakeBlobClient(self, key)
@@ -146,6 +147,7 @@ class _FakeContainer:
         self.metadata = metadata
 
     def set_container_metadata(self, *, metadata: dict[str, str]) -> None:
+        self.setting_writes += 1
         self.metadata = metadata
 
     def get_container_access_policy(self) -> dict:
@@ -155,6 +157,7 @@ class _FakeContainer:
         }
 
     def set_container_access_policy(self, *, signed_identifiers: dict, public_access) -> None:
+        self.setting_writes += 1
         self.signed_identifiers = dict(signed_identifiers)
         self.public_access = public_access
 
@@ -261,6 +264,15 @@ async def test_azure_workspace_container_is_private_labeled_and_cached() -> None
     assert container.metadata == {"praxis_workspace": str(WORKSPACE_ID)}
     assert container.public_access is None
     assert provider._workspace_container(WORKSPACE_ID) is container
+
+    # A later cold start finds the settings in place and doesn't write them again.
+    writes = container.setting_writes
+    await _provider(service_client).ensure_workspace_bucket(WORKSPACE_ID)
+    assert container.setting_writes == writes
+
+    container.public_access = "blob"
+    await _provider(service_client).ensure_workspace_bucket(WORKSPACE_ID)
+    assert container.public_access is None
 
 
 async def test_azure_production_uses_managed_identity_credential(

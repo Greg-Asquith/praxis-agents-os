@@ -181,22 +181,40 @@ class GcsStorageProvider:
                 await asyncio.to_thread(bucket.reload)
 
         try:
-            bucket.iam_configuration.uniform_bucket_level_access_enabled = True
-            bucket.iam_configuration.public_access_prevention = "enforced"
-            bucket.versioning_enabled = True
-            bucket.soft_delete_policy.retention_duration_seconds = GCS_WORKSPACE_SOFT_DELETE_SECONDS
-            bucket.labels = {**(bucket.labels or {}), "praxis-workspace": str(workspace_id)}
-            bucket.cors = _browser_cors_rules(self.cors_origins)
-            await asyncio.to_thread(bucket.patch)
+            # Skipping the update when nothing differs keeps cold starts from racing on it.
+            if self._workspace_bucket_needs_hardening(bucket, workspace_id):
+                bucket.iam_configuration.uniform_bucket_level_access_enabled = True
+                bucket.iam_configuration.public_access_prevention = "enforced"
+                bucket.versioning_enabled = True
+                bucket.soft_delete_policy.retention_duration_seconds = (
+                    GCS_WORKSPACE_SOFT_DELETE_SECONDS
+                )
+                bucket.labels = {**(bucket.labels or {}), "praxis-workspace": str(workspace_id)}
+                bucket.cors = _browser_cors_rules(self.cors_origins)
+                await asyncio.to_thread(bucket.patch)
         except Exception as exc:
-            raise StorageError(
-                "Failed to harden workspace GCS bucket",
-                provider_key=self.provider_key,
-                operation="ensure_workspace_bucket",
-                bucket=bucket.name,
-                original_error=exc,
-            ) from exc
+            if not _is_gcs_precondition_failed(exc):
+                raise StorageError(
+                    "Failed to harden workspace GCS bucket",
+                    provider_key=self.provider_key,
+                    operation="ensure_workspace_bucket",
+                    bucket=bucket.name,
+                    original_error=exc,
+                ) from exc
+            # A concurrent caller applied the same settings; reload drops the rejected changes.
+            await asyncio.to_thread(bucket.reload)
         self._remember_ensured_workspace_bucket(workspace_id, bucket)
+
+    def _workspace_bucket_needs_hardening(self, bucket: Any, workspace_id: UUID) -> bool:
+        return (
+            bucket.iam_configuration.uniform_bucket_level_access_enabled is not True
+            or bucket.iam_configuration.public_access_prevention != "enforced"
+            or bucket.versioning_enabled is not True
+            or bucket.soft_delete_policy.retention_duration_seconds
+            != GCS_WORKSPACE_SOFT_DELETE_SECONDS
+            or (bucket.labels or {}).get("praxis-workspace") != str(workspace_id)
+            or list(bucket.cors or []) != _browser_cors_rules(self.cors_origins)
+        )
 
     async def put_object(
         self,

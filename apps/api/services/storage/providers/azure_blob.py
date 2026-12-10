@@ -234,20 +234,23 @@ class AzureBlobStorageProvider:
                 _get_property(properties, "metadata") if properties is not None else None
             )
             existing_signed_identifiers = {}
+            # An existing container is written to only when a setting differs.
+            is_private = False
             if properties is not None:
                 access_policy = await asyncio.to_thread(container.get_container_access_policy)
                 existing_signed_identifiers = (
                     _get_property(access_policy, "signed_identifiers") or {}
                 )
-            await asyncio.to_thread(
-                container.set_container_metadata,
-                metadata={**existing_metadata, **metadata},
-            )
-            await asyncio.to_thread(
-                container.set_container_access_policy,
-                signed_identifiers=existing_signed_identifiers,
-                public_access=None,
-            )
+                is_private = _get_property(access_policy, "public_access") is None
+            merged_metadata = {**existing_metadata, **metadata}
+            if properties is None or merged_metadata != existing_metadata:
+                await asyncio.to_thread(container.set_container_metadata, metadata=merged_metadata)
+            if not is_private:
+                await asyncio.to_thread(
+                    container.set_container_access_policy,
+                    signed_identifiers=existing_signed_identifiers,
+                    public_access=None,
+                )
         except Exception as exc:
             raise StorageError(
                 "Failed to harden private Azure container",
