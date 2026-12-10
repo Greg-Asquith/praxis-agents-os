@@ -3,7 +3,9 @@
 import { createElement, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+import type { ApprovalField } from "@/components/tool-ui/approval-card"
 
 import type { ToolActivity } from "@/integrations/contract"
 import { parseEvents } from "@/integrations/icloud_calendar/lib/events"
@@ -11,6 +13,7 @@ import {
   icloudCalendarListEventsPresenter,
   icloudCalendarReadEventPresenter,
 } from "@/integrations/icloud_calendar/presenters/events"
+import { icloudCalendarCreateEventPresenter } from "@/integrations/icloud_calendar/presenters/writes"
 
 const NODE = (content: string) => ({
   node: "praxis_untrusted" as const,
@@ -97,6 +100,74 @@ describe("iCloud Calendar tool presenters", () => {
     )
 
     expect(html).toContain("Bring the roadmap.")
+  })
+})
+
+describe("iCloud Calendar write approvals", () => {
+  it("offers All Day without Outlook's Teams and Show As options", () => {
+    const field = (key: string, format: ApprovalField["format"]): ApprovalField => ({
+      key,
+      label: key,
+      format,
+      secondary: false,
+      editable: true,
+      min_rows: 0,
+      options: [],
+      placeholder: "",
+    })
+    const html = render(
+      icloudCalendarCreateEventPresenter.render({
+        activity: {
+          id: "create",
+          kind: "call",
+          name: "icloud_calendar_create_event",
+          status: "awaiting_approval",
+          args: {
+            subject: "Quarterly plan",
+            start: "2026-11-18T09:00:00",
+            end: "2026-11-18T10:00:00",
+            time_zone: "Europe/London",
+            attendees: ["dana@example.com"],
+            calendar: null,
+            _calendar_choice: false,
+          },
+        },
+        approvalDecision: {
+          decision: { decision: "pending", edits: {}, message: "" },
+          disabled: false,
+          error: null,
+          onDecisionChange: vi.fn(),
+          onRetry: vi.fn(),
+          pendingCount: 1,
+          submitting: false,
+        },
+        compact: false,
+        defaultOpen: true,
+        live: false,
+        providerKey: "icloud_calendar",
+        ui: {
+          icon: "icloud_calendar",
+          running_label: "",
+          completed_label: "",
+          failed_label: "",
+          approval_title: "",
+          approval_prompt: "",
+          approve_label: "",
+          arg_fields: [
+            field("subject", "text"),
+            field("start", "datetime"),
+            field("end", "datetime"),
+            field("attendees", "list"),
+            field("is_all_day", "boolean"),
+          ],
+          result_fields: [],
+        },
+      })
+    )
+
+    expect(html).toContain("icloud-calendar-create-all-day")
+    expect(html).not.toContain("icloud-calendar-create-online")
+    expect(html).not.toContain("icloud-calendar-create-show-as")
   })
 })
 

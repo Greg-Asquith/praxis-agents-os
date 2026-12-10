@@ -6,10 +6,10 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from services.integrations.email_addresses import validate_addresses
 from services.integrations.local_time import parse_local_datetime
 from services.integrations.microsoft_graph.time import validate_time_zone
 
-from ..operations.utils import validate_addresses
 from ..references import OutlookCalendarReference, OutlookEventReference
 from ..settings import outlook_calendar_settings
 

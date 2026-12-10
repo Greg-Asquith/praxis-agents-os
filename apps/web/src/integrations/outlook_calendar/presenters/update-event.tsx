@@ -1,6 +1,6 @@
 // apps/web/src/integrations/outlook_calendar/presenters/update-event.tsx
 
-import { eventWriteRows } from "@/integrations/outlook_calendar/lib/tool-details"
+import { eventWriteRows } from "@/integrations/calendar-writes"
 import {
   outlookUpdateEventArgs,
   validateOutlookUpdateEventArgs,

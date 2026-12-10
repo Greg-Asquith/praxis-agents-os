@@ -15,8 +15,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 - iCloud Calendar. Connect it with your Apple Account email and an
   app-specific password, then choose the calendars agents can see. Agents
   list and read events, with each occurrence of a repeating event at its own
-  time, and never change them. Only you can use the connection. Enable it
-  with `icloud_calendar` in `INTEGRATIONS_ENABLED_PROVIDERS`.
+  time. With your approval each time, they create events, change them, and
+  cancel them, and iCloud emails the attendees. On a repeating event a change
+  or cancellation applies to one occurrence. Agents can't change or cancel
+  someone else's meeting. Only you can use the connection. Enable it with
+  `icloud_calendar` in `INTEGRATIONS_ENABLED_PROVIDERS`.
 - iCloud Mail. Connect it with your iCloud Mail address and an app-specific
   password. Agents search and read your mail and list folders without
   marking anything as read. Only you can use the connection. Enable it with

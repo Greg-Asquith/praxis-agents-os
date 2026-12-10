@@ -2,7 +2,13 @@
 
 import { isLocalDateTime } from "@/components/tool-ui/calendar/calendar-time"
 import type { CalendarEventDraft } from "@/components/tool-ui/calendar/calendar-event-list"
-import { isRecord, isStringArray } from "@/lib/guards"
+import {
+  eventTimesProblem,
+  optionalAttendees,
+  optionalText,
+  optionalTime,
+} from "@/integrations/calendar-writes"
+import { isRecord } from "@/lib/guards"
 
 export type OutlookEventReference = { calendarId: string; eventId: string; label: string }
 
@@ -42,21 +48,6 @@ export function outlookEventReference(value: unknown): OutlookEventReference | n
     eventId: value["event_id"],
     label: label || "Outlook event",
   }
-}
-
-function optionalText(value: unknown): string | null | undefined {
-  if (value == null) return null
-  return typeof value === "string" ? value : undefined
-}
-
-function optionalTime(value: unknown): string | null | undefined {
-  if (value == null) return null
-  return isLocalDateTime(value) ? value : undefined
-}
-
-function optionalAttendees(value: unknown): string[] | null | undefined {
-  if (value == null) return null
-  return isStringArray(value) ? value : undefined
 }
 
 export function outlookCreateEventArgs(value: unknown): OutlookCreateEventArgs | null {
@@ -117,20 +108,12 @@ export function outlookUpdateEventArgs(value: unknown): OutlookUpdateEventArgs |
   }
 }
 
-// Mirrors the server rule, so the card explains a half-moved event before approval.
 export function validateOutlookUpdateEventArgs(value: unknown): string | null {
-  const args = outlookUpdateEventArgs(value)
-  if (!args) return null
-  if ((args.start === null) !== (args.end === null)) return "Set Start and End together."
-  if (args.start !== null && args.end !== null && args.end <= args.start) {
-    return "End must be after Start."
-  }
-  return null
+  return eventTimesProblem(outlookUpdateEventArgs(value))
 }
 
 export function validateOutlookCreateEventArgs(value: unknown): string | null {
-  const args = outlookCreateEventArgs(value)
-  return args && args.end <= args.start ? "End must be after Start." : null
+  return eventTimesProblem(outlookCreateEventArgs(value))
 }
 
 export function outlookRespondArgs(value: unknown): OutlookRespondArgs | null {

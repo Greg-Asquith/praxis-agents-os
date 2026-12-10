@@ -27,7 +27,6 @@ SENSITIVITY = frozenset({"normal", "personal", "private", "confidential"})
 EVENT_TYPES = frozenset({"singleInstance", "occurrence", "exception", "seriesMaster"})
 ATTENDEE_TYPES = frozenset({"required", "optional", "resource"})
 WEEKDAYS = ("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
-_EMAIL = re.compile(r"[^\s@<>\"',;]+@[^\s@<>\"',;]+\.[^\s@<>\"',;]+")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -75,22 +74,6 @@ def effective_time_zone(requested: str | None, metadata: Mapping[str, object]) -
         return validate_time_zone(recorded) if isinstance(recorded, str) else "UTC"
     except ValueError:
         return "UTC"
-
-
-def validate_addresses(addresses: list[str], *, limit: int, field: str) -> list[str]:
-    """Returns trimmed, de-duplicated addresses after checking their form and count."""
-    result: list[str] = []
-    seen: set[str] = set()
-    for value in addresses:
-        address = value.strip()
-        if not _EMAIL.fullmatch(address) or len(address) > 320:
-            raise ValueError(f"{field} must contain email addresses, such as dana@example.com.")
-        if address.casefold() not in seen:
-            seen.add(address.casefold())
-            result.append(address)
-    if not 1 <= len(result) <= limit:
-        raise ValueError(f"{field} must contain 1 to {limit} email addresses.")
-    return result
 
 
 def local_time(value: object) -> str | None:

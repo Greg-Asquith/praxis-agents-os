@@ -33,6 +33,7 @@ from tests.integrations.icloud_calendar.support import (
     ALL_DAY,
     BRIEFING,
     HOME_PATH,
+    ICLOUD_ADDRESS,
     INJECTED,
     SERIES_HREF,
     SERIES_UID,
@@ -174,9 +175,13 @@ async def test_discovery_keeps_event_calendars_on_the_partition_host() -> None:
         ("Home", HOME_PATH),
         ("Work", WORK_PATH),
     ]
-    assert calendars[0].permissions_metadata["collection_url"] == (
-        f"https://p42-caldav.icloud.com:443{HOME_PATH}"
-    )
+    metadata = calendars[0].permissions_metadata
+    assert metadata["collection_url"] == f"https://p42-caldav.icloud.com:443{HOME_PATH}"
+    # Apple's preferred address organises new meetings; the urn:uuid entry isn't an address.
+    assert metadata["user_addresses"] == [ICLOUD_ADDRESS, ACCOUNT]
+    # The principal path is how iCloud names the organiser of a saved event.
+    assert "/aMTIzNDU2Nzg5MDEyMzQ1Njc4OTA/principal/" in metadata["user_identities"]
+    assert calendars[0].writable
 
 
 async def test_discovery_refuses_a_calendar_home_outside_icloud() -> None:

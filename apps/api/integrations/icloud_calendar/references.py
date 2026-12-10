@@ -1,12 +1,29 @@
 # apps/api/integrations/icloud_calendar/references.py
 
-"""Scoped iCloud Calendar event references."""
+"""Scoped iCloud Calendar calendar and event references."""
 
 from typing import ClassVar, Literal
 
 from pydantic import Field
 
 from services.integrations.entity_references import ScopedEntityReference
+
+
+class ICloudCalendarReference(ScopedEntityReference):
+    entity_kind: Literal["icloud_calendar"] = "icloud_calendar"
+    calendar_id: str = Field(min_length=1, max_length=512, description="Calendar collection path.")
+    identity_fields: ClassVar[tuple[str, ...]] = (
+        *ScopedEntityReference.identity_fields,
+        "calendar_id",
+    )
+
+    @property
+    def provider_scope_id(self) -> str:
+        return self.calendar_id
+
+    @property
+    def provider_entity_id(self) -> str:
+        return self.calendar_id
 
 
 class ICloudEventReference(ScopedEntityReference):

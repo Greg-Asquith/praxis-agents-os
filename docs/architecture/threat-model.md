@@ -285,7 +285,13 @@ starts, skips rules that repeat hourly or faster, and has a 20-second limit
 for each calendar. Event
 references carry a fixed display label. Private events on calendars shared with
 the person keep a fixed "Private appointment" title and hide the organiser. The provider test frames
-an injected instruction in a description.
+an injected instruction in a description. Event writes need approval every
+time, go only to selected calendars the person can edit, and are conditional
+requests: a create names a UID fixed to the approved call with
+`If-None-Match: *`, and a change or cancellation names the ETag read just
+before it with `If-Match`, so a rerun can't duplicate an event and an event
+changed since it was read isn't overwritten. Praxis changes or cancels only
+meetings the account organises; iCloud, not Praxis, emails the attendees.
 
 Microsoft Teams adds `teams_transcript` nodes for transcript text, find
 excerpts, and speaker names, `teams_meeting` nodes for meeting subjects,

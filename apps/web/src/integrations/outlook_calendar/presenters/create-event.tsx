@@ -6,7 +6,7 @@ import {
 } from "@/components/tool-ui/calendar/calendar-event-options"
 import { AVAILABILITY_LABELS } from "@/integrations/outlook_calendar/lib/events"
 import { isRecord } from "@/lib/guards"
-import { eventWriteRows } from "@/integrations/outlook_calendar/lib/tool-details"
+import { eventWriteRows } from "@/integrations/calendar-writes"
 import {
   outlookCreateEventArgs,
   validateOutlookCreateEventArgs,

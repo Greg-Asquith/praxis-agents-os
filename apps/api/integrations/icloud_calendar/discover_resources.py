@@ -11,11 +11,12 @@ from core.exceptions.integration import IntegrationValidationError
 from services.integrations.plugin import DiscoveredIntegrationResource
 
 from .client import NS, PROVIDER_KEY, START_URL, ICloudCalendarClient, apple_url
+from .operations.writes import identity
 
 _PRINCIPAL = '<d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>'
 _HOME = (
     '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
-    "<d:prop><c:calendar-home-set/></d:prop></d:propfind>"
+    "<d:prop><c:calendar-home-set/><c:calendar-user-address-set/></d:prop></d:propfind>"
 )
 _CALENDARS = (
     '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" '
@@ -25,6 +26,7 @@ _CALENDARS = (
 )
 _TZID = re.compile(r"^TZID:([^\r\n]{1,64})\r?$", re.MULTILINE)
 _COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
+_MAX_ADDRESSES = 20
 
 
 async def discover_resources(
@@ -46,12 +48,9 @@ async def find_calendars(client: ICloudCalendarClient) -> tuple[DiscoveredIntegr
     url, root = await client.propfind(
         START_URL, _PRINCIPAL, depth="0", operation="discover_calendars"
     )
-    url, root = await client.propfind(
-        _href(url, root, ".//d:current-user-principal/d:href"),
-        _HOME,
-        depth="0",
-        operation="discover_calendars",
-    )
+    principal = _href(url, root, ".//d:current-user-principal/d:href")
+    url, root = await client.propfind(principal, _HOME, depth="0", operation="discover_calendars")
+    account = _account(root, principal)
     url, root = await client.propfind(
         _href(url, root, ".//c:calendar-home-set/d:href"),
         _CALENDARS,
@@ -61,11 +60,37 @@ async def find_calendars(client: ICloudCalendarClient) -> tuple[DiscoveredIntegr
     return tuple(
         resource
         for item in root.findall("d:response", NS)
-        if (resource := _calendar(url, item)) is not None
+        if (resource := _calendar(url, item, account)) is not None
     )
 
 
-def _calendar(base_url: str, item: Element) -> DiscoveredIntegrationResource | None:
+def _account(root: Element, principal: str) -> dict[str, list[str]]:
+    """Returns the account's email addresses, Apple's preferred first, and every identity.
+
+    The first address organises events Praxis creates with attendees. The identities,
+    which include principal paths, recognise the account wherever iCloud names it.
+    """
+    hrefs = root.findall(".//c:calendar-user-address-set/d:href", NS)
+    hrefs.sort(key=lambda href: href.get("preferred") != "1")
+    values = [(href.text or "").strip() for href in hrefs]
+    addresses: list[str] = []
+    for value in values:
+        if value.lower().startswith("mailto:") and "@" in value and len(value) <= 327:
+            address = value[7:]
+            if address.casefold() not in {item.casefold() for item in addresses}:
+                addresses.append(address)
+    identities = dict.fromkeys(
+        identity(value) for value in [principal, *values] if value and len(value) <= 1024
+    )
+    return {
+        "user_addresses": addresses[:_MAX_ADDRESSES],
+        "user_identities": list(identities)[:_MAX_ADDRESSES],
+    }
+
+
+def _calendar(
+    base_url: str, item: Element, account: dict[str, list[str]]
+) -> DiscoveredIntegrationResource | None:
     href = item.findtext("d:href", "", NS).strip()
     components = {comp.get("name") for comp in item.findall(".//c:comp", NS)}
     # Reminders lists, the scheduling inbox, and the calendar home itself all fall out here.
@@ -81,7 +106,7 @@ def _calendar(base_url: str, item: Element) -> DiscoveredIntegrationResource | N
         resource_type="icloud_calendar",
         external_id=urlsplit(collection_url).path,
         display_name=(name or "Calendar")[:500],
-        writable=False,
+        writable=writable,
         permissions_metadata={
             "collection_url": collection_url,
             "color": color.group(0) if color else None,
@@ -89,6 +114,7 @@ def _calendar(base_url: str, item: Element) -> DiscoveredIntegrationResource | N
             "read_only": not writable,
             # Someone else's calendar shared with this account; its private events stay hidden.
             "shared_with_me": item.find(".//d:resourcetype/cs:shared", NS) is not None,
+            **account,
         },
     )
 

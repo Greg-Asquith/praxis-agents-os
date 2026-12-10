@@ -2,9 +2,10 @@
 
 # iCloud Calendar
 
-iCloud Calendar is a personal, read-only provider. Each person connects with
-their Apple Account email and an app-specific password, chooses which
-calendars agents can see, and agents list and read events. Backend paths are
+iCloud Calendar is a personal provider. Each person connects with their Apple
+Account email and an app-specific password, chooses which calendars agents can
+see, and agents list and read events. With approval each time, agents create,
+change, and cancel events, and iCloud emails the attendees. Backend paths are
 relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
 [370](../../plans/apple/370-icloud-calendar.md).
 
@@ -25,9 +26,11 @@ relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
 
 ## CalDAV client
 
-- `client.py` sends `PROPFIND` and `REPORT` only, through the shared HTTP seam
-  with the `read` policy, Basic authentication, and responses bounded to
-  8 MB. XML is parsed with `defusedxml`.
+- `client.py` sends `PROPFIND` and `REPORT` through the shared HTTP seam with
+  the `read` policy, Basic authentication, and responses bounded to 8 MB. XML
+  is parsed with `defusedxml`. Approved writes send one conditional `PUT` or
+  `DELETE` with the `mutation` policy, which never retries, so a lost reply is
+  recorded as unverified.
 - Discovery starts at the fixed `https://caldav.icloud.com/`. Every URL the
   client requests, including redirects and the calendar home Apple names,
   must be HTTPS on `icloud.com` or a subdomain; anything else fails with
@@ -37,10 +40,14 @@ relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
   lists the home with `Depth: 1`. It keeps collections whose resource type is
   `calendar` and that support `VEVENT`, so Reminders lists, the scheduling
   inbox and outbox, and notifications are skipped. Each calendar becomes one
-  `icloud_calendar` resource whose external ID is the collection path.
-  Metadata records the collection URL, colour, declared time zone, whether
-  the person can write to it, and `shared_with_me` for someone else's shared
-  calendar. A calendar that disappears is removed by the next discovery.
+  `icloud_calendar` resource whose external ID is the collection path. It is
+  writable when Apple grants the account `write` on it. Metadata records the
+  collection URL, colour, declared time zone, `read_only`, `shared_with_me`
+  for someone else's shared calendar, `user_addresses`: the account's
+  `mailto:` addresses from the principal's `calendar-user-address-set`, with
+  Apple's preferred one first, and `user_identities`: every entry in that set
+  plus the principal's own path, normalised. A calendar that disappears is removed by the
+  next discovery.
 - Praxis talks to iCloud only when a tool, a picker, or discovery runs.
 
 ## Tools
@@ -49,6 +56,9 @@ relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
 | --- | --- | --- |
 | `icloud_calendar_list_events` | `REPORT calendar-query` with `time-range`, per selected calendar | Window defaults to today and is at most 62 days. Optional text filter on title and location. Up to 100 events per calendar, by start. |
 | `icloud_calendar_read_event` | `REPORT calendar-multiget` for one href | Description up to 20,000 characters, up to 100 attendees with responses, the repeat rule in words, and the event URL. |
+| `icloud_calendar_create_event` | `PUT` with `If-None-Match: *` | Approval required. One selected calendar the person can edit; up to 100 attendees. |
+| `icloud_calendar_update_event` | `calendar-multiget`, then `PUT` with `If-Match` | Approval required. Subject, times, attendees, description, or location of one event or occurrence. |
+| `icloud_calendar_cancel_event` | `calendar-multiget`, then `DELETE`, or `PUT` with `If-Match` for an occurrence | Approval required. Only meetings the account organises. |
 
 - **Time zones.** Results use `time_zone`, which defaults to the calendar's
   declared zone, else the deployment's `TIMEZONE`, the zone the agent's
@@ -84,10 +94,67 @@ relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
 - **Untrusted content.** Titles, locations, descriptions, URLs, and organiser
   and attendee names and addresses are untrusted nodes with
   `source_kind="icloud_event"` and the `UID` as the source reference.
-- The web module renders both tools with the shared calendar kit in
+- The web module renders the read tools with the shared calendar kit in
   `components/tool-ui/calendar/`. Its parser turns offset times into
   wall-clock times in the result's zone and all-day dates into midnight, the
   form the kit formats.
+
+## Writes
+
+Writes follow the [Outlook Calendar](microsoft-graph.md#outlook-calendar-writes) rules: every write
+needs approval (`supports_auto=False`), and the times, attendees, calendar,
+and time zone the approver saw are the ones sent. They differ where CalDAV
+does.
+
+- **Invitations.** iCloud schedules for the organiser (CalDAV scheduling,
+  RFC 6638): saving an event with an `ORGANIZER` and `ATTENDEE`s makes iCloud
+  email the invitations, updates, and cancellations. Praxis sends no email
+  itself. A new event with attendees gets the first of `user_addresses` as its
+  organiser; with no recorded address, the write stops with
+  `error_code="no_organizer_address"` and asks for a refresh.
+- **Target.** A create goes in the `calendar` argument, else the only
+  selected calendar the person can edit; with more than one, the agent is
+  asked to choose before approval. Updates and cancellations take an event
+  reference and need its calendar selected and writable before any request.
+- **No duplicates.** A create writes `{collection}/{uid}.ics`, where the UID
+  is derived from the run and tool call, with `If-None-Match: *`. A rerun of
+  the same approved call gets 412 for its own event and reports it applied.
+- **No overwrites.** An update or cancellation reads the event with its ETag
+  just before the write and sends `If-Match`. If the event changed in
+  between, iCloud answers 412 and the result is `error_code="event_changed"`.
+- **Occurrences.** Changing an occurrence of a repeating event adds or edits
+  a moved copy (a `VEVENT` with `RECURRENCE-ID` in the series' own zone), so
+  the rest of the series and its repeat rule stay as they were. Cancelling an
+  occurrence adds an `EXDATE` and drops any moved copy. A reference without
+  an occurrence changes or deletes the whole resource. Repeat rules are never
+  edited.
+- **Organiser.** iCloud rewrites the organiser of a saved event, even one
+  with no attendees, to the account's principal path (such as
+  `/aMTg.../principal/`), so the account is recognised by any of its
+  identities, not only its email addresses. An event whose `ORGANIZER` is
+  none of them is someone else's meeting; update and cancel refuse it with
+  `error_code="not_organizer"` before anything is recorded or sent.
+- **Delivery.** iCloud records the result on each attendee as
+  `SCHEDULE-STATUS` (`1.2` means delivered). An address that belongs to an
+  Apple Account gets the invitation in that account's Apple Calendar, not by
+  email, so it won't appear in that address's mailbox or Google Calendar.
+- **Inviting yourself.** An attendee that is one of the account's own
+  addresses is asked again before approval: the account organises the event,
+  so iCloud wouldn't invite it.
+- **All-day events.** A create with `is_all_day` writes dates with an
+  exclusive end. An update keeps an all-day event all day and writes the
+  dates of the new start and end.
+- **Updates.** Each write bumps `SEQUENCE` and stamps `DTSTAMP` and
+  `LAST-MODIFIED`. Replacing attendees keeps each remaining person's response
+  and the account's own entry; an empty list removes the organiser too, so
+  the event stops being a meeting.
+- **Time zones.** Times are local to `time_zone`, else the calendar's zone,
+  else `TIMEZONE`, and are written with that `TZID` and a matching
+  `VTIMEZONE` that `icalendar` builds.
+- **Evidence.** Pending audit details hold counts, times, the zone, and the
+  UID, never subjects, descriptions, or addresses. The web module's create,
+  update, and cancel cards use the shared calendar options line with All Day
+  only, and the cancel card says when an event with no attendees was deleted.
 
 ## Failures
 
@@ -95,6 +162,8 @@ A 401 from Apple, which is what a revoked app-specific password gets, raises
 `IntegrationAuthError` with `error_code="reconnect_required"` and moves the
 connection to `needs_credential`, as in [iCloud Mail](icloud-mail.md#reconnecting).
 A 403 or 404 on a selected calendar returns `error_code="calendar_missing"`
-and asks the person to refresh the connection. In both cases the calendar's
+and asks the person to refresh the connection. On a write, a 403 is
+`calendar_read_only`, a 404 is `event_missing` (a cancellation treats it as
+done), and a 412 is `event_changed`. In both cases the calendar's
 entry in the result is an error, never an empty event list, so a scheduled
 briefing says reconnection is needed instead of reporting a free day.

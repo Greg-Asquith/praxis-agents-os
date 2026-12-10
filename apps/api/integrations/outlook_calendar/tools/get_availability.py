@@ -16,6 +16,7 @@ from services.agents.runtime.tools.contract import (
     ToolFieldPresentation,
     ToolPresentation,
 )
+from services.integrations.email_addresses import validate_addresses
 from services.integrations.local_time import bounded_window
 from services.integrations.microsoft_graph.time import validate_time_zone
 from services.integrations.operations import (
@@ -24,7 +25,6 @@ from services.integrations.operations import (
 )
 
 from ..operations.get_schedule import get_schedule
-from ..operations.utils import validate_addresses
 from .schemas import AvailabilityOutput
 from .utils import (
     OUTLOOK_CALENDAR_BINDING,

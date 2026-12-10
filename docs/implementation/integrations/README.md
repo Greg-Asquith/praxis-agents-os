@@ -17,7 +17,7 @@ Use these focused references for provider behaviour:
 - [iCloud Mail](icloud-mail.md): personal app-specific passwords and
   read-only IMAP folder, search, and read tools.
 - [iCloud Calendar](icloud-calendar.md): CalDAV discovery on Apple hosts,
-  local recurrence expansion, and read-only event tools.
+  local recurrence expansion, event reads, and approved event writes.
 - [Meta Ads](meta-ads.md): System User tokens, account discovery and overview,
   app-secret setup, object listing, change history, Insights with custom
   conversion names, and approved status and budget changes.

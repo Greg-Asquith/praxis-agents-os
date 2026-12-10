@@ -81,7 +81,7 @@ def find_occurrence(
         return Occurrence(master, _start(master), end_value, None, recurring, master)
     if recurrence_id in overrides:
         return _occurrence(overrides[recurrence_id], recurrence_id, master)
-    slot = _parse_slot(recurrence_id)
+    slot = parse_slot(recurrence_id)
     if master is None or slot is None:
         return None
     window_start = absolute(slot, zone) - timedelta(days=1)
@@ -257,7 +257,7 @@ def _first(values: Any) -> Any:
     return values
 
 
-def _parse_slot(recurrence_id: str) -> When | None:
+def parse_slot(recurrence_id: str) -> When | None:
     try:
         if len(recurrence_id) == 8:
             return date.fromisoformat(recurrence_id)

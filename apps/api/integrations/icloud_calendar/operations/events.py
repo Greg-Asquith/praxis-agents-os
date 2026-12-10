@@ -98,12 +98,7 @@ async def read_event(
     zone: tzinfo,
     hide_private: bool,
 ) -> dict[str, Any]:
-    body = (
-        '<c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
-        "<d:prop><d:getetag/><c:calendar-data/></d:prop>"
-        f"<d:href>{escape(href)}</d:href></c:calendar-multiget>"
-    )
-    url, root = await client.report(collection_url, body, operation="read_event")
+    url, root = await client.report(collection_url, multiget_body(href), operation="read_event")
 
     def find() -> dict[str, Any] | None:
         for found_href, calendar in _resources(url, root, collection_url):
@@ -122,6 +117,14 @@ async def read_event(
         return event
     raise IntegrationNotFoundError(
         NOT_FOUND_MESSAGE, provider_key=PROVIDER_KEY, operation="read_event"
+    )
+
+
+def multiget_body(href: str) -> str:
+    return (
+        '<c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+        "<d:prop><d:getetag/><c:calendar-data/></d:prop>"
+        f"<d:href>{escape(href)}</d:href></c:calendar-multiget>"
     )
 
 

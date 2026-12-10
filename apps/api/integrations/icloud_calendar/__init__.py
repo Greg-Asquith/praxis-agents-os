@@ -6,7 +6,7 @@ from services.integrations.manifest import IntegrationProviderManifest
 from services.integrations.plugin import IntegrationProviderPlugin
 
 from .discover_resources import discover_resources
-from .entity_resolvers import ICLOUD_EVENT_RESOLVER
+from .entity_resolvers import ICLOUD_CALENDAR_RESOLVER, ICLOUD_EVENT_RESOLVER
 from .tools import TOOL_DEFINITIONS
 
 PROVIDER = IntegrationProviderPlugin(
@@ -22,9 +22,9 @@ PROVIDER = IntegrationProviderPlugin(
             "Enter your Apple Account email and an app-specific password from "
             "account.apple.com. Only you can use this connection."
         ),
-        capability_flags=frozenset({"read"}),
+        capability_flags=frozenset({"read", "write"}),
     ),
     discover_resources=discover_resources,
     tool_definitions=TOOL_DEFINITIONS,
-    entity_resolvers=(ICLOUD_EVENT_RESOLVER,),
+    entity_resolvers=(ICLOUD_CALENDAR_RESOLVER, ICLOUD_EVENT_RESOLVER),
 )

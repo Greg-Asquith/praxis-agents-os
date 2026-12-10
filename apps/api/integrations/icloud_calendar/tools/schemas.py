@@ -75,3 +75,19 @@ class EventsOutput(IntegrationFanOutOutput):
 
 class EventOutput(IntegrationFanOutOutput):
     results: list[EventEntry]
+
+
+class WriteData(_StrictModel):
+    event: ICloudEventReference | None
+    action: Literal["create", "update", "cancelled", "deleted"]
+    outcome: Literal["applied", "failed", "unverified"]
+    error_code: str | None
+    detail: str | None
+
+
+class WriteEntry(IntegrationFanOutEntry):
+    data: WriteData | None = None
+
+
+class WriteOutput(IntegrationFanOutOutput):
+    results: list[WriteEntry]
