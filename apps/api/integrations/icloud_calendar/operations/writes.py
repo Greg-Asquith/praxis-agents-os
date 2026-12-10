@@ -327,6 +327,9 @@ def _set_attendees(component: Event, attendees: list[str], account: Account) -> 
 
 def _invitee(address: str) -> vCalAddress:
     attendee = vCalAddress(f"mailto:{address}")
+    # Apple's own calendar apps name the invitee and repeat the address as EMAIL.
+    attendee.params["CN"] = address
+    attendee.params["EMAIL"] = address
     attendee.params["CUTYPE"] = "INDIVIDUAL"
     attendee.params["ROLE"] = "REQ-PARTICIPANT"
     attendee.params["PARTSTAT"] = "NEEDS-ACTION"

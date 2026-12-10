@@ -1,10 +1,15 @@
 # apps/api/services/integrations/email_addresses.py
 
-"""Email address lists that calendar tools send invitations or queries to."""
+"""Email address lists that calendar and mail tools send to."""
 
 import re
 
 _EMAIL = re.compile(r"[^\s@<>\"',;]+@[^\s@<>\"',;]+\.[^\s@<>\"',;]+")
+
+
+def is_address(value: str) -> bool:
+    """Returns whether the value is one plain ASCII address that SMTP can send to."""
+    return value.isascii() and len(value) <= 320 and _EMAIL.fullmatch(value) is not None
 
 
 def validate_addresses(addresses: list[str], *, limit: int, field: str) -> list[str]:

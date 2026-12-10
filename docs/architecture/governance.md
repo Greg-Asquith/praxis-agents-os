@@ -218,8 +218,13 @@ default. _(enforced)_ The following rules define the defaults:
   permits notifications only for eligible job posting and livestream video
   pages. _(enforced)_
 - Every agent email send is `approval` with `supports_auto=False`
-  (`gmail_send_message`, the Outlook sends, and both mail merge tools), so
+  (`gmail_send_message`, the Outlook sends, the iCloud Mail send and reply,
+  and both mail merge tools), so
   no agent setting lets one send without a person's approval. _(enforced)_
+- Saving or changing a draft (`outlook_mail_create_draft`,
+  `icloud_mail_create_draft`, `icloud_mail_edit_draft`) is `auto` by default,
+  because nothing is sent, and an operator can set it to `approval`. Sending
+  a saved draft (`outlook_mail_send_draft`) is a send. _(enforced)_
 - A mail merge (`gmail_send_mail_merge`, `outlook_mail_send_mail_merge`) is
   batch consent that uses shared quota: one approval sends up to 500 emails
   from the approver's own mailbox, in the background. Approval needs a test
@@ -298,9 +303,12 @@ function, `find_suppressed_recipients`
 reach through `refuse_suppressed_recipients`. It is called by
 `gmail_send_message`, `outlook_mail_send_message`,
 `outlook_mail_reply_to_message`, `outlook_mail_forward_message`, and
-`outlook_mail_send_draft` after the final recipients are known and before
-the provider's send request. Replies and forwards read the draft's
-recipients back from Outlook first, because Outlook fills them in. A single
+`outlook_mail_send_draft`, `icloud_mail_send_message`, and
+`icloud_mail_reply_to_message` after the final recipients are known and
+before the provider's send request. Outlook replies and forwards read the
+draft's recipients back from Outlook first, because Outlook fills them in. An
+iCloud Mail reply works its recipients out from the original's headers when
+the card is shown, and sends to the ones the approver saw. A single
 send with any listed recipient sends nothing, because a partial send isn't
 what the operator approved. The approval card also names listed recipients
 it can resolve from the arguments and blocks approval until they're

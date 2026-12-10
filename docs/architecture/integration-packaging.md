@@ -937,7 +937,10 @@ offers no OAuth scope for iCloud Mail. It speaks IMAP, not HTTP, so its package
 owns a small `imaplib` client against a fixed Apple host instead of using the
 shared HTTP seam, and runs each short session off the event loop. The client's
 only command surface opens folders with `EXAMINE` and fetches with
-`BODY.PEEK`, so reads can't mark mail as read. When Apple refuses the password
+`BODY.PEEK`, so reads can't mark mail as read. Two narrower session types hold the
+only writes: one files a copy of a sent email in the Sent folder, and one,
+which only the draft tools get, appends to the Drafts folder and removes one
+replaced draft from it. When Apple refuses the password
 during a tool call, the package calls the provider-neutral
 `mark_credential_rejected` so the connection asks for a new one. Its three read
 tools reuse the shared message kit and preview route. See the

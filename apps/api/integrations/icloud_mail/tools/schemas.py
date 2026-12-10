@@ -66,6 +66,16 @@ class FoldersData(_StrictModel):
     folders: list[Folder] = Field(max_length=200)
 
 
+class WriteData(_StrictModel):
+    message_id: str
+    action: Literal["send", "reply", "draft", "edit_draft"]
+    outcome: Literal["applied", "failed", "unverified"]
+    error_code: str | None
+    detail: str | None
+    # The saved draft, for a later edit; absent for sends and when Apple didn't report it.
+    draft: ICloudMailMessageReference | None = None
+
+
 class SearchEntry(IntegrationFanOutEntry):
     data: SearchData | None = None
 
@@ -78,6 +88,10 @@ class FoldersEntry(IntegrationFanOutEntry):
     data: FoldersData | None = None
 
 
+class WriteEntry(IntegrationFanOutEntry):
+    data: WriteData | None = None
+
+
 class SearchOutput(IntegrationFanOutOutput):
     results: list[SearchEntry]
 
@@ -88,3 +102,7 @@ class MessageOutput(IntegrationFanOutOutput):
 
 class FoldersOutput(IntegrationFanOutOutput):
     results: list[FoldersEntry]
+
+
+class WriteOutput(IntegrationFanOutOutput):
+    results: list[WriteEntry]

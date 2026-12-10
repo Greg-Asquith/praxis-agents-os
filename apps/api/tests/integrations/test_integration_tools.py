@@ -84,10 +84,17 @@ def test_external_writes_need_approval_and_models_cannot_pick_accounts() -> None
         "principal",
         "resource_id",
     }
+    # A draft sends nothing, so saving or changing one runs without approval by default.
+    auto_writes = {
+        "icloud_mail_create_draft",
+        "icloud_mail_edit_draft",
+        "outlook_mail_create_draft",
+    }
     for definition in ALL_INTEGRATION_TOOL_DEFINITIONS:
         if definition.effect_scope == TOOL_EFFECT_SCOPE_EXTERNAL:
             assert definition.effect == "write", definition.name
-            assert definition.default_policy == "approval", definition.name
+            expected = "auto" if definition.name in auto_writes else "approval"
+            assert definition.default_policy == expected, definition.name
             assert definition.integration_binding.requires_write, definition.name
         else:
             assert not definition.integration_binding.requires_write, definition.name

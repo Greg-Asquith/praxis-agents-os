@@ -744,7 +744,7 @@ format preservation and live tenant behaviour remain unverified here.
 
 ## Outlook Mail writes
 
-Select exactly one Outlook mailbox to use these approval-gated tools:
+Select exactly one Outlook mailbox to use these write tools:
 
 - `outlook_mail_send_message` creates a draft and submits it for sending.
 - `outlook_mail_send_draft` submits an existing unsent draft by its message
@@ -763,9 +763,10 @@ Select exactly one Outlook mailbox to use these approval-gated tools:
 the selected mailbox after a required test send; it doesn't work in Code Mode.
 See [mail merge](../mail-merge.md).
 
-The seven tools listed work in Code Mode and require approval by default. Move and
-update also support automatic execution under the operator's configured
-policy. References must belong to the single selected mailbox. Read-only
+The seven tools listed work in Code Mode. Create draft runs automatically by
+default, because nothing is sent, and an operator can set it to need
+approval. The other six require approval by default; move and update also
+support automatic execution under the operator's configured policy. References must belong to the single selected mailbox. Read-only
 mailboxes produce the shared write-denial audit without a provider request.
 
 Recipient fields accept up to 100 plain addresses each. Subjects are bounded

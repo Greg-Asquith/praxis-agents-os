@@ -6,10 +6,9 @@ import re
 from typing import Any
 
 from ..client import ICloudMailClient, ImapSession
-from ..folders import decode_folder_name, special_use
+from ..folders import decode_folder_name, parse_list_item, special_use
 
 MAX_FOLDERS = 200
-_LIST_LINE = re.compile(rb'^\((?P<flags>[^)]*)\) (?:"(?:[^"\\]|\\.)*"|NIL) (?P<name>.*)$')
 _MESSAGES = re.compile(rb"\bMESSAGES (\d+)")
 _UNSEEN = re.compile(rb"\bUNSEEN (\d+)")
 
@@ -21,7 +20,7 @@ async def list_folders(client: ICloudMailClient) -> dict[str, Any]:
 def _list_folders(session: ImapSession) -> dict[str, Any]:
     folders: list[dict[str, Any]] = []
     for item in session.list_folders():
-        parsed = _parse_list_item(item)
+        parsed = parse_list_item(item)
         if parsed is None:
             continue
         flags, wire_name = parsed
@@ -43,15 +42,3 @@ def _list_folders(session: ImapSession) -> dict[str, Any]:
         if len(folders) == MAX_FOLDERS:
             break
     return {"folders": folders}
-
-
-def _parse_list_item(item: bytes | tuple[bytes, bytes]) -> tuple[list[str], str] | None:
-    line, literal = item if isinstance(item, tuple) else (item, None)
-    match = _LIST_LINE.match(line)
-    if match is None:
-        return None
-    raw_name = literal if literal is not None else match.group("name")
-    if raw_name.startswith(b'"') and raw_name.endswith(b'"') and len(raw_name) >= 2:
-        raw_name = re.sub(rb"\\(.)", rb"\1", raw_name[1:-1])
-    flags = match.group("flags").decode("ascii", "replace").split()
-    return flags, raw_name.decode("ascii", "replace")

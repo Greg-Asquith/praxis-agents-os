@@ -26,8 +26,10 @@ once, and let the approval card and the background sender do the rest.
 | Read people from an Airtable table | `airtable_list_records` |
 
 Use a merge tool whenever the same message goes to more than about five
-people. Never call `gmail_send_message` or an Outlook send in a loop, and
-never send the list as one email with everyone in To, Cc, or Bcc. A merge
+people. Never call `gmail_send_message`, an Outlook send, or
+`icloud_mail_send_message` in a loop, and never send the list as one email
+with everyone in To, Cc, or Bcc. iCloud Mail has no merge tool, so for a list
+from iCloud Mail, say so and offer Gmail or Outlook if they're connected. A merge
 sends one email per person, paces the sends, and skips anyone on the
 workspace Do Not Email list.
 

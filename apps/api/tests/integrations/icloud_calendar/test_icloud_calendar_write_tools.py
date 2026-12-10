@@ -113,6 +113,8 @@ async def test_create_puts_a_new_event_that_icloud_sends_as_an_invitation(server
     assert request.url.path == f"{HOME_PATH}{event['UID']}.ics"
     assert str(event["ORGANIZER"]) == f"mailto:{ICLOUD_ADDRESS}"
     assert str(event["ATTENDEE"]) == "mailto:dana@example.com"
+    # Without EMAIL, iCloud failed to invite an attendee outside Apple (live check).
+    assert event["ATTENDEE"].params["EMAIL"] == "dana@example.com"
     assert event["DTSTART"].dt == datetime(2026, 11, 18, 9, tzinfo=LONDON)
     pending = server.audit.await_args_list[0].kwargs["operation_detail"].model_dump_json()
     assert all(value not in pending for value in ("Quarterly plan", "Agenda", "dana@example.com"))

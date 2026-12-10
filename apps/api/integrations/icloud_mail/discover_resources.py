@@ -27,7 +27,8 @@ async def discover_resources(
             resource_type="icloud_mailbox",
             external_id=account,
             display_name=account,
-            writable=False,
+            # Sends go through Apple's SMTP with the same password; reads stay read-only.
+            writable=True,
             # Tools log in with the username form that worked here first.
             permissions_metadata={"login_form": client.login_form},
         ),

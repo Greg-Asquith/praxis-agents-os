@@ -24,7 +24,7 @@ PROVIDER = IntegrationProviderPlugin(
             "Enter your iCloud Mail address and an app-specific password from "
             "account.apple.com. Only you can use this connection."
         ),
-        capability_flags=frozenset({"read"}),
+        capability_flags=frozenset({"read", "write"}),
     ),
     discover_resources=discover_resources,
     tool_definitions=TOOL_DEFINITIONS,

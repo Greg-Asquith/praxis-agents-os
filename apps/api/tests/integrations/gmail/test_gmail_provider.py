@@ -23,7 +23,7 @@ from integrations.gmail.entity_resolvers.message import (
 )
 from integrations.gmail.operations.preview_message import preview_message
 from integrations.gmail.operations.read_message import read_message
-from integrations.gmail.operations.send_message import html_to_text, send_message
+from integrations.gmail.operations.send_message import send_message
 from integrations.gmail.references import GmailMessageReference
 from integrations.gmail.tools.read_message import gmail_read_message
 from integrations.gmail.tools.schemas import GmailMessageData
@@ -34,6 +34,7 @@ from services.integrations import http as integration_http
 from services.integrations.context.domain import ResolvedActiveContext, ResolvedContextEntry
 from services.integrations.discovery.run_discovery import _apply_granted_scope_permissions
 from services.integrations.http import IntegrationRequestPolicy
+from services.integrations.outgoing_email import html_to_text
 
 
 async def test_discovery_creates_one_mailbox_and_scope_gates_write(

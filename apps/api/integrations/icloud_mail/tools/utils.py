@@ -25,11 +25,16 @@ RESULTS_FIELD = (ToolFieldPresentation(key="results", label="Mailboxes", format=
 async def icloud_mail_client(
     ctx: RunContext[RuntimeDeps], entry: ResolvedContextEntry
 ) -> ICloudMailClient:
+    return await client_for_entry(ctx.deps, entry)
+
+
+async def client_for_entry(deps: RuntimeDeps, entry: ResolvedContextEntry) -> ICloudMailClient:
+    """Returns the mailbox's client, for a tool call or for its approval display."""
     return await client_for_connection(
-        ctx.deps.db,
+        deps.db,
         connection_id=entry.connection_id,
-        actor=ctx.deps.user,
-        workspace=ctx.deps.workspace,
+        actor=deps.user,
+        workspace=deps.workspace,
         login_form=entry.permissions_metadata.get("login_form"),
     )
 

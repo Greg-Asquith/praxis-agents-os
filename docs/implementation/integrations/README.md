@@ -14,8 +14,9 @@ Use these focused references for provider behaviour:
 - [BigQuery](bigquery.md): discovery, schema cache, query bounds, and row scopes.
 - [Google Analytics](google-analytics.md): property discovery and reporting.
 - [Google Search Console](google-search-console.md): site routing and indexing writes.
-- [iCloud Mail](icloud-mail.md): personal app-specific passwords and
-  read-only IMAP folder, search, and read tools.
+- [iCloud Mail](icloud-mail.md): personal app-specific passwords,
+  read-only IMAP folder, search, and read tools, approved SMTP sends and
+  replies, and drafts.
 - [iCloud Calendar](icloud-calendar.md): CalDAV discovery on Apple hosts,
   local recurrence expansion, event reads, and approved event writes.
 - [Meta Ads](meta-ads.md): System User tokens, account discovery and overview,
@@ -105,7 +106,8 @@ The following contracts apply in this area:
   display callback calls `flag_suppressed_recipients` for the recipients it
   can resolve, and its presenter passes the display to `doNotEmailProblem`
   (`apps/web/src/integrations/do-not-email.ts`) to block approval.
-  `gmail_send_message` and the Outlook send tools do this; see
+  `gmail_send_message`, the Outlook send tools, and the iCloud Mail send and
+  reply tools do this; see
   [Do Not Email](../../architecture/governance.md#do-not-email).
 
 ## Transport safety and entity resolvers

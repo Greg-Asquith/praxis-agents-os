@@ -179,7 +179,7 @@ async def test_discovery_falls_back_to_the_full_address_and_records_it(monkeypat
     [resource] = await discover_resources(PASSWORD, ACCOUNT)
 
     assert server.logins == ["owner", ACCOUNT]
-    assert resource.external_id == ACCOUNT and resource.writable is False
+    assert resource.external_id == ACCOUNT and resource.writable is True
     assert resource.permissions_metadata == {"login_form": "address"}
 
 

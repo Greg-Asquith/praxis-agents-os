@@ -272,7 +272,18 @@ names are the mailbox owner's own and stay plain. Bodies are text bounded to
 read. Search returns at most 25 messages and no bodies. Message references
 carry a fixed display label. HTML reaches only the person, through the
 sanitised, sandboxed preview. The provider test frames an
-injected instruction in a subject.
+injected instruction in a subject. Sends and replies need approval every time
+and go only through Apple's fixed SMTP host. A reply's recipients come from
+the original's sender-written headers, so only well-formed addresses are kept,
+the approver sees and can change them, and the send uses what the approver
+saw. Every recipient is checked against Do Not Email first, and one refused
+recipient sends to nobody. A send whose reply was lost is unverified and isn't
+retried, so a retry can't send the email twice. Saving or changing a draft sends nothing
+and runs without approval by default. The only IMAP writes are a copy of each sent email
+appended to the Sent folder, an append to the Drafts
+folder, and the removal of one replaced draft from it by UID; the session that
+makes them finds Drafts itself and takes no folder name, so an agent can't
+point it at another folder, and an edit refuses any message outside Drafts.
 
 iCloud Calendar adds `icloud_event` nodes for event titles, locations,
 descriptions, URLs, and organiser and attendee names and addresses, with the

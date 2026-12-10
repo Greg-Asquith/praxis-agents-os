@@ -10,6 +10,7 @@ import { messageKey } from "@/integrations/icloud_mail/lib/messages"
 import { icloudMailFoldersPresenter } from "@/integrations/icloud_mail/presenters/folders"
 import { icloudMailReadPresenter } from "@/integrations/icloud_mail/presenters/read"
 import { icloudMailSearchPresenter } from "@/integrations/icloud_mail/presenters/search"
+import { icloudMailWritePresenter } from "@/integrations/icloud_mail/presenters/writes"
 
 const NODE = (content: string) => ({
   node: "praxis_untrusted" as const,
@@ -97,6 +98,49 @@ describe("iCloud Mail tool presenters", () => {
     )
 
     expect(html).toContain("INBOX")
+  })
+
+  it("renders a send Apple didn't confirm as unverified, not sent", () => {
+    const base = props("icloud_mail_send_message", {
+      message_id: "<a@icloud.com>",
+      action: "send",
+      outcome: "unverified",
+      error_code: "unverified_mutation",
+      detail: "iCloud Mail didn't confirm the send.",
+    })
+    const html = render(
+      icloudMailWritePresenter.render({
+        ...base,
+        activity: {
+          ...base.activity,
+          args: { to: ["kai@example.com"], subject: "Plan", body_html: "<p>Hi</p>" },
+        },
+      })
+    )
+
+    expect(html).toContain("Send not confirmed")
+    expect(html).not.toContain("Email sent")
+    expect(html).toContain("kai@example.com")
+  })
+
+  it("renders a saved draft without saying anything was sent for delivery", () => {
+    const base = props("icloud_mail_create_draft", {
+      message_id: "<a@icloud.com>",
+      action: "draft",
+      outcome: "applied",
+      error_code: null,
+      detail: null,
+      draft: { ...REFERENCE, folder: "Drafts" },
+    })
+    const html = render(
+      icloudMailWritePresenter.render({
+        ...base,
+        activity: { ...base.activity, args: { subject: "Plan", body_html: "<p>Hi</p>" } },
+      })
+    )
+
+    expect(html).toContain("Draft saved")
+    expect(html).not.toContain("accepted it for sending")
   })
 })
 

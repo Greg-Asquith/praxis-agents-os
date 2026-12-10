@@ -10,7 +10,7 @@ from email.parser import BytesParser
 from html.parser import HTMLParser
 from typing import Any, cast
 
-from core.exceptions.integration import IntegrationNotFoundError
+from core.exceptions.integration import IntegrationFailureDisposition, IntegrationNotFoundError
 from services.agents.runtime.untrusted import UntrustedContent
 
 from ..client import PROVIDER_KEY
@@ -117,11 +117,14 @@ def untrusted_addresses(source_ref: str, values: list[dict[str, str]]) -> list[d
     ]
 
 
-def message_moved(operation: str) -> IntegrationNotFoundError:
+def message_moved(
+    operation: str, disposition: IntegrationFailureDisposition | None = None
+) -> IntegrationNotFoundError:
     return IntegrationNotFoundError(
         "This message has moved, or its folder was rebuilt. Search for it again.",
         provider_key=PROVIDER_KEY,
         operation=operation,
+        failure_disposition=disposition,
         error_code="message_moved",
     )
 

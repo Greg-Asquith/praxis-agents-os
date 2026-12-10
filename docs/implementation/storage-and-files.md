@@ -166,6 +166,11 @@ versioning, HTTPS-only policy, blocked public access, and the encryption
 baseline when changing S3 provisioning.
 Workspace creation enqueues `storage.provision_workspace_bucket`, while
 first writes and signed uploads retain an idempotent provisioning backstop.
+The backstop inspects the bucket once per API instance. GCS and Azure write
+settings only when they differ from the baseline, so a hardened bucket gets no
+write. S3 does the same for CORS rules, the HTTPS-only policy, and tags, and
+re-applies public access block, encryption, ownership, and versioning each
+time.
 Cloud identities must be able to inspect, create, harden, and read/write
 bucket tags or labels without discarding provider- or operator-owned values.
 Direct-upload grants target unique temporary keys only; confirmation

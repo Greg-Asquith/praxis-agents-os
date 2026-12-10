@@ -33,6 +33,8 @@ _RESPONSES = {
     "DELEGATED": "delegated",
     "NEEDS-ACTION": "needs_action",
 }
+# RFC 6638 delivery codes that iCloud writes on an attendee as SCHEDULE-STATUS.
+_INVITATIONS = {"1": "sent", "2": "delivered", "3": "failed", "5": "failed"}
 
 
 async def list_events(
@@ -184,6 +186,8 @@ def event_detail(
                 "status": _RESPONSES.get(
                     str(attendee.params.get("PARTSTAT", "")).upper(), "needs_action"
                 ),
+                "invitation": _invitation(str(attendee.params.get("SCHEDULE-STATUS", ""))),
+                "invitation_code": str(attendee.params.get("SCHEDULE-STATUS", ""))[:20] or None,
             }
             for attendee in attendees
         ],
@@ -193,6 +197,14 @@ def event_detail(
         url=_untrusted(uid, url) if url and not masked else None,
     )
     return result
+
+
+def _invitation(schedule_status: str) -> str:
+    """Returns what iCloud did with an attendee's invitation; no code means none went."""
+    code = schedule_status.split(",")[-1].strip()
+    if code == "1.2":
+        return "delivered"
+    return _INVITATIONS.get(code[:1], "not_sent")
 
 
 def _resources(url: str, root: Element, collection_url: str) -> list[tuple[str, Calendar]]:
@@ -238,6 +250,9 @@ def _person(uid: str, value: Any) -> dict[str, UntrustedNode]:
     address = str(value)
     if address.lower().startswith("mailto:"):
         address = address[7:]
+    elif address.startswith("/"):
+        # iCloud names the account by its principal path, which means nothing to a person.
+        address = ""
     params = getattr(value, "params", {})
     return {
         "name": _untrusted(uid, params.get("CN"), 500),

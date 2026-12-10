@@ -41,6 +41,10 @@ class Event(_StrictModel):
 
 class Attendee(Person):
     status: Literal["accepted", "declined", "tentative", "delegated", "needs_action"]
+    # What iCloud reports it did with this attendee's invitation.
+    invitation: Literal["sent", "delivered", "failed", "not_sent"]
+    # iCloud's own delivery code (RFC 6638), such as 5.1, for diagnosing a failure.
+    invitation_code: str | None
 
 
 class EventDetail(Event):

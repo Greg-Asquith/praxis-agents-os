@@ -22,8 +22,14 @@ minor release. Patch releases contain backward-compatible fixes only.
   `icloud_calendar` in `INTEGRATIONS_ENABLED_PROVIDERS`.
 - iCloud Mail. Connect it with your iCloud Mail address and an app-specific
   password. Agents search and read your mail and list folders without
-  marking anything as read. Only you can use the connection. Enable it with
-  `icloud_mail` in `INTEGRATIONS_ENABLED_PROVIDERS`.
+  marking anything as read. With your approval each time, they send email
+  and reply in the same conversation; you can change who it goes to before
+  approving, and anyone on the Do Not Email list is refused. Each email sent
+  is filed in Sent Messages. Agents can also
+  save a draft or change one already in Drafts; nothing
+  is sent until you send it from iCloud Mail. Only you can use the
+  connection. Enable it with `icloud_mail` in
+  `INTEGRATIONS_ENABLED_PROVIDERS`.
 - Any member can connect a personal service that signs in with a pasted
   password. The password is stored in that person's own secret namespace, so
   owners and admins in the same workspace can't see, use, replace, or
@@ -786,6 +792,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Agents save and change email drafts in Outlook and iCloud Mail without
+  asking first, because a draft sends nothing. Sending a draft still needs
+  your approval. To be asked each time, set the tool to
+  approval in the agent's tool settings.
+
 - A run paused for approval no longer stores a copy of the conversation
   history in `agent_runs.metadata_json`. It stores the range of
   `conversation_messages` rows it resumes from and a SHA-256 digest of
@@ -1047,14 +1058,18 @@ minor release. Patch releases contain backward-compatible fixes only.
   edited" on many of these fields. Tool registration now refuses an editable
   field for an optional input unless it's marked `secondary` or declares
   `options`.
-- A run with a long conversation no longer fails while it saves its final
-  messages or pauses for approval. That save has its own 30-second limit
-  instead of sharing the three-second limit for stopping a run.
+- On Google Cloud Storage, two file uploads arriving together just after an
+  API instance starts both succeed. One used to fail with a server error
+  because both updated the workspace bucket's settings at once. The settings
+  are now updated only when they differ from the secure baseline.
 - The API and worker start when a deployment has no image model, video
   model, or web search provider it can call, for example with
   `GOOGLE_VERTEX_LOCATION=eu` and no Runway key. They used to stop at startup
   with "Editable fields for optional input arguments must be secondary or
   declare options". The tools that need the missing provider are hidden.
+- A run with a long conversation no longer fails while it saves its final
+  messages or pauses for approval. That save has its own 30-second limit
+  instead of sharing the three-second limit for stopping a run.
 - **Reprocess** on a Knowledge Base upload whose text extraction failed now
   extracts the file again, so you no longer need to delete and re-upload it.
   While extraction is still running, the document waits as **Queued**

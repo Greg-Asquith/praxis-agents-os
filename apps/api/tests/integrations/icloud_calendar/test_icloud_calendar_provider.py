@@ -163,6 +163,10 @@ async def test_event_text_stays_framed_and_private_events_on_shared_calendars_ar
     assert isinstance(own["body"], UntrustedNode)
     assert (own["body"].content, own["body"].source_kind) == (INJECTED, "icloud_event")
     assert own["attendees"][0]["status"] == "accepted"
+    assert (own["attendees"][0]["invitation"], own["attendees"][0]["invitation_code"]) == (
+        "failed",
+        "5.1",
+    )
     assert shared["subject"] == "Private appointment"
     assert shared["body"].content == "" and shared["attendees"] == []
     assert shared["organizer"] is None and shared["attendee_count"] == 0

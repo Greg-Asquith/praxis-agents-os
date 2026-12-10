@@ -55,7 +55,7 @@ relative to `apps/api/`; frontend paths to `apps/web/`. Plan:
 | Tool | CalDAV request | Notes |
 | --- | --- | --- |
 | `icloud_calendar_list_events` | `REPORT calendar-query` with `time-range`, per selected calendar | Window defaults to today and is at most 62 days. Optional text filter on title and location. Up to 100 events per calendar, by start. |
-| `icloud_calendar_read_event` | `REPORT calendar-multiget` for one href | Description up to 20,000 characters, up to 100 attendees with responses, the repeat rule in words, and the event URL. |
+| `icloud_calendar_read_event` | `REPORT calendar-multiget` for one href | Description up to 20,000 characters, up to 100 attendees with responses and what iCloud did with each invitation (`invitation`: `sent`, `delivered`, `failed`, or `not_sent`, with iCloud's code as `invitation_code`, from the attendee's `SCHEDULE-STATUS`), the repeat rule in words, and the event URL. |
 | `icloud_calendar_create_event` | `PUT` with `If-None-Match: *` | Approval required. One selected calendar the person can edit; up to 100 attendees. |
 | `icloud_calendar_update_event` | `calendar-multiget`, then `PUT` with `If-Match` | Approval required. Subject, times, attendees, description, or location of one event or occurrence. |
 | `icloud_calendar_cancel_event` | `calendar-multiget`, then `DELETE`, or `PUT` with `If-Match` for an occurrence | Approval required. Only meetings the account organises. |
@@ -109,7 +109,9 @@ does.
 - **Invitations.** iCloud schedules for the organiser (CalDAV scheduling,
   RFC 6638): saving an event with an `ORGANIZER` and `ATTENDEE`s makes iCloud
   email the invitations, updates, and cancellations. Praxis sends no email
-  itself. A new event with attendees gets the first of `user_addresses` as its
+  itself. A new invitee carries `CN` and `EMAIL` parameters, as Apple's own
+  calendar apps write them: without them iCloud marked the invitation to an
+  attendee outside Apple as failed (live check, 2026-12-10). A new event with attendees gets the first of `user_addresses` as its
   organiser; with no recorded address, the write stops with
   `error_code="no_organizer_address"` and asks for a refresh.
 - **Target.** A create goes in the `calendar` argument, else the only

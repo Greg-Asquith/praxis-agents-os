@@ -58,7 +58,7 @@ ALL_DAY = ics(
 BRIEFING = ics(
     "UID:briefing\r\nSUMMARY:Board briefing\r\nDTSTART:20270330T090000Z\r\n"
     "DTEND:20270330T100000Z\r\nCLASS:PRIVATE\r\nORGANIZER;CN=Chair:mailto:chair@example.com\r\n"
-    "ATTENDEE;CN=Dana;PARTSTAT=ACCEPTED:mailto:dana@example.com\r\n"
+    "ATTENDEE;CN=Dana;PARTSTAT=ACCEPTED;SCHEDULE-STATUS=5.1:mailto:dana@example.com\r\n"
     f"DESCRIPTION:{INJECTED}"
 )
 
