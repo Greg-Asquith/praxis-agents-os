@@ -163,6 +163,16 @@ The following contracts apply in this area:
   cards and read-only HTML use `HtmlContentFrame` on `/preview-frame.html`,
   which grows to fit the email. See the
   [threat model](../architecture/threat-model.md#6-browser-rendering-of-provider-content).
+  Editable `markdown` fields use the shared Markdown editor
+  (`components/editor/markdown-editor.tsx`), which also edits skill
+  instructions, agent instructions, and Markdown Artifacts. The approver edits
+  the document with the same toolbar, without underline or colour, which
+  Markdown can't hold. MDXEditor saves GitHub Flavoured Markdown with `-`
+  bullets. HTML and prompt tags such as `<instructions>` show as source text
+  and save exactly as written. Code blocks edit as plain text and keep their
+  language. The field counts as edited only after a person's input, so the
+  editor's tidying on load (table padding, bullet markers) never changes what
+  an untouched card approves. The editor loads on first use.
   Editable `records` fields also enforce their declared minimum row count and
   required columns before resume, even when the operator approves without edits.
   A secondary records field stays optional when omitted or null; a supplied

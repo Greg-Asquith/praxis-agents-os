@@ -4,6 +4,7 @@ import { use, useEffect, useRef, useState, type ChangeEvent } from "react"
 import { ChevronDownIcon } from "lucide-react"
 
 import { EmailEditor } from "@/components/editor/email-editor"
+import { MarkdownEditor } from "@/components/editor/markdown-editor"
 import { ApprovalStaticField } from "@/components/tool-ui/approval-static-field"
 import { EntityFieldInput } from "@/components/tool-ui/entity-field-input"
 import type {
@@ -220,7 +221,7 @@ export function ApprovalRequestFields({
             <div className="flex items-center justify-between gap-2">
               <FieldLabel
                 className={fieldLabelClass}
-                htmlFor={field.format === "records" ? undefined : id}
+                htmlFor={field.format === "records" || field.format === "markdown" ? undefined : id}
                 id={`${id}-label`}
               >
                 {field.label}
@@ -346,8 +347,19 @@ export function ApprovalRequestFields({
                 }}
                 value={value}
               />
-            ) : typeof value === "string" &&
-              (field.format === "multiline" || field.format === "markdown" || value.length > 80) ? (
+            ) : field.format === "markdown" && typeof value === "string" ? (
+              <MarkdownEditor
+                className="mdx-scroll"
+                disabled={disabled}
+                focusRef={focusRef}
+                id={id}
+                label={field.label}
+                onChange={(nextValue) => {
+                  applyFieldEdit(field.key, nextValue)
+                }}
+                value={value}
+              />
+            ) : typeof value === "string" && (field.format === "multiline" || value.length > 80) ? (
               <Textarea
                 className={cn(fieldWellClass, "field-sizing-content max-h-96 min-h-24")}
                 disabled={disabled}

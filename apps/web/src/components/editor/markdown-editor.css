@@ -1,0 +1,261 @@
+/* apps/web/src/components/editor/markdown-editor.css */
+
+@import "@mdxeditor/editor/style.css" layer(components);
+
+@layer components {
+  /* MDXEditor's own styles, brought in line with the app's fields and Markdown.
+     Both sit in the components layer, so Tailwind utilities still win. */
+  .mdx-editor {
+    font-family: var(--font-sans);
+    color: var(--foreground);
+    --baseBg: var(--muted);
+    --baseBorder: var(--input);
+    --accentBorder: var(--ring);
+  }
+
+  .mdx-editor .mdx-content {
+    padding: 1rem 1.25rem 1.25rem;
+    min-height: 10rem;
+    font-size: 0.875rem;
+    line-height: 1.75;
+    color: var(--foreground);
+  }
+
+  .mdx-tall .mdx-editor .mdx-content {
+    min-height: 20rem;
+  }
+
+  /* On cards and in dialogs the document scrolls under the toolbar. */
+  .mdx-scroll .mdx-editor .mdx-content {
+    max-height: 24rem;
+    overflow-y: auto;
+  }
+
+  .mdx-editor .mdx-content > :first-child {
+    margin-top: 0;
+  }
+
+  .mdx-editor .mdx-content p {
+    margin: 0 0 0.5rem;
+  }
+
+  .mdx-editor .mdx-content h1,
+  .mdx-editor .mdx-content h2,
+  .mdx-editor .mdx-content h3,
+  .mdx-editor .mdx-content h4,
+  .mdx-editor .mdx-content h5,
+  .mdx-editor .mdx-content h6 {
+    margin: 1.25rem 0 0.5rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .mdx-editor .mdx-content h1 {
+    font-size: 1.25rem;
+  }
+
+  .mdx-editor .mdx-content h2 {
+    font-size: 1.125rem;
+  }
+
+  .mdx-editor .mdx-content h3 {
+    font-size: 1rem;
+  }
+
+  .mdx-editor .mdx-content h4,
+  .mdx-editor .mdx-content h5,
+  .mdx-editor .mdx-content h6 {
+    font-size: 0.875rem;
+  }
+
+  .mdx-editor .mdx-content ul,
+  .mdx-editor .mdx-content ol {
+    margin: 0 0 0.5rem;
+    padding-left: 1.4em;
+  }
+
+  .mdx-editor .mdx-content ul {
+    list-style: disc;
+  }
+
+  .mdx-editor .mdx-content ol {
+    list-style: decimal;
+  }
+
+  .mdx-editor .mdx-content li {
+    margin: 0;
+  }
+
+  .mdx-editor .mdx-content blockquote {
+    margin: 0 0 0.5rem;
+    border-left: 2px solid var(--border);
+    padding-left: 1rem;
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+
+  .mdx-editor .mdx-content a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .mdx-editor .mdx-content hr {
+    margin: 1rem 0;
+    border-color: var(--border);
+  }
+
+  .mdx-editor .mdx-content code {
+    border-radius: 0.25rem;
+    background: var(--secondary);
+    padding: 0.0625rem 0.3rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8125em;
+  }
+
+  /* Raw HTML and prompt tags read as source text, not prose. */
+  .mdx-editor .mdx-content [data-raw-html] {
+    border-radius: 0.25rem;
+    background: var(--secondary);
+    padding: 0.0625rem 0.3rem;
+    color: var(--muted-foreground);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8125em;
+  }
+
+  /* Tables match the app's Markdown tables. Row and column tools live in the
+     toolbar's Table menu; only the add-row and add-column edges show, and only
+     on the table that has the cursor. */
+  .mdx-editor .mdx-content table {
+    position: relative;
+    width: 100%;
+    margin: 0.25rem 0 1rem;
+    table-layout: auto;
+    border: 1px solid var(--border);
+    border-collapse: separate;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  .mdx-editor .mdx-content table > thead,
+  .mdx-editor .mdx-content table > tbody > tr > [data-tool-cell],
+  .mdx-editor .mdx-content table > tfoot {
+    display: none;
+  }
+
+  .mdx-editor .mdx-content table > tbody > tr > td:not([data-tool-cell]),
+  .mdx-editor .mdx-content table > tbody > tr > th:not([data-tool-cell]) {
+    border: 0;
+    border-top: 1px solid var(--border);
+    padding: 0.375rem 0.75rem;
+    vertical-align: top;
+    text-align: left;
+  }
+
+  .mdx-editor .mdx-content table > tbody > tr:first-child > th:not([data-tool-cell]) {
+    border-top: 0;
+    background: var(--muted);
+    color: var(--secondary-foreground);
+    font-weight: 500;
+  }
+
+  .mdx-editor
+    .mdx-content
+    table
+    > tbody
+    > tr:first-child
+    > th:not([data-tool-cell]):is(:first-child, [data-tool-cell] + th) {
+    border-top-left-radius: 0.5rem;
+  }
+
+  .mdx-editor
+    .mdx-content
+    table
+    > tbody
+    > tr:first-child
+    > th:not([data-tool-cell]):is(:last-child, :has(+ [data-tool-cell])) {
+    border-top-right-radius: 0.5rem;
+  }
+
+  .mdx-editor .mdx-content table:has(> thead) > colgroup > col:is(:first-child, :last-child) {
+    display: none;
+  }
+
+  .mdx-editor .mdx-content table [contenteditable] {
+    padding: 0;
+  }
+
+  .mdx-editor .mdx-content table > tbody > tr > [data-active="true"] {
+    outline: 0;
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+
+  .mdx-editor
+    .mdx-content
+    table:focus-within
+    > tbody
+    > tr:first-child
+    > th[data-tool-cell]:last-child,
+  .mdx-editor .mdx-content table:focus-within > tfoot {
+    display: block;
+    position: absolute;
+    border: 0;
+    padding: 0;
+  }
+
+  .mdx-editor
+    .mdx-content
+    table:focus-within
+    > tbody
+    > tr:first-child
+    > th[data-tool-cell]:last-child {
+    top: 0.5rem;
+    right: -0.7rem;
+    bottom: 0.5rem;
+    width: 1.25rem;
+  }
+
+  .mdx-editor .mdx-content table:focus-within > tfoot {
+    right: 0.5rem;
+    bottom: -0.7rem;
+    left: 0.5rem;
+    height: 1.25rem;
+  }
+
+  .mdx-editor .mdx-content table:focus-within > tfoot tr,
+  .mdx-editor .mdx-content table:focus-within > tfoot th[data-tool-cell] {
+    display: block;
+    height: 100%;
+    padding: 0;
+  }
+
+  .mdx-editor .mdx-content table:focus-within > tfoot th:not([data-tool-cell]) {
+    display: none;
+  }
+
+  .mdx-editor .mdx-content table button[class*="addColumnButton"],
+  .mdx-editor .mdx-content table button[class*="addRowButton"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    border: 1px solid var(--input);
+    border-radius: 0.375rem;
+    background: var(--background);
+    color: var(--muted-foreground);
+    opacity: 1;
+  }
+
+  .mdx-editor .mdx-content table button[class*="addColumnButton"]:hover,
+  .mdx-editor .mdx-content table button[class*="addRowButton"]:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+
+  .mdx-editor .mdx-content table button svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}

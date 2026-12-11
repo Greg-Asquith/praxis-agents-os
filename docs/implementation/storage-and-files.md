@@ -690,9 +690,11 @@ admins, and members see **Edit** and **Restore** on published shared Artifacts.
 The edit dialog and the restore confirmation state that the saved version
 becomes visible to every workspace immediately. A stale-version conflict keeps
 the typed text in the editor and offers **Reload** to review the latest version
-before saving again. Editors also see **Make a workspace copy**, which copies
-the displayed version and opens the local copy in the editor. The copy request
-retains its request ID across retries.
+before saving again. Markdown Artifacts edit as a document in the shared
+Markdown editor; other types edit as source text. Editors also see
+**Make a workspace copy**, which copies the displayed version and opens the
+local copy in the editor. The copy request retains its request ID across
+retries.
 
 Super admins see **Publish to platform** on workspace Artifacts. The dialog shows
 the title, the selected version, the sandboxed content preview, and the audience

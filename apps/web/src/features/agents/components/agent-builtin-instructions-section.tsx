@@ -1,8 +1,8 @@
 // apps/web/src/features/agents/components/agent-builtin-instructions-section.tsx
 
+import { MarkdownEditor } from "@/components/editor/markdown-editor"
 import { FormSection } from "@/components/forms/form-section"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Textarea } from "@/components/ui/textarea"
 import type {
   AgentFormFieldSetter,
   AgentFormState,
@@ -25,12 +25,13 @@ export function AgentBuiltinInstructionsSection({
     >
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor="agent-instructions">Workspace instructions</FieldLabel>
-          <Textarea
-            className="min-h-40 scroll-mt-20"
+          <FieldLabel>Workspace instructions</FieldLabel>
+          <MarkdownEditor
             id="agent-instructions"
-            onChange={(event) => {
-              setField("instructions", event.currentTarget.value)
+            className="scroll-mt-20"
+            label="Workspace instructions"
+            onChange={(instructions) => {
+              setField("instructions", instructions)
             }}
             value={state.instructions}
           />

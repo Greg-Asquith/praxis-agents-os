@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react"
 
+import { MarkdownEditor } from "@/components/editor/markdown-editor"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { FormSection } from "@/components/forms/form-section"
 import { Input } from "@/components/ui/input"
@@ -62,15 +63,15 @@ export function AgentProfileSection({
         </Field>
 
         <Field data-invalid={fieldErrors.instructions ? true : undefined}>
-          <FieldLabel htmlFor="agent-instructions">Instructions</FieldLabel>
-          <Textarea
-            aria-invalid={fieldErrors.instructions ? true : undefined}
-            className="min-h-48 scroll-mt-20"
+          <FieldLabel>Instructions</FieldLabel>
+          <MarkdownEditor
             id="agent-instructions"
-            onChange={(event) => {
-              setField("instructions", event.currentTarget.value)
+            className="mdx-tall scroll-mt-20"
+            invalid={Boolean(fieldErrors.instructions)}
+            label="Instructions"
+            onChange={(instructions) => {
+              setField("instructions", instructions)
             }}
-            required
             value={state.instructions}
           />
           <FieldDescription>

@@ -799,6 +799,14 @@ minor release. Patch releases contain backward-compatible fixes only.
   wrote it, and a card you don't touch sends the agent's email unchanged.
   This covers Gmail, Outlook, and iCloud Mail sends, replies, and drafts, and
   the mail merge message.
+- Skill instructions, agent instructions, Markdown Artifacts, and Markdown
+  fields on approval cards, such as a Notion page or a memory, now edit like a
+  document instead of a box of Markdown. The toolbar covers text style, bold,
+  italic, lists, links, and tables, and add-row and add-column controls show on
+  the table you're in. Prompt tags such as `<instructions>` stay exactly as you
+  wrote them, shown as source text. Nothing counts as changed until you edit
+  it, so an untouched skill has nothing to save and an untouched card approves
+  the agent's exact text.
 
 - Agents save and change email drafts in Outlook and iCloud Mail without
   asking first, because a draft sends nothing. Sending a draft still needs

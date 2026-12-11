@@ -1,8 +1,8 @@
 // apps/web/src/features/skills/components/skill-instructions-section.tsx
 
+import { MarkdownEditor } from "@/components/editor/markdown-editor"
 import { FormSection } from "@/components/forms/form-section"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Textarea } from "@/components/ui/textarea"
 
 export function SkillInstructionsSection({
   fieldErrors,
@@ -27,15 +27,13 @@ export function SkillInstructionsSection({
     >
       <FieldGroup>
         <Field data-invalid={fieldErrors["skill-instructions"] ? true : undefined}>
-          <FieldLabel htmlFor="skill-instructions">Instructions</FieldLabel>
-          <Textarea
-            aria-invalid={fieldErrors["skill-instructions"] ? true : undefined}
-            className="min-h-80 scroll-mt-20"
+          <FieldLabel>Instructions</FieldLabel>
+          <MarkdownEditor
             id="skill-instructions"
-            onChange={(event) => {
-              onInstructionsChange(event.currentTarget.value)
-            }}
-            required
+            className="mdx-tall scroll-mt-20"
+            invalid={Boolean(fieldErrors["skill-instructions"])}
+            label="Instructions"
+            onChange={onInstructionsChange}
             value={instructions}
           />
           <FieldDescription>

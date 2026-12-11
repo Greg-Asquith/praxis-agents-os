@@ -4,6 +4,7 @@ import { useState, type SyntheticEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { PencilIcon } from "lucide-react"
 
+import { MarkdownEditor } from "@/components/editor/markdown-editor"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -94,7 +95,9 @@ export function ArtifactEditDialog({
         <PencilIcon data-icon="inline-start" />
         Edit
       </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent
+        className={artifact.artifact_type === "markdown" ? "sm:max-w-3xl" : "sm:max-w-2xl"}
+      >
         <form className="grid gap-4" onSubmit={(event) => void handleSubmit(event)}>
           <DialogHeader>
             <DialogTitle>{isPlatform ? "Edit Shared Artifact" : "Edit Artifact"}</DialogTitle>
@@ -104,16 +107,20 @@ export function ArtifactEditDialog({
             <Label htmlFor="artifact-title">Title</Label>
             <Input defaultValue={artifact.title} id="artifact-title" name="title" required />
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="artifact-content">Content</Label>
-            <Textarea
-              className="min-h-72 font-mono text-xs"
-              defaultValue={content}
-              id="artifact-content"
-              name="content"
-              required
-            />
-          </div>
+          {artifact.artifact_type === "markdown" ? (
+            <MarkdownContentField content={content} />
+          ) : (
+            <div className="grid gap-2">
+              <Label htmlFor="artifact-content">Content</Label>
+              <Textarea
+                className="min-h-72 font-mono text-xs"
+                defaultValue={content}
+                id="artifact-content"
+                name="content"
+                required
+              />
+            </div>
+          )}
           {error ? (
             <Alert variant="destructive">
               <AlertTitle>
@@ -151,5 +158,17 @@ export function ArtifactEditDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// Lives inside the dialog, so each opening starts from the reviewed content.
+function MarkdownContentField({ content }: { content: string }) {
+  const [value, setValue] = useState(content)
+  return (
+    <div className="grid gap-2">
+      <Label>Content</Label>
+      <input name="content" type="hidden" value={value} />
+      <MarkdownEditor className="mdx-scroll" label="Content" onChange={setValue} value={value} />
+    </div>
   )
 }

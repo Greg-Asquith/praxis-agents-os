@@ -74,6 +74,10 @@ const TABLE_ACTIONS: { action: EditorTableAction; label: string; inTable: boolea
   { action: "removeColumn", label: "Delete Column", inTable: true },
 ]
 
+// Marks menus as part of the editor, so the Markdown editor keeps the cursor's
+// table cell active while one has focus.
+const EDITOR_MENU = { "data-editor-dropdown": "true" }
+
 // A button press must not take focus from the editor, or the selection the
 // command applies to is lost.
 function keepEditorFocus(event: MouseEvent) {
@@ -85,14 +89,16 @@ function shortcutLabel(label: string, shortcut: string | undefined) {
 }
 
 // One toolbar for every editor. It only shows formats and sends commands; each
-// editor turns the commands into edits.
+// editor turns the commands into edits. Markdown can't hold underline or colour.
 export function EditorToolbar({
   disabled,
   formats,
+  markdown = false,
   onCommand,
 }: {
   disabled: boolean
   formats: EditorFormats
+  markdown?: boolean
   onCommand: (command: EditorCommand) => void
 }) {
   return (
@@ -122,16 +128,18 @@ export function EditorToolbar({
       <ToolbarSeparator />
       <BlockMenu block={formats.block} disabled={disabled} onCommand={onCommand} />
       <ToolbarSeparator />
-      {TOGGLES.map((toggle) => (
-        <FormatToggle
-          disabled={disabled}
-          key={toggle.name}
-          onCommand={onCommand}
-          pressed={formats[toggle.name]}
-          {...toggle}
-        />
-      ))}
-      <ColorMenu disabled={disabled} onCommand={onCommand} />
+      {(markdown ? TOGGLES.filter((toggle) => toggle.name !== "underline") : TOGGLES).map(
+        (toggle) => (
+          <FormatToggle
+            disabled={disabled}
+            key={toggle.name}
+            onCommand={onCommand}
+            pressed={formats[toggle.name]}
+            {...toggle}
+          />
+        )
+      )}
+      {markdown ? null : <ColorMenu disabled={disabled} onCommand={onCommand} />}
       <ToolbarSeparator />
       {LISTS.map((list) => (
         <FormatToggle
@@ -245,7 +253,7 @@ function BlockMenu({
         {BLOCK_LABELS[block]}
         <ChevronDownIcon data-icon="inline-end" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
+      <DropdownMenuContent {...EDITOR_MENU}>
         <DropdownMenuRadioGroup
           onValueChange={(value: EditorBlock) => {
             onCommand({ name: "block", value })
@@ -287,7 +295,7 @@ function ColorMenu({
       >
         <PaletteIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
+      <DropdownMenuContent {...EDITOR_MENU}>
         {COLORS.map((color) => (
           <DropdownMenuItem
             key={color.value}
@@ -334,7 +342,7 @@ function TableMenu({
       >
         <TableIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
+      <DropdownMenuContent {...EDITOR_MENU}>
         {TABLE_ACTIONS.map((item, index) => (
           <Fragment key={item.action}>
             {index === 1 ? <DropdownMenuSeparator /> : null}
@@ -388,7 +396,7 @@ function LinkPopover({
       >
         <LinkIcon />
       </PopoverTrigger>
-      <PopoverContent align="start">
+      <PopoverContent align="start" {...EDITOR_MENU}>
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {
