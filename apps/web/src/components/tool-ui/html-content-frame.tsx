@@ -27,14 +27,14 @@ export function HtmlContentFrame({
   const [height, setHeight] = useState(MIN_HEIGHT)
   const { frameRef, post } = useFrameChannel((message, reply) => {
     if (message.type === "ready") {
-      reply({ type: "load", html, readOnly: true })
+      reply({ type: "load", html, readOnly: true, placeholders: null })
     } else if (message.type === "height") {
       setHeight(Math.min(Math.max(message.px, MIN_HEIGHT), maxHeight))
     }
   })
 
   useEffect(() => {
-    post({ type: "load", html, readOnly: true })
+    post({ type: "load", html, readOnly: true, placeholders: null })
   }, [html, post])
 
   return (

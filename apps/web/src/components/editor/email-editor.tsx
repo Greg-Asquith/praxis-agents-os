@@ -1,8 +1,9 @@
 // apps/web/src/components/editor/email-editor.tsx
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { EditorToolbar } from "@/components/editor/editor-toolbar"
+import { PlaceholderMenu } from "@/components/editor/placeholder-menu"
 import { EMPTY_EDITOR_FORMATS } from "@/lib/editor-commands"
 import { EMAIL_EDITOR_FRAME_PATH } from "@/lib/frame-messages"
 import { useFrameChannel } from "@/lib/use-frame-channel"
@@ -11,7 +12,8 @@ import { cn } from "@/lib/utils"
 const MIN_HEIGHT = 160
 const MAX_HEIGHT = 600
 
-// Edits an email as it will be sent. Jodit runs in an opaque-origin frame on
+// Edits an email as it will be sent. With placeholders (a mail merge's
+// columns), {{column}} and {{column|fallback}} show as chips the menu inserts. Jodit runs in an opaque-origin frame on
 // its own route, and the field only changes when a person edits the email.
 // Mount it on pending approval cards only: each frame downloads its own copy
 // of the editor, because opaque origins don't share the browser cache.
@@ -21,6 +23,7 @@ export function EmailEditor({
   id,
   label,
   onChange,
+  placeholders,
   value,
 }: {
   className?: string
@@ -28,16 +31,19 @@ export function EmailEditor({
   id: string
   label: string
   onChange: (value: string) => void
+  placeholders?: readonly string[]
   value: string
 }) {
   const [formats, setFormats] = useState(EMPTY_EDITOR_FORMATS)
   const [height, setHeight] = useState(MIN_HEIGHT)
   // The HTML the frame holds, so a value the card sets from outside reloads it.
   const frameValue = useRef(value)
+  const columns = placeholders ? [...placeholders] : null
+  const columnsKey = columns?.join(",") ?? null
   const { frameRef, post } = useFrameChannel((message, reply) => {
     if (message.type === "ready") {
       frameValue.current = value
-      reply({ type: "load", html: value, readOnly: disabled })
+      reply({ type: "load", html: value, readOnly: disabled, placeholders: columns })
     } else if (message.type === "change") {
       frameValue.current = message.html
       onChange(message.html)
@@ -48,12 +54,23 @@ export function EmailEditor({
     }
   })
 
+  // Columns reach the frame through their own effect, so they don't reload it.
+  const reload = useEffectEvent(() => {
+    frameValue.current = value
+    post({ type: "load", html: value, readOnly: disabled, placeholders: columns })
+  })
+
   useEffect(() => {
     if (value !== frameValue.current) {
-      frameValue.current = value
-      post({ type: "load", html: value, readOnly: disabled })
+      reload()
     }
-  }, [disabled, post, value])
+  }, [value])
+
+  useEffect(() => {
+    if (columnsKey !== null) {
+      post({ type: "placeholders", columns: columnsKey ? columnsKey.split(",") : [] })
+    }
+  }, [columnsKey, post])
 
   useEffect(() => {
     post({ type: "readOnly", value: disabled })
@@ -72,7 +89,17 @@ export function EmailEditor({
         onCommand={(command) => {
           post({ type: "command", command })
         }}
-      />
+      >
+        {placeholders ? (
+          <PlaceholderMenu
+            columns={placeholders}
+            disabled={disabled}
+            onInsert={(column) => {
+              post({ type: "insertPlaceholder", column })
+            }}
+          />
+        ) : null}
+      </EditorToolbar>
       <iframe
         className="block w-full"
         id={id}

@@ -91,11 +91,14 @@ function shortcutLabel(label: string, shortcut: string | undefined) {
 // One toolbar for every editor. It only shows formats and sends commands; each
 // editor turns the commands into edits. Markdown can't hold underline or colour.
 export function EditorToolbar({
+  children,
   disabled,
   formats,
   markdown = false,
   onCommand,
 }: {
+  // Controls one editor adds after the shared ones.
+  children?: ReactNode
   disabled: boolean
   formats: EditorFormats
   markdown?: boolean
@@ -153,6 +156,7 @@ export function EditorToolbar({
       <ToolbarSeparator />
       <LinkPopover disabled={disabled} link={formats.link} onCommand={onCommand} />
       <TableMenu disabled={disabled} inTable={formats.inTable} onCommand={onCommand} />
+      {children ? <div className="ml-auto flex items-center">{children}</div> : null}
     </div>
   )
 }

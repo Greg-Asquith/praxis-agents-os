@@ -172,14 +172,25 @@ agent learns how many emails are sending and how many aren't, never which
 rows were skipped or why.
 
 The card (`apps/web/src/integrations/mail-merge-approval.tsx`) shows the row
-counts, the subject, the body in the shared email editor (placeholders show as
-their `{{column}}` text), fallbacks, a recipient
+counts, the subject, the body in the shared email editor, fallbacks, a recipient
 table with a popover editor per row and **Cancel These N** for rows that
 need attention (the editor offers every extra column a recipient has or the
 subject, body or fallbacks name, so a placeholder added on the card can be
 filled in per row), a preview of any selected row in the sandboxed email frame,
 and the test button. The preview fills placeholders in the browser; the test
 is the server's rendering.
+
+In the body, each `{{column}}` or `{{column|fallback}}` shows as a chip that
+reads the column and its fallback, and one the recipients have no column for
+shows as a warning, matching the server's check. **Insert Placeholder** on
+the editor toolbar adds a chip at the cursor, and the same menu beside the
+subject adds the placeholder text there. A chip moves, deletes, undoes, and
+copies as one unit. Its text is the placeholder's exact source, and saving
+turns each chip back into that text
+(`apps/web/src/frames/merge-placeholders.ts`), so the saved body is the
+template the server checks, and `parse_merge_template` and the preview are
+unchanged. Placeholders in a link address, such as `href="{{url}}"`, stay as
+written and show in the link box.
 
 ## Sending
 

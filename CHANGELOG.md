@@ -807,6 +807,11 @@ minor release. Patch releases contain backward-compatible fixes only.
   wrote them, shown as source text. Nothing counts as changed until you edit
   it, so an untouched skill has nothing to save and an untouched card approves
   the agent's exact text.
+- On a mail merge card, placeholders in the message such as
+  `{{first_name|there}}` show as labelled chips you can't edit by accident,
+  and a placeholder with no matching column shows as a warning. **Insert
+  Placeholder** adds one for any recipient column at the cursor, in the
+  message or the subject.
 
 - Agents save and change email drafts in Outlook and iCloud Mail without
   asking first, because a draft sends nothing. Sending a draft still needs

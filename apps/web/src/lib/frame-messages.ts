@@ -8,6 +8,7 @@ import {
   type EditorFormats,
 } from "@/lib/editor-commands"
 import { isOneOf, isRecord } from "@/lib/guards"
+import { MERGE_COLUMN } from "@/lib/merge-placeholder"
 
 // The email frames run on their own opaque-origin routes, so every message is
 // checked against the window it came from and a channel id the card picks.
@@ -15,9 +16,18 @@ export const EMAIL_EDITOR_FRAME_PATH = "/editor-frame.html"
 export const EMAIL_PREVIEW_FRAME_PATH = "/preview-frame.html"
 
 export type ParentMessage =
-  | { type: "load"; channel: string; html: string; readOnly: boolean }
+  | {
+      type: "load"
+      channel: string
+      html: string
+      readOnly: boolean
+      // Mail merge columns, which turn placeholders into chips; null for an email.
+      placeholders: string[] | null
+    }
   | { type: "readOnly"; channel: string; value: boolean }
   | { type: "command"; channel: string; command: EditorCommand }
+  | { type: "placeholders"; channel: string; columns: string[] }
+  | { type: "insertPlaceholder"; channel: string; column: string }
 
 export type FrameMessage =
   | { type: "ready" }
@@ -99,6 +109,7 @@ export function readParentMessage(
       channel: messageChannel,
       html: data["html"],
       readOnly: data["readOnly"] === true,
+      placeholders: Array.isArray(data["placeholders"]) ? columnList(data["placeholders"]) : null,
     }
   }
   if (channel === null) {
@@ -107,8 +118,22 @@ export function readParentMessage(
   if (data["type"] === "readOnly" && typeof data["value"] === "boolean") {
     return { type: "readOnly", channel, value: data["value"] }
   }
+  if (data["type"] === "placeholders" && Array.isArray(data["columns"])) {
+    return { type: "placeholders", channel, columns: columnList(data["columns"]) }
+  }
+  if (data["type"] === "insertPlaceholder" && isColumn(data["column"])) {
+    return { type: "insertPlaceholder", channel, column: data["column"] }
+  }
   const command = data["type"] === "command" ? parseCommand(data["command"]) : null
   return command ? { type: "command", channel, command } : null
+}
+
+function isColumn(value: unknown): value is string {
+  return typeof value === "string" && MERGE_COLUMN.test(value)
+}
+
+function columnList(values: unknown[]): string[] {
+  return values.filter(isColumn)
 }
 
 function parseCommand(value: unknown): EditorCommand | null {

@@ -520,7 +520,8 @@ session. Defenses are layered and both layers are asserted independently:
   run. Each frame cleans the HTML again with DOMPurify, using the server
   allow list, before showing it, and the editor cleans pasted HTML the same
   way. The card and frame exchange only HTML strings, toolbar commands,
-  formatting state, and height. The card accepts a message only when its
+  formatting state, height, and, for a mail merge, column names (each checked
+  against the placeholder column pattern) to show as placeholder chips. The card accepts a message only when its
   source is that frame's window and it carries the card's random channel id;
   the frame accepts messages only from its parent, and the first load fixes
   the channel. A `srcdoc` frame inherits the app's CSP, which blocks both the

@@ -3,6 +3,7 @@
 import joditStyles from "jodit/es2021/jodit.min.css?inline"
 
 import { createEmailEditor, type EmailEditor } from "@/frames/email-editor"
+import { PLACEHOLDER_STYLES } from "@/frames/merge-placeholders"
 import { readParentMessage, type FrameMessage } from "@/lib/frame-messages"
 
 // Entry for /editor-frame.html: an opaque-origin page that edits one email and
@@ -11,7 +12,8 @@ const style = document.createElement("style")
 style.textContent = `${joditStyles}
 .jodit-container:not(.jodit_inline){border:0;border-radius:0;background:transparent}
 .jodit-workplace,.jodit-wysiwyg{min-height:0!important}
-.jodit-wysiwyg{padding:0;outline:none}`
+.jodit-wysiwyg{padding:0;outline:none}
+${PLACEHOLDER_STYLES}`
 document.head.append(style)
 
 let channel: string | null = null
@@ -39,10 +41,14 @@ window.addEventListener("message", (event) => {
         post({ type: "height", px })
       },
     })
-    editor.load(message.html)
+    editor.load(message.html, message.placeholders)
     editor.setReadOnly(message.readOnly)
   } else if (message.type === "readOnly") {
     editor?.setReadOnly(message.value)
+  } else if (message.type === "placeholders") {
+    editor?.setColumns(message.columns)
+  } else if (message.type === "insertPlaceholder") {
+    editor?.insertPlaceholder(message.column)
   } else {
     editor?.command(message.command)
   }

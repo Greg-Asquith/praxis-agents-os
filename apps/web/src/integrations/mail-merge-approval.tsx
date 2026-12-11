@@ -1,9 +1,10 @@
 // apps/web/src/integrations/mail-merge-approval.tsx
 
 import { PencilIcon, SendIcon } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { EmailEditor } from "@/components/editor/email-editor"
+import { PlaceholderMenu } from "@/components/editor/placeholder-menu"
 import type { ToolApprovalDecisionControls } from "@/components/tool-ui/approval-types"
 import type { EditedRecords, EditedValue } from "@/components/tool-ui/edited-values"
 import { HtmlContentFrame } from "@/components/tool-ui/html-content-frame"
@@ -29,9 +30,9 @@ import {
   finishText,
   mayHaveReadyRow,
   readyCount,
+  recipientColumns,
   recipientValues,
   SKIP_REASON_TEXT,
-  STANDARD_COLUMNS,
   type MailMergeArgs,
   type MergeRecipient,
   type RowCheck,
@@ -86,6 +87,7 @@ export function MailMergeApprovalSummary({
   const firstReady = args.checks.findIndex((check) => check?.status === "ready")
   const previewIndex = selected ?? (firstReady >= 0 ? firstReady : 0)
   const extras = extraColumns(args)
+  const columns = recipientColumns(args)
   const editRecipients = (next: MergeRecipient[]) => {
     onFieldEdit("recipients", next.map(rawRecipient))
   }
@@ -127,17 +129,14 @@ export function MailMergeApprovalSummary({
         ]}
       />
       <PaceLine args={args} />
-      <div className="grid gap-1.5">
-        <Label htmlFor="mail-merge-subject">Subject</Label>
-        <Input
-          disabled={disabled}
-          id="mail-merge-subject"
-          onChange={(event) => {
-            onFieldEdit("subject", event.currentTarget.value)
-          }}
-          value={args.subject}
-        />
-      </div>
+      <SubjectInput
+        columns={columns}
+        disabled={disabled}
+        onChange={(value) => {
+          onFieldEdit("subject", value)
+        }}
+        value={args.subject}
+      />
       <div className="grid gap-1.5">
         <Label htmlFor="mail-merge-body">Message</Label>
         <EmailEditor
@@ -147,9 +146,9 @@ export function MailMergeApprovalSummary({
           onChange={(value) => {
             onFieldEdit("body_html", value)
           }}
+          placeholders={columns}
           value={args.bodyHtml}
         />
-        <Placeholders columns={[...STANDARD_COLUMNS, ...extras]} />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="mail-merge-fallbacks">Fallbacks</Label>
@@ -259,15 +258,45 @@ function PaceLine({ args }: { args: MailMergeArgs }) {
   )
 }
 
-function Placeholders({ columns }: { columns: string[] }) {
+// The subject stays plain text, so its placeholders show as written.
+function SubjectInput({
+  columns,
+  disabled,
+  onChange,
+  value,
+}: {
+  columns: string[]
+  disabled: boolean
+  onChange: (value: string) => void
+  value: string
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const insert = (column: string) => {
+    const field = input.current
+    const start = field?.selectionStart ?? value.length
+    const end = field?.selectionEnd ?? start
+    const placeholder = `{{${column}}}`
+    onChange(value.slice(0, start) + placeholder + value.slice(end))
+    requestAnimationFrame(() => {
+      field?.focus()
+      field?.setSelectionRange(start + placeholder.length, start + placeholder.length)
+    })
+  }
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="text-muted-foreground text-xs">Placeholders:</span>
-      {columns.map((column) => (
-        <Badge key={column} className="font-mono" variant="outline">
-          {`{{${column}}}`}
-        </Badge>
-      ))}
+    <div className="grid gap-1.5">
+      <div className="flex items-end justify-between gap-2">
+        <Label htmlFor="mail-merge-subject">Subject</Label>
+        <PlaceholderMenu columns={columns} disabled={disabled} onInsert={insert} />
+      </div>
+      <Input
+        disabled={disabled}
+        id="mail-merge-subject"
+        onChange={(event) => {
+          onChange(event.currentTarget.value)
+        }}
+        ref={input}
+        value={value}
+      />
     </div>
   )
 }

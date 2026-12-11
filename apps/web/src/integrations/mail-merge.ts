@@ -2,6 +2,7 @@
 
 import { pluralize } from "@/lib/format"
 import { isOneOf, isRecord, stringList } from "@/lib/guards"
+import { MERGE_PLACEHOLDER } from "@/lib/merge-placeholder"
 
 type RowStatus = "ready" | "needs_attention" | "skipped"
 type SkipReason = "duplicate" | "sender" | "do_not_email"
@@ -54,7 +55,6 @@ export type MailMergeResult = {
 
 const STATUSES: ReadonlySet<RowStatus> = new Set(["ready", "needs_attention", "skipped"])
 const SKIP_REASONS: ReadonlySet<SkipReason> = new Set(["duplicate", "sender", "do_not_email"])
-const PLACEHOLDER = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\|([^{}]*))?\}\}/g
 export function parseMailMergeArgs(value: unknown): MailMergeArgs | null {
   if (
     !isRecord(value) ||
@@ -168,13 +168,23 @@ export function finishText(value: string): string {
   }).format(date)
 }
 
-export const STANDARD_COLUMNS = ["email", "first_name", "last_name"] as const
+const STANDARD_COLUMNS = ["email", "first_name", "last_name"] as const
+
+/** The columns the recipients have, which a placeholder may name. */
+export function recipientColumns(args: MailMergeArgs): string[] {
+  return [
+    ...new Set([
+      ...STANDARD_COLUMNS,
+      ...args.recipients.flatMap((recipient) => Object.keys(recipient.fields)),
+    ]),
+  ]
+}
 
 /** Columns beyond email and names: any a recipient has, or the subject, body or fallbacks name. */
 export function extraColumns(args: MailMergeArgs): string[] {
   const named = [
     ...args.recipients.flatMap((recipient) => Object.keys(recipient.fields)),
-    ...[...`${args.subject}\n${args.bodyHtml}`.matchAll(PLACEHOLDER)].map(
+    ...[...`${args.subject}\n${args.bodyHtml}`.matchAll(MERGE_PLACEHOLDER)].map(
       (match) => match[1] ?? ""
     ),
     ...Object.keys(args.fallbacks),
@@ -200,7 +210,7 @@ export function fillMergeTemplate(
   html: boolean
 ): { text: string; missing: string[] } {
   const missing: string[] = []
-  const text = template.replace(PLACEHOLDER, (_match, name: string, inline?: string) => {
+  const text = template.replace(MERGE_PLACEHOLDER, (_match, name: string, inline?: string) => {
     // A placeholder such as {{constructor}} must not read an inherited property.
     const value = (Object.hasOwn(values, name) ? (values[name] ?? "") : "").trim()
     if (value) return html ? escapeHtml(value) : value

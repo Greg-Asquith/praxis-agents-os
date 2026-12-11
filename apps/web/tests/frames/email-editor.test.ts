@@ -44,7 +44,7 @@ function mountEditor() {
 describe("email editor", () => {
   it("loads without an edit and keeps everything but the edited word", async () => {
     const { editor, host, onChange } = mountEditor()
-    editor.load(STYLED_EMAIL)
+    editor.load(STYLED_EMAIL, null)
     expect(onChange).not.toHaveBeenCalled()
     const loaded = editor.value()
     expect(loaded).toBe(sanitizeEmailHtml(STYLED_EMAIL))
@@ -59,6 +59,30 @@ describe("email editor", () => {
     const edited = loaded.replace("Sessions rose", "Sessions grew")
     await vi.waitFor(() => {
       expect(onChange).toHaveBeenLastCalledWith(edited)
+    })
+  })
+
+  it("shows merge placeholders as chips and saves their exact source", async () => {
+    const { editor, host, onChange } = mountEditor()
+    const template =
+      '<p>{{first_name|there}}, see <a href="{{url}}">your offer</a> for {{company}}</p>'
+    editor.load(template, ["email", "first_name", "url"])
+    expect(onChange).not.toHaveBeenCalled()
+    expect(editor.value()).toBe(template)
+    const chips = host.querySelectorAll("[data-merge-placeholder]")
+    expect([...chips].map((chip) => chip.hasAttribute("data-unknown"))).toEqual([false, true])
+
+    const area = host.querySelector<HTMLElement>(".jodit-wysiwyg")
+    const link = host.querySelector("a")
+    if (!area || !link) throw new Error("The editor didn't load the template")
+    area.focus()
+    document.getSelection()?.collapse(link, 0)
+    editor.insertPlaceholder("email")
+
+    await vi.waitFor(() => {
+      expect(onChange).toHaveBeenLastCalledWith(
+        '<p>{{first_name|there}}, see <a href="{{url}}">{{email}}your offer</a> for {{company}}</p>'
+      )
     })
   })
 

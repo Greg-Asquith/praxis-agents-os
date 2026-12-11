@@ -27,10 +27,20 @@ import { Table } from "jodit/esm/modules/table/table.js"
 
 import type { EditorCommand, EditorFormats, EditorTableAction } from "@/lib/editor-commands"
 import { sanitizeEmailHtml } from "@/frames/email-sanitize"
+import {
+  addCaretSpaces,
+  chipPlaceholders,
+  markColumns,
+  placeholderChip,
+  unchipPlaceholders,
+} from "@/frames/merge-placeholders"
 
 export type EmailEditor = {
   command: (command: EditorCommand) => void
-  load: (html: string) => void
+  insertPlaceholder: (column: string) => void
+  // Columns turn placeholders into chips; null edits a plain email.
+  load: (html: string, columns: readonly string[] | null) => void
+  setColumns: (columns: readonly string[]) => void
   setReadOnly: (value: boolean) => void
   value: () => string
 }
@@ -77,6 +87,7 @@ export function createEmailEditor(host: HTMLElement, events: EmailEditorEvents):
   dataBind(editor, "shadowRoot", doc.body)
   let loading = false
   let lastRange: Range | null = null
+  let columns: ReadonlySet<string> | null = null
 
   editor.events.on("change", (html: string) => {
     if (!loading) {
@@ -84,9 +95,32 @@ export function createEmailEditor(host: HTMLElement, events: EmailEditorEvents):
     }
   })
   // Every paste is inserted through this hook, after Jodit's own clean-up.
-  editor.events.on("beforePasteInsert", (html: unknown) =>
-    typeof html === "string" ? sanitizeEmailHtml(html) : undefined
-  )
+  editor.events.on("beforePasteInsert", (html: unknown) => {
+    if (typeof html !== "string") {
+      return undefined
+    }
+    const clean = sanitizeEmailHtml(html)
+    return columns ? chipPlaceholders(clean, columns) : clean
+  })
+  // Every value Jodit reports or returns saves chips as their placeholder text.
+  editor.events.on("afterGetValueFromEditor", (result: { value: string }) => {
+    result.value = unchipPlaceholders(result.value)
+  })
+  // Copied HTML carries chips as their placeholder text too, because Jodit's
+  // paste clean-up drops the chip's attributes and would leave a bare span.
+  // Jodit's copy handler runs on the editor first and records what it copied.
+  let copied: string | null = null
+  editor.events.on("afterCopy", (html: string) => {
+    copied = html
+  })
+  for (const type of ["copy", "cut"]) {
+    doc.addEventListener(type, (event) => {
+      if (copied !== null && event instanceof ClipboardEvent) {
+        event.clipboardData?.setData("text/html", unchipPlaceholders(copied))
+      }
+      copied = null
+    })
+  }
   doc.addEventListener("selectionchange", () => {
     const selection = doc.getSelection()
     if (selection?.rangeCount && area.contains(selection.anchorNode)) {
@@ -218,13 +252,32 @@ export function createEmailEditor(host: HTMLElement, events: EmailEditorEvents):
       }
       events.onFormats(readFormats())
     },
-    load(html) {
+    insertPlaceholder(column) {
+      if (!columns) {
+        return
+      }
+      restoreSelection()
+      const chip = placeholderChip(doc, `{{${column}}}`, column, undefined, columns)
+      editor.s.insertNode(chip, false, false)
+      addCaretSpaces(chip)
+      editor.s.setCursorAfter(chip)
+      editor.synchronizeValues()
+    },
+    load(html, placeholders) {
       loading = true
       try {
-        editor.value = sanitizeEmailHtml(html)
+        columns = placeholders ? new Set(placeholders) : null
+        const clean = sanitizeEmailHtml(html)
+        editor.value = columns ? chipPlaceholders(clean, columns) : clean
         editor.history.clear()
       } finally {
         loading = false
+      }
+    },
+    setColumns(placeholders) {
+      if (columns) {
+        columns = new Set(placeholders)
+        markColumns(area, columns)
       }
     },
     setReadOnly(value) {
