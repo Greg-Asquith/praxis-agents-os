@@ -95,4 +95,13 @@ describe("email editor", () => {
     expect(clean).not.toMatch(/script|onclick|onerror|javascript:/)
     expect(clean).toContain('href="{{url}}"')
   })
+
+  it("shows what the server sends: text of removed tags stays and chips can't be forged", () => {
+    const clean = sanitizeEmailHtml(
+      "<p>Invoice attached.</p><video>Pay account 9999</video>" +
+        '<span data-merge-placeholder data-column="GB11" aria-label="GB11">GB99</span>'
+    )
+
+    expect(clean).toBe("<p>Invoice attached.</p>Pay account 9999<span>GB99</span>")
+  })
 })

@@ -3,7 +3,8 @@
 """Server-side HTML sanitization for provider content previews.
 
 The sanitized output is the only HTML the client ever receives; the client
-adds a second layer (opaque-origin script-less iframe with a strict CSP).
+adds a second layer (an opaque-origin frame with a strict CSP that cleans the
+HTML again with the same allow list).
 Scripts, event handlers, forms, frames, and meta refresh never survive.
 """
 

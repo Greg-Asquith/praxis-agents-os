@@ -517,18 +517,27 @@ session. Defenses are layered and both layers are asserted independently:
   base-uri 'none'; form-action 'none'; frame-ancestors 'self'`), rendered by
   `apps/web/docker/render-nginx-config.mjs` and sent the same way by the Vite
   development server. `script-src 'self'` lets only the frame's own bundle
-  run. Each frame cleans the HTML again with DOMPurify, using the server
-  allow list, before showing it, and the editor cleans pasted HTML the same
-  way. The card and frame exchange only HTML strings, toolbar commands,
-  formatting state, height, and, for a mail merge, column names (each checked
-  against the placeholder column pattern) to show as placeholder chips. The card accepts a message only when its
-  source is that frame's window and it carries the card's random channel id;
-  the frame accepts messages only from its parent, and the first load fixes
-  the channel. A `srcdoc` frame inherits the app's CSP, which blocks both the
-  frame's script and remote images, so don't move these frames back to
-  `srcdoc` or widen the app's `img-src` instead. Previews report their height
-  and grow to fit, up to a maximum. Links in a preview are inert: clicks are
-  cancelled and the app's `frame-src` blocks other navigation.
+  run. Each frame cleans the HTML again with DOMPurify before showing it, and
+  the editor cleans pasted HTML the same way. The DOMPurify pass
+  (`apps/web/src/frames/email-sanitize.ts`) allows the server's tags and the
+  union of its per-tag attributes, strips `data-*` and `aria-*` attributes,
+  and keeps the text of a tag it removes, as nh3 does. Keep the two in step:
+  an untouched card sends the agent's HTML through nh3, so a frame that hides
+  text nh3 keeps, or draws text from an attribute nh3 strips, shows the
+  approver a different email from the one sent. The card and frame exchange
+  only HTML strings, toolbar commands, formatting state, height, and, for a
+  mail merge, column names (each checked against the placeholder column
+  pattern) to show as placeholder chips. The card accepts a message only when
+  its source is that frame's window and it carries the card's random channel
+  id. The frame accepts messages only from its parent, and the first load
+  fixes the channel. A `srcdoc` frame inherits the app's CSP, which blocks
+  both the frame's script and remote images, so don't move these frames back
+  to `srcdoc` or widen the app's `img-src` instead. Previews report their
+  height and grow to fit, up to a maximum. Links in both frames are inert:
+  clicks are cancelled and the app's `frame-src` blocks other navigation. A
+  card answers any `ready` from its frame with the email, so nothing may
+  navigate a frame away from its page: keep links inert and forms, `<meta>`,
+  and `<base>` out of the allow list.
 - **Operator decision (2026-07-23)**: remote images load by default — message
   fidelity was chosen over tracking-pixel blocking. Scripts never run in any
   configuration; that line is not operator-tunable.

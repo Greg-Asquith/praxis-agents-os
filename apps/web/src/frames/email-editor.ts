@@ -59,7 +59,8 @@ const NEW_TABLE_CELL = '<td style="border: 1px solid #d1d5db; padding: 4px 8px;"
 const NEW_TABLE_ROWS = `<tbody>${`<tr>${NEW_TABLE_CELL.repeat(3)}</tr>`.repeat(3)}</tbody>`
 
 // Jodit edits the email's own DOM, so markup a person doesn't touch is kept
-// byte for byte. Settings and plugins are the ones plan 373 step 0 qualified.
+// byte for byte. These settings and plugins keep that true and run in the
+// sandbox, so check both before changing either.
 export function createEmailEditor(host: HTMLElement, events: EmailEditorEvents): EmailEditor {
   const doc = host.ownerDocument
   // Jodit hides the element it is given and builds the editor beside it.

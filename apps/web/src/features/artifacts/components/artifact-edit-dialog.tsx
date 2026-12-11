@@ -61,8 +61,13 @@ export function ArtifactEditDialog({
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const input = { content: formString(form, "content"), title: formString(form, "title") }
-    setError(null)
     setStale(false)
+    // The Markdown editor has no required attribute for the browser to check.
+    if (!input.content.trim()) {
+      setError("Add some content before you save.")
+      return
+    }
+    setError(null)
     try {
       const saved = isPlatform
         ? await platformMutation.mutateAsync({

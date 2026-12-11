@@ -1,6 +1,7 @@
 // apps/web/src/frames/preview-frame.ts
 
 import { sanitizeEmailHtml } from "@/frames/email-sanitize"
+import { keepLinksInert } from "@/frames/inert-links"
 import { readParentMessage } from "@/lib/frame-messages"
 
 // Entry for /preview-frame.html: an opaque-origin page that shows one email
@@ -17,12 +18,7 @@ function postHeight() {
 
 new ResizeObserver(postHeight).observe(root)
 
-// The frame can't open links, so a click mustn't navigate it away from the email.
-root.addEventListener("click", (event) => {
-  if (event.target instanceof Element && event.target.closest("a")) {
-    event.preventDefault()
-  }
-})
+keepLinksInert(root)
 
 window.addEventListener("message", (event) => {
   const message = readParentMessage(event, window.parent, channel)

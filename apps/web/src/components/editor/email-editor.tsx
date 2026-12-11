@@ -13,10 +13,11 @@ const MIN_HEIGHT = 160
 const MAX_HEIGHT = 600
 
 // Edits an email as it will be sent. With placeholders (a mail merge's
-// columns), {{column}} and {{column|fallback}} show as chips the menu inserts. Jodit runs in an opaque-origin frame on
-// its own route, and the field only changes when a person edits the email.
-// Mount it on pending approval cards only: each frame downloads its own copy
-// of the editor, because opaque origins don't share the browser cache.
+// columns), {{column}} and {{column|fallback}} show as chips the menu inserts.
+// Jodit runs in an opaque-origin frame on its own route, and the field only
+// changes when a person edits the email. Mount it on pending approval cards
+// only: each frame downloads its own copy of the editor, because opaque
+// origins don't share the browser cache.
 export function EmailEditor({
   className,
   disabled,
@@ -38,6 +39,8 @@ export function EmailEditor({
   const [height, setHeight] = useState(MIN_HEIGHT)
   // The HTML the frame holds, so a value the card sets from outside reloads it.
   const frameValue = useRef(value)
+  // Frame edits not yet rendered; one arriving late is an echo, not an outside value.
+  const unseenEdits = useRef(new Set<string>())
   const columns = placeholders ? [...placeholders] : null
   const columnsKey = columns?.join(",") ?? null
   const { frameRef, post } = useFrameChannel((message, reply) => {
@@ -46,6 +49,7 @@ export function EmailEditor({
       reply({ type: "load", html: value, readOnly: disabled, placeholders: columns })
     } else if (message.type === "change") {
       frameValue.current = message.html
+      unseenEdits.current.add(message.html)
       onChange(message.html)
     } else if (message.type === "formats") {
       setFormats(message.formats)
@@ -61,7 +65,9 @@ export function EmailEditor({
   })
 
   useEffect(() => {
-    if (value !== frameValue.current) {
+    if (value === frameValue.current) {
+      unseenEdits.current.clear()
+    } else if (!unseenEdits.current.has(value)) {
       reload()
     }
   }, [value])

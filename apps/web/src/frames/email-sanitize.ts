@@ -4,7 +4,9 @@ import DOMPurify from "dompurify"
 
 // Mirrors the server allow list in
 // apps/api/services/integrations/previews/sanitize.py. The server cleans email
-// HTML before it reaches the browser; this pass protects each frame again.
+// HTML before it reaches the browser; this pass protects each frame again. It
+// must show what the server sends: a difference lets an email say something
+// the approver never read.
 const TAGS = [
   "a",
   "abbr",
@@ -128,5 +130,10 @@ export function sanitizeEmailHtml(html: string): string {
     ALLOWED_ATTR: ATTRIBUTES,
     ALLOWED_TAGS: TAGS,
     ALLOWED_URI_REGEXP: URL_PATTERN,
+    // DOMPurify keeps data-* and aria-* by default; the server strips both.
+    ALLOW_ARIA_ATTR: false,
+    ALLOW_DATA_ATTR: false,
+    // The server keeps the text of every tag it removes, except these two.
+    FORBID_CONTENTS: ["script", "style"],
   })
 }

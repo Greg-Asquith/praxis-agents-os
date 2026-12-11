@@ -53,17 +53,13 @@ export function markColumns(root: ParentNode, columns: ReadonlySet<string>) {
   }
 }
 
-// Turns every placeholder in the HTML's text into a chip. Attributes such as
-// href="{{url}}" stay as written. Chips that arrive in pasted HTML lose
-// contenteditable to the sanitiser, so they're made again from their text.
+// Turns every placeholder in sanitised HTML's text into a chip. Attributes
+// such as href="{{url}}" stay as written. The sanitiser strips a pasted chip
+// to a bare span around its text, so it's made again here.
 export function chipPlaceholders(html: string, columns: ReadonlySet<string>): string {
   const template = document.createElement("template")
   template.innerHTML = html
   const root = template.content
-  for (const chip of root.querySelectorAll(`[${CHIP}]`)) {
-    chip.replaceWith(chip.textContent)
-  }
-  root.normalize()
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const texts: Text[] = []
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {

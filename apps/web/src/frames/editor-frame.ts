@@ -3,6 +3,7 @@
 import joditStyles from "jodit/es2021/jodit.min.css?inline"
 
 import { createEmailEditor, type EmailEditor } from "@/frames/email-editor"
+import { keepLinksInert } from "@/frames/inert-links"
 import { PLACEHOLDER_STYLES } from "@/frames/merge-placeholders"
 import { readParentMessage, type FrameMessage } from "@/lib/frame-messages"
 
@@ -18,6 +19,9 @@ document.head.append(style)
 
 let channel: string | null = null
 let editor: EmailEditor | null = null
+
+// A read-only editor would otherwise follow a clicked link.
+keepLinksInert(document.body)
 
 function post(message: Exclude<FrameMessage, { type: "ready" }>) {
   window.parent.postMessage({ ...message, channel }, "*")
