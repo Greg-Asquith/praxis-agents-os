@@ -689,6 +689,7 @@ def _validate_presentation(definition: RuntimeToolDefinition) -> None:
             "Editable fields for optional input arguments must be secondary or declare options: "
             f"{', '.join(unmarked_optional)}"
         )
+    _validate_structured_review_fields(definition, required)
     for field in presentation.arg_fields:
         dependencies = set(field.depends_on)
         if field.options_by_field is not None:
@@ -699,6 +700,30 @@ def _validate_presentation(definition: RuntimeToolDefinition) -> None:
                 "Runtime tool presentation field dependencies must name input arguments: "
                 f"{', '.join(sorted(unknown_dependencies))}"
             )
+
+
+def _validate_structured_review_fields(
+    definition: RuntimeToolDefinition, required: set[str]
+) -> None:
+    # The review check reads each structured key from the approval model, with or without it.
+    model = definition.approval_input_model
+    model_fields = model.model_fields if model is not None else {}
+    review_fields = set(definition.approval_review_fields)
+    mismatched = sorted(
+        field.key
+        for field in definition.presentation.arg_fields
+        if field.key in review_fields
+        and field.format == "structured"
+        and (
+            field.key not in model_fields
+            or (field.key not in required and model_fields[field.key].is_required())
+        )
+    )
+    if mismatched:
+        raise RuntimeError(
+            "Structured review fields must be approval input model fields, optional there "
+            f"when the input is optional: {', '.join(mismatched)}"
+        )
 
 
 def _validate_presentation_field_shape(field: ToolFieldPresentation) -> None:

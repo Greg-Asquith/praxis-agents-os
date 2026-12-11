@@ -139,6 +139,7 @@ class _Account:
         self.ad_group_restrictions: list[dict[str, Any]] = []
         self.mutates: list[dict[str, Any]] = []
         self.next_id = 500
+        self.removed = False
 
     async def post(self, path: str, **kwargs: Any) -> Any:
         body = kwargs["json"]
@@ -197,6 +198,8 @@ class _Account:
         if "FROM user_interest" in query:
             return [{"userInterest": {"userInterestId": "80432", "name": "Running Shoes"}}]
         if "FROM user_list" in query or "_audience" in query:
+            return []
+        if self.removed:
             return []
         ids = re.search(r"IN \(([^)]*)\)", query).group(1).split(", ")
         return [
@@ -700,6 +703,21 @@ async def test_a_campaign_google_couldnt_check_is_never_sent(monkeypatch) -> Non
 
     assert account.mutates == []
     assert {row["outcome"] for row in _rows(result)} == {"failed"}
+
+
+async def test_a_campaign_removed_since_approval_is_named_by_id_not_by_its_label(
+    monkeypatch,
+) -> None:
+    account = _Account([_location("2826")])
+    args = _args(add_locations=[{"key": "1006"}])
+    display = await _display(monkeypatch, account, args)
+    account.removed = True
+    args["changes"][0]["campaign"]["label"] = "Text from the arguments"
+
+    result, _audit = await _run(monkeypatch, account, args, display)
+
+    assert account.mutates[1:] == []
+    assert {row["campaign_name"] for row in _rows(result)} == {"10"}
 
 
 async def test_googles_rejection_names_its_item_and_an_unknown_key_never_reaches_google(

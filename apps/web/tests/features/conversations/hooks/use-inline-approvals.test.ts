@@ -117,36 +117,6 @@ it("exposes no approval controls in a delegated transcript", () => {
   expect(renderToStaticMarkup(createElement(Probe))).toContain('data-bound="false"')
 })
 
-it("remounts editor state when the proposal revision changes while the leaf ID stays identical", () => {
-  function Probe({ revision }: { revision: string }) {
-    const { resolveApprovalControls } = useInlineApprovals({
-      activeRunId: "root",
-      approvalRevision: revision,
-      approvals: [
-        {
-          ...approvalIdentity("stable-leaf", "root"),
-          tool_call_id: "reused-call",
-          name: "write_file",
-          args: {},
-        },
-      ],
-      enabled: true,
-      isSubmitting: false,
-      onSubmit: () => Promise.resolve(),
-    })
-    const controls = resolveApprovalControls({
-      ...approvalActivity("root"),
-      approvalId: "stable-leaf",
-    })
-    return createElement("span", { "data-editor-key": controls?.formKey })
-  }
-  const first = renderToStaticMarkup(createElement(Probe, { revision: "proposal-a" }))
-  const second = renderToStaticMarkup(createElement(Probe, { revision: "proposal-b" }))
-  expect(first).not.toBe(second)
-  expect(first).toContain("proposal-a")
-  expect(second).toContain("proposal-b")
-})
-
 it("keeps sequential streamed siblings unavailable until done or a complete matching REST batch", () => {
   function Probe({ state, recovered = false }: { state: AgentStreamState; recovered?: boolean }) {
     const { resolveApprovalControls } = useInlineApprovals({

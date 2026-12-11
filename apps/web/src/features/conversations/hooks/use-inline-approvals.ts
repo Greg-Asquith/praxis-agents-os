@@ -46,6 +46,20 @@ export function useInlineApprovals({
 }: UseInlineApprovalsParams) {
   const scope = JSON.stringify([activeRunId, approvalRevision])
   const [previousScope, setPreviousScope] = useState(scope)
+  const [previousRunId, setPreviousRunId] = useState(activeRunId)
+  const proposals = useMemo(
+    () =>
+      new Map(
+        approvals.map((approval) => [
+          approvalDecisionKey(approval),
+          JSON.stringify([approval.args, approval.replay_args]),
+        ])
+      ),
+    [approvals]
+  )
+  const [previousProposals, setPreviousProposals] = useState(proposals)
+  // Bumped when an approval's own proposal changes, so a review remounts only that card.
+  const [proposalVersions, setProposalVersions] = useState<Record<string, number>>({})
   const [decisions, setDecisions] = useState<ApprovalDecisionMap>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [formErrorToolCallId, setFormErrorToolCallId] = useState<string | null>(null)
@@ -55,10 +69,32 @@ export function useInlineApprovals({
   const [retained, setRetained] = useState<Record<string, unknown>>({})
   if (previousScope !== scope) {
     setPreviousScope(scope)
-    setDecisions({})
     setFormError(null)
     setFormErrorToolCallId(null)
     setReviewErrorKey(null)
+  }
+  if (previousRunId !== activeRunId) {
+    setPreviousRunId(activeRunId)
+    setPreviousProposals(proposals)
+    setDecisions({})
+  } else if (previousProposals !== proposals) {
+    setPreviousProposals(proposals)
+    const changed = [...proposals.keys()].filter(
+      (key) => previousProposals.has(key) && previousProposals.get(key) !== proposals.get(key)
+    )
+    if (changed.length > 0) {
+      setProposalVersions({
+        ...proposalVersions,
+        ...Object.fromEntries(changed.map((key) => [key, (proposalVersions[key] ?? 0) + 1])),
+      })
+    }
+    // A card keeps its unsaved edits until its own proposal changes or leaves the batch.
+    const kept = Object.entries(decisions).filter(
+      ([key]) => proposals.has(key) && proposals.get(key) === previousProposals.get(key)
+    )
+    if (kept.length !== Object.keys(decisions).length) {
+      setDecisions(Object.fromEntries(kept))
+    }
   }
   const currentScope = useRef(scope)
   useLayoutEffect(() => {
@@ -220,7 +256,7 @@ export function useInlineApprovals({
     if (!approval || approval.owner_run_id !== activity.agentRunId) return null
 
     return {
-      formKey: JSON.stringify([activeRunId, approvalRevision, key]),
+      formKey: JSON.stringify([activeRunId, key, proposalVersions[key] ?? 0]),
       decision: decisions[key] ?? DEFAULT_APPROVAL_DECISION,
       disabled: ambiguous || isSubmitting || submittingToolCallId !== null,
       error: ambiguous

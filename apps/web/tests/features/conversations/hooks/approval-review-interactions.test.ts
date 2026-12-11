@@ -195,6 +195,19 @@ describe("approval File re-review interactions", () => {
     render()?.onRetain?.(["cancelled ad"])
     expect(render({ approvalRevision: "round-2" })?.retained).toEqual(["cancelled ad"])
   })
+  it("keeps unsaved edits on other cards when one card is reviewed", () => {
+    const other: PendingToolApproval = { ...approval, approval_id: "other-leaf" }
+    const otherActivity = { ...activity, approvalId: "other-leaf" }
+    const first = editSource({ approvals: [approval, other] })
+    const before = editSource({ approvals: [approval, other] }, otherActivity)
+    const reviewed = { ...approval, args: { ...replay, source: selectedSource } }
+    const after = { approvalRevision: "round-2", approvals: [reviewed, other] }
+    expect(render(after, otherActivity)?.decision.edits).toEqual({ source: selectedSource })
+    expect(render(after, otherActivity)?.formKey).toBe(before?.formKey)
+    const card = render(after)
+    expect(card?.decision.edits).toEqual({})
+    expect(card?.formKey).not.toBe(first?.formKey)
+  })
   it("blocks duplicate review, approval, and edits while review is in flight", async () => {
     let finish: () => void = () => undefined
     onReview.mockImplementation(

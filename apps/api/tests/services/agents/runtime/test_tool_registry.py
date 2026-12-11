@@ -264,6 +264,29 @@ def test_validate_definition_rejects_invalid_invariants(
         validate_definition(definition)
 
 
+class _ConversionsWithoutChanges(BaseModel):
+    account_goals: object = None
+
+
+class _ConversionsRequiringGoals(BaseModel):
+    changes: object = None
+    account_goals: object
+
+
+@pytest.mark.parametrize("model", [_ConversionsWithoutChanges, _ConversionsRequiringGoals])
+def test_a_structured_review_field_the_approval_model_cant_read_is_refused(
+    model: type[BaseModel],
+) -> None:
+    # Both review fields are optional inputs; the review check would never match either model.
+    definition = next(
+        item for item in GOOGLE_ADS_TOOL_DEFINITIONS if item.name == "google_ads_update_conversions"
+    )
+    validate_definition(definition)
+
+    with pytest.raises(RuntimeError, match="Structured review fields"):
+        validate_definition(replace(definition, approval_input_model=model))
+
+
 def test_first_party_tool_egress_classifications_are_exhaustive() -> None:
     definitions = {
         definition.name: definition

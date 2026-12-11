@@ -1045,18 +1045,18 @@ async def google_ads_update_targeting(
 
 
 def _parent(change: GoogleAdsTargetingChange, live: LiveTargeting | None) -> dict[str, str | None]:
-    """The campaign, and the ad group when there is one, that a result row names."""
+    """Names a row's parents from the read, or by ID when missing: a label is display text."""
     if change.ad_group is not None:
         return {
             "campaign_id": change.ad_group.campaign_id,
             "campaign_name": (live.campaign_name if live else None) or change.ad_group.campaign_id,
             "ad_group_id": change.ad_group.ad_group_id,
-            "ad_group_name": live.name if live else change.ad_group.label,
+            "ad_group_name": live.name if live else change.ad_group.ad_group_id,
         }
     campaign = change.reference
     return {
         "campaign_id": campaign.provider_entity_id,
-        "campaign_name": live.name if live else campaign.label,
+        "campaign_name": live.name if live else campaign.provider_entity_id,
         "ad_group_id": None,
         "ad_group_name": None,
     }

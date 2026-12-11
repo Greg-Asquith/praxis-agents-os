@@ -405,7 +405,10 @@ must hold entity references, which authorises the review: an `entity` or
 authorises with its first kind. Later fields can be any editable argument.
 Resume compares single entities and entity lists by reference identity, in
 order, and structured fields as the tool's `approval_input_model` reads them, so
-a blank or null option isn't an edit. It compares other fields by value. An
+a blank or null option isn't an edit. Registration therefore requires every
+structured review field to be a field of `approval_input_model`, and optional
+there when the tool's input is optional, so an omitted secondary field
+compares as its default instead of asking for a review forever. It compares other fields by value. An
 omitted single entity needs no review. A secondary `entity_list` is optional:
 the editor can add it when absent and clears it to null, never `[]`, and
 resume treats null and a reviewed list as different selections. SharePoint reviews a selected source
@@ -432,7 +435,10 @@ minute, because a review can call the provider.
 The endpoint validates editable arguments and live entity access, then calls
 the tool's display callback. A structured field's nested references aren't
 resolved one by one: the review checks the field's entity kind and the active
-context, and the tool's own account check holds them to that context. It retains `reviewed_args` separately from the
+context, and the tool's own account check holds them to that context. A
+`label` inside a structured field is display text: a tool names objects in its
+result from its own read, and by ID when the read doesn't find them, never
+from the label. It retains `reviewed_args` separately from the
 original call and history, including Code Mode snapshots. Display metadata
 retains the pin; it is never an executable argument. The refreshed approval
 revision covers both sets of evidence. Resume defaults to the retained
@@ -441,9 +447,13 @@ arguments and rejects unreviewed source identities. Tools may supply an
 
 The client submits review only from an explicit action, then reloads the
 approval and transcript before accepting a decision. A review changes the
-revision, which redraws the card and clears its edits, since the retained
-arguments now hold them. A card keeps anything else it needs through `retained`
-and `onRetain` on its approval controls, such as cancelled items. Shared transcripts have
+run's revision, but only the reviewed card redraws and clears its edits, since
+the retained arguments now hold them. `useInlineApprovals` keeps each card's
+unsaved edits and decision until that approval's own proposal (`args` and
+`replay_args`) changes, so **Check Changes** on one card leaves the others as
+they were. A new run clears every card. A card keeps anything else it needs
+through `retained` and `onRetain` on its approval controls, such as cancelled
+items. Shared transcripts have
 no review controls. Review failures leave approval pending and permit retry,
 correction, or decline. Optional multiline fields accept null so choosing a
 File can remove text content; an empty string remains a distinct edit.
