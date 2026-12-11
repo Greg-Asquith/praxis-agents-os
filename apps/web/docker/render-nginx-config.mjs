@@ -27,6 +27,36 @@ function parseAdditionalOrigins(value) {
     .map((origin, index) => parseOrigin(origin.trim(), `WEB_PUBLIC_ASSET_ORIGINS[${index}]`))
 }
 
+// The email editor and preview pages run our script in an opaque origin, load
+// an email's remote images, and may only be framed by the app itself. CSP must
+// arrive as a header: browsers ignore sandbox and frame-ancestors in <meta>.
+export const FRAME_CONTENT_SECURITY_POLICY = [
+  "sandbox allow-scripts",
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'unsafe-inline'",
+  "img-src data: https: http: cid:",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'self'",
+].join("; ")
+
+export const FRAME_SECURITY_HEADERS = {
+  "Cache-Control": "no-cache",
+  "Content-Security-Policy": FRAME_CONTENT_SECURITY_POLICY,
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Content-Type-Options": "nosniff",
+}
+
+export function renderFrameSecurityHeaders() {
+  return [
+    ...Object.entries(FRAME_SECURITY_HEADERS).map(
+      ([name, value]) => `add_header ${name} "${value}" always;`
+    ),
+    "",
+  ].join("\n")
+}
+
 export function renderSecurityHeaders({ apiBaseUrl, assetOrigins = "", httpsOnly = false }) {
   const apiOrigin = parseOrigin(apiBaseUrl, "VITE_API_BASE_URL")
   const mediaOrigins = [...new Set([apiOrigin, ...parseAdditionalOrigins(assetOrigins)])]
@@ -67,6 +97,7 @@ function main() {
     httpsOnly: process.env.WEB_HTTPS_ONLY === "true",
   })
   writeFileSync("/tmp/praxis-security-headers.conf", rendered)
+  writeFileSync("/tmp/praxis-frame-headers.conf", renderFrameSecurityHeaders())
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {

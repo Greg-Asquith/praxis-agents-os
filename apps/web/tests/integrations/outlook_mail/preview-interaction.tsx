@@ -279,11 +279,11 @@ async function run() {
   await until(() => previewFrame() !== null, "the HTML preview frame")
   const frame = previewFrame()
   assert(frame, "The preview renders in a frame")
-  assert(frame.getAttribute("sandbox") === "", "Preview frames have no sandbox capabilities")
   assert(
-    frame.srcdoc.includes("Preview body") && frame.srcdoc.includes("default-src 'none'"),
-    "HTML uses the constrained content frame"
+    frame.getAttribute("sandbox") === "allow-scripts",
+    "Preview frames run only our script, in an opaque origin"
   )
+  assert(frame.getAttribute("src") === "/preview-frame.html", "HTML uses the preview frame route")
   await toggle()
   assert(previewFrame() === null, "Closing unmounts the preview")
   await toggle()

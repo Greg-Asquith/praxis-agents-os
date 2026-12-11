@@ -22,7 +22,7 @@ export function OutlookDraftReview({ draft }: { draft: DraftReview }) {
       <MessageHeaderRows rows={rows} />
       {draft.bodyType === "html" ? (
         <HtmlContentFrame
-          className="border-border h-60 rounded-lg border"
+          className="border-border rounded-lg border"
           html={draft.body}
           title={draft.subject || "Draft message"}
         />

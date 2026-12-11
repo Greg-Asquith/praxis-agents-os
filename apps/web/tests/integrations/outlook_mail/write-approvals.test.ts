@@ -87,6 +87,7 @@ describe("Outlook approval fidelity", () => {
     )
     expect(html).not.toContain("Target unavailable")
     expect(html).toContain("Review")
+    expect(html).toContain('src="/editor-frame.html"')
     const decisions = buildResumeDecisions(
       [
         {

@@ -27,7 +27,6 @@ export function ProviderContentPreview<Meta extends { subject?: string }>({
       {renderMeta?.(preview.data.meta)}
       {preview.data.content_type === "html" ? (
         <HtmlContentFrame
-          className="h-120"
           html={preview.data.content}
           title={preview.data.meta.subject?.trim() ? preview.data.meta.subject : "Email message"}
         />

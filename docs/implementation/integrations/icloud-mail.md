@@ -87,7 +87,8 @@ Backend paths are relative to `apps/api/`; frontend paths to `apps/web/`.
 
 - Both send tools need one selected, writable mailbox and approval every time
   (`supports_auto=False`). The approval card shows the recipients, subject,
-  and HTML body, and the person can change any field before approving.
+  and HTML body, and the person can change any field before approving. The
+  body edits in the shared email editor, as it will be sent.
 - A reply reads the original's `From`, `Reply-To`, `To`, `Cc`, `Subject`,
   `Message-ID`, and `References` with `BODY.PEEK`, so the original stays
   unread. The approval display works out the recipients: `Reply-To`, else

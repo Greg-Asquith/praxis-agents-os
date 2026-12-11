@@ -5,3 +5,9 @@ export function renderSecurityHeaders(options: {
   assetOrigins?: string
   httpsOnly?: boolean
 }): string
+
+export const FRAME_CONTENT_SECURITY_POLICY: string
+
+export const FRAME_SECURITY_HEADERS: Record<string, string>
+
+export function renderFrameSecurityHeaders(): string

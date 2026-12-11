@@ -225,8 +225,7 @@ describe.each(approvalCases)("saved-draft approval (%s, %s)", (nested, revision)
       vi.mocked(Button).mockClear()
       const html = renderToStaticMarkup(createElement(ApprovalProbe))
       assertReview(html)
-      expect(html).toContain(bodyType === "html" ? "Reviewed HTML body" : snapshot.body)
-      expect(html.includes("sandbox=")).toBe(bodyType === "html")
+      expect(html.includes('src="/preview-frame.html"')).toBe(bodyType === "html")
       click("Approve & Send")
       await vi.waitFor(() => {
         expect(submit).toHaveBeenCalledExactlyOnceWith(

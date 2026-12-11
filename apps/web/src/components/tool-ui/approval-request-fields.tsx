@@ -3,6 +3,7 @@
 import { use, useEffect, useRef, useState, type ChangeEvent } from "react"
 import { ChevronDownIcon } from "lucide-react"
 
+import { EmailEditor } from "@/components/editor/email-editor"
 import { ApprovalStaticField } from "@/components/tool-ui/approval-static-field"
 import { EntityFieldInput } from "@/components/tool-ui/entity-field-input"
 import type {
@@ -32,7 +33,6 @@ import {
   fieldWellClass,
   readOnlyFieldWellClass,
 } from "@/components/tool-ui/field-styles"
-import { HtmlFieldInput } from "@/components/tool-ui/html-field-input"
 import { KeyValueFieldInput } from "@/components/tool-ui/keyvalue-field-input"
 import { ListFieldInput } from "@/components/tool-ui/list-field-input"
 import { RecordsFieldInput } from "@/components/tool-ui/records-field-input"
@@ -337,7 +337,7 @@ export function ApprovalRequestFields({
                 value={value}
               />
             ) : field.format === "html" && typeof value === "string" ? (
-              <HtmlFieldInput
+              <EmailEditor
                 disabled={disabled}
                 id={id}
                 label={field.label}

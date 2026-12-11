@@ -47,6 +47,7 @@ ENV PORT=8080
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /tmp/praxis-security-headers.conf /etc/nginx/snippets/praxis-security-headers.conf
+COPY --from=build /tmp/praxis-frame-headers.conf /etc/nginx/snippets/praxis-frame-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 8080

@@ -792,6 +792,14 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Emails on approval cards now edit like they do in Outlook or Gmail. You type
+  into the email as it will be sent, with a toolbar for text style, bold,
+  italic, underline, colour, lists, links, and tables, in place of the
+  **Edit HTML** box. Anything you don't change is sent exactly as the agent
+  wrote it, and a card you don't touch sends the agent's email unchanged.
+  This covers Gmail, Outlook, and iCloud Mail sends, replies, and drafts, and
+  the mail merge message.
+
 - Agents save and change email drafts in Outlook and iCloud Mail without
   asking first, because a draft sends nothing. Sending a draft still needs
   your approval. To be asked each time, set the tool to
@@ -1039,6 +1047,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- Email previews now show their remote images in production, as decided in
+  July; the app's security policy had been blocking them. Previews also grow
+  to fit the email instead of scrolling in a fixed box.
 - Discovery and table schema jobs no longer fail with `invalid input syntax
   for type uuid` on a pooled database connection. Migration `core_0099`
   rewrites the older tenant policies to read an empty tenant setting as

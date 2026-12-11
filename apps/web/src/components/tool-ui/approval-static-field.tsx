@@ -12,7 +12,7 @@ export function ApprovalStaticField({ field }: { field: ApprovalFallbackField })
       <div className="flex min-w-0 flex-col gap-1">
         <p className={fieldLabelClass}>{field.label}</p>
         <HtmlContentFrame
-          className="border-input h-60 rounded-lg border"
+          className="border-input rounded-lg border"
           html={field.value}
           title={field.label}
         />

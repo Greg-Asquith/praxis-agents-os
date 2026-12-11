@@ -70,7 +70,7 @@ module.exports = {
       from: { path: "^src/integrations/(?!contract\\.ts$)" },
       to: {
         path: "^src/",
-        pathNot: "^src/(components/(ui|tool-ui|markdown)/|lib/|integrations/)",
+        pathNot: "^src/(components/(ui|tool-ui|markdown|editor)/|lib/|integrations/)",
       },
     },
     {
@@ -80,8 +80,33 @@ module.exports = {
       from: { path: "^src/components/tool-ui/" },
       to: {
         path: "^src/",
-        pathNot: "^src/(components/(ui|tool-ui)/|lib/)",
+        pathNot: "^src/(components/(ui|tool-ui|editor)/|lib/)",
       },
+    },
+    {
+      name: "editors-stay-generic",
+      severity: "error",
+      comment: "The shared editors depend only on shared UI primitives and helpers.",
+      from: { path: "^src/components/editor/" },
+      to: {
+        path: "^src/",
+        pathNot: "^src/(components/(ui|editor)/|lib/)",
+      },
+    },
+    {
+      name: "frames-stay-standalone",
+      severity: "error",
+      comment:
+        "Email frame scripts are separate bundles in opaque origins; they share only helpers with the app.",
+      from: { path: "^src/frames/" },
+      to: { path: "^src/", pathNot: "^src/(frames|lib)/" },
+    },
+    {
+      name: "app-does-not-import-frames",
+      severity: "error",
+      comment: "The app talks to the email frames by message, never by importing their code.",
+      from: { path: "^src/", pathNot: "^src/frames/" },
+      to: { path: "^src/frames/" },
     },
     {
       name: "integration-modules-enter-through-registry",

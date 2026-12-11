@@ -151,6 +151,18 @@ The following contracts apply in this area:
   Edits to declared string fields preserve the reviewed value exactly,
   including whitespace and empty HTML bodies. Tool input validation owns
   required-value rules.
+  Editable `html` fields use the shared email editor
+  (`components/editor/email-editor.tsx`). The approver types into the email as
+  it will be sent, with a toolbar for text style, bold, italic, underline,
+  colour, lists, links, and tables; there is no source view. Jodit edits the
+  email's own DOM in an opaque-origin frame on `/editor-frame.html`, so markup
+  the person doesn't touch is sent unchanged. The field counts as edited only
+  after a person's input: loading the email never produces an edit, so an
+  untouched card approves the agent's exact HTML. The editor mounts on pending
+  cards only, because each frame downloads its own copy of the editor. Settled
+  cards and read-only HTML use `HtmlContentFrame` on `/preview-frame.html`,
+  which grows to fit the email. See the
+  [threat model](../architecture/threat-model.md#6-browser-rendering-of-provider-content).
   Editable `records` fields also enforce their declared minimum row count and
   required columns before resume, even when the operator approves without edits.
   A secondary records field stays optional when omitted or null; a supplied

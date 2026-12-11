@@ -92,7 +92,7 @@ export function MessageWriteOutcome({
       {body ? (
         <div className="pt-3">
           <HtmlContentFrame
-            className="border-border h-80 rounded-lg border"
+            className="border-border rounded-lg border"
             html={body}
             title={view.subject ?? "Message"}
           />

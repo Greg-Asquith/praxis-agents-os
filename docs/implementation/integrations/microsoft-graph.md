@@ -63,7 +63,8 @@ Gmail. Both use the shared `provider-content-preview.tsx` loader.
 Shared chat search previews show an unavailable state without provider requests;
 completed reads retain the saved message body. Gmail retains
 its metadata chips and query keys through that same loader. HTML previews use
-engine sanitisation and the script-less sandboxed frame.
+engine sanitisation and the shared opaque-origin preview frame, which loads
+remote images and grows to fit the email.
 
 Outlook Calendar cards use the provider-neutral calendar kit in
 `src/components/tool-ui/calendar/`, which Google Calendar can reuse.
@@ -820,7 +821,8 @@ Each write has its own tool row presenter under
 write seam described in the [integration guide](README.md#shared-presenter-seams).
 The Outlook adapter supplies the mailbox branding, per-tool copy, argument
 parsers, and the outcome view; the seam owns approvals, lifecycle states, and
-fan-out cards. Approval cards edit the server-declared fields and block resume
+fan-out cards. Approval cards edit the server-declared fields, with the
+message body in the shared email editor, and block resume
 with a plain reason when a draft mixes reply and new-message fields or an
 update changes nothing. Outcome cards show the approved subject, recipients,
 folder, or flags and the approved source message label. Saved-draft outcomes

@@ -506,12 +506,28 @@ session. Defenses are layered and both layers are asserted independently:
   entered into model context), size-bounded
   (`INTEGRATION_PREVIEW_MAX_BYTES`), and audited by external ref only — audit
   rows never carry content.
-- **Client:** An opaque-origin `<iframe sandbox="" srcDoc>` has no
-  `allow-scripts` or `allow-same-origin` permission. It uses an injected
-  `Content-Security-Policy` meta of `default-src 'none'` plus image and
-  inline-style allowances. The parent cannot measure the frame, so the preview
-  uses a fixed-height scroll container; do not weaken the sandbox to recover
-  auto-height. Links inside the frame are inert (no navigation capability).
+- **Client:** Email HTML is shown and edited only in two frames, each served
+  from its own route: `/preview-frame.html` for read-only email and
+  `/editor-frame.html` for the approval card editor. Both load as
+  `<iframe sandbox="allow-scripts">`; `allow-same-origin` is never added, so
+  each frame has an opaque origin and can't read the app's cookies, storage,
+  or DOM. nginx serves both pages with their own header-only CSP
+  (`sandbox allow-scripts; default-src 'none'; script-src 'self';
+  style-src 'unsafe-inline'; img-src data: https: http: cid:;
+  base-uri 'none'; form-action 'none'; frame-ancestors 'self'`), rendered by
+  `apps/web/docker/render-nginx-config.mjs` and sent the same way by the Vite
+  development server. `script-src 'self'` lets only the frame's own bundle
+  run. Each frame cleans the HTML again with DOMPurify, using the server
+  allow list, before showing it, and the editor cleans pasted HTML the same
+  way. The card and frame exchange only HTML strings, toolbar commands,
+  formatting state, and height. The card accepts a message only when its
+  source is that frame's window and it carries the card's random channel id;
+  the frame accepts messages only from its parent, and the first load fixes
+  the channel. A `srcdoc` frame inherits the app's CSP, which blocks both the
+  frame's script and remote images, so don't move these frames back to
+  `srcdoc` or widen the app's `img-src` instead. Previews report their height
+  and grow to fit, up to a maximum. Links in a preview are inert: clicks are
+  cancelled and the app's `frame-src` blocks other navigation.
 - **Operator decision (2026-07-23)**: remote images load by default — message
   fidelity was chosen over tracking-pixel blocking. Scripts never run in any
   configuration; that line is not operator-tunable.

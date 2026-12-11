@@ -22,6 +22,11 @@ same stack in the background. The migrate, API, and worker containers run as
 `PRAXIS_UID:PRAXIS_GID` (default `1001:1001`, the image user). Make exports the
 host user's IDs so the containers can read the mode-600
 `local.secrets.env` and write `.local/data` under Docker Engine on Linux.
+The Vite development server also builds and serves the email editor and
+preview frame pages (`/editor-frame.html`, `/preview-frame.html`) with the
+same headers nginx sends in production (`apps/web/vite-frame-pages.ts`), so
+email previews load remote images and run their script locally as they do in
+production.
 Make detects both `docker compose` and legacy `docker-compose`. When changing Docker
 behaviour: keep local services bound to
 `127.0.0.1`, keep production images small and non-root, and do not bake

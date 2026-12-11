@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
-import { renderSecurityHeaders } from "../../docker/render-nginx-config.mjs"
+import {
+  renderFrameSecurityHeaders,
+  renderSecurityHeaders,
+} from "../../docker/render-nginx-config.mjs"
 
 const webRoot = fileURLToPath(new URL("../../", import.meta.url))
 const nginxConfig = readFileSync(`${webRoot}nginx.conf`, "utf8")
@@ -35,6 +38,22 @@ describe("production nginx security headers", () => {
     expect(headers).toContain('add_header X-Frame-Options "DENY" always;')
     expect(headers).not.toContain("Strict-Transport-Security")
     expect(headers).not.toMatch(/(?:script-src|connect-src)[^;]*\*/)
+  })
+
+  it("lets only the app frame the email pages, in an opaque-origin sandbox", () => {
+    const frameHeaders = renderFrameSecurityHeaders()
+    const appHeaders = renderSecurityHeaders({ apiBaseUrl: "https://api.example.com/api/v1" })
+
+    expect(frameHeaders).toContain("sandbox allow-scripts;")
+    expect(frameHeaders).toContain("script-src 'self'")
+    expect(frameHeaders).toContain("frame-ancestors 'self'")
+    expect(frameHeaders).not.toContain("allow-same-origin")
+    expect(frameHeaders).not.toContain("X-Frame-Options")
+    expect(appHeaders).toContain("frame-ancestors 'none'")
+    for (const page of ["editor-frame", "preview-frame"]) {
+      const location = new RegExp(`location = /${page}\\.html \\{([^}]*)\\}`).exec(nginxConfig)
+      expect(location?.[1]?.trim()).toBe("include /etc/nginx/snippets/praxis-frame-headers.conf;")
+    }
   })
 
   it("adds the required HSTS policy for HTTPS deployments", () => {

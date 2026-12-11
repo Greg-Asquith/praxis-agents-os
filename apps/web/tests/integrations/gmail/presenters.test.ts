@@ -150,7 +150,7 @@ describe("Gmail tool presenters", () => {
     expect(html).toContain("shortened to fit")
   })
 
-  it("renders the fetched HTML email in an opaque-origin sandboxed iframe with meta chips", () => {
+  it("renders the fetched HTML email in the opaque-origin preview frame with meta chips", () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, enabled: false } },
     })
@@ -193,12 +193,11 @@ describe("Gmail tool presenters", () => {
       )
     )
 
-    // Empty sandbox (opaque origin, no scripts) and an injected CSP are load-bearing.
-    expect(html).toContain('sandbox=""')
-    expect(html).not.toContain("allow-scripts")
+    // The preview route's own CSP is load-bearing, and the frame stays opaque-origin.
+    expect(html).toContain('src="/preview-frame.html"')
+    expect(html).toContain('sandbox="allow-scripts"')
     expect(html).not.toContain("allow-same-origin")
-    expect(html).toContain("Content-Security-Policy")
-    expect(html).toContain("Rich body")
+    expect(html).not.toMatch(/srcdoc/i)
     // The plain-text fallback is replaced by the full email view.
     expect(html).not.toContain("Plain fallback body")
   })

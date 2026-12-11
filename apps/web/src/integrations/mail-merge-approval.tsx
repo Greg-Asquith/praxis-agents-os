@@ -3,10 +3,10 @@
 import { PencilIcon, SendIcon } from "lucide-react"
 import { useState } from "react"
 
+import { EmailEditor } from "@/components/editor/email-editor"
 import type { ToolApprovalDecisionControls } from "@/components/tool-ui/approval-types"
 import type { EditedRecords, EditedValue } from "@/components/tool-ui/edited-values"
 import { HtmlContentFrame } from "@/components/tool-ui/html-content-frame"
-import { HtmlFieldInput } from "@/components/tool-ui/html-field-input"
 import { KeyValueFieldInput } from "@/components/tool-ui/keyvalue-field-input"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -140,7 +140,7 @@ export function MailMergeApprovalSummary({
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="mail-merge-body">Message</Label>
-        <HtmlFieldInput
+        <EmailEditor
           disabled={disabled}
           id="mail-merge-body"
           label="Message"
@@ -296,7 +296,7 @@ function MergePreview({ args, index }: { args: MailMergeArgs; index: number }) {
           No value or fallback for {missing.join(", ")}, so this email won&apos;t be sent.
         </p>
       ) : null}
-      <HtmlContentFrame className="h-64 rounded-md border" html={body.text} title="Email preview" />
+      <HtmlContentFrame className="rounded-md border" html={body.text} title="Email preview" />
       <p className="text-muted-foreground text-xs">Select a recipient to preview their email.</p>
     </section>
   )

@@ -172,7 +172,8 @@ agent learns how many emails are sending and how many aren't, never which
 rows were skipped or why.
 
 The card (`apps/web/src/integrations/mail-merge-approval.tsx`) shows the row
-counts, the subject and body with placeholder names, fallbacks, a recipient
+counts, the subject, the body in the shared email editor (placeholders show as
+their `{{column}}` text), fallbacks, a recipient
 table with a popover editor per row and **Cancel These N** for rows that
 need attention (the editor offers every extra column a recipient has or the
 subject, body or fallbacks name, so a placeholder added on the card can be

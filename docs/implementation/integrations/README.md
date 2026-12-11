@@ -109,6 +109,10 @@ The following contracts apply in this area:
   `gmail_send_message`, the Outlook send tools, and the iCloud Mail send and
   reply tools do this; see
   [Do Not Email](../../architecture/governance.md#do-not-email).
+- Declare an email body as an `html` approval field. Pending cards edit it in
+  the shared email editor and settled cards show it in the shared preview
+  frame, so Gmail, Outlook, and iCloud Mail need no body UI of their own; see
+  [tool dispatch](../tool-dispatch.md).
 
 ## Transport safety and entity resolvers
 
