@@ -23,6 +23,7 @@ from models.workspace import WorkspaceRole
 from services.artifacts import create_artifact, create_artifact_view_url
 from services.artifacts.domain import (
     artifact_frame_ancestors,
+    build_document_csp,
     build_html_csp,
     build_plain_csp,
 )
@@ -631,26 +632,41 @@ async def test_expired_serving_capability_returns_uniform_not_found(
     assert response.headers["content-type"].startswith("application/problem+json")
 
 
-async def test_plain_artifact_is_sandboxed_and_downloadable(
+async def test_markdown_artifact_opens_as_script_free_page_and_downloads_raw(
     db_session: AsyncSession,
     db_async_client: AsyncClient,
     local_storage_settings: None,
 ) -> None:
+    source = (
+        "# Report\n\n<script>alert(1)</script><img src=x onerror=alert(1)>\n\n"
+        "[go](javascript:alert(1)) <a href='javascript:alert(1)'>x</a>"
+    )
     _headers, artifact, version_id, _token = await _seed(
         db_session,
         artifact_type="markdown",
-        content="# Report",
+        content=source,
     )
     capability = create_artifact_view_url(
         workspace_id=artifact.workspace_id, artifact=artifact, version_id=version_id
     )
-    response = await db_async_client.get(_relative_url(capability.url) + "&download=1")
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "text/plain; charset=utf-8"
-    assert response.headers["content-security-policy"] == build_plain_csp(
+    opened = await db_async_client.get(_relative_url(capability.url))
+    assert opened.status_code == 200
+    assert opened.headers["content-type"] == "text/html; charset=utf-8"
+    assert opened.headers["content-security-policy"] == build_document_csp(
         frame_ancestors=artifact_frame_ancestors()
     )
-    assert response.headers["content-disposition"].startswith("attachment;")
+    assert "<h1>Report</h1>" in opened.text
+    for unsafe in ("<script", "onerror", 'href="javascript:'):
+        assert unsafe not in opened.text
+
+    downloaded = await db_async_client.get(_relative_url(capability.url) + "&download=1")
+    assert downloaded.status_code == 200
+    assert downloaded.text == source
+    assert downloaded.headers["content-type"] == "text/plain; charset=utf-8"
+    assert downloaded.headers["content-security-policy"] == build_plain_csp(
+        frame_ancestors=artifact_frame_ancestors()
+    )
+    assert downloaded.headers["content-disposition"].startswith("attachment;")
 
 
 @pytest.mark.parametrize("role", [WorkspaceRole.MEMBER, WorkspaceRole.READ_ONLY])

@@ -80,7 +80,8 @@ The following contracts apply in this area:
   the API, or register a service worker. HTML responses also allow downloads,
   printing, and new tabs (`allow-downloads`, `allow-modals`, `allow-popups`,
   `allow-popups-to-escape-sandbox`); see
-  [storage and files](storage-and-files.md#artifacts-web-ui). HTML artifacts also keep
+  [storage and files](storage-and-files.md#artifacts-web-ui). Markdown and CSV
+  open as rendered pages under a bare `sandbox` with no script source. HTML artifacts also keep
   `connect-src 'none'` and `form-action 'none'`, with `no-referrer`,
   `no-store`, and `nosniff`. The remaining risks are these:
   - **Domain reputation.** A hostile or phishing-style artifact on the main

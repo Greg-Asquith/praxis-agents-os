@@ -746,6 +746,15 @@ allows the API origin and `WEB_ARTIFACT_ORIGIN`, which the GCP deploy sets from
 fresh URL through the authenticated API. Anonymous platform sharing remains
 forbidden. Previously delivered bytes cannot be recalled.
 
+**Open** and share links show Markdown and CSV Artifacts as a page.
+`services/artifacts/render_document.py` renders Markdown with `markdown-it-py`
+(CommonMark with tables and strikethrough) and cleans the result with `nh3`;
+CSV becomes an escaped table with the first row as headings. These pages are
+served as `text/html` with `default-src 'none'; style-src 'unsafe-inline';
+img-src data:` and a bare `sandbox`, so no script runs and nothing loads from
+the network. `download=1` still returns the stored file as `text/plain`.
+Mermaid Artifacts open as source text.
+
 `list_artifacts` and `read_artifact` identify scope and return the published
 version ID. Platform content uses the shared untrusted-content node. The
 conversation decoder presents its bounded text through the existing Artifact

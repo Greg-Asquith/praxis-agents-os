@@ -663,7 +663,8 @@ route, not `srcdoc`, so the document gets this policy and not the app's.
 accepted because `connect-src 'none'` limits the file to data the page already
 holds. `allow-popups-to-escape-sandbox` lifts the sandbox only on the opened tab,
 which has no `window.opener` access to the app; a `blob:` tab it opens keeps an
-opaque origin.
+opaque origin. Markdown and CSV Artifacts open as server-rendered pages,
+cleaned with `nh3`, under a bare `sandbox` with no script source.
 
 Workspace editors can publish a version of an already published Artifact.
 Live user, workspace, membership, and parent locks protect this deliberate

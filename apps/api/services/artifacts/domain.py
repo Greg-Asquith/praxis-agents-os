@@ -64,12 +64,24 @@ def build_plain_csp(*, frame_ancestors: str) -> str:
     )
 
 
-def serving_headers(*, artifact_type: str, content_type: str) -> dict[str, str]:
-    csp = (
-        build_html_csp(connect_src="'none'", frame_ancestors=artifact_frame_ancestors())
-        if artifact_type == "html"
-        else build_plain_csp(frame_ancestors=artifact_frame_ancestors())
+# Markdown and CSV served as rendered pages: inline styles and data images, no scripts.
+def build_document_csp(*, frame_ancestors: str) -> str:
+    return (
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+        f"frame-ancestors {frame_ancestors}; base-uri 'none'; form-action 'none'; sandbox"
     )
+
+
+def serving_headers(
+    *, artifact_type: str, content_type: str, rendered: bool = False
+) -> dict[str, str]:
+    frame_ancestors = artifact_frame_ancestors()
+    if artifact_type == "html":
+        csp = build_html_csp(connect_src="'none'", frame_ancestors=frame_ancestors)
+    elif rendered:
+        csp = build_document_csp(frame_ancestors=frame_ancestors)
+    else:
+        csp = build_plain_csp(frame_ancestors=frame_ancestors)
     return {
         "Content-Type": content_type,
         "Content-Security-Policy": csp,

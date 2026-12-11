@@ -10,6 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.exceptions.general import NotFoundError
 from models.artifacts import Artifact
 from services.artifacts.domain import ARTIFACT_CONTENT_TYPES, serving_headers
+from services.artifacts.render_document import (
+    RENDERED_ARTIFACT_TYPES,
+    render_artifact_document,
+)
 from services.artifacts.utils import artifact_revision_ref, get_artifact_revision
 from services.storage.errors import StorageNotFoundError
 from services.storage.factory import get_storage_provider
@@ -39,9 +43,17 @@ async def serve_artifact_version(
         content_type = stored.content_type
     else:
         content_type = ARTIFACT_CONTENT_TYPES[artifact.artifact_type]
+    # Opening shows Markdown and CSV as a page; a download keeps the raw file.
+    rendered = not download and artifact.artifact_type in RENDERED_ARTIFACT_TYPES
+    if rendered:
+        content = render_artifact_document(
+            artifact_type=artifact.artifact_type, title=artifact.title, content=content
+        )
+        content_type = "text/html; charset=utf-8"
     headers = serving_headers(
         artifact_type=artifact.artifact_type,
         content_type=content_type,
+        rendered=rendered,
     )
     if download:
         disposition = build_content_disposition(f"{artifact.title}{revision.extension}")
