@@ -15,6 +15,7 @@ from core.auth.sessions import session_manager
 from core.settings import settings
 from models.audit_event import AuditEvent
 from models.workspace import WorkspaceRole
+from services.artifacts.domain import artifact_frame_ancestors, build_html_csp
 from services.audit_events import AuditAction, AuditResourceType
 from services.files import delete_folder as delete_folder_service
 from tests.factories import build_user, build_workspace, build_workspace_membership
@@ -312,6 +313,55 @@ async def test_file_preview_route_returns_inline_media_url_without_read_audit(
         params={"revision_id": document["current_revision_id"]},
     )
     assert foreign_revision_preview.status_code == 404
+
+
+async def test_html_file_view_runs_sandboxed_and_fails_closed(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    local_storage_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = await _authenticated_workspace(db_session)
+    page = b"<script>document.title = 'Report'</script><h1>Report</h1>"
+    html = await _upload_and_confirm_file(
+        db_async_client,
+        headers=headers,
+        filename="report.html",
+        content_type="text/html",
+        content=page,
+    )
+    notes = await _upload_and_confirm_file(db_async_client, headers=headers)
+
+    grant = await db_async_client.post(f"/api/v1/files/{html['id']}/html-view", headers=headers)
+    assert grant.status_code == 200
+    relative = _relative_url(grant.json()["url"])
+    served = await db_async_client.get(relative)
+    assert served.status_code == 200
+    assert served.content == page
+    assert served.headers["content-security-policy"] == build_html_csp(
+        connect_src="'none'", frame_ancestors=artifact_frame_ancestors()
+    )
+    assert "x-frame-options" not in served.headers
+    read_audit = await db_session.scalar(
+        select(AuditEvent).where(
+            AuditEvent.action == AuditAction.READ.value,
+            AuditEvent.resource_id == str(html["id"]),
+        )
+    )
+    assert read_audit is not None
+    assert read_audit.details["source"] == "html_view"
+
+    tampered = relative.replace(f"/{html['id']}/", f"/{notes['id']}/")
+    assert (await db_async_client.get(tampered)).status_code == 404
+    not_html = await db_async_client.post(f"/api/v1/files/{notes['id']}/html-view", headers=headers)
+    assert not_html.status_code == 400
+    # The media preview route still never serves HTML inline.
+    preview = await db_async_client.post(f"/api/v1/files/{html['id']}/preview", headers=headers)
+    assert preview.status_code == 400
+
+    monkeypatch.setattr(settings, "ARTIFACT_VIEW_URL_TTL_SECONDS", -1)
+    expired = await db_async_client.post(f"/api/v1/files/{html['id']}/html-view", headers=headers)
+    assert (await db_async_client.get(_relative_url(expired.json()["url"]))).status_code == 404
 
 
 async def test_file_routes_upload_list_download_edit_conflict_and_delete(

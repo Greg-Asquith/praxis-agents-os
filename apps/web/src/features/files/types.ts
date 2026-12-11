@@ -147,6 +147,11 @@ export type FileDownloadGrant = {
   expires_at: string
 }
 
+export type FileHtmlViewGrant = {
+  url: string
+  expires_at: string
+}
+
 export type FilePreviewGrant = {
   preview: SignedDownload
   expires_at: string

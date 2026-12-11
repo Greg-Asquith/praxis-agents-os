@@ -413,6 +413,10 @@ where they're served from:
   hostile shared page sits on your main domain. See
   [security](../../docs/implementation/security.md) for the trade-off.
 
+In-app Artifact and HTML File previews frame pages from the same origin, so the
+deploy passes `ARTIFACT_ORIGIN` to the web image as `WEB_ARTIFACT_ORIGIN` for
+its `frame-src`. Redeploy `web` after you change `ARTIFACT_ORIGIN`.
+
 - [ ] Register the login OAuth redirect URI (`https://app.DOMAIN/oauth/callback`)
       and integration redirect URI (`INTEGRATIONS_OAUTH_REDIRECT_URI`) in each
       enabled provider's console. For Notion, register the integration redirect

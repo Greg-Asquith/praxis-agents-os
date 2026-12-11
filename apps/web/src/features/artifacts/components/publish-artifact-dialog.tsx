@@ -101,6 +101,7 @@ export function PublishArtifactDialog({
             </div>
           </dl>
           <ArtifactPreviewFrame
+            artifactId={artifact.id}
             artifactType={artifact.artifact_type}
             content={content}
             title={`${artifact.title} preview`}

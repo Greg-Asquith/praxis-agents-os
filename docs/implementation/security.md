@@ -62,8 +62,9 @@ The following contracts apply in this area:
   Unexpired pending invitations still prevent duplicates. The pending list
   excludes expired invitations.
 - When `ARTIFACT_ORIGIN` is set, `ArtifactHostMiddleware` partitions routes by
-  host: the artifact host serves only `/artifacts/view/*` and
-  `/artifacts/shared/*`, and every other host refuses those paths.
+  host: the artifact host serves only `/artifacts/view/*`,
+  `/artifacts/shared/*`, and `/artifacts/files/*` (signed HTML file views), and
+  every other host refuses those paths.
 - Outside local environments, artifact sharing requires `RATE_LIMIT_ENABLED`
   and, by default, an HTTPS `ARTIFACT_ORIGIN` on a separate registrable domain
   that `COOKIE_DOMAIN` doesn't cover. To serve share links from the app domain
@@ -76,7 +77,10 @@ The following contracts apply in this area:
 - `ARTIFACT_ALLOW_APP_DOMAIN` removes only the separate-site layer. Every
   artifact response keeps its CSP `sandbox` without `allow-same-origin`, so the
   document has an opaque origin and can't read app cookies or storage, call
-  the API, or register a service worker. HTML artifacts also keep
+  the API, or register a service worker. HTML responses also allow downloads,
+  printing, and new tabs (`allow-downloads`, `allow-modals`, `allow-popups`,
+  `allow-popups-to-escape-sandbox`); see
+  [storage and files](storage-and-files.md#artifacts-web-ui). HTML artifacts also keep
   `connect-src 'none'` and `form-action 'none'`, with `no-referrer`,
   `no-store`, and `nosniff`. The remaining risks are these:
   - **Domain reputation.** A hostile or phishing-style artifact on the main

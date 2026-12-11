@@ -435,6 +435,19 @@ returns not found. A thumbnail whose URL fails to load, for example
 because it expired before a lazy image loaded, requests one new URL for the
 same revision.
 
+`POST /files/{file_id}/html-view` signs a view of the current or selected
+`text/html` revision and records a file read audit event with source
+`html_view`. Other types return a validation error, and the media preview route
+above still refuses HTML. The URL runs the page at
+`/artifacts/files/{file_id}/{revision_id}` on the artifact origin
+(`ARTIFACT_ORIGIN`, or `APP_BASE_URL` when that is empty). It binds workspace,
+File, revision, and expiry, lasts `ARTIFACT_VIEW_URL_TTL_SECONDS`, and is
+served cookie-free with the HTML Artifact headers below. The file detail view
+frames it, so the page's scripts, downloads, printing, and new-tab links work.
+HTML without a stored revision, such as a partial `read_file` result or a
+platform draft under review, shows through the read-only email preview page
+without its scripts.
+
 Conversation attachments pin the platform revision when the reference is
 created. Reattaching the same File preserves its pin. Attachment conversion,
 prompt metadata, `read_file`, and the document tools honour that pin after a
@@ -626,8 +639,9 @@ Services recheck and lock the active user, workspace, membership, and parent
 before saving. A conflicting version returns a review-required conflict.
 Editor save responses omit never-published versions and their restoration-source
 IDs. Tenant row-level security and ordinary workspace mutation services remain local.
-The management content endpoint returns JSON text without a signed capability;
-clients use the existing sandboxed preview.
+The management content endpoint returns JSON text without a signed capability.
+Management previews of HTML drafts show through the read-only email preview
+page, so their scripts don't run until the version is published.
 
 Publication accepts the existing text Artifact types and rejects declared linked
 assets in HTML, CSS, Markdown, and Mermaid. Embed supported raster images and
@@ -713,7 +727,22 @@ resource scope, Artifact ID, version ID, and expiry. Serving verifies that
 signature before establishing tenant context, then checks the exact visible
 parent and revision. Platform bytes use `PLATFORM_PRIVATE`. The separate host,
 Content Security Policy, sandbox, MIME checks, and `no-store` headers retain
-their existing behaviour. Version 1 view URLs are rejected; clients obtain a
+their existing behaviour.
+
+HTML Artifacts are served with `sandbox allow-scripts allow-downloads
+allow-popups allow-popups-to-escape-sandbox allow-modals` and never
+`allow-same-origin`, so the page keeps an opaque origin. Scripts run, files the
+page builds (such as a CSV export) download, `window.print()` works, and links
+open in a new tab. `allow-downloads` lets a script start one download without a
+click; `connect-src 'none'` means it can only hold data the page already has.
+`allow-popups-to-escape-sandbox` lifts the sandbox only on the new tab, which
+can't reach the app through `window.opener`. In-app previews frame the signed
+view URL with the same `sandbox` attribute instead of a `srcdoc` document,
+because a `srcdoc` frame inherits the app's `script-src 'self'`. The browser
+mints one URL when the preview mounts and never reloads it, since a reload
+would wipe what the person has done on the page. The web image's `frame-src`
+allows the API origin and `WEB_ARTIFACT_ORIGIN`, which the GCP deploy sets from
+`ARTIFACT_ORIGIN`. Version 1 view URLs are rejected; clients obtain a
 fresh URL through the authenticated API. Anonymous platform sharing remains
 forbidden. Previously delivered bytes cannot be recalled.
 

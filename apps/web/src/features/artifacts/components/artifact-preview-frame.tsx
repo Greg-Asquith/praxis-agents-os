@@ -1,34 +1,47 @@
 // apps/web/src/features/artifacts/components/artifact-preview-frame.tsx
 
+import { SignedHtmlFrame } from "@/components/html/signed-html-frame"
 import { MarkdownContent } from "@/components/markdown/markdown-content"
 import { MermaidDiagram } from "@/components/mermaid/mermaid-diagram"
+import { HtmlContentFrame } from "@/components/tool-ui/html-content-frame"
+import { artifactViewUrlQueryOptions } from "@/features/artifacts/api/create-view-url"
 import type { ArtifactContent, ArtifactType } from "@/features/artifacts/types"
 import { parseCsv } from "@/lib/csv"
-import { buildHtmlFrameDocument, INTERACTIVE_HTML_FRAME_CSP } from "@/lib/html-frame-document"
 
 export function ArtifactPreviewFrame({
+  artifactId,
   artifactType,
   content,
+  management = false,
   title,
   versionId,
 }: {
+  artifactId: string
   artifactType: ArtifactType
   content: ArtifactContent
+  management?: boolean
   title: string
   versionId: string
 }) {
   // Artifact content is rendered through typed, sandboxed paths. Never add raw HTML injection here.
   if (artifactType === "html" && content.content !== null) {
+    // Drafts under review have no signed view, so they show without scripts.
+    if (management) {
+      return (
+        <HtmlContentFrame
+          className="rounded-lg border"
+          html={content.content}
+          maxHeight={512}
+          title={title}
+        />
+      )
+    }
     return (
-      <iframe
+      <SignedHtmlFrame
+        className="h-80 w-full"
         key={versionId}
-        className="bg-background h-80 w-full rounded-lg border"
-        sandbox="allow-scripts"
-        srcDoc={buildHtmlFrameDocument({
-          content: content.content,
-          contentSecurityPolicy: INTERACTIVE_HTML_FRAME_CSP,
-        })}
         title={title}
+        viewUrlQuery={artifactViewUrlQueryOptions(artifactId, versionId)}
       />
     )
   }

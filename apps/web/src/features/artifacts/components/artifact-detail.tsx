@@ -151,12 +151,8 @@ export function ArtifactDetail({
               </span>
             </span>
           }
-          title={
-            <span className="flex items-center gap-3">
-              <ArtifactTypeTile type={artifact.artifact_type} />
-              <span className="min-w-0 wrap-break-word">{artifact.title}</span>
-            </span>
-          }
+          icon={<ArtifactTypeTile size="lg" type={artifact.artifact_type} />}
+          title={<span className="wrap-break-word">{artifact.title}</span>}
         />
       </div>
       {isPlatform ? (
@@ -207,8 +203,10 @@ export function ArtifactDetail({
           </div>
         </div>
         <ArtifactPreviewFrame
+          artifactId={artifact.id}
           artifactType={artifact.artifact_type}
           content={selectedContent}
+          management={management}
           title={`${artifact.title} preview`}
           versionId={activeVersionId}
         />

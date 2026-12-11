@@ -17,7 +17,7 @@ export function ArtifactTypeTile({
   size = "md",
   type,
 }: {
-  size?: "sm" | "md"
+  size?: "sm" | "md" | "lg"
   type: ArtifactType
 }) {
   const Icon = TYPE_ICONS[type]
@@ -25,12 +25,12 @@ export function ArtifactTypeTile({
     <span
       aria-hidden="true"
       className={cn(
-        "bg-accent text-primary flex shrink-0 items-center justify-center rounded-md border",
-        size === "sm" ? "size-9" : "size-10"
+        "bg-muted/60 text-muted-foreground flex shrink-0 items-center justify-center rounded-md border",
+        { sm: "size-9", md: "size-10", lg: "size-14 rounded-lg" }[size]
       )}
       data-artifact-type={type}
     >
-      <Icon className="size-5" />
+      <Icon className={size === "lg" ? "size-6" : "size-5"} />
     </span>
   )
 }

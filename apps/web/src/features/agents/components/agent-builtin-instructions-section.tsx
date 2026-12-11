@@ -2,6 +2,7 @@
 
 import { MarkdownEditor } from "@/components/editor/markdown-editor"
 import { FormSection } from "@/components/forms/form-section"
+import { MarkdownContent } from "@/components/markdown/markdown-content"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import type {
   AgentFormFieldSetter,
@@ -41,9 +42,9 @@ export function AgentBuiltinInstructionsSection({
           <summary className="hover:bg-muted/50 cursor-pointer px-3 py-2 text-sm font-medium">
             Instructions from the platform
           </summary>
-          <pre className="text-muted-foreground max-h-96 overflow-auto border-t px-3 py-2 font-sans text-sm whitespace-pre-wrap">
-            {baseInstructions}
-          </pre>
+          <div className="max-h-96 overflow-auto border-t px-3 py-2">
+            <MarkdownContent content={baseInstructions} />
+          </div>
         </details>
       </FieldGroup>
     </FormSection>

@@ -651,7 +651,19 @@ private execution provenance, or anonymous share. Declared asset dependencies
 are rejected without fetching their targets. Inline scripts retain the existing
 Artifact sandbox and network-denying Content Security Policy; static validation
 does not establish JavaScript data-flow safety. Management previews return
-bounded JSON text with `private, no-store` and require sandboxed rendering.
+bounded JSON text with `private, no-store` and render through the script-free
+email preview page.
+
+The Artifact sandbox is `allow-scripts allow-downloads allow-popups
+allow-popups-to-escape-sandbox allow-modals`, never `allow-same-origin`, so an
+Artifact or HTML File runs in an opaque origin wherever it shows: in-app, opened
+in a new tab, or through a share link. In-app previews frame the signed view
+route, not `srcdoc`, so the document gets this policy and not the app's.
+`allow-downloads` lets a script start one download without a click. That is
+accepted because `connect-src 'none'` limits the file to data the page already
+holds. `allow-popups-to-escape-sandbox` lifts the sandbox only on the opened tab,
+which has no `window.opener` access to the app; a `blob:` tab it opens keeps an
+opaque origin.
 
 Workspace editors can publish a version of an already published Artifact.
 Live user, workspace, membership, and parent locks protect this deliberate

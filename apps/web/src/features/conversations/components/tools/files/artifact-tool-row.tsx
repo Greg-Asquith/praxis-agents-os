@@ -197,6 +197,7 @@ function ArtifactReadRow({ activity, defaultOpen }: ArtifactToolRowProps) {
               </div>
             ) : (
               <ArtifactPreviewFrame
+                artifactId={result.id}
                 artifactType={result.artifact_type}
                 content={{
                   content: result.content,
@@ -205,7 +206,7 @@ function ArtifactReadRow({ activity, defaultOpen }: ArtifactToolRowProps) {
                   size_bytes: result.size_bytes,
                 }}
                 title={`${result.title} rendered preview`}
-                versionId={`${result.id}:${String(result.revision_number)}`}
+                versionId={result.version_id}
               />
             )}
             <Button
@@ -362,6 +363,7 @@ function InlineArtifactPreview({
         />
       ) : null}
       <ArtifactPreviewFrame
+        artifactId={artifactId}
         artifactType={artifactQuery.data.artifact_type}
         content={contentQuery.data}
         title={`${title} preview`}

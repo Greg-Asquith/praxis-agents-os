@@ -318,6 +318,13 @@ class FilePreviewGrant(BaseModel):
     expires_at: datetime
 
 
+class FileHtmlViewGrant(BaseModel):
+    """Short-lived signed URL that runs one HTML file revision as its own page."""
+
+    url: str
+    expires_at: datetime
+
+
 class FilesUsageResponse(BaseModel):
     """Workspace file storage usage counter."""
 

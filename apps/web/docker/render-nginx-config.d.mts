@@ -2,6 +2,7 @@
 
 export function renderSecurityHeaders(options: {
   apiBaseUrl: string
+  artifactOrigin?: string
   assetOrigins?: string
   httpsOnly?: boolean
 }): string

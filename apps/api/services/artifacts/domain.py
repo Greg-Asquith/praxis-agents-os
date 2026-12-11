@@ -41,12 +41,19 @@ def artifact_frame_ancestors() -> str:
     return " ".join(ancestors)
 
 
+# No allow-same-origin: the document stays in an opaque origin. Downloads, new tabs,
+# and print work; connect-src 'none' means a download only holds what the page has.
+HTML_SANDBOX_TOKENS = (
+    "allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals"
+)
+
+
 def build_html_csp(*, connect_src: str, frame_ancestors: str) -> str:
     return (
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
         "img-src data: blob:; font-src data:; "
         f"connect-src {connect_src}; frame-ancestors {frame_ancestors}; "
-        "base-uri 'none'; form-action 'none'; object-src 'none'; sandbox allow-scripts"
+        f"base-uri 'none'; form-action 'none'; object-src 'none'; sandbox {HTML_SANDBOX_TOKENS}"
     )
 
 

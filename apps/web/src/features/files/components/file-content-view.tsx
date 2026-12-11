@@ -1,7 +1,9 @@
 // apps/web/src/features/files/components/file-content-view.tsx
 
+import { SignedHtmlFrame } from "@/components/html/signed-html-frame"
 import { MarkdownContent } from "@/components/markdown/markdown-content"
-import { buildHtmlFrameDocument, INTERACTIVE_HTML_FRAME_CSP } from "@/lib/html-frame-document"
+import { HtmlContentFrame } from "@/components/tool-ui/html-content-frame"
+import { fileHtmlViewQueryOptions } from "@/features/files/api/html-view"
 import { cn } from "@/lib/utils"
 
 type FileContentViewProps = {
@@ -9,9 +11,17 @@ type FileContentViewProps = {
   name?: string | null
   mediaType?: string | null
   className?: string
+  // A stored revision runs as a page; other HTML, such as a partial read, shows without scripts.
+  revision?: { fileId: string; revisionId: string }
 }
 
-export function FileContentView({ content, name, mediaType, className }: FileContentViewProps) {
+export function FileContentView({
+  content,
+  name,
+  mediaType,
+  className,
+  revision,
+}: FileContentViewProps) {
   const kind = contentKind(name ?? null, mediaType ?? null)
 
   if (kind === "markdown") {
@@ -27,16 +37,23 @@ export function FileContentView({ content, name, mediaType, className }: FileCon
     )
   }
 
-  if (kind === "html") {
-    // Keep previews on an opaque origin while allowing interactive HTML to run.
+  if (kind === "html" && revision) {
     return (
-      <iframe
-        className={cn("h-80 w-full rounded-md border bg-white", className)}
-        sandbox="allow-scripts"
-        srcDoc={buildHtmlFrameDocument({
-          content,
-          contentSecurityPolicy: INTERACTIVE_HTML_FRAME_CSP,
-        })}
+      <SignedHtmlFrame
+        className={cn("h-80 w-full rounded-md", className)}
+        key={revision.revisionId}
+        title={name ?? "HTML preview"}
+        viewUrlQuery={fileHtmlViewQueryOptions(revision.fileId, revision.revisionId)}
+      />
+    )
+  }
+
+  if (kind === "html") {
+    return (
+      <HtmlContentFrame
+        className={cn("rounded-md border", className)}
+        html={content}
+        maxHeight={320}
         title={name ?? "HTML preview"}
       />
     )

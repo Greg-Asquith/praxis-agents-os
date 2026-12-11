@@ -57,9 +57,21 @@ export function renderFrameSecurityHeaders() {
   ].join("\n")
 }
 
-export function renderSecurityHeaders({ apiBaseUrl, assetOrigins = "", httpsOnly = false }) {
+export function renderSecurityHeaders({
+  apiBaseUrl,
+  artifactOrigin = "",
+  assetOrigins = "",
+  httpsOnly = false,
+}) {
   const apiOrigin = parseOrigin(apiBaseUrl, "VITE_API_BASE_URL")
   const mediaOrigins = [...new Set([apiOrigin, ...parseAdditionalOrigins(assetOrigins)])]
+  // Artifact and HTML file previews frame signed pages from ARTIFACT_ORIGIN when it is set.
+  const frameOrigins = [
+    ...new Set([
+      apiOrigin,
+      ...(artifactOrigin.trim() ? [parseOrigin(artifactOrigin.trim(), "WEB_ARTIFACT_ORIGIN")] : []),
+    ]),
+  ]
   const csp = [
     "default-src 'self'",
     "object-src 'none'",
@@ -69,7 +81,7 @@ export function renderSecurityHeaders({ apiBaseUrl, assetOrigins = "", httpsOnly
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     `connect-src 'self' ${mediaOrigins.join(" ")}`,
-    `frame-src 'self' ${apiOrigin}`,
+    `frame-src 'self' ${frameOrigins.join(" ")}`,
     `img-src 'self' data: blob: ${mediaOrigins.join(" ")}`,
     `media-src 'self' data: blob: ${mediaOrigins.join(" ")}`,
   ].join("; ")
@@ -93,6 +105,7 @@ function main() {
   }
   const rendered = renderSecurityHeaders({
     apiBaseUrl,
+    artifactOrigin: process.env.WEB_ARTIFACT_ORIGIN,
     assetOrigins: process.env.WEB_PUBLIC_ASSET_ORIGINS,
     httpsOnly: process.env.WEB_HTTPS_ONLY === "true",
   })

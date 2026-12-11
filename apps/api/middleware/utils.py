@@ -49,7 +49,7 @@ def _is_app_frame_path(path: str) -> bool:
 
 def _is_artifact_serving_path(path: str) -> bool:
     """Return whether the request targets a cookie-free artifact surface."""
-    return path.startswith(("/artifacts/view/", "/artifacts/shared/"))
+    return path.startswith(("/artifacts/view/", "/artifacts/shared/", "/artifacts/files/"))
 
 
 def _base64_request_limit(raw_max_bytes: int) -> int:

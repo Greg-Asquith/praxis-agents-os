@@ -13,6 +13,7 @@ describe("artifact tool payloads", () => {
   it("reads framed platform content and rejects malformed nodes", () => {
     const result = {
       id: "artifact-1",
+      version_id: "version-1",
       reference: { ...artifactReference("artifact-1", "Report"), scope_label: "Platform" },
       scope: "platform",
       title: "Report",

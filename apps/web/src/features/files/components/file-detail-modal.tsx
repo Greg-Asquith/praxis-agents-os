@@ -603,6 +603,7 @@ function CurrentRevisionContent({ file }: { file: WorkspaceFile }) {
       content={data.content}
       mediaType={file.content_type}
       name={file.name}
+      revision={{ fileId: file.id, revisionId: file.current_revision_id }}
     />
   )
 }

@@ -85,7 +85,9 @@ Build for a non-technical operator:
   `VITE_API_BASE_URL`; there is no Vite dev proxy, the browser calls the API
   origin directly. Production nginx CSP permits browser connections to the API
   and the explicit `WEB_PUBLIC_ASSET_ORIGINS` allowlist so direct cloud-storage
-  uploads work without widening `connect-src` to wildcard origins.
+  uploads work without widening `connect-src` to wildcard origins. Its
+  `frame-src` permits the API and `WEB_ARTIFACT_ORIGIN`, so Artifact and HTML
+  File previews can frame their signed pages.
 
 ## Read for your task
 

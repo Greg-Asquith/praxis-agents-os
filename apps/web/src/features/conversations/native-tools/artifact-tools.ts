@@ -49,6 +49,7 @@ export type ArtifactListToolResult = {
 
 export type ArtifactReadToolResult = {
   id: string
+  version_id: string
   reference: ArtifactReference
   title: string
   artifact_type: ArtifactType
@@ -109,6 +110,7 @@ export function artifactReadToolResult(value: unknown): ArtifactReadToolResult |
   if (
     !isRecord(value) ||
     typeof value["id"] !== "string" ||
+    typeof value["version_id"] !== "string" ||
     typeof value["title"] !== "string" ||
     !isArtifactType(value["artifact_type"]) ||
     !isPositiveInteger(value["revision_number"]) ||
@@ -131,6 +133,7 @@ export function artifactReadToolResult(value: unknown): ArtifactReadToolResult |
   }
   return {
     id: value["id"],
+    version_id: value["version_id"],
     reference,
     title: value["title"],
     artifact_type: value["artifact_type"],

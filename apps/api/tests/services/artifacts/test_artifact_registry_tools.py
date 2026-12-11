@@ -308,7 +308,13 @@ def test_html_csp_has_no_external_content_hosts() -> None:
             parsed = urlsplit(source)
             assert not (parsed.scheme and parsed.netloc)
     assert directives["connect-src"] == ["'none'"]
-    assert directives["sandbox"] == ["allow-scripts"]
+    assert directives["sandbox"] == [
+        "allow-scripts",
+        "allow-downloads",
+        "allow-popups",
+        "allow-popups-to-escape-sandbox",
+        "allow-modals",
+    ]
 
 
 def test_expired_view_capability_fails_before_lookup() -> None:

@@ -491,6 +491,7 @@ fi
 if deploys web; then
   docker build --platform linux/amd64 --target production \
     --build-arg VITE_API_BASE_URL="$VITE_API_BASE_URL" \
+    --build-arg WEB_ARTIFACT_ORIGIN="$ARTIFACT_ORIGIN" \
     --build-arg WEB_PUBLIC_ASSET_ORIGINS="$WEB_PUBLIC_ASSET_ORIGINS" \
     --build-arg WEB_HTTPS_ONLY="$WEB_HTTPS_ONLY" --tag "$WEB_IMAGE" "$REPO_ROOT/apps/web"
 fi

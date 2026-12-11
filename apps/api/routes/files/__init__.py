@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from routes.files.confirm_file_upload import router as confirm_file_upload_router
 from routes.files.copy_file import router as copy_file_router
 from routes.files.create_file_download import router as create_file_download_router
+from routes.files.create_file_html_view import router as create_file_html_view_router
 from routes.files.create_file_preview import router as create_file_preview_router
 from routes.files.create_file_upload import router as create_file_upload_router
 from routes.files.create_folder import router as create_folder_router
@@ -50,5 +51,6 @@ router.include_router(list_file_revisions_router)
 router.include_router(get_file_revision_content_router)
 router.include_router(create_file_preview_router)
 router.include_router(create_file_download_router)
+router.include_router(create_file_html_view_router)
 
 __all__ = ["router"]
