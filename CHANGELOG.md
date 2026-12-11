@@ -1187,6 +1187,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- Deleting a user revokes their personal connections, such as Gmail,
+  Outlook, Notion, and iCloud, and removes the keys and passwords they
+  stored. These used to stay in place after the user was deleted.
 - iCloud Mail reports an email as failed when Apple refuses the message
   itself after receiving it. It used to report the email as sent and file a
   copy in Sent Messages.

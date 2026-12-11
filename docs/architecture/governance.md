@@ -354,7 +354,10 @@ _(enforced: `agent_schedules/disable_user_schedules.py`)_.
   reactivating them restores their workspace access. Their schedules stay off
   until they turn them back on.
 - **Deletion ends memberships.** It also soft-deletes the user's sign-in
-  records.
+  records and revokes their personal connections in the same transaction:
+  each credential is crypto-shredded, its connection marked revoked, and any
+  secret stored under the user's namespace removed
+  _(enforced: `users/delete_user.py`)_.
 
 Membership checks for background work also require the user to be active and
 not deleted: schedule run preparation, runtime actor loading, and the role

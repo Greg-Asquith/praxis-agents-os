@@ -10,10 +10,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth.sessions import session_manager
-from core.database import get_maintenance_async_db_session_factory
+from core.database import get_maintenance_async_db_session_factory, set_session_tenant_context
 from core.exceptions.general import AppValidationError
 from models.agent import Agent, AgentSchedule, AgentScheduleRun
 from models.audit_event import AuditEvent
+from models.integrations import IntegrationConnection
 from models.mail_merge import MailMerge
 from models.session import Session
 from models.user import User, UserAuth
@@ -21,6 +22,7 @@ from models.workspace import Workspace, WorkspaceMembership, WorkspaceRole
 from services.agent_schedules import prepare_schedule_run_execution
 from services.agent_schedules.domain import RUN_STATUS_CLAIMED, RUN_STATUS_TERMINAL_FAILED
 from services.audit_events import AuditAction, AuditResourceType
+from services.integrations.credentials import store_oauth_credential
 from services.users import create_user, delete_user, update_user
 from services.users.schemas import UserCreateRequest, UserUpdateRequest
 from services.workspaces.utils import get_active_membership
@@ -211,7 +213,7 @@ async def test_update_user_deactivation_stops_runs_and_reactivation_keeps_schedu
     assert schedule.is_active is False
 
 
-async def test_delete_user_ends_memberships_sign_ins_and_schedules(
+async def test_delete_user_ends_memberships_sign_ins_schedules_and_connections(
     db_session: AsyncSession,
 ) -> None:
     actor = build_user(email="admin@example.com")
@@ -227,7 +229,28 @@ async def test_delete_user_ends_memberships_sign_ins_and_schedules(
         email_verified=True,
     )
     db_session.add(auth)
+    await set_session_tenant_context(db_session, user_id=target.id)
+    credential = await store_oauth_credential(
+        db_session,
+        provider_key="gmail",
+        token_payload={"access_token": "access-secret", "refresh_token": "refresh-secret"},
+        external_principal_id="target-gmail",
+        external_principal_label=target.email,
+        granted_scopes=["read"],
+        owner_user_id=target.id,
+    )
+    connection = IntegrationConnection(
+        provider_key="gmail",
+        label="Target Gmail",
+        owner_user_id=target.id,
+        credential_id=credential.id,
+        connected_by_user_id=target.id,
+        status="active",
+    )
+    db_session.add(connection)
     await db_session.flush()
+    # The super-admin request runs as the actor, who can't see personal rows.
+    await set_session_tenant_context(db_session, user_id=actor.id)
 
     await delete_user(
         db_session,
@@ -241,6 +264,9 @@ async def test_delete_user_ends_memberships_sign_ins_and_schedules(
     assert membership.deleted is True
     assert auth.deleted is True
     assert schedule.is_active is False
+    assert credential.revoked_at is not None
+    assert credential.refresh_token_encrypted is None
+    assert connection.status == "revoked"
     prepared = await prepare_schedule_run_execution(db_session, schedule_run_id=schedule_run.id)
     assert prepared.should_execute is False
     assert schedule_run.last_error_code == "workspace_membership_revoked"
