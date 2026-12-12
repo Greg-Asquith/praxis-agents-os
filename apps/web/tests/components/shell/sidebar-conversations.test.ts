@@ -8,11 +8,24 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it, vi } from "vitest"
 
 import { SidebarConversations } from "@/components/shell/sidebar-conversations"
+import { conversationsQueryKeys } from "@/features/conversations/api/list-conversations"
+import { apiRequest, apiRequestNoContent } from "@/lib/api/client"
 import {
   ConversationListActions,
   ConversationActionTrigger,
 } from "@/features/conversations/components/conversation/conversation-actions"
-import type { Conversation, SharedConversation } from "@/features/conversations/types"
+import { pinnedConversationsQueryOptions } from "@/features/conversations/api/list-pinned-conversations"
+import type {
+  Conversation,
+  ConversationDetail,
+  SharedConversation,
+} from "@/features/conversations/types"
+
+vi.mock("@/lib/api/client", () => ({
+  setApiRequestHeadersProvider: vi.fn(),
+  apiRequest: vi.fn(),
+  apiRequestNoContent: vi.fn(),
+}))
 
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({}),
@@ -64,10 +77,16 @@ const owner: Conversation = {
   needs_approval: false,
 }
 
-function sidebar() {
+function clientWithPins(pins: ConversationDetail[] = []) {
+  const client = new QueryClient()
+  client.setQueryData(pinnedConversationsQueryOptions().queryKey, pins)
+  return client
+}
+
+function sidebar(client = clientWithPins()) {
   return createElement(
     QueryClientProvider,
-    { client: new QueryClient() },
+    { client },
     createElement(SidebarConversations, {
       conversations: [owner, viewer],
       pathname: "/shared-chats/team/shared",
@@ -76,9 +95,12 @@ function sidebar() {
 }
 
 it("links viewer rows to the shared chat route and owner rows to the owner route", () => {
-  const html = renderToStaticMarkup(sidebar())
+  const html = renderToStaticMarkup(sidebar(clientWithPins([viewer])))
 
   expect(html.match(/href="\/shared-chats\/team\/shared"/g)).toHaveLength(1)
+  expect(html.indexOf("/shared-chats/team/shared")).toBeLessThan(
+    html.indexOf("/conversations/owned")
+  )
   expect(html).toMatch(/<a aria-current="page"[^>]*href="\/shared-chats\/team\/shared"/)
   expect(html).toContain('href="/conversations/owned"')
   expect(html).not.toContain('href="/conversations/shared"')
@@ -104,7 +126,7 @@ function mount(element: ReactNode) {
   }
 }
 
-it("opens the actions menu on owned sidebar rows only", () => {
+it("uses the permissions of the newly opened sidebar row after closing a context menu", () => {
   const { host, cleanup } = mount(sidebar())
   try {
     const link = host.querySelector('a[href="/conversations/owned"]')
@@ -118,19 +140,64 @@ it("opens the actions menu on owned sidebar rows only", () => {
       link?.dispatchEvent(event)
     })
     expect(event.defaultPrevented).toBe(true)
-    expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(2)
-    expect(host.querySelectorAll('[aria-haspopup="menu"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(3)
+    act(() => {
+      document
+        .querySelector('[role="menu"]')
+        ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    act(() => {
+      host
+        .querySelector<HTMLButtonElement>('[data-conversation-id="shared"] [aria-haspopup="menu"]')
+        ?.click()
+    })
+    expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(1)
+    expect(
+      host.querySelector('[data-conversation-id="shared"] [aria-expanded="true"]')
+    ).not.toBeNull()
   } finally {
     cleanup()
   }
 })
 
+it("refreshes only pins and lets the user dismiss a failed pin", async () => {
+  vi.useFakeTimers()
+  const client = clientWithPins()
+  const recent = conversationsQueryKeys.list({ limit: 50 })
+  const pins = pinnedConversationsQueryOptions().queryKey
+  client.setQueryData(recent, { conversations: [owner] })
+  vi.mocked(apiRequestNoContent).mockRejectedValueOnce(new Error("Connection lost"))
+  vi.mocked(apiRequest).mockResolvedValue({ conversations: [viewer], total: 1 })
+  const { host, cleanup } = mount(sidebar(client))
+  try {
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>('[data-conversation-id="owned"] [aria-pressed]')
+        ?.click()
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(client.getQueryData(pins)).toEqual([viewer])
+    expect(client.getQueryState(recent)?.isInvalidated).toBe(false)
+    const close = document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')
+    expect(close).not.toBeNull()
+    await act(async () => {
+      close?.click()
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  } finally {
+    cleanup()
+    client.clear()
+    vi.useRealTimers()
+  }
+})
+
 it("opens the list menu for the selected trigger and keeps the delete confirmation after closing the menu", () => {
-  const conversations = [owner]
+  const conversations = [viewer, owner]
   const { host, cleanup } = mount(
     createElement(
       QueryClientProvider,
-      { client: new QueryClient() },
+      { client: clientWithPins() },
       createElement(ConversationListActions, {
         conversations,
         children: conversations.map((conversation) =>
@@ -144,9 +211,9 @@ it("opens the list menu for the selected trigger and keeps the delete confirmati
       host.querySelector<HTMLButtonElement>('[data-conversation-id="owned"]')?.click()
     })
     const items = document.querySelectorAll<HTMLElement>('[role="menuitem"]')
-    expect(items).toHaveLength(2)
+    expect(items).toHaveLength(3)
     act(() => {
-      items[1]?.click()
+      items[2]?.click()
     })
     expect(document.querySelector('[role="dialog"],[role="alertdialog"]')).not.toBeNull()
   } finally {

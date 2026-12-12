@@ -679,6 +679,19 @@ members keep their existing shared access.
 owner's chat from everyone's normal access and retains the stored data.
 Finish or stop any active run before deleting a chat.
 
+## Personal conversation pins
+
+In the sidebar, hold the pointer over a chat or focus it with the keyboard,
+then click the pin. **Pin** and **Unpin** are also in every chat's actions
+menu. The **Pinned** section appears above recent chats. A shared chat can
+appear there even when the workspace keeps conversations private by default.
+
+`PUT /conversations/{id}/pin` takes a `pinned` boolean. Each pin belongs to
+one member in one workspace. `scope=pinned` checks access before pagination
+and uses the usual owner or viewer projection. Archiving hides the owner's
+pin until they restore the chat. When sharing stops or the owner deletes
+the chat, viewers lose the shortcut on refresh.
+
 ## Workspace chat sharing
 
 Chats default to private unless the team workspace enables

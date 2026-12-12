@@ -6,13 +6,19 @@ import {
   EllipsisIcon,
   MessageSquarePlusIcon,
   MessageSquareTextIcon,
+  PinIcon,
   ShieldAlertIcon,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { microLabelClass } from "@/components/ui/stat"
-import { ConversationMenuContent } from "@/features/conversations/components/conversation/conversation-actions"
+import { usePinnedConversations } from "@/features/conversations/api/list-pinned-conversations"
+import { useUpdatePin } from "@/features/conversations/api/update-pin"
+import {
+  ConversationActionError,
+  ConversationMenuContent,
+} from "@/features/conversations/components/conversation/conversation-actions"
 import { conversationAgentLabel } from "@/features/conversations/format"
 import type { ConversationDetail } from "@/features/conversations/types"
 import { formatCompactDate, formatDateTime } from "@/lib/format"
@@ -25,15 +31,23 @@ type SidebarConversationsProps = {
 
 export function SidebarConversations({ conversations, pathname }: SidebarConversationsProps) {
   const selectedConversationId = getSelectedConversationId(pathname)
+  const pins = usePinnedConversations()
+  const pin = useUpdatePin()
   const [menuId, setMenuId] = useState<string>()
   const [menuOpen, setMenuOpen] = useState(false)
-  const selected = conversations.find((chat) => chat.id === menuId)
+  const selected = menuId
+    ? (pins.get(menuId) ?? conversations.find((chat) => chat.id === menuId))
+    : undefined
+  const recent = conversations.filter((conversation) => !pins.has(conversation.id))
   const row = (conversation: ConversationDetail) => (
     <ConversationRow
       key={conversation.id}
       conversation={conversation}
       isSelected={conversation.id === selectedConversationId}
       menuOpen={menuOpen && menuId === conversation.id}
+      pinned={pins.has(conversation.id)}
+      pinPending={pin.isPending && pin.variables.conversationId === conversation.id}
+      onPin={pin.mutate}
     />
   )
 
@@ -74,19 +88,29 @@ export function SidebarConversations({ conversations, pathname }: SidebarConvers
         }}
       >
         <ContextMenuTrigger className="-mr-3 min-h-0 flex-1 overflow-y-auto pr-3">
-          {conversations.length > 0 ? (
-            <div className="flex flex-col gap-0.5">{conversations.map(row)}</div>
-          ) : (
+          {pins.size > 0 ? (
+            <>
+              <h3 className={cn(microLabelClass, "px-2 py-1")}>Pinned</h3>
+              <div className="flex flex-col gap-0.5">{Array.from(pins.values(), row)}</div>
+              {recent.length > 0 ? (
+                <h3 className={cn(microLabelClass, "mt-2 px-2 py-1")}>Recent</h3>
+              ) : null}
+            </>
+          ) : null}
+          {recent.length > 0 ? (
+            <div className="flex flex-col gap-0.5">{recent.map(row)}</div>
+          ) : pins.size === 0 ? (
             <p className="text-muted-foreground flex h-8 items-center gap-2 px-2 text-xs">
               <MessageSquareTextIcon className="size-3.5" />
               No recent conversations
             </p>
-          )}
+          ) : null}
         </ContextMenuTrigger>
-        {selected && selected.access !== "viewer" ? (
+        {selected ? (
           <ConversationMenuContent key={selected.id} conversation={selected} sidebar />
         ) : null}
       </ContextMenu>
+      {pin.error ? <ConversationActionError error={pin.error} onDismiss={pin.reset} /> : null}
     </section>
   )
 }
@@ -107,14 +131,19 @@ const ConversationRow = memo(function ConversationRow({
   conversation,
   isSelected,
   menuOpen,
+  pinned,
+  pinPending,
+  onPin,
 }: {
   conversation: ConversationDetail
   isSelected: boolean
   menuOpen: boolean
+  pinned: boolean
+  pinPending: boolean
+  onPin: (update: { conversationId: string; pinned: boolean }) => void
 }) {
   const lastActivityAt = conversation.last_message_at ?? conversation.updated_at
   const title = conversation.title ?? "Untitled conversation"
-  const hasMenu = conversation.access !== "viewer" && conversation.source !== "delegated"
 
   const link = (
     <Link
@@ -125,7 +154,7 @@ const ConversationRow = memo(function ConversationRow({
       }
       params={{ conversationId: conversation.id, workspaceId: conversation.workspace_id }}
       onKeyDown={(event) => {
-        if (!hasMenu) return
+        if (conversation.source === "delegated") return
         if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return
         event.preventDefault()
         showMenu(event.currentTarget)
@@ -171,7 +200,7 @@ const ConversationRow = memo(function ConversationRow({
     </Link>
   )
 
-  if (!hasMenu) return link
+  if (conversation.source === "delegated") return link
   return (
     <div
       data-conversation-id={conversation.id}
@@ -188,6 +217,19 @@ const ConversationRow = memo(function ConversationRow({
             "pointer-events-none opacity-0 group-focus-within/chat:pointer-events-auto group-focus-within/chat:opacity-100 group-hover/chat:pointer-events-auto group-hover/chat:opacity-100"
         )}
       >
+        <Button
+          aria-label={`${pinned ? "Unpin" : "Pin"} ${title}`}
+          aria-pressed={pinned}
+          disabled={pinPending}
+          onClick={() => {
+            onPin({ conversationId: conversation.id, pinned: !pinned })
+          }}
+          size="icon-xs"
+          title={pinned ? "Unpin" : "Pin"}
+          variant="ghost"
+        >
+          <PinIcon className={pinned ? "fill-current" : undefined} />
+        </Button>
         <Button
           aria-label={`Actions for ${title}`}
           aria-haspopup="menu"

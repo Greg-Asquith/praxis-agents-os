@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.agent import Agent
 from models.agent_run import AgentRun
-from models.conversation import CONVERSATION_SOURCE_DELEGATED, Conversation
+from models.conversation import CONVERSATION_SOURCE_DELEGATED, Conversation, ConversationPin
 from models.user import User
 from models.workspace import Workspace
 from services.agent_runs.domain import (
@@ -38,7 +38,7 @@ async def list_conversations(
     workspace: Workspace,
     limit: int,
     offset: int,
-    scope: Literal["mine", "workspace_shared", "all", "archived"] = "mine",
+    scope: Literal["mine", "workspace_shared", "all", "archived", "pinned"] = "mine",
 ) -> ConversationsListResponse:
     _, membership = await require_workspace_role(
         db, actor=actor, workspace_id=workspace.id, allowed_roles=READ_ROLES
@@ -46,7 +46,7 @@ async def list_conversations(
     audience = Conversation.user_id == actor.id
     if scope == "workspace_shared":
         audience = shared_conversation_predicate(workspace)
-    elif scope == "all":
+    elif scope in ("all", "pinned"):
         audience = readable_conversation_predicate(actor.id, workspace)
     filters = (
         Conversation.workspace_id == workspace.id,
@@ -104,6 +104,15 @@ async def list_conversations(
         .outerjoin(User, and_(User.id == Conversation.user_id, User.deleted.is_(False)))
         .where(*filters)
     )
+    if scope == "pinned":
+        stmt = stmt.join(
+            ConversationPin,
+            and_(
+                ConversationPin.conversation_id == Conversation.id,
+                ConversationPin.workspace_id == workspace.id,
+                ConversationPin.user_id == actor.id,
+            ),
+        )
     rows, total = await paginate(
         db,
         stmt,

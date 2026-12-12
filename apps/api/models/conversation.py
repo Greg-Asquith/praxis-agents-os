@@ -17,12 +17,28 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
-from models.base import BaseModel
+from models.base import Base, BaseModel
 
 CONVERSATION_SOURCE_DIRECT = "direct"
 CONVERSATION_SOURCE_SCHEDULED = "scheduled"
 CONVERSATION_SOURCE_DELEGATED = "delegated"
 CONVERSATION_SOURCE_EVENT = "event"
+
+
+class ConversationPin(Base):
+    """Records one member's shortcut to a conversation."""
+
+    __tablename__ = "conversation_pins"
+
+    workspace_id = Column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    conversation_id = Column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class Conversation(BaseModel):

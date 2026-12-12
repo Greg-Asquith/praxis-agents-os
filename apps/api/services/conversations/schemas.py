@@ -126,6 +126,12 @@ class ConversationArchiveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+class ConversationPinRequest(BaseModel):
+    pinned: bool
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
 class ConversationSharingRequest(BaseModel):
     visibility: Literal["private", "workspace"]
 

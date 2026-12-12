@@ -1,7 +1,14 @@
 // apps/web/src/features/conversations/components/conversation/conversation-actions.tsx
 
 import { useState, type ReactNode } from "react"
-import { ArchiveIcon, ArchiveRestoreIcon, EllipsisIcon, Trash2Icon } from "lucide-react"
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  EllipsisIcon,
+  PinIcon,
+  PinOffIcon,
+  Trash2Icon,
+} from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -20,15 +27,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useDeleteConversation } from "@/features/conversations/api/delete-conversation"
+import { usePinnedConversations } from "@/features/conversations/api/list-pinned-conversations"
 import { useUpdateArchive } from "@/features/conversations/api/update-archive"
-import type { Conversation } from "@/features/conversations/types"
+import { useUpdatePin } from "@/features/conversations/api/update-pin"
+import type { ConversationDetail } from "@/features/conversations/types"
 import { ApiError, getErrorMessage } from "@/lib/api/errors"
 
 const activeRunNotice =
   "An agent is working on this chat or waiting for approval. Finish or stop the run before deleting it."
 
 type ConversationActionProps = {
-  conversation: Conversation
+  conversation: ConversationDetail
   running?: boolean | undefined
 }
 
@@ -64,7 +73,7 @@ export function ConversationListActions({
   conversations,
   children,
 }: {
-  conversations: Conversation[]
+  conversations: ConversationDetail[]
   children: ReactNode
 }) {
   const [id, setId] = useState<string>()
@@ -83,16 +92,19 @@ export function ConversationListActions({
 
 export function ConversationMenuContent({
   conversation,
-  running = Boolean(conversation.active_run_id),
+  running = conversation.access !== "viewer" && Boolean(conversation.active_run_id),
   sidebar = false,
 }: ConversationActionProps & { sidebar?: boolean }) {
+  const pinned = usePinnedConversations().has(conversation.id)
+  const pin = useUpdatePin()
   const archive = useUpdateArchive(conversation.id)
   const remove = useDeleteConversation(conversation.id)
   const [confirm, setConfirm] = useState(false)
-  const archived = conversation.status === "archived"
+  const owner = conversation.access !== "viewer"
+  const archived = owner && conversation.status === "archived"
   const title = conversation.title ?? "Untitled conversation"
-  const error = archive.error ?? remove.error
-  const pending = archive.isPending || remove.isPending
+  const error = pin.error ?? archive.error ?? remove.error
+  const pending = pin.isPending || archive.isPending || remove.isPending
 
   return (
     <>
@@ -102,28 +114,43 @@ export function ConversationMenuContent({
         className="min-w-48 rounded-xl"
         aria-label={`Actions for ${title}`}
       >
-        <DropdownMenuItem
-          disabled={pending}
-          onClick={() => {
-            archive.mutate(!archived)
-          }}
-        >
-          {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-          {archived ? "Restore" : "Archive"}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={pending || running}
-          onClick={() => {
-            setConfirm(true)
-          }}
-          variant="destructive"
-        >
-          <Trash2Icon />
-          Delete
-        </DropdownMenuItem>
-        {running ? (
-          <p className="text-muted-foreground max-w-60 px-2 py-1 text-xs">{activeRunNotice}</p>
+        {!archived ? (
+          <DropdownMenuItem
+            disabled={pending}
+            onClick={() => {
+              pin.mutate({ conversationId: conversation.id, pinned: !pinned })
+            }}
+          >
+            {pinned ? <PinOffIcon /> : <PinIcon />}
+            {pinned ? "Unpin" : "Pin"}
+          </DropdownMenuItem>
+        ) : null}
+        {owner ? (
+          <>
+            <DropdownMenuItem
+              disabled={pending}
+              onClick={() => {
+                archive.mutate(!archived)
+              }}
+            >
+              {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+              {archived ? "Restore" : "Archive"}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={pending || running}
+              onClick={() => {
+                setConfirm(true)
+              }}
+              variant="destructive"
+            >
+              <Trash2Icon />
+              Delete
+            </DropdownMenuItem>
+            {running ? (
+              <p className="text-muted-foreground max-w-60 px-2 py-1 text-xs">{activeRunNotice}</p>
+            ) : null}
+          </>
         ) : null}
       </DropdownMenuContent>
       {confirm ? (
@@ -145,6 +172,7 @@ export function ConversationMenuContent({
         <ConversationActionError
           error={error}
           onDismiss={() => {
+            pin.reset()
             archive.reset()
             remove.reset()
           }}

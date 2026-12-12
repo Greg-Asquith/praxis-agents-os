@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { pinnedConversationsQueryOptions } from "@/features/conversations/api/list-pinned-conversations"
 import { SharedChatRoute } from "@/features/conversations/routes/shared-chat-route"
 import type { Workspace } from "@/features/workspaces/types"
 import { setActiveUserId, setActiveWorkspaceSlug } from "@/lib/workspace"
@@ -24,6 +25,7 @@ const state = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ workspaceId: state.workspaceId, conversationId: state.conversationId }),
   useNavigate: () => vi.fn(),
+  useRouter: () => ({}),
   Link: () => "Open my chats",
 }))
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
@@ -67,6 +69,7 @@ const other: Workspace = { ...target, id: "33333333-3333-3333-3333-333333333333"
 
 function renderEntry() {
   const client = new QueryClient()
+  client.setQueryData(pinnedConversationsQueryOptions().queryKey, [])
   const html = renderToStaticMarkup(
     createElement(QueryClientProvider, { client }, createElement(SharedChatRoute))
   )

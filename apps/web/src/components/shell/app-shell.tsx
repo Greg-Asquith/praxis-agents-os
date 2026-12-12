@@ -2,7 +2,7 @@
 
 import { useCallback, type ReactNode } from "react"
 import { useNavigate, useRouterState } from "@tanstack/react-router"
-import { useSuspenseQuery } from "@tanstack/react-query"
+import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
 
 import { AppBreadcrumbs } from "@/components/shell/app-breadcrumbs"
 import { MobileMenu } from "@/components/shell/mobile-menu"
@@ -14,7 +14,8 @@ import { WorkspaceSwitcher } from "@/components/shell/workspace-switcher"
 import { shouldRedirectHomeForWorkspaceSwitch } from "@/components/shell/workspace-switch-navigation"
 import { currentUserQueryOptions } from "@/features/auth/api/get-current-user"
 import { useLogoutMutation } from "@/features/auth/api/logout"
-import { useConversationsQuery } from "@/features/conversations/api/list-conversations"
+import { conversationsQueryOptions } from "@/features/conversations/api/list-conversations"
+import { pinnedConversationsQueryOptions } from "@/features/conversations/api/list-pinned-conversations"
 import { NotificationBell } from "@/features/notifications/components/notification-bell"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { cn } from "@/lib/utils"
@@ -32,9 +33,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: user } = useSuspenseQuery(currentUserQueryOptions())
   const logoutMutation = useLogoutMutation()
   const { workspace, workspaces, setWorkspaceBySlug } = useActiveWorkspace()
-  const { data: conversationsData } = useConversationsQuery({
-    limit: 50,
-    scope: !workspace.is_personal && workspace.conversations_shared_by_default ? "all" : "mine",
+  const [{ data: conversationsData }, { data: pins }] = useSuspenseQueries({
+    queries: [
+      conversationsQueryOptions({
+        limit: 50,
+        scope: !workspace.is_personal && workspace.conversations_shared_by_default ? "all" : "mine",
+      }),
+      pinnedConversationsQueryOptions(),
+    ],
   })
 
   const signOut = useCallback(() => {
@@ -93,7 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 workspaces={workspaces}
               />
               <AppBreadcrumbs
-                conversations={conversationsData.conversations}
+                conversations={[...pins.values(), ...conversationsData.conversations]}
                 pathname={pathname}
                 search={location.search}
               />

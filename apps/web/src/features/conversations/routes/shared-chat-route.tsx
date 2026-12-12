@@ -15,6 +15,7 @@ import {
   clearSharedChat,
   sharedChatQueryOptions,
 } from "@/features/conversations/api/get-shared-chat"
+import { ConversationActions } from "@/features/conversations/components/conversation/conversation-actions"
 import { ConversationSharingDialog } from "@/features/conversations/components/conversation/conversation-sharing-dialog"
 import { RunStatusBadge } from "@/features/conversations/components/conversation/run-status-badge"
 import { MessageList } from "@/features/conversations/components/messages/message-list"
@@ -71,6 +72,7 @@ function SharedChatViewer({ conversationId }: { conversationId: string }) {
   }
   useEffect(() => {
     if (accessLost && !(data === null && pages?.length === 1 && pages[0] === null)) {
+      void queryClient.invalidateQueries({ queryKey: conversationsQueryKeys.lists() })
       void clearSharedChat(queryClient, {
         detail: detailOptions.queryKey,
         messages: conversationsQueryKeys.messages(conversationId),
@@ -154,6 +156,7 @@ function SharedChatViewer({ conversationId }: { conversationId: string }) {
             Refreshed {formatCompactDate(new Date(query.dataUpdatedAt).toISOString())}
           </span>
           <ConversationSharingDialog conversation={conversation} />
+          <ConversationActions conversation={conversation} />
           <Button
             variant="outline"
             size="sm"

@@ -12,6 +12,8 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Pin conversations to the top of the sidebar. Pins are personal, and you can
+  pin a conversation someone shared with you.
 - Archive and delete your conversations from the sidebar, the
   **Conversations** page, or the conversation header. Archiving takes a
   conversation out of your lists without changing who can read it; select

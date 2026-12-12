@@ -347,6 +347,42 @@ async def test_archive_only_changes_owner_discovery(db_session, db_async_client)
     assert await total(case.owner_headers, "archived") == 0
 
 
+async def test_personal_pins_follow_shared_access_and_owner_archive(db_session, db_async_client):
+    case = await sharing_case(db_session, role=WorkspaceRole.READ_ONLY)
+    path = f"/api/v1/conversations/{case.conversation.id}"
+
+    async def pin(headers, pinned=True):
+        return await db_async_client.put(path + "/pin", headers=headers, json={"pinned": pinned})
+
+    async def pinned_chats(headers):
+        result = await db_async_client.get("/api/v1/conversations/?scope=pinned", headers=headers)
+        assert result.status_code == 200, result.text
+        return result.json()["conversations"]
+
+    assert (await pin(case.viewer_headers)).status_code == 404
+    assert (await set_sharing(db_async_client, case, "workspace")).status_code == 200
+    assert (await pin(case.viewer_headers)).status_code == 204
+    assert (await pin(case.viewer_headers)).status_code == 204
+    assert await pinned_chats(case.owner_headers) == []
+    assert (await pin(case.owner_headers)).status_code == 204
+    assert (await pinned_chats(case.owner_headers))[0]["access"] == "owner"
+    assert (await pin(case.viewer_headers, False)).status_code == 204
+    assert await pinned_chats(case.viewer_headers) == []
+    assert len(await pinned_chats(case.owner_headers)) == 1
+
+    archived = await db_async_client.put(
+        path + "/archive", headers=case.owner_headers, json={"archived": True}
+    )
+    assert archived.status_code == 204
+    assert await pinned_chats(case.owner_headers) == []
+    assert (await pin(case.viewer_headers)).status_code == 204
+    [row] = await pinned_chats(case.viewer_headers)
+    assert row["access"] == "viewer"
+    assert "metadata" not in row
+    assert (await set_sharing(db_async_client, case, "private")).status_code == 200
+    assert await pinned_chats(case.viewer_headers) == []
+
+
 async def test_duplicate_requests_record_only_committed_transitions(db_session, db_async_client):
     case = await sharing_case(db_session)
     for visibility in ("workspace", "workspace", "private", "private"):

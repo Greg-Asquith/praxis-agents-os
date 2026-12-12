@@ -147,8 +147,8 @@ workspace**. Everyone in the workspace can then read it, but only the owner
 can send messages. The owner, or an owner or admin, can click **Stop
 sharing**.
 
-To archive or delete a conversation, open its actions menu in the
-sidebar or on **Conversations**. Only the owner can
+To pin, archive, or delete a conversation, open its actions menu in the
+sidebar or on **Conversations**. Pins are personal. Only the owner can
 archive or delete. **Archived** on **Conversations** lists archived ones; a
 reply restores one.
 Deleting removes it for everyone; finish or stop any run first.

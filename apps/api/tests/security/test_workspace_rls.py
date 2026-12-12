@@ -73,6 +73,7 @@ INDIRECT_TABLES = (
 )
 # Rows that belong to one person in one workspace, with the column that names them.
 PERSONAL_TABLES = {
+    "conversation_pins": "user_id",
     "kb_synced_containers": "created_by_user_id",
     "kb_integration_source_exclusions": "user_id",
 }
