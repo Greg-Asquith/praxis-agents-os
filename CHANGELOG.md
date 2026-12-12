@@ -1189,6 +1189,16 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- Vite 8.3.8 fixes a vulnerability that let anyone who could reach the
+  development server run code on it (CVE-2026-140097), which is being
+  exploited. Production builds aren't affected, and the server listens only
+  on your own machine by default. If you ran it with `--host` on a shared
+  network, check that machine.
+- FastAPI 0.163.2 fixes slow handling of requests with many parameters, which
+  could block other requests (GHSA-f56c-v883-vx8r).
+- MDXEditor 4.6.3 and fastmcp-slim 3.4.14 fix a script injection in the
+  Markdown editor and several MCP server flaws. Praxis didn't use the
+  affected features.
 - Deleting a user revokes their personal connections, such as Gmail,
   Outlook, Notion, and iCloud, and removes the keys and passwords they
   stored. These used to stay in place after the user was deleted.

@@ -13,7 +13,7 @@ dependencies = [
     "cryptography>=50.0.0",
     "defusedxml==0.7.1",
     "email-validator>=2.3.0",
-    "fastapi>=0.141.1",
+    "fastapi>=0.163.2",
     "firecrawl-anydoc==0.1.8",
     "google-auth[requests]>=2.57.1",
     "greenlet>=3.5.4",
