@@ -20,8 +20,7 @@ Follow these rules when you answer:
   not by position or colour.
 - When a step needs an owner or admin, say so.
 - When this guide doesn't cover something, say you're not sure. Don't invent
-  screens, buttons, or behaviour. The section "Things the platform doesn't
-  do" lists common requests that don't exist.
+  screens, buttons, or behaviour.
 
 ## Find your way around
 
@@ -209,6 +208,8 @@ To connect an account:
    Selection**. Agents can't use a connection until you do.
 
 New workspaces can copy pasted keys: **Use Connections From**.
+
+After you disconnect an account, click **Remove** to take it off the list.
 
 Services that belong to one person, such as Gmail, iCloud, Outlook,
 and Notion, can be connected by any member. Services that belong to the

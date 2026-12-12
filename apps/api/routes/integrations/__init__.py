@@ -30,6 +30,7 @@ from routes.integrations.list_reusable_keys import router as list_reusable_keys_
 from routes.integrations.oauth_callback import router as oauth_callback_router
 from routes.integrations.receive_event import router as receive_event_router
 from routes.integrations.refresh_connection import router as refresh_connection_router
+from routes.integrations.remove_connection import router as remove_connection_router
 from routes.integrations.rename_connection import router as rename_connection_router
 from routes.integrations.replace_credential import router as replace_credential_router
 from routes.integrations.reuse_key import router as reuse_key_router
@@ -85,6 +86,7 @@ router.include_router(refresh_connection_router)
 router.include_router(replace_credential_router)
 router.include_router(receive_event_router)
 router.include_router(revoke_connection_router)
+router.include_router(remove_connection_router)
 router.include_router(update_resource_selection_router)
 router.include_router(update_table_scopes_router)
 router.include_router(trigger_discovery_router)

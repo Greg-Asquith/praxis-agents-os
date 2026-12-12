@@ -106,6 +106,11 @@ async def test_non_owner_member_cannot_mutate_user_connection(
         json={"label": "Admin takeover"},
     )
     assert admin_rename.status_code == 404
+    removed = await db_async_client.delete(
+        f"/api/v1/integrations/connections/{started.json()['connection_id']}",
+        headers=admin_headers,
+    )
+    assert removed.status_code == 404
 
 
 async def test_session_cookie_callback_post_requires_csrf(

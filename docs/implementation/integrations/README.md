@@ -200,6 +200,10 @@ never both; see
   can't delete one version, so it disables it. AWS Secrets Manager removes the
   version's staging labels, and the version stays readable by its ID until
   AWS deletes unlabelled versions.
+- In **Integrations**, click **Remove** on a disconnected account to hide it
+  from the list. `DELETE /integrations/connections/{connection_id}` requires
+  a revoked connection and the same permissions as **Disconnect**. Removing a
+  workspace connection hides it for everyone. Praxis keeps the audit history.
 - An owner or admin of two workspaces can reuse a pasted key from one in the
   other. When the API-key or service-account dialog opens, it calls
   `GET /integrations/connections/reusable-keys?provider_key=`; **Use This

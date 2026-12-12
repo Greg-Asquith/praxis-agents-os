@@ -12,6 +12,8 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Remove a disconnected account from **Integrations**. The audit history
+  stays.
 - iCloud Calendar. Connect it with your Apple Account email and an
   app-specific password, then choose the calendars agents can see. Agents
   list and read events, with each occurrence of a repeating event at its own

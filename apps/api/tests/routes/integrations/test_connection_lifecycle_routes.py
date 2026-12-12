@@ -13,6 +13,7 @@ from core.database import set_session_tenant_context
 from core.exceptions.integration import IntegrationAuthError, IntegrationCredentialUnavailableError
 from models.audit_event import AuditEvent
 from models.integrations import ExternalCredential, IntegrationConnection
+from models.workspace import WorkspaceRole
 from services.integrations.credentials import (
     revoke_credential,
     store_oauth_credential,
@@ -21,6 +22,7 @@ from services.integrations.credentials import (
 from services.secrets import resolve_secret
 from services.secrets.domain import SecretReference, workspace_secret_name
 from services.secrets.factory import get_secrets_provider
+from tests.routes.integrations.conftest import create_identity
 
 pytestmark = pytest.mark.asyncio
 
@@ -91,6 +93,41 @@ async def test_rename_and_revoke_crypto_shreds_even_when_remote_fails(
         headers=integration_identity["headers"],
     )
     assert rejected.status_code == 400
+
+    path = f"/api/v1/integrations/connections/{connection_id}"
+    removed = await db_async_client.delete(path, headers=integration_identity["headers"])
+    assert removed.status_code == 204
+    assert (
+        await db_async_client.get(path, headers=integration_identity["headers"])
+    ).status_code == 404
+
+
+async def test_remove_requires_disconnect_and_retains_the_disconnect_audit(
+    db_session: AsyncSession, db_async_client: AsyncClient, integration_identity: dict[str, object]
+) -> None:
+    *_, member_headers = await create_identity(
+        db_session, role=WorkspaceRole.MEMBER, workspace=integration_identity["workspace"]
+    )
+    headers = integration_identity["headers"]
+    created = await db_async_client.post(
+        "/api/v1/integrations/connections/api-key",
+        headers=headers,
+        json={"provider_key": "airtable", "label": "Client", "api_key": "client-key"},
+    )
+    connection_id = created.json()["id"]
+    path = f"/api/v1/integrations/connections/{connection_id}"
+    assert (await db_async_client.delete(path, headers=headers)).status_code == 400
+    assert (await db_async_client.post(f"{path}/revoke", headers=headers)).status_code == 200
+    assert (await db_async_client.delete(path, headers=member_headers)).status_code == 403
+    assert (await db_async_client.delete(path, headers=headers)).status_code == 204
+    listed = await db_async_client.get("/api/v1/integrations/connections", headers=headers)
+    assert listed.json()["total"] == 0
+    assert await db_session.scalar(
+        select(AuditEvent.id).where(
+            AuditEvent.resource_id == connection_id,
+            AuditEvent.details["to"].astext == "revoked",
+        )
+    )
 
 
 async def test_read_only_connection_list_omits_credential_values(

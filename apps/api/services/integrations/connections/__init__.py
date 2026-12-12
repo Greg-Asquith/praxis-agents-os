@@ -18,6 +18,7 @@ from services.integrations.connections.recompute_connection_status import (
     recompute_connection_status,
 )
 from services.integrations.connections.refresh_connection import refresh_connection
+from services.integrations.connections.remove_connection import remove_connection
 from services.integrations.connections.rename_connection import rename_connection
 from services.integrations.connections.replace_credential import replace_credential
 from services.integrations.connections.reuse_connection_key import reuse_connection_key
@@ -46,6 +47,7 @@ __all__ = [
     "notify_connection_event",
     "recompute_connection_status",
     "refresh_connection",
+    "remove_connection",
     "rename_connection",
     "replace_credential",
     "reuse_connection_key",

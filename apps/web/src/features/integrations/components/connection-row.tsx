@@ -26,6 +26,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { useRefreshConnectionMutation } from "@/features/integrations/api/refresh-connection"
 import { integrationsQueryKeys } from "@/features/integrations/api/query-keys"
+import { useRemoveConnectionMutation } from "@/features/integrations/api/remove-connection"
 import { useRetryDiscoveryMutation } from "@/features/integrations/api/retry-discovery"
 import { useRevokeConnectionMutation } from "@/features/integrations/api/revoke-connection"
 import { useTestConnectionMutation } from "@/features/integrations/api/test-connection"
@@ -68,9 +69,11 @@ export function ConnectionRow({
   const queryClient = useQueryClient()
   const refreshMutation = useRefreshConnectionMutation()
   const discoveryMutation = useRetryDiscoveryMutation()
+  const removeMutation = useRemoveConnectionMutation()
   const revokeMutation = useRevokeConnectionMutation()
   const [expanded, setExpanded] = useState(connection.status === "needs_resource_selection")
   const [confirmRevoke, setConfirmRevoke] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const [replacementOpen, setReplacementOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const discoveryStalled = discoveryNeedsRecovery(connection)
@@ -248,6 +251,18 @@ export function ConnectionRow({
               {replacementLabel}
             </Button>
           ) : null}
+          {canEdit && connection.status === "revoked" ? (
+            <Button
+              onClick={() => {
+                setConfirmRemove(true)
+              }}
+              size="sm"
+              variant="outline"
+            >
+              <Trash2Icon data-icon="inline-start" />
+              Remove
+            </Button>
+          ) : null}
           {canUseLifecycleActions ? (
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -315,6 +330,19 @@ export function ConnectionRow({
           />
         </Suspense>
       ) : null}
+      <ConfirmDialog
+        confirmLabel="Remove"
+        confirmPendingLabel="Removing"
+        description={`Remove '${connection.label}' from ${connection.owner_scope === "user" ? "your connections" : "the workspace for everyone"}? Praxis keeps the audit history.`}
+        isPending={removeMutation.isPending}
+        onConfirm={async () => {
+          await runAction(() => removeMutation.mutateAsync(connection.id))
+          setConfirmRemove(false)
+        }}
+        onOpenChange={setConfirmRemove}
+        open={confirmRemove}
+        title="Remove disconnected account?"
+      />
       <ConfirmDialog
         confirmIcon={<Trash2Icon data-icon="inline-start" />}
         confirmLabel="Disconnect"
