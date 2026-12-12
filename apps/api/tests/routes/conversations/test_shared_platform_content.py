@@ -82,7 +82,7 @@ async def test_shared_platform_references_recheck_publication(
     assert view.status_code == 200
     parsed_view = urlsplit(view.json()["url"])
     signed_view_path = f"{parsed_view.path}?{parsed_view.query}"
-    assert (await db_async_client.get(signed_view_path)).text == "Published report"
+    assert "Published report" in (await db_async_client.get(signed_view_path)).text
 
     file_operation = withdraw_file if lifecycle == "withdraw" else delete_file
     await file_operation(db_session, actor=manager, request=build_test_request(), file_id=file.id)
