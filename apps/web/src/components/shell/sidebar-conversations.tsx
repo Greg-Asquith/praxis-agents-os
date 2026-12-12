@@ -1,10 +1,18 @@
 // apps/web/src/components/shell/sidebar-conversations.tsx
 
+import { memo, useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { MessageSquarePlusIcon, MessageSquareTextIcon, ShieldAlertIcon } from "lucide-react"
+import {
+  EllipsisIcon,
+  MessageSquarePlusIcon,
+  MessageSquareTextIcon,
+  ShieldAlertIcon,
+} from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { microLabelClass } from "@/components/ui/stat"
+import { ConversationMenuContent } from "@/features/conversations/components/conversation/conversation-actions"
 import { conversationAgentLabel } from "@/features/conversations/format"
 import type { ConversationDetail } from "@/features/conversations/types"
 import { formatCompactDate, formatDateTime } from "@/lib/format"
@@ -17,6 +25,17 @@ type SidebarConversationsProps = {
 
 export function SidebarConversations({ conversations, pathname }: SidebarConversationsProps) {
   const selectedConversationId = getSelectedConversationId(pathname)
+  const [menuId, setMenuId] = useState<string>()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const selected = conversations.find((chat) => chat.id === menuId)
+  const row = (conversation: ConversationDetail) => (
+    <ConversationRow
+      key={conversation.id}
+      conversation={conversation}
+      isSelected={conversation.id === selectedConversationId}
+      menuOpen={menuOpen && menuId === conversation.id}
+    />
+  )
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-2" aria-labelledby="sidebar-conversations">
@@ -26,6 +45,7 @@ export function SidebarConversations({ conversations, pathname }: SidebarConvers
         </h2>
         <Button
           aria-label="New Conversation"
+          nativeButton={false}
           size="icon-xs"
           variant="ghost"
           render={<Link to="/conversations/new" />}
@@ -34,38 +54,69 @@ export function SidebarConversations({ conversations, pathname }: SidebarConvers
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {conversations.length > 0 ? (
-          <div className="flex flex-col gap-0.5">
-            {conversations.map((conversation) => (
-              <ConversationRow
-                key={conversation.id}
-                conversation={conversation}
-                isSelected={conversation.id === selectedConversationId}
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="text-muted-foreground flex h-8 items-center gap-2 px-2 text-xs">
-            <MessageSquareTextIcon className="size-3.5" />
-            No recent conversations
-          </p>
-        )}
-      </div>
+      <ContextMenu
+        onOpenChange={(open, details) => {
+          if (open) {
+            const target = details.event.target
+            const id =
+              target instanceof Element
+                ? target
+                    .closest<HTMLElement>("[data-conversation-id]")
+                    ?.getAttribute("data-conversation-id")
+                : undefined
+            if (!id) {
+              details.cancel()
+              return
+            }
+            setMenuId(id)
+          }
+          setMenuOpen(open)
+        }}
+      >
+        <ContextMenuTrigger className="-mr-3 min-h-0 flex-1 overflow-y-auto pr-3">
+          {conversations.length > 0 ? (
+            <div className="flex flex-col gap-0.5">{conversations.map(row)}</div>
+          ) : (
+            <p className="text-muted-foreground flex h-8 items-center gap-2 px-2 text-xs">
+              <MessageSquareTextIcon className="size-3.5" />
+              No recent conversations
+            </p>
+          )}
+        </ContextMenuTrigger>
+        {selected && selected.access !== "viewer" ? (
+          <ConversationMenuContent key={selected.id} conversation={selected} sidebar />
+        ) : null}
+      </ContextMenu>
     </section>
   )
 }
 
-function ConversationRow({
+function showMenu(target: HTMLElement) {
+  const rect = target.getBoundingClientRect()
+  target.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: rect.left,
+      clientY: rect.bottom,
+    })
+  )
+}
+
+const ConversationRow = memo(function ConversationRow({
   conversation,
   isSelected,
+  menuOpen,
 }: {
   conversation: ConversationDetail
   isSelected: boolean
+  menuOpen: boolean
 }) {
   const lastActivityAt = conversation.last_message_at ?? conversation.updated_at
+  const title = conversation.title ?? "Untitled conversation"
+  const hasMenu = conversation.access !== "viewer" && conversation.source !== "delegated"
 
-  return (
+  const link = (
     <Link
       to={
         conversation.access === "viewer"
@@ -73,18 +124,21 @@ function ConversationRow({
           : "/conversations/$conversationId"
       }
       params={{ conversationId: conversation.id, workspaceId: conversation.workspace_id }}
+      onKeyDown={(event) => {
+        if (!hasMenu) return
+        if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return
+        event.preventDefault()
+        showMenu(event.currentTarget)
+      }}
       aria-current={isSelected ? "page" : undefined}
       className={cn(
-        "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground flex min-w-0 items-start gap-2 rounded-sm px-2 py-2 text-left transition-colors",
+        "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground flex min-w-0 items-start gap-2 rounded-lg px-2 py-2 text-left",
         isSelected && "bg-sidebar-accent text-sidebar-accent-foreground"
       )}
     >
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1">
-          <span className="min-w-0 flex-1 truncate text-sm">
-            {conversation.title ?? "Untitled conversation"}
-          </span>
-          <span className="flex shrink-0 items-center gap-1">
+          <span className="flex shrink-0 items-center gap-1 empty:hidden">
             {conversation.access !== "viewer" && conversation.needs_approval && (
               <span aria-label="Needs approval" title="Needs approval">
                 <ShieldAlertIcon className="text-warning size-3.5" />
@@ -95,6 +149,9 @@ function ConversationRow({
                 <span aria-hidden className="bg-primary block size-2 rounded-full" />
               </span>
             )}
+          </span>
+          <span className="min-w-0 flex-1 overflow-hidden mask-r-from-[calc(100%-1rem)] text-sm whitespace-nowrap">
+            {title}
           </span>
         </span>
         <span className="flex min-w-0 items-center gap-2">
@@ -113,7 +170,40 @@ function ConversationRow({
       </span>
     </Link>
   )
-}
+
+  if (!hasMenu) return link
+  return (
+    <div
+      data-conversation-id={conversation.id}
+      className={cn(
+        "group/chat hover:bg-sidebar-accent focus-within:bg-sidebar-accent relative min-w-0 rounded-lg",
+        menuOpen && "bg-sidebar-accent"
+      )}
+    >
+      {link}
+      <div
+        className={cn(
+          "bg-sidebar-accent text-muted-foreground before:to-sidebar-accent [&_button:hover]:text-sidebar-accent-foreground absolute top-1.5 right-1 flex items-center gap-0.5 before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-6 before:bg-linear-to-r before:from-transparent",
+          !menuOpen &&
+            "pointer-events-none opacity-0 group-focus-within/chat:pointer-events-auto group-focus-within/chat:opacity-100 group-hover/chat:pointer-events-auto group-hover/chat:opacity-100"
+        )}
+      >
+        <Button
+          aria-label={`Actions for ${title}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={(event) => {
+            showMenu(event.currentTarget)
+          }}
+          size="icon-xs"
+          variant="ghost"
+        >
+          <EllipsisIcon />
+        </Button>
+      </div>
+    </div>
+  )
+})
 
 function getSelectedConversationId(pathname: string) {
   if (pathname.startsWith("/shared-chats/")) {

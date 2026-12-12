@@ -79,17 +79,21 @@ export function seedStreamQueryCache(queryClient: QueryClient, streamEvent: Stre
   if (status === "queued") {
     return
   }
-  queryClient.setQueryData<Conversation>(
-    conversationsQueryKeys.detail(conversationId),
-    (current) =>
-      current
-        ? {
-            ...current,
-            active_run_id: isActiveRunStatus(status) ? streamEvent.data.run_id : null,
-            active_run_status: isActiveRunStatus(status) ? status : null,
-            needs_approval: status === "awaiting_approval",
-          }
-        : current
+  const detailKey = conversationsQueryKeys.detail(conversationId)
+  if (queryClient.getQueryData<Conversation>(detailKey)?.status === "archived") {
+    // A reply restores the chat, so show it in the lists while the run is still going.
+    void queryClient.invalidateQueries({ queryKey: conversationsQueryKeys.lists() })
+    void queryClient.invalidateQueries({ queryKey: detailKey })
+  }
+  queryClient.setQueryData<Conversation>(detailKey, (current) =>
+    current
+      ? {
+          ...current,
+          active_run_id: isActiveRunStatus(status) ? streamEvent.data.run_id : null,
+          active_run_status: isActiveRunStatus(status) ? status : null,
+          needs_approval: status === "awaiting_approval",
+        }
+      : current
   )
   queryClient.setQueryData<ConversationActiveRunResponse>(
     conversationsQueryKeys.activeRun(conversationId),

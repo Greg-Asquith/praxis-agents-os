@@ -358,6 +358,8 @@ async def test_create_turn_stream_disconnect_completes_and_persists_with_real_wo
 ) -> None:
     async with committed_db_session_factory() as db:
         user, workspace, _agent, conversation, headers = await _authenticated_context(db)
+        conversation.status = "archived"
+        await db.commit()
 
     stream_entered = asyncio.Event()
     release_stream = asyncio.Event()
@@ -408,7 +410,9 @@ async def test_create_turn_stream_disconnect_completes_and_persists_with_real_wo
                 f"/api/v1/conversations/{conversation.id}/messages",
                 headers=headers,
             )
+            restored = await client.get(f"/api/v1/conversations/{conversation.id}", headers=headers)
 
+        assert restored.json()["status"] == "active"
         assert messages_response.status_code == 200
         messages = messages_response.json()["messages"]
         assert [message["role"] for message in messages] == ["user", "assistant"]
@@ -487,6 +491,27 @@ async def test_concurrent_turn_creations_allow_exactly_one_active_run(
             agent_id=agent.id,
             conversation_id=conversation.id,
         )
+
+
+async def test_delete_refuses_a_chat_with_a_pending_turn(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+) -> None:
+    user, workspace, agent, conversation, headers = await _authenticated_context(db_session)
+    path = f"/api/v1/conversations/{conversation.id}"
+    await create_agent_run(
+        db_session,
+        conversation_id=conversation.id,
+        agent_id=agent.id,
+        workspace_id=workspace.id,
+        user_id=user.id,
+        trigger="interactive",
+    )
+    await db_session.commit()
+
+    response = await db_async_client.delete(path, headers=headers)
+    assert response.status_code == 409
+    assert (await db_async_client.get(path, headers=headers)).status_code == 200
 
 
 async def test_create_turn_rejects_duplicate_completed_client_message_id(

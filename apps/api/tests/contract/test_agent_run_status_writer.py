@@ -9,7 +9,8 @@ API_ROOT = Path(__file__).resolve().parents[2]
 # Packages that hold agent runs; other packages write their own models' status.
 AGENT_RUN_PACKAGES = ("services/agent_runs", "services/agents", "services/conversations")
 STATUS_WRITER = "services/agent_runs/utils.py"
-STATUS_ASSIGNMENT = re.compile(r"\.status\s*=(?!=)")
+# A conversation has its own archive status.
+STATUS_ASSIGNMENT = re.compile(r"(?<!\bconversation)\.status\s*=(?!=)")
 BULK_STATUS_UPDATE = re.compile(r"update\(\s*AgentRun\s*\)[\s\S]{0,400}?\bstatus\s*=(?!=)")
 
 

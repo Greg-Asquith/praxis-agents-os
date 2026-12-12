@@ -120,6 +120,12 @@ class ConversationsListResponse(OffsetPage):
     conversations: list[ConversationRead | SharedConversationRead]
 
 
+class ConversationArchiveRequest(BaseModel):
+    archived: bool
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
 class ConversationSharingRequest(BaseModel):
     visibility: Literal["private", "workspace"]
 

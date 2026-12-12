@@ -138,6 +138,8 @@ async def create_conversation_turn_stream(
             attachment_file_ids=attachment_file_ids,
         ),
     )
+    # Replying to an archived chat restores it.
+    conversation.status = "active"
     owner_instance_id = str(uuid4())
     await claim_agent_run_execution(db, run, owner_instance_id=owner_instance_id)
     await db.commit()

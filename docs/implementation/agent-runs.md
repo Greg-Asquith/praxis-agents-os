@@ -662,6 +662,23 @@ If delegation permission or depth is revoked while approval is pending, the
 accepted continuation stops before another model request or specialist action.
 
 
+## Archive and delete conversations
+
+In **Conversations**, open a chat's actions menu and click **Archive**. To
+find it again, select **Archived**, then open the chat or click **Restore** in
+its menu. The same menu is in the chat header. In the sidebar, right-click a
+chat, press and hold it on a touchscreen, or focus it and press **Shift+F10**.
+
+`PUT /conversations/{id}/archive` takes an `archived` boolean. The owner's
+lists and unread count exclude archived chats; `scope=archived` lists them.
+When the owner sends a message in an archived chat, the turn restores it. A
+run waiting for approval still appears in **Needs your attention**. Other
+members keep their existing shared access.
+
+**Delete** asks for confirmation. `DELETE /conversations/{id}` removes the
+owner's chat from everyone's normal access and retains the stored data.
+Finish or stop any active run before deleting a chat.
+
 ## Workspace chat sharing
 
 Chats default to private unless the team workspace enables

@@ -133,6 +133,9 @@ async def test_status_summary_counts_all_rows_and_latest_schedule_health(
         for index in range(101)
     ]
     db_session.add_all(unread)
+    db_session.add(
+        build_conversation(user=user, workspace=workspace, unread=True, status="archived")
+    )
 
     approval_runs: list[AgentRun] = []
     for index in range(101):

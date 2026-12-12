@@ -195,7 +195,10 @@ async def test_access_loss_denies_detail_and_every_message_page(db_session, db_a
     elif loss == "inactive_workspace":
         case.workspace.status = "inactive"
     elif loss == "deleted":
-        case.conversation.deleted = True
+        removed = await db_async_client.delete(
+            f"/api/v1/conversations/{case.conversation.id}", headers=case.owner_headers
+        )
+        assert removed.status_code == 204
     elif loss == "revoked":
         assert (await set_sharing(db_async_client, case, "private")).status_code == 200
     else:
@@ -286,6 +289,7 @@ async def test_shared_lists_filter_before_pagination_and_keep_owner_default(
     [
         ("POST", "/read", None),
         ("DELETE", "", None),
+        ("PUT", "/archive", {"archived": True}),
         ("GET", "/active-run", None),
         ("POST", "/turns", {"user_prompt": "Unauthorised turn"}),
     ],
@@ -305,6 +309,42 @@ async def test_viewers_gain_no_owner_execution_or_mutation_routes(
     await db_session.refresh(case.conversation)
     assert case.conversation.unread is True
     assert case.conversation.deleted is False
+
+
+async def test_archive_only_changes_owner_discovery(db_session, db_async_client):
+    case = await sharing_case(db_session, role=WorkspaceRole.READ_ONLY)
+    assert (await set_sharing(db_async_client, case, "workspace")).status_code == 200
+    path = f"/api/v1/conversations/{case.conversation.id}"
+
+    async def total(headers, scope):
+        result = await db_async_client.get(
+            "/api/v1/conversations/", params={"scope": scope}, headers=headers
+        )
+        return result.json()["total"]
+
+    archived = await db_async_client.put(
+        path + "/archive", headers=case.owner_headers, json={"archived": True}
+    )
+    assert archived.status_code == 204, archived.text
+    assert await total(case.owner_headers, "mine") == 0
+    assert await total(case.owner_headers, "all") == 0
+    assert await total(case.owner_headers, "archived") == 1
+    assert await total(case.viewer_headers, "archived") == 0
+    assert await total(case.viewer_headers, "all") == 1
+    assert await total(case.viewer_headers, "workspace_shared") == 1
+    assert (await db_async_client.get(path, headers=case.owner_headers)).json()[
+        "status"
+    ] == "archived"
+    assert (
+        await db_async_client.get(path + "/messages", headers=case.viewer_headers)
+    ).status_code == 200
+
+    restored = await db_async_client.put(
+        path + "/archive", headers=case.owner_headers, json={"archived": False}
+    )
+    assert restored.status_code == 204
+    assert await total(case.owner_headers, "mine") == 1
+    assert await total(case.owner_headers, "archived") == 0
 
 
 async def test_duplicate_requests_record_only_committed_transitions(db_session, db_async_client):

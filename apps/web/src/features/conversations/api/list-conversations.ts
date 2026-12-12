@@ -16,7 +16,7 @@ import type {
 import { createWorkspaceScopedQueryKeys } from "@/lib/workspace"
 import { apiRequest } from "@/lib/api/client"
 
-type ConversationScope = "mine" | "all"
+type ConversationScope = "mine" | "archived" | "all"
 type ListConversationsParams<Scope extends ConversationScope = ConversationScope> = {
   limit?: number
   offset?: number
@@ -48,7 +48,7 @@ async function listConversations<Scope extends ConversationScope>(
 ) {
   const { limit = 100, offset = 0, scope = "mine" } = params
   return apiRequest<
-    ConversationsListResponse<Scope extends "mine" ? Conversation : ConversationDetail>
+    ConversationsListResponse<Scope extends "all" ? ConversationDetail : Conversation>
   >("/conversations/", {
     query: { limit, offset, scope },
   })
@@ -89,6 +89,7 @@ export function conversationsQueryOptions<Scope extends ConversationScope = "min
     queryKey: conversationsQueryKeys.list(params),
     queryFn: () => listConversations(params),
     staleTime: 15_000,
+    refetchOnWindowFocus: params.scope === "all" ? "always" : true,
   })
 }
 

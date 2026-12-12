@@ -42,6 +42,21 @@ it("preserves the same-run proposal revision through awaiting status and clears 
   expect(client.getQueryData<ConversationActiveRunResponse>(key)?.approval_revision).toBeNull()
 })
 
+it("refreshes the lists as soon as a run starts in an archived chat", () => {
+  const client = new QueryClient()
+  const list = conversationsQueryKeys.list()
+  const detail = conversationsQueryKeys.detail("conversation-1")
+  const start = () => {
+    client.setQueryData(list, { conversations: [] })
+    seedStreamQueryCache(client, { event: "run.status", data: { ...envelope, status: "running" } })
+    return client.getQueryState(list)?.isInvalidated
+  }
+  client.setQueryData(detail, { status: "active" })
+  expect(start()).toBe(false)
+  client.setQueryData(detail, { status: "archived" })
+  expect(start()).toBe(true)
+})
+
 it("refreshes Files saved by a nested document edit or a video edit once the stream ends", async () => {
   const client = new QueryClient()
   const saved: StreamSavedFiles = { callNames: new Map(), fileIds: new Set() }

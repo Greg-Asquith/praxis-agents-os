@@ -20,6 +20,7 @@ from services.agent_runs.domain import (
 from services.conversations.schemas import ConversationsListResponse
 from services.conversations.utils import (
     project_conversation_list_row,
+    readable_conversation_predicate,
     shared_conversation_predicate,
 )
 from services.workspaces.utils import READ_ROLES, require_workspace_role
@@ -37,7 +38,7 @@ async def list_conversations(
     workspace: Workspace,
     limit: int,
     offset: int,
-    scope: Literal["mine", "workspace_shared", "all"] = "mine",
+    scope: Literal["mine", "workspace_shared", "all", "archived"] = "mine",
 ) -> ConversationsListResponse:
     _, membership = await require_workspace_role(
         db, actor=actor, workspace_id=workspace.id, allowed_roles=READ_ROLES
@@ -46,10 +47,15 @@ async def list_conversations(
     if scope == "workspace_shared":
         audience = shared_conversation_predicate(workspace)
     elif scope == "all":
-        audience = or_(audience, shared_conversation_predicate(workspace))
+        audience = readable_conversation_predicate(actor.id, workspace)
     filters = (
         Conversation.workspace_id == workspace.id,
         audience,
+        # Archiving only changes the owner's lists.
+        or_(
+            Conversation.user_id != actor.id,
+            Conversation.status == ("archived" if scope == "archived" else "active"),
+        ),
         Conversation.deleted == False,  # noqa: E712
         Conversation.source != CONVERSATION_SOURCE_DELEGATED,
     )

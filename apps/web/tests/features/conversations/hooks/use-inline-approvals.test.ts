@@ -1,6 +1,8 @@
 // apps/web/tests/features/conversations/hooks/use-inline-approvals.test.ts
+// @vitest-environment jsdom
 
-import { createElement } from "react"
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -25,6 +27,36 @@ const approvals: PendingToolApproval[] = [
 ]
 
 describe("useInlineApprovals", () => {
+  it("clears approval controls when a chat returns to an empty batch", () => {
+    function Probe({ pending }: { pending: boolean }) {
+      const { resolveApprovalControls } = useInlineApprovals({
+        activeRunId: pending ? "run-active" : null,
+        approvals: pending ? approvals : [],
+        enabled: pending,
+        isSubmitting: false,
+        onSubmit: () => Promise.resolve(),
+      })
+      return resolveApprovalControls(approvalActivity("run-active")) ? "bound" : "clear"
+    }
+
+    const container = document.createElement("div")
+    const root = createRoot(container)
+    try {
+      act(() => {
+        root.render(createElement(Probe, { pending: true }))
+      })
+      expect(container.textContent).toBe("bound")
+      act(() => {
+        root.render(createElement(Probe, { pending: false }))
+      })
+      expect(container.textContent).toBe("clear")
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+    }
+  })
+
   it("only binds approval controls to the matching active run", () => {
     const html = renderToStaticMarkup(createElement(ApprovalBindingProbe))
 

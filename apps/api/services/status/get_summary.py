@@ -50,6 +50,7 @@ async def get_status_summary(
             Conversation.workspace_id == workspace.id,
             Conversation.user_id == actor.id,
             Conversation.deleted == False,  # noqa: E712
+            Conversation.status == "active",
             Conversation.source != CONVERSATION_SOURCE_DELEGATED,
             Conversation.unread.is_(True),
             ~active_approval_exists,

@@ -2,6 +2,7 @@
 
 import { CalendarClockIcon, CornerDownRightIcon, WebhookIcon } from "lucide-react"
 
+import { ConversationActions } from "@/features/conversations/components/conversation/conversation-actions"
 import { ConversationSharingDialog } from "@/features/conversations/components/conversation/conversation-sharing-dialog"
 import { Badge } from "@/components/ui/badge"
 import { ConversationBadges } from "@/features/conversations/components/conversation/conversation-badges"
@@ -52,6 +53,7 @@ export function ConversationDetailHeader({
           ) : null}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {conversation.status === "archived" ? <Badge variant="outline">Archived</Badge> : null}
           {conversation.visibility === "workspace" ? (
             <Badge variant="secondary">Shared with workspace</Badge>
           ) : null}
@@ -78,6 +80,7 @@ export function ConversationDetailHeader({
               Updated: <span className="text-foreground">{formatDateTime(lastActivityAt)}</span>
             </p>
           </div>
+          <ConversationActions conversation={conversation} running={Boolean(activeRun)} />
         </div>
       </div>
     </header>

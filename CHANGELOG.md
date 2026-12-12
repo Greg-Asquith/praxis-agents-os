@@ -12,6 +12,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Archive and delete your conversations from the sidebar, the
+  **Conversations** page, or the conversation header. Archiving takes a
+  conversation out of your lists without changing who can read it; select
+  **Archived** to find and restore it, or reply to bring it back. Deleting
+  removes it for everyone.
 - Remove a disconnected account from **Integrations**. The audit history
   stays.
 - iCloud Calendar. Connect it with your Apple Account email and an

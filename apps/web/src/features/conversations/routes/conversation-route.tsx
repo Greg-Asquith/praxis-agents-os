@@ -67,6 +67,7 @@ export function ConversationRoute() {
   if (!detail || detail.access === "viewer") return null
   const conversation = {
     ...(streamConversation ?? detail),
+    status: detail.status,
     ...(detail.visibility ? { visibility: detail.visibility } : {}),
     ...(detail.capabilities ? { capabilities: detail.capabilities } : {}),
   }

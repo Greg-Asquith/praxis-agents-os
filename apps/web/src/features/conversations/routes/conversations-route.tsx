@@ -1,6 +1,6 @@
 // apps/web/src/features/conversations/routes/conversations-route.tsx
 
-import { Suspense, useMemo, useState } from "react"
+import { Suspense, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { MessageSquarePlusIcon, MessageSquareTextIcon } from "lucide-react"
 
@@ -10,74 +10,82 @@ import { useActiveWorkspace } from "@/features/workspaces/components/use-active-
 import { PageHeader } from "@/components/shell/page-header"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
+import { clampPaginationOffset, PaginationControls } from "@/components/ui/pagination-controls"
 import { useConversationsQuery } from "@/features/conversations/api/list-conversations"
 import { ConversationList } from "@/features/conversations/components/conversation/conversation-list"
-import { sortConversations } from "@/features/conversations/sort"
 
 export function ConversationsRoute() {
   const { workspace } = useActiveWorkspace()
-  const { data: conversationsData } = useConversationsQuery({ limit: 100 })
-  const conversations = useMemo(
-    () => sortConversations(conversationsData.conversations),
-    [conversationsData.conversations]
-  )
-  const hasConversations = conversations.length > 0
-  const [view, setView] = useState<"mine" | "shared">("mine")
+  const [view, setView] = useState<"mine" | "archived" | "shared">("mine")
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         actions={
-          hasConversations ? (
-            <Button render={<Link to="/conversations/new" />}>
-              <MessageSquarePlusIcon data-icon="inline-start" />
-              New Conversation
-            </Button>
-          ) : null
+          <Button render={<Link to="/conversations/new" />}>
+            <MessageSquarePlusIcon data-icon="inline-start" />
+            New Conversation
+          </Button>
         }
         description="Recent workspace threads, approvals, and scheduled agent activity."
         title="Conversations"
       />
+      <FilterMenu
+        ariaLabel="Which conversations to show"
+        className="self-start"
+        label="Showing"
+        onChange={setView}
+        options={[
+          { value: "mine", label: "My Conversations" },
+          ...(!workspace.is_personal
+            ? [{ value: "shared" as const, label: "Shared with This Workspace" }]
+            : []),
+          { value: "archived", label: "Archived" },
+        ]}
+        value={view}
+      />
+      <Suspense fallback={<p role="status">Loading conversations</p>}>
+        {view === "shared" ? (
+          <SharedConversationList key={workspace.id} />
+        ) : (
+          <OwnerConversations key={view} scope={view} />
+        )}
+      </Suspense>
+    </div>
+  )
+}
 
-      {!workspace.is_personal ? (
-        <FilterMenu
-          ariaLabel="Which conversations to show"
-          className="self-start"
-          label="Showing"
-          onChange={setView}
-          options={[
-            { value: "mine", label: "My Conversations" },
-            { value: "shared", label: "Shared with This Workspace" },
-          ]}
-          value={view}
+function OwnerConversations({ scope }: { scope: "mine" | "archived" }) {
+  const [offset, setOffset] = useState(0)
+  const { data } = useConversationsQuery({ scope, limit: 100, offset })
+  const boundedOffset = clampPaginationOffset(data.total, offset, data.limit)
+  if (boundedOffset !== offset) setOffset(boundedOffset)
+  if (!data.total) {
+    return scope === "archived" ? (
+      <EmptyState title="No archived conversations" description="Chats you archive appear here." />
+    ) : (
+      <ConversationEmptyState />
+    )
+  }
+  return (
+    <>
+      <ConversationList className="lg:grid-cols-2" conversations={data.conversations} />
+      {data.total > data.limit ? (
+        <PaginationControls
+          ariaLabel="Conversations pagination"
+          limit={data.limit}
+          offset={data.offset}
+          total={data.total}
+          onPageChange={setOffset}
         />
       ) : null}
-      {view === "shared" && !workspace.is_personal ? (
-        <Suspense fallback={<p role="status">Loading shared conversations</p>}>
-          <SharedConversationList key={workspace.id} />
-        </Suspense>
-      ) : hasConversations ? (
-        <ConversationList
-          className="lg:grid-cols-2"
-          conversations={conversations}
-          selectedConversationId={null}
-        />
-      ) : (
-        <ConversationEmptyState />
-      )}
-    </div>
+    </>
   )
 }
 
 function ConversationEmptyState() {
   return (
     <EmptyState
-      action={
-        <Button render={<Link to="/conversations/new" />}>
-          <MessageSquarePlusIcon data-icon="inline-start" />
-          New Conversation
-        </Button>
-      }
       description="Start a blank chat, choose an active agent, and the thread will appear here."
       icon={<MessageSquareTextIcon className="size-5" />}
       title="No conversations yet"

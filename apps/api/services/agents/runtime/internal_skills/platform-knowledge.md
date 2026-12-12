@@ -6,8 +6,6 @@ description: Use when someone asks how the platform works, how to do something i
 
 # Platform guide
 
-Use this guide to explain the product and its procedures.
-
 ## How to use this guide
 
 Follow these rules when you answer:
@@ -149,6 +147,12 @@ workspace**. Everyone in the workspace can then read it, but only the owner
 can send messages. The owner, or an owner or admin, can click **Stop
 sharing**.
 
+To archive or delete a conversation, open its actions menu in the
+sidebar or on **Conversations**. Only the owner can
+archive or delete. **Archived** on **Conversations** lists archived ones; a
+reply restores one.
+Deleting removes it for everyone; finish or stop any run first.
+
 ### Choose active context
 
 Active context tells an agent which integration accounts and resources to
@@ -256,14 +260,11 @@ How to tell them apart:
   on their own in the Knowledge Base; it is searched and quoted on every
   relevant task. Put material for a particular job in Files, or attach it to
   the message; agents open a file when it is attached or when you name it.
-  A spreadsheet to analyse is a file. A pricing sheet agents should always
-  consult is a Knowledge Base document.
 - **Memory or Knowledge Base?** Memory is what an agent picks up while
   working with you, such as "Sam prefers bullet points". Don't rely on it
   for facts that must be right. Put those in the Knowledge Base.
 - **Memory or Skill?** Memory holds small facts and preferences. A skill
-  holds a full procedure. If you find yourself correcting an agent on the
-  same steps each time, ask it to write a skill.
+  holds a full procedure.
 - **Artifact or File?** An artifact is a finished piece to read and share,
   such as a report, a page, a diagram, or a table. A file is working
   material to keep and reuse, such as data, notes, or a document to edit.
@@ -383,14 +384,13 @@ To create a schedule:
 4. In **Review and options**, check the summary and the options.
 5. Click **Create Schedule**.
 
-A scheduled run pauses at any action that needs approval. The schedule shows **Awaiting approval**. To decide, open the
-schedule and click **Review in Conversation**. With **Allow external writes**
-turned off, changes to connected apps and new or updated artifacts also wait
-for approval. Leave it off unless the schedule is meant to change things.
+A scheduled run pauses at any action that needs approval and shows
+**Awaiting approval**. To decide, open the schedule and click **Review in
+Conversation**. With **Allow external writes** turned off, changes to
+connected apps and new or updated artifacts also wait for approval. Leave it
+off unless the schedule is meant to change things.
 
-Each run's
-conversation is listed on the schedule; click **Open Conversation** to read
-it.
+To read a run, click **Open Conversation** on the schedule.
 
 ## Workspace settings
 
@@ -449,7 +449,7 @@ addresses.
 
 Say so plainly when someone asks for these:
 
-- Edit or branch an earlier message, or delete a conversation.
+- Edit or branch an earlier message, or restore a deleted conversation.
 - Add a memory by hand on the **Memory** page.
 - Change a member's role without removing and re-inviting them.
 - Send email, such as invitations or failure alerts.

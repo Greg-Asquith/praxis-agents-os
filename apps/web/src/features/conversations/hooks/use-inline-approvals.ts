@@ -77,7 +77,10 @@ export function useInlineApprovals({
     setPreviousRunId(activeRunId)
     setPreviousProposals(proposals)
     setDecisions({})
-  } else if (previousProposals !== proposals) {
+  } else if (
+    previousProposals.size !== proposals.size ||
+    [...proposals].some(([key, value]) => previousProposals.get(key) !== value)
+  ) {
     setPreviousProposals(proposals)
     const changed = [...proposals.keys()].filter(
       (key) => previousProposals.has(key) && previousProposals.get(key) !== proposals.get(key)
