@@ -111,6 +111,8 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
     lifespan=lifespan,
+    # Request traces would export sign-in codes and signed links from URLs.
+    telemetry={"tracing": False, "metrics": False, "logs": False},
 )
 
 # Register middleware. Starlette uses LIFO order: the LAST call to
