@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from pydantic_ai import ModelRetry
 
 from integrations.meta_ads import throttle
+from integrations.meta_ads.access import account_access_problem, asset_access_problem
 from integrations.meta_ads.client import MetaAdsClient
 from integrations.meta_ads.operations.create_campaign import plan_campaign
 from integrations.meta_ads.operations.creatives import CreativeImage
@@ -131,13 +132,14 @@ ASSETS = {
 class LaunchGraph(FakeGraph):
     """Serves the account's assets, dry-runs and creates objects by name, and reads them back."""
 
-    def __init__(self, behaviour=None, fail_reads=()):
+    def __init__(self, behaviour=None, fail_reads=(), refuse_reads=()):
         super().__init__(
             [],
             account={"currency": "GBP", "timezone_name": "Europe/London", "min_daily_budget": 100},
         )
         self.behaviour = behaviour or {}
         self.fail_reads = set(fail_reads)
+        self.refuse_reads = set(refuse_reads)
         self.creates: list[tuple[str, dict[str, str]]] = []
         self.next_id = 900
 
@@ -145,6 +147,9 @@ class LaunchGraph(FakeGraph):
         path = request.url.path.split("/")[2:]
         if request.method == "POST" and path[0] == "act_123":
             return self.create(request, path[1])
+        if len(path) == 2 and path[1] in self.refuse_reads:
+            error = {"code": 200, "message": "Permissions error", "fbtrace_id": "trace-7"}
+            return httpx2.Response(403, json={"error": error}, request=request)
         if len(path) == 2 and path[1] in ASSETS:
             return httpx2.Response(200, json={"data": ASSETS[path[1]]}, request=request)
         if len(path) == 2 and path[1] in self.fail_reads:
@@ -429,11 +434,92 @@ async def test_a_page_the_account_cant_advertise_as_is_refused_before_approval(m
     async def client(*_args, **_kwargs):
         return MetaAdsClient(static_token, client=http)
 
-    monkeypatch.setattr(preparation_module, "meta_ads_client_for_principal", client)
+    monkeypatch.setattr(tool_module, "meta_ads_client_for_principal", client)
 
     async with http:
-        with pytest.raises(ModelRetry, match="can't advertise as the Page Other Page"):
+        with pytest.raises(ModelRetry, match="can't advertise as the Facebook Page Other Page"):
             await tool_module._validate_args(runtime_ctx(entry), **values)
+
+
+async def test_a_refused_pixel_keeps_the_draft_on_the_card_and_nothing_is_built(monkeypatch):
+    graph = LaunchGraph(refuse_reads={"adspixels"})
+    values = launch().model_dump(mode="json")
+    entry = replace(context_entry("123"), write_allowed=True)
+    http = httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle))
+
+    async def client(*_args, **_kwargs):
+        return MetaAdsClient(static_token, client=http)
+
+    async def echo(_deps, _kind, _field, references):
+        return [reference.model_dump(mode="json") for reference in references]
+
+    monkeypatch.setattr(tool_module, "meta_ads_client_for_principal", client)
+    monkeypatch.setattr(tool_module, "hydrate_references", echo)
+    async with http:
+        # The refusal goes to the card, not back to the agent to retry.
+        await tool_module._validate_args(runtime_ctx(entry), **values)
+        display = await tool_module._approval_display_args(runtime_ctx(entry).deps, values)
+
+    problem = display["_access_problem"]
+    assert (problem["category"], problem["fixer"]) == ("denied", "business_admin")
+    assert (problem["asset_label"], problem["code"], problem["trace"]) == (
+        "Shop Pixel",
+        200,
+        "trace-7",
+    )
+    assert display["campaign"] == values["campaign"]
+
+    # An approval of the card that still showed the problem sends nothing.
+    built = LaunchGraph()
+    result, _audit = await run_tool(
+        monkeypatch, built, launch(), reviewed={"_access_problem": problem}
+    )
+    assert built.creates == []
+    assert result["status"] == "error"
+    assert "Access wasn't confirmed" in result["error_message"]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "category", "fixer"),
+    [
+        ({"account_status": "DISABLED"}, "account", "business_admin"),
+        (
+            {"account_status": "ACTIVE", "token_permissions": ["ads_read"]},
+            "grant",
+            "connection_owner",
+        ),
+        (
+            {
+                "account_status": "ACTIVE",
+                "token_permissions": ["ads_management"],
+                "tasks": ["ANALYZE"],
+            },
+            "account",
+            "business_admin",
+        ),
+    ],
+)
+async def test_a_read_only_account_reaches_the_card_with_who_can_fix_it(metadata, category, fixer):
+    entry = replace(context_entry("123"), permissions_metadata=metadata)
+
+    await tool_module._validate_args(runtime_ctx(entry), **launch().model_dump(mode="json"))
+
+    problem = account_access_problem(entry)
+    assert problem is not None
+    assert (problem.category, problem.fixer) == (category, fixer)
+
+
+@pytest.mark.parametrize(("more", "category"), [(True, "incomplete"), (False, "missing")])
+async def test_a_list_meta_cut_short_cant_prove_an_asset_is_missing(more, category):
+    async def read():
+        return [], more
+
+    problem = await asset_access_problem(
+        kind="page", wanted={"11": "Acme"}, read=read, id_of=lambda page: page, operation="check"
+    )
+
+    assert problem is not None
+    assert problem.category == category
 
 
 async def test_evidence_for_a_launch_at_the_maximum_size_stays_within_the_bound():

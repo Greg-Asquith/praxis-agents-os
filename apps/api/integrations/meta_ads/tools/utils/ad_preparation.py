@@ -17,6 +17,7 @@ from services.integrations.entity_references import resolve_runtime_references
 from services.integrations.files import FileReference
 from services.integrations.report_results import ReportResultBudget
 
+from ...access import MetaAdsAccessProblem, asset_access_problem
 from ...client import MetaAdsClient
 from ...creative_features import has_ai_generated
 from ...entity_resolvers.utils import MAX_EXACT_REFERENCES, account_currency, asset_read_args
@@ -270,23 +271,32 @@ async def check_identities_before_approval(
 async def _check_identities(
     client: MetaAdsClient, entry: ResolvedContextEntry, request: SharedAdSettings
 ) -> None:
-    """Confirms the ad account can still advertise as the Page and Instagram account."""
+    if problem := await identity_problem(client, entry, request):
+        raise ModelRetry(problem.for_agent())
+
+
+async def identity_problem(
+    client: MetaAdsClient, entry: ResolvedContextEntry, request: SharedAdSettings
+) -> MetaAdsAccessProblem | None:
+    """Explains why the ad account can't advertise as the Page or Instagram account, if it can't."""
     read_args = asset_read_args(entry, ReportResultBudget("meta_ads", _OPERATION))
-    pages, _more = await read_page_references(client, **read_args)
-    if request.page.page_id not in {page.page_id for page in pages}:
-        raise ModelRetry(
-            f"This ad account can't advertise as the Page {request.page.label}. Choose a Page "
-            "from meta_ads_list_assets."
-        )
+    problem = await asset_access_problem(
+        kind="page",
+        wanted={request.page.page_id: request.page.label},
+        read=lambda: read_page_references(client, **read_args),
+        id_of=lambda page: page.page_id,
+        operation="check_page",
+    )
     account = request.instagram_account
-    if account is None:
-        return
-    accounts, _more = await read_instagram_references(client, **read_args)
-    if account.instagram_user_id not in {item.instagram_user_id for item in accounts}:
-        raise ModelRetry(
-            f"The Instagram account {account.label} isn't connected to this ad account. "
-            "Choose one from meta_ads_list_assets."
-        )
+    if problem is not None or account is None:
+        return problem
+    return await asset_access_problem(
+        kind="instagram_account",
+        wanted={account.instagram_user_id: account.label},
+        read=lambda: read_instagram_references(client, **read_args),
+        id_of=lambda item: item.instagram_user_id,
+        operation="check_instagram_account",
+    )
 
 
 async def _check_posts(

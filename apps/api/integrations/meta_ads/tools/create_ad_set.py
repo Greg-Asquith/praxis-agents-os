@@ -27,6 +27,7 @@ from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.report_results import ReportResultBudget
 from utils.metadata import metadata_str
 
+from ..access import MetaAdsAccessProblem, asset_access_problem
 from ..client import MetaAdsClient
 from ..entity_resolvers.ad_set import ad_set_reference
 from ..entity_resolvers.utils import asset_read_args
@@ -302,27 +303,34 @@ async def check_ad_set_assets(
 
     Reads each kind of asset once for every ad set, and returns each ad set's app store page.
     """
-    read_args = asset_read_args(entry, ReportResultBudget("meta_ads", OPERATION))
-    if any(item.page is not None for item in ad_sets):
-        pages, _more = await read_page_references(client, **read_args)
-        live_pages = {page.page_id for page in pages}
-        for item in ad_sets:
-            if item.page is not None and item.page.page_id not in live_pages:
-                raise ModelRetry(
-                    f"This ad account can't advertise as the Page {item.page.label}. Choose one "
-                    "from meta_ads_list_assets."
-                )
-    if any(item.pixel is not None for item in ad_sets):
-        pixels, _more = await read_pixel_references(client, **read_args)
-        live_pixels = {pixel.pixel_id for pixel in pixels}
-        for item in ad_sets:
-            if item.pixel is not None and item.pixel.pixel_id not in live_pixels:
-                raise ModelRetry(
-                    f"This ad account can't use the pixel {item.pixel.label}. Choose one from "
-                    "meta_ads_list_assets."
-                )
+    if problem := await ad_set_asset_problem(client, entry, ad_sets):
+        raise ModelRetry(problem.for_agent())
     await _check_custom_conversions(client, entry, ad_sets)
+    read_args = asset_read_args(entry, ReportResultBudget("meta_ads", OPERATION))
     return await _store_urls(client, read_args, ad_sets)
+
+
+async def ad_set_asset_problem(
+    client: MetaAdsClient, entry: ResolvedContextEntry, ad_sets: Sequence[MetaAdsAdSetSettings]
+) -> MetaAdsAccessProblem | None:
+    """Explains the first ad set Page or pixel the ad account can't use, reading each kind once."""
+    read_args = asset_read_args(entry, ReportResultBudget("meta_ads", OPERATION))
+    problem = await asset_access_problem(
+        kind="page",
+        wanted={item.page.page_id: item.page.label for item in ad_sets if item.page is not None},
+        read=lambda: read_page_references(client, **read_args),
+        id_of=lambda page: page.page_id,
+        operation="check_page",
+    )
+    return problem or await asset_access_problem(
+        kind="pixel",
+        wanted={
+            item.pixel.pixel_id: item.pixel.label for item in ad_sets if item.pixel is not None
+        },
+        read=lambda: read_pixel_references(client, **read_args),
+        id_of=lambda pixel: pixel.pixel_id,
+        operation="check_pixel",
+    )
 
 
 async def _check_custom_conversions(

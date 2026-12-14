@@ -119,12 +119,17 @@ Provider errors follow the existing integration exceptions and retry policy:
 
 | Graph code | Treatment |
 | --- | --- |
-| `190` | Authentication failure; replace the expired or revoked token |
-| `10`, `200`-`299` | Permission failure; check token grants and asset assignments |
+| `190` | Authentication failure (`meta_ads_token_invalid`); replace the expired or revoked token |
+| `10` | Permission failure for the agency's Meta app (`meta_ads_app_not_permitted`); check the app's access |
+| `200`-`299` | Permission failure for the system user (`meta_ads_permission_denied`); check its assignments for the account and asset |
 | `4`, `17`, `32`, `613`, `80000`-`80014`, or HTTP 429 | Rate limit; fail without retrying, with the reported wait time when available |
 | `1`, `2`, or `is_transient=true` | Transient failure; use the shared bounded retry path |
+| `100` with subcode `33` | Validation failure (`meta_ads_object_unavailable`): the ID doesn't exist or the token can't see it, so neither cause is claimed |
 | `100` and other Graph errors | Validation failure |
 
+The stable codes in brackets become each failed account's `error_code`. Every
+mapped error also keeps Meta's code, subcode and validated `fbtrace_id` as
+`MetaErrorFacts` (`meta_error_facts` in `client.py`), never Meta's own message.
 Details retain a bounded, validated `fbtrace_id` for support. Insights validation
 errors return Meta's bounded message, and dry-run rejections (operations named
 `validate_*`) return Meta's bounded `error_user_msg` or message, so the agent
@@ -1978,8 +1983,11 @@ The validator also checks each ad set against the campaign the launch
 creates, and each ad against its new ad sets (`launch_problems` in
 `operations/launch_campaign.py`), the dates in the account's time zone, that
 videos are ready, and that each workspace File is an image the workspace can
-use. Like `meta_ads_create_ads`, it then reads Meta once to refuse a Page the
-account can't advertise as, or an Instagram account that isn't connected.
+use. It then reads Meta once to refuse a shared or ad set Page the account
+can't advertise as, an Instagram account that isn't connected, or a pixel the
+account can't use, so the agent chooses again. Only a complete list proves an
+asset is missing. A refusal, a list Meta cut short, or a read-only account
+isn't returned to the agent: the call reaches the card, which explains it.
 
 #### Approval display
 
@@ -1988,6 +1996,35 @@ per ad set key in `_ad_set_accounts`, the goal's daily minimum and EU
 defaults. It hydrates each ad set's Page, pixel, and app, the shared Page and
 Instagram account, library media, and posts, and pins each File's revision,
 as `meta_ads_create_ads` does.
+
+The display never fails on an access problem. `access.py` explains the first
+one it finds as `_access_problem`, and the card keeps every other value and
+edit. The order is the account (`account_access_problem`, from discovery's
+status, grants and tasks), then the shared Page and Instagram account, then
+the ad sets' Pages and pixels (`asset_access_problem`), then any hydration
+that fails. Each problem carries a category, a message, who can fix it, the
+check, the asset's kind, ID and label, Meta's code, subcode and trace, and
+whether the cause is confirmed or only likely:
+
+| Category | Meaning | Who can fix it |
+| --- | --- | --- |
+| `account` | The account isn't active, or the system user can't advertise in it | Business administrator |
+| `grant` | Discovery proved the token lacks `ads_management` | Connection owner |
+| `connection` | Meta refused the token, its app proof or the app itself | Connection owner |
+| `denied` | Meta refused, or couldn't find or show, one asset | Business administrator |
+| `missing` | A complete list didn't include the asset | Operator |
+| `incomplete` | The list ended early, or the last discovery didn't finish | Operator or connection owner |
+| `unavailable` | Meta was throttled or didn't answer | Operator |
+
+The card shows the problem above the draft with **Check Access Again** and
+the technical details behind **Show Details**. It blocks approval until a
+check clears the problem. The tool declares `page` as its review field, so
+**Check Access Again** uses the shared approval review route to rebuild the
+display from the current draft without approving it. A changed Page needs
+that check before approval. A recheck of a still read-only account returns
+the shared write refusal. After approval, a stored `_access_problem` stops
+the tool before any request with `ACCESS_NOT_CONFIRMED`. `for_agent` tells the
+agent not to call again until the user says a refusal is fixed.
 
 The card (`presenters/launch-campaign.tsx`, `components/launch-summary.tsx`,
 `launch-ad-set.tsx`, and `lib/launch-model.ts`) opens with the account, a
@@ -2006,13 +2043,14 @@ naming an ad set the launch doesn't have.
 
 #### Preparation and execution
 
-After approval, the tool requires the approved account, then:
+After approval, the tool requires the approved account and a card with no
+open access problem, then:
 
 1. Refuses to start when the account's ads management usage is at 75% or
    more, with Meta's wait time when known.
 2. Re-reads the audiences, then re-checks the edited build against itself.
 3. Re-reads each ad set's Page, pixel, app, and custom conversion once per
-   kind of asset, and the account's minimum and EU defaults once per kind of
+   kind of asset (a Page or pixel problem fails with its `for_agent` text), and the account's minimum and EU defaults once per kind of
    goal minimum. Each ad set's dates, minimum, and EU names are checked as
    `meta_ads_create_ad_set` checks them.
 4. Re-reads the ads' Page, Instagram account, posts, and library media, and

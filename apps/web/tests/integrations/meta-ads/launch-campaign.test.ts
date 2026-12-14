@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { setAdSets } from "@/integrations/meta_ads/lib/create-ads-edits"
 import {
+  accessCheck,
   adSetEdit,
   adsEdit,
   parseLaunchArgs,
@@ -142,6 +143,19 @@ describe("Meta Ads launch model", () => {
     expect(
       render(metaAdsLaunchCampaignPresenter.render(props(activity("approval", withoutAds), true)))
     ).toMatch(APPROVE_DISABLED)
+  })
+
+  it("holds approval until access is checked again, and after the Page changes", () => {
+    const refused = display({
+      _access_problem: { message: "Meta refused the pixel.", fixer: "business_admin", code: 200 },
+    })
+    expect(
+      render(metaAdsLaunchCampaignPresenter.render(props(activity("approval", refused), true)))
+    ).toMatch(APPROVE_DISABLED)
+
+    const otherPage = parsed({ page: { ...page, page_id: "99", label: "Other" } })
+    expect(accessCheck(otherPage, parsed())).toEqual({ problem: null })
+    expect(accessCheck(parsed(), parsed())).toBeNull()
   })
 
   it("shows what was built and what failed when the launch is partial", () => {

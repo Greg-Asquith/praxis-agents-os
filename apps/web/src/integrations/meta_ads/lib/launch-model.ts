@@ -1,6 +1,7 @@
 // apps/web/src/integrations/meta_ads/lib/launch-model.ts
 
 import type { EditedValue } from "@/components/tool-ui/edited-values"
+import { parseAccessProblem, type AccessProblem } from "@/integrations/meta_ads/lib/access-problem"
 import { budgetMoney } from "@/integrations/meta_ads/lib/budget-change"
 import {
   parseCreateAdSetArgs,
@@ -40,6 +41,8 @@ type LaunchAdSet = {
 }
 
 export type LaunchArgs = {
+  // The first account or asset problem the server found, until a check clears it.
+  access: AccessProblem | null
   accountName: string | null
   currency: string | null
   campaign: CreateCampaignArgs
@@ -88,6 +91,7 @@ export function parseLaunchArgs(value: unknown): LaunchArgs | null {
   })
   if (!ads) return null
   return {
+    access: parseAccessProblem(value["_access_problem"]),
     accountName: campaignArgs.accountName,
     currency: campaignArgs.currency,
     campaign: campaignArgs,
@@ -272,6 +276,15 @@ export function launchProblem(args: LaunchArgs | null): string | null {
   if (args.ads.ads.some((ad) => ad.adSetIds.some((key) => !keys.has(key))))
     return "An ad is placed in an ad set that isn't part of this launch."
   return createAdsProblem(args.ads)
+}
+
+/** What has to be checked again before approval: a found problem, or a Page changed since. */
+export function accessCheck(
+  args: LaunchArgs | null,
+  retained: LaunchArgs
+): { problem: AccessProblem | null } | null {
+  if (args?.access) return { problem: args.access }
+  return args && args.ads.pageId !== retained.ads.pageId ? { problem: null } : null
 }
 
 export function launchPrompt(args: LaunchArgs): string {

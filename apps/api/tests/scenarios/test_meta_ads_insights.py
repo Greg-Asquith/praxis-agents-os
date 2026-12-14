@@ -413,7 +413,7 @@ async def test_account_reads_dispatch_with_isolated_failures_and_safe_audits(
     reports = [result.tool_returns(call.name)[0]["content"] for call in calls]
     for report in reports:
         assert [item["status"] for item in report["results"]] == ["success", "error"], report
-        assert report["results"][1]["error_code"] == "IntegrationAuthError"
+        assert report["results"][1]["error_code"] == "meta_ads_token_invalid"
     assert reports[0]["results"][0]["data"]["name"] == "Account name"
     assert reports[1]["results"][0]["data"]["objects"][0]["name"] == "Campaign name"
     assert [item["name"] for item in reports[2]["results"][0]["data"]["conversions"]] == [

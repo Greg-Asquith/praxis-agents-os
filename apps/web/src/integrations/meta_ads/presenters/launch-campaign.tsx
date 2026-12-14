@@ -4,6 +4,7 @@ import { LaunchApproval } from "@/integrations/meta_ads/components/launch-summar
 import { LaunchOutcome } from "@/integrations/meta_ads/components/launch-outcome"
 import { MetaAdsFailureTargets } from "@/integrations/meta_ads/components/outcome-table"
 import {
+  accessCheck,
   launchProblem,
   launchPrompt,
   parseLaunchArgs,
@@ -33,12 +34,20 @@ const build = defineIntegrationWriteVariant<LaunchArgs, LaunchResult>(metaAdsPro
     parseArgs: parseLaunchArgs,
     prompt: launchPrompt,
     title: (args) => `Build ${args.campaign.name} (paused)`,
-    validateArgs: (value) => launchProblem(parseLaunchArgs(value)),
+    validateArgs: (value, retained) => {
+      const args = parseLaunchArgs(value)
+      // The server refuses an approval until a check clears the problem or confirms a new Page.
+      return accessCheck(args, retained)
+        ? "Check access again before approving."
+        : launchProblem(args)
+    },
     renderInvalidDraft: true,
     renderSummary: (value, fallback, _onFieldEdit, disabled, controls) => (
       <LaunchApproval
+        access={accessCheck(parseLaunchArgs(value), fallback)}
         args={parseLaunchArgs(value) ?? fallback}
         disabled={disabled}
+        onCheck={controls.onReview}
         onEdit={(edits) => {
           editApprovalFields(controls, disabled, edits)
         }}

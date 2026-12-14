@@ -3,6 +3,7 @@
 import { useId, useState } from "react"
 
 import type { EditedValue } from "@/components/tool-ui/edited-values"
+import { AccessCheck } from "@/integrations/meta_ads/components/access-problem"
 import { AutomaticChanges } from "@/integrations/meta_ads/components/automatic-changes"
 import { CreateCampaignApproval } from "@/integrations/meta_ads/components/campaign-summary"
 import { LaunchAdSetBlock, type SelectedAd } from "@/integrations/meta_ads/components/launch-ad-set"
@@ -13,6 +14,7 @@ import {
   campaignSummaries,
   createCampaignProblem,
 } from "@/integrations/meta_ads/lib/create-campaign"
+import type { AccessProblem } from "@/integrations/meta_ads/lib/access-problem"
 import {
   adSetProblem,
   adsEdit,
@@ -27,12 +29,16 @@ const adSetRowKey = (key: string) => `ad-set:${key}`
 
 /** The whole launch on one card: spend, the campaign, and each ad set with its ads, all paused. */
 export function LaunchApproval({
+  access,
   args,
   disabled,
+  onCheck,
   onEdit,
 }: {
+  access: { problem: AccessProblem | null } | null
   args: LaunchArgs
   disabled: boolean
+  onCheck?: (() => void) | undefined
   onEdit: (edits: Record<string, EditedValue>) => void
 }) {
   const id = useId()
@@ -53,6 +59,9 @@ export function LaunchApproval({
   return (
     <MediaAccountContext value={args.ads.accountId}>
       <div className="grid min-w-0 gap-4">
+        {access ? (
+          <AccessCheck disabled={disabled} onCheck={onCheck} problem={access.problem} />
+        ) : null}
         <div className="grid min-w-0 gap-1">
           {args.accountName ? (
             <p className="truncate text-sm font-medium">{args.accountName}</p>

@@ -15,6 +15,7 @@ from pydantic import SecretStr
 from core.exceptions.integration import (
     IntegrationAuthError,
     IntegrationConnectionError,
+    IntegrationError,
     IntegrationFailureDisposition,
     IntegrationRateLimitError,
     IntegrationReportTooLargeError,
@@ -25,7 +26,9 @@ from integrations.meta_ads import throttle
 from integrations.meta_ads.client import (
     META_GRAPH_API_VERSION,
     MetaAdsClient,
+    MetaErrorFacts,
     ad_account_path,
+    meta_error_facts,
     normalize_ad_account_id,
 )
 from services.integrations.http import IntegrationRequestPolicy
@@ -76,6 +79,32 @@ async def test_revoked_token_code_maps_to_auth_error_with_safe_details() -> None
                 "me", operation="identity", policy=READ
             )
     assert "trace-123" in str(failure.value)
+    assert TOKEN not in str(failure.value)
+
+
+@pytest.mark.parametrize(
+    ("error", "error_code"),
+    [
+        ({"code": 10}, "meta_ads_app_not_permitted"),
+        ({"code": 200, "error_subcode": 1815}, "meta_ads_permission_denied"),
+        ({"code": 100, "error_subcode": 33}, "meta_ads_object_unavailable"),
+    ],
+)
+async def test_access_refusals_stay_distinct_with_safe_facts(error, error_code) -> None:
+    def handler(request):
+        body = {**error, "message": TOKEN, "fbtrace_id": "trace-9"}
+        return httpx2.Response(400, json={"error": body}, request=request)
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http:
+        with pytest.raises(IntegrationError) as failure:
+            await MetaAdsClient(static_token, client=http).graph_get(
+                "act_1/adspixels", operation="list_pixels", policy=READ
+            )
+
+    assert failure.value.error_code == error_code
+    assert meta_error_facts(failure.value) == MetaErrorFacts(
+        code=error["code"], subcode=error.get("error_subcode"), trace="trace-9"
+    )
     assert TOKEN not in str(failure.value)
 
 

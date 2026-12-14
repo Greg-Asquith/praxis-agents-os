@@ -3,13 +3,15 @@
 """Approval-only tool that builds a campaign, its ad sets, and their ads, all paused, in one go."""
 
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Annotated, Any
 
 from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
 
+from core.exceptions.general import AppValidationError
 from core.exceptions.integration import IntegrationError
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import (
@@ -26,11 +28,18 @@ from services.integrations.approved_display_args import approved_display_args
 from services.integrations.context.domain import ResolvedContextEntry
 from utils.metadata import metadata_str
 
+from ..access import (
+    AssetKind,
+    MetaAdsAccessProblem,
+    account_access_problem,
+    error_access_problem,
+    unavailable_asset_problem,
+)
 from ..client import MetaAdsClient
 from ..creative_features import offered_catalogue
 from ..operations.ad_rows import ad_row
 from ..operations.create_ad_set import AdSetAccount, AdSetTerms, reaches_eu, read_ad_set_account
-from ..operations.create_campaign import read_campaign_account
+from ..operations.create_campaign import CampaignAccount, read_campaign_account
 from ..operations.launch_campaign import (
     OPERATION,
     LaunchPlan,
@@ -49,7 +58,13 @@ from ..references import (
     MetaAdsPostReference,
 )
 from ..throttle import ensure_headroom
-from .create_ad_set import ad_set_row, ad_set_terms, check_ad_set_assets, with_live_audiences
+from .create_ad_set import (
+    ad_set_asset_problem,
+    ad_set_row,
+    ad_set_terms,
+    check_ad_set_assets,
+    with_live_audiences,
+)
 from .create_campaign import campaign_row, prepare_campaign
 from .schemas.ads import (
     ALL_BUTTONS,
@@ -73,9 +88,9 @@ from .schemas.launch import (
 )
 from .utils.ad_preparation import (
     ads_as_reviewed,
-    check_identities_before_approval,
     distinct_media,
     hydrate_references,
+    identity_problem,
     read_ad_inputs,
     require_ready_videos,
     resolve_sources,
@@ -91,6 +106,10 @@ _USAGE_LIMIT = 75.0
 # Leaves a minute of the 300-second timeout to read the build back.
 _BUILD_SECONDS = 240.0
 _MAX_LISTED_PROBLEMS = 5
+ACCESS_NOT_CONFIRMED = (
+    "Access wasn't confirmed when this build was approved, so nothing was created. Ask the user "
+    "to check access again on the card, then approve."
+)
 
 
 async def meta_ads_launch_campaign(
@@ -196,6 +215,9 @@ async def _prepare(
     Only the campaign can be dry-run here: Meta checks an ad set against a real campaign,
     and an ad against a real ad set, so the build checks those once their parent exists.
     """
+    # The card blocks approval until a check clears the problem; this refuses a stale one.
+    if reviewed.get("_access_problem"):
+        raise ModelRetry(ACCESS_NOT_CONFIRMED)
     ensure_headroom(entry.external_id, operation=OPERATION, limit=_USAGE_LIMIT)
     request = request.model_copy(
         update={"ad_sets": await with_live_audiences(client, entry, request.ad_sets)}
@@ -283,7 +305,11 @@ def _result(run: LaunchRun, prepared: _Prepared, entry: ResolvedContextEntry) ->
 
 
 async def _validate_args(ctx: RunContext[RuntimeDeps], **values: Any) -> None:
-    """Checks the build against itself and its Page before approval; preparation checks it live."""
+    """Checks the build against itself and its assets before approval; preparation checks it live.
+
+    An asset the account lacks goes back to the agent to choose again. A refusal or an
+    incomplete check reaches the card, which keeps the draft and explains who can fix it.
+    """
     request = validated(MetaAdsLaunchCampaignRequest, values)
     entry = _account_entry(ctx.deps, request.account_id)
     _raise_problems(launch_problems(request))
@@ -296,40 +322,103 @@ async def _validate_args(ctx: RunContext[RuntimeDeps], **values: Any) -> None:
         await resolve_sources(ctx.deps, request)
     except IntegrationError as exc:
         raise ModelRetry(exc.user_message) from None
-    await check_identities_before_approval(ctx.deps, entry, request)
+    if account_access_problem(entry) is not None:
+        return
+    client = await meta_ads_client_for_principal(
+        ctx.deps.db, actor=ctx.deps.user, workspace=ctx.deps.workspace, entry=entry
+    )
+    try:
+        problem = await _asset_problem(client, entry, request)
+    except IntegrationError as exc:
+        raise ModelRetry(exc.user_message) from None
+    if problem is not None and problem.category == "missing":
+        raise ModelRetry(problem.for_agent())
+
+
+async def _asset_problem(
+    client: MetaAdsClient, entry: ResolvedContextEntry, request: MetaAdsLaunchCampaignRequest
+) -> MetaAdsAccessProblem | None:
+    return await identity_problem(client, entry, request) or await ad_set_asset_problem(
+        client, entry, request.ad_sets
+    )
+
+
+class _Checks:
+    """Collects the first access problem while the approval preview reads the account."""
+
+    def __init__(self, problem: MetaAdsAccessProblem | None) -> None:
+        self.problem = problem
+
+    async def read[T](
+        self,
+        read: Callable[[], Awaitable[T]],
+        *,
+        fallback: T,
+        operation: str,
+        kind: AssetKind | None = None,
+        label: str | None = None,
+    ) -> T:
+        """Returns the read, or `fallback` when Meta refused or lacked what it reads."""
+        try:
+            return await read()
+        except (IntegrationError, AppValidationError) as exc:
+            found = (
+                error_access_problem(exc, operation=operation, kind=kind, label=label)
+                if isinstance(exc, IntegrationError)
+                else unavailable_asset_problem(operation=operation, kind=kind, label=label)
+            )
+            if found is None:
+                raise
+            self.problem = self.problem or found
+            return fallback
 
 
 async def _approval_display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dict[str, Any]:
-    """Reads the account's currency, time zone, minimums, and EU defaults, and hydrates assets."""
+    """Reads the account's currency, time zone, minimums, and EU defaults, and hydrates assets.
+
+    Never fails on an access problem: it shows the draft with the first problem found, so
+    the card can explain it and check again without losing the operator's edits.
+    """
     request = MetaAdsLaunchCampaignRequest.model_validate(args)
     entry = _account_entry(deps, request.account_id)
     client = await meta_ads_client_for_principal(
         deps.db, actor=deps.user, workspace=deps.workspace, entry=entry
     )
-    campaign_account = await read_campaign_account(client, account_id=entry.external_id)
-    accounts = await _ad_set_accounts(client, entry, request.ad_sets)
+    checks = _Checks(account_access_problem(entry))
+    campaign_account = await checks.read(
+        lambda: read_campaign_account(client, account_id=entry.external_id),
+        fallback=None,
+        operation="check_account",
+    )
+    accounts = await checks.read(
+        lambda: _ad_set_accounts(client, entry, request.ad_sets),
+        fallback=None,
+        operation="check_account",
+    )
+    if checks.problem is None:
+        found = await checks.read(
+            lambda: _asset_problem(client, entry, request), fallback=None, operation="check_assets"
+        )
+        # A read that raised has already recorded its own problem.
+        checks.problem = checks.problem or found
     display: dict[str, Any] = {
         **args,
         # Ads follow the shared settings they copy, so a later shared edit reaches them.
         "ads": follow_shared(args),
-        "ad_sets": await _hydrated_ad_sets(deps, request, args["ad_sets"]),
-        "page": (await hydrate_references(deps, "meta_ads_page", "page", [request.page]))[0],
+        "ad_sets": await _hydrated_ad_sets(deps, checks, request, args["ad_sets"]),
+        "page": await _hydrated_one(deps, checks, "page", request.page, args["page"]),
     }
     if request.instagram_account is not None:
-        display["instagram_account"] = (
-            await hydrate_references(
-                deps, "meta_ads_instagram_account", "instagram_account", [request.instagram_account]
-            )
-        )[0]
+        display["instagram_account"] = await _hydrated_one(
+            deps, checks, "instagram_account", request.instagram_account, args["instagram_account"]
+        )
     sources = await resolve_sources(deps, request)
+    media = await _hydrated_media(deps, checks, request)
     return {
         **display,
         "_account": account_pin(entry),
         "_account_name": entry.display_name[:500],
-        "_currency": campaign_account.currency,
-        "_timezone": campaign_account.timezone_name,
-        "_minimum": campaign_account.minimum,
-        "_minimum_spend_limit": campaign_account.minimum_spend_limit,
+        **(_campaign_account_display(campaign_account) if campaign_account else {}),
         # Per ad set key: the goal's daily minimum, and whether Meta needs EU names.
         "_ad_set_accounts": {
             ad_set.key: {
@@ -341,50 +430,97 @@ async def _approval_display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dic
                     "default_beneficiary": account.dsa_beneficiary,
                 },
             }
-            for ad_set, account in zip(request.ad_sets, accounts, strict=True)
+            for ad_set, account in zip(request.ad_sets, accounts or (), strict=False)
         },
-        **await _hydrated_media(deps, request),
+        **media,
         "_files": [source.approval_details() for source in sources],
         "_automatic_change_catalogue": offered_catalogue(),
         "_buttons": {"website": list(WEBSITE_BUTTONS), "app": list(APP_BUTTONS)},
+        "_access_problem": checks.problem.as_display() if checks.problem else None,
     }
 
 
+def _campaign_account_display(account: CampaignAccount) -> dict[str, Any]:
+    return {
+        "_currency": account.currency,
+        "_timezone": account.timezone_name,
+        "_minimum": account.minimum,
+        "_minimum_spend_limit": account.minimum_spend_limit,
+    }
+
+
+# Each hydrated asset kind's entity resolver and reference ID field.
+_HYDRATED_KINDS: dict[AssetKind, tuple[str, str]] = {
+    "page": ("meta_ads_page", "page_id"),
+    "instagram_account": ("meta_ads_instagram_account", "instagram_user_id"),
+    "pixel": ("meta_ads_pixel", "pixel_id"),
+    "app": ("meta_ads_application", "application_id"),
+}
+
+
+async def _hydrated_one(
+    deps: RuntimeDeps, checks: _Checks, kind: AssetKind, reference: Any, raw: Any
+) -> Any:
+    hydrated = await checks.read(
+        partial(hydrate_references, deps, _HYDRATED_KINDS[kind][0], kind, [reference]),
+        fallback=[raw],
+        operation=f"check_{kind}",
+        kind=kind,
+        label=reference.label,
+    )
+    return hydrated[0]
+
+
 async def _hydrated_ad_sets(
-    deps: RuntimeDeps, request: MetaAdsLaunchCampaignRequest, raw: list[Any]
+    deps: RuntimeDeps, checks: _Checks, request: MetaAdsLaunchCampaignRequest, raw: list[Any]
 ) -> list[Any]:
     """Replaces each ad set's Page, pixel, and app with Meta's own, read once per asset."""
     ad_sets = [dict(item) for item in raw]
-    for key, kind, id_field in (
-        ("page", "meta_ads_page", "page_id"),
-        ("pixel", "meta_ads_pixel", "pixel_id"),
-        ("app", "meta_ads_application", "application_id"),
-    ):
+    kinds: tuple[AssetKind, ...] = ("page", "pixel", "app")
+    for kind in kinds:
+        entity_kind, id_field = _HYDRATED_KINDS[kind]
         references = {
             getattr(reference, id_field): reference
             for item in request.ad_sets
-            if (reference := getattr(item, key)) is not None
+            if (reference := getattr(item, kind)) is not None
         }
         if not references:
             continue
-        hydrated = await hydrate_references(deps, kind, "ad_sets", list(references.values()))
+        hydrated = await checks.read(
+            partial(hydrate_references, deps, entity_kind, "ad_sets", list(references.values())),
+            fallback=[],
+            operation=f"check_{kind}",
+            kind=kind,
+            label=next(iter(references.values())).label,
+        )
         found = {item[id_field]: item for item in hydrated}
         for display, item in zip(ad_sets, request.ad_sets, strict=True):
-            if (reference := getattr(item, key)) is not None:
-                display[key] = found.get(getattr(reference, id_field), display[key])
+            if (reference := getattr(item, kind)) is not None:
+                display[kind] = found.get(getattr(reference, id_field), display[kind])
     return ad_sets
 
 
 async def _hydrated_media(
-    deps: RuntimeDeps, request: MetaAdsLaunchCampaignRequest
+    deps: RuntimeDeps, checks: _Checks, request: MetaAdsLaunchCampaignRequest
 ) -> dict[str, Any]:
     """Hydrates library media and posts, so the card shows Meta's own pictures and text."""
     library = [
         item for item in distinct_media(request).values() if isinstance(item, MetaAdsMediaReference)
     ]
-    media = await hydrate_references(deps, "meta_ads_media", "ads", library) if library else []
     posts = list({ad.post.key: ad.post for ad in request.ads if ad.post is not None}.values())
-    hydrated_posts = await hydrate_references(deps, "meta_ads_post", "ads", posts) if posts else []
+    media = await checks.read(
+        lambda: hydrate_references(deps, "meta_ads_media", "ads", library),
+        fallback=[],
+        operation="check_media",
+        kind="media",
+        label=library[0].label if library else None,
+    )
+    hydrated_posts = await checks.read(
+        lambda: hydrate_references(deps, "meta_ads_post", "ads", posts),
+        fallback=[],
+        operation="check_post",
+        kind="post",
+    )
     return {
         "_media": {
             ":".join(media_key(MetaAdsMediaReference.model_validate(item))): item for item in media
@@ -437,6 +573,8 @@ DEFINITION = RuntimeToolDefinition(
     integration_binding=META_ADS_WRITE_BINDING,
     availability_check=meta_ads_available,
     approval_display_args=_approval_display_args,
+    # Check Access Again re-reads the draft; a changed Page needs that check before approval.
+    approval_review_fields=("page",),
     # Edits are checked whole, and again by the tool before anything is sent.
     approval_input_model=MetaAdsLaunchCampaignRequest,
     presentation=ToolPresentation(

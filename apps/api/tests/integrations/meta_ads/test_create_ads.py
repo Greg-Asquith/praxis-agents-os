@@ -359,7 +359,7 @@ async def test_a_page_the_account_cant_advertise_as_is_refused(monkeypatch):
     entry, _audit = await run_tool(monkeypatch, graph, request(page=elsewhere))
 
     assert entry["status"] == "error"
-    assert "can't advertise as the Page" in entry["error_message"]
+    assert "can't advertise as the Facebook Page Other Page" in entry["error_message"]
     assert graph.creates == [] and graph.dry_run_names == []
 
 

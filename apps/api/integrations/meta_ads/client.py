@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import re
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -34,6 +35,22 @@ from .utils import suppress_request_logging
 
 META_GRAPH_API_VERSION = "v26.0"
 AccessTokenFn = Callable[[], Awaitable[str]]
+# Code 100 with this subcode: the ID doesn't exist, or the token can't see it.
+_UNAVAILABLE_OBJECT_SUBCODE = 33
+
+
+@dataclass(frozen=True, slots=True)
+class MetaErrorFacts:
+    """Meta's error numbers and trace reference: safe to show, unlike its message."""
+
+    code: int | None
+    subcode: int | None
+    trace: str | None
+
+
+def meta_error_facts(error: BaseException) -> MetaErrorFacts | None:
+    facts = getattr(error, "meta_error", None)
+    return facts if isinstance(facts, MetaErrorFacts) else None
 
 
 class MetaAdsClient:
@@ -141,7 +158,10 @@ class MetaAdsClient:
             nonlocal last_detail
             record_usage(account_id, response.headers)
             last_detail = _meta_error_detail(response)
-            return _meta_response_error(response, operation=operation, has_secret=bool(secret))
+            error = _meta_response_error(response, operation=operation, has_secret=bool(secret))
+            if error is not None:
+                error.meta_error = _meta_error_facts(response)
+            return error
 
         async def consume(response: httpx2.Response) -> httpx2.Response:
             record_usage(account_id, response.headers)
@@ -316,10 +336,26 @@ def _meta_error_payload(response: httpx2.Response) -> dict[str, Any]:
     return error if isinstance(error, dict) else {}
 
 
-def _meta_error_detail(response: httpx2.Response) -> str:
+def _meta_error_trace(response: httpx2.Response) -> str | None:
     trace = _meta_error_payload(response).get("fbtrace_id")
-    if isinstance(trace, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", trace):
-        return f"Meta Ads rejected the request. Reference: {trace}"[:1000]
+    return (
+        trace if isinstance(trace, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", trace) else None
+    )
+
+
+def _meta_error_facts(response: httpx2.Response) -> MetaErrorFacts:
+    error = _meta_error_payload(response)
+    code, subcode = error.get("code"), error.get("error_subcode")
+    return MetaErrorFacts(
+        code=code if type(code) is int else None,
+        subcode=subcode if type(subcode) is int else None,
+        trace=_meta_error_trace(response),
+    )
+
+
+def _meta_error_detail(response: httpx2.Response) -> str:
+    if trace := _meta_error_trace(response):
+        return f"Meta Ads rejected the request. Reference: {trace}"
     return "Meta Ads rejected the request."
 
 
@@ -346,15 +382,29 @@ def _meta_response_error(
             else "This token's Meta app requires an app secret. Ask your Praxis administrator "
             "to add the app secret."
         )
-        return IntegrationValidationError(f"{guidance} {detail}", **context)
+        return IntegrationValidationError(
+            f"{guidance} {detail}", error_code="meta_ads_app_proof", **context
+        )
     if code == 190:
         return IntegrationAuthError(
             f"The Meta Ads access token expired or was revoked. Replace it to reconnect. {detail}",
+            error_code="meta_ads_token_invalid",
             **context,
         )
-    if code == 10 or (isinstance(code, int) and 200 <= code <= 299):
+    # Code 10 refuses the Meta app; 200 to 299 refuse the system user on an asset.
+    if code == 10:
         return IntegrationPermissionError(
-            f"Check the system user's asset assignments and token permissions. {detail}", **context
+            f"Meta doesn't allow the agency's Meta app to do this. Check the app's access in "
+            f"Meta's App Dashboard. {detail}",
+            error_code="meta_ads_app_not_permitted",
+            **context,
+        )
+    if isinstance(code, int) and 200 <= code <= 299:
+        return IntegrationPermissionError(
+            f"Meta doesn't allow the system user to use this. Check its assignments for this ad "
+            f"account and asset in Business Settings. {detail}",
+            error_code="meta_ads_permission_denied",
+            **context,
         )
     if (
         response.status_code == 429
@@ -384,6 +434,12 @@ def _meta_response_error(
         reason = error.get("error_user_msg") or error.get("message")
         reason = " ".join(reason.split())[:500] if isinstance(reason, str) else ""
         return IntegrationValidationError(f"{reason} {detail}".strip(), **context)
+    if code == 100 and error.get("error_subcode") == _UNAVAILABLE_OBJECT_SUBCODE:
+        return IntegrationValidationError(
+            f"Meta couldn't find this, or the system user isn't allowed to see it. {detail}",
+            error_code="meta_ads_object_unavailable",
+            **context,
+        )
     if error:
         return IntegrationValidationError(detail, **context)
     return None
