@@ -62,7 +62,6 @@ export function RouteStatusPage({
             </div>
           </div>
         </section>
-
       </div>
     </main>
   )

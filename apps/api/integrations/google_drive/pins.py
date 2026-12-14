@@ -56,7 +56,7 @@ DOWNLOAD_FILE_CONTENT = McpToolPin(
     description_sha256="bc6087b23a740856852cd999f834d430fd676a91fd5ab2c0c7fba193748fcd72",
     read_only=True,
 )
-# Writes accept Google's confirmation forms; step 0 saw none for these two under default policy.
+# Writes accept Google's confirmation forms; Google asks for some, such as a create in a shared folder.
 CREATE_FILE = McpToolPin(
     vendor_name="create_file",
     tool_name="google_drive_create_file",

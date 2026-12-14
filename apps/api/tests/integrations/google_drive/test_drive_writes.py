@@ -20,6 +20,7 @@ from services.agents.vendor_confirmation import (
     VendorConfirmationAnswer,
     VendorConfirmationState,
 )
+from services.audit_events import AuditStatus
 from services.integrations.files import FileReference
 from tests.integrations.google_drive.support import (
     ACCOUNT,
@@ -69,12 +70,13 @@ CONFIRMATION = {
 
 
 @pytest.fixture(autouse=True)
-def _no_audit_writes(monkeypatch):
+def audit_events(monkeypatch):
+    record = AsyncMock(return_value=uuid4())
     monkeypatch.setattr(
-        "services.integrations.operations.record_integration_operation_audit_event",
-        AsyncMock(return_value=uuid4()),
+        "services.integrations.operations.record_integration_operation_audit_event", record
     )
     monkeypatch.setattr("integrations.google_drive.tools.writes.drive_client", fixed_client)
+    return record
 
 
 def _ctx():
@@ -137,7 +139,9 @@ async def test_write_without_the_drive_file_grant_fails_before_any_request(monke
     assert server.methods == []
 
 
-async def test_google_confirmation_suspends_the_run_with_the_sent_arguments(monkeypatch):
+async def test_google_confirmation_suspends_the_run_with_the_sent_arguments(
+    monkeypatch, audit_events
+):
     server = FakeDrive({"create_file": lambda _args: CONFIRMATION})
     serve(monkeypatch, server)
 
@@ -149,6 +153,10 @@ async def test_google_confirmation_suspends_the_run_with_the_sent_arguments(monk
         "title": "Q4 plan",
         "contentMimeType": "application/vnd.google-apps.presentation",
     }
+    # Google ran nothing, so the attempt is recorded as skipped, not as a failure.
+    closed = audit_events.await_args_list[-1].kwargs
+    assert closed["status"] == AuditStatus.SUCCESS
+    assert closed["operation_detail"].intent_counts.skipped == 1
 
 
 async def test_upload_confirmation_saves_a_digest_and_the_answer_sends_the_pinned_file(
@@ -181,6 +189,14 @@ async def test_upload_confirmation_saves_a_digest_and_the_answer_sends_the_pinne
     ctx.tool_call_approved = True
     ctx.tool_call_metadata = {VENDOR_CONFIRMATION_ANSWER_KEY: answer.model_dump(mode="json")}
 
+    # Content other than what Google asked about is never sent on the saved answer.
+    monkeypatch.setattr(create_module, "read_pinned_file_source", AsyncMock(return_value=b"else"))
+    changed = await google_drive_create_file(ctx, "Contract", "upload", source=source)
+    refused = DriveWriteOutput.model_validate(changed).results[0].data
+    assert (refused.outcome, refused.error_code) == ("failed", "vendor_confirmation_stale")
+    assert len(server.calls) == 1
+
+    monkeypatch.setattr(create_module, "read_pinned_file_source", AsyncMock(return_value=b"%PDF"))
     output = await google_drive_create_file(ctx, "Contract", "upload", source=source)
 
     assert server.calls[1][1]["base64Content"] == "JVBERg=="

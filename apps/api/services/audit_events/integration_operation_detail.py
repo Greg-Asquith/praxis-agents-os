@@ -300,6 +300,30 @@ def terminal_failed_operation_detail(
     )
 
 
+def terminal_skipped_operation_detail(
+    pending: PendingIntegrationOperationDetail, *, action: str, reason: str
+) -> TerminalIntegrationOperationDetail:
+    """Closes one single-item operation that the provider didn't run, with the reason."""
+    return TerminalIntegrationOperationDetail(
+        target=pending.target,
+        intent_groups=pending.intent_groups,
+        outcome_groups=[
+            IntegrationOperationOutcomeGroup(
+                key=pending.intent_groups[0].key,
+                outcomes=[
+                    IntegrationOperationOutcome(
+                        intent_index=0,
+                        status="skipped",
+                        fields={"action": action, "reason": reason},
+                    )
+                ],
+            )
+        ],
+        intent_counts=IntegrationOperationCounts(applied=0, skipped=1, failed=0, unverified=0),
+        effect_counts=IntegrationOperationCounts(applied=0, skipped=0, failed=0, unverified=0),
+    )
+
+
 def validate_checkpoint_bounds(checkpoints: Sequence[IntegrationOperationCheckpoint]) -> None:
     """Rejects checkpoints whose combined evidence exceeds the operation detail byte limit."""
     _enforce_serialized_size([checkpoint.model_dump(mode="json") for checkpoint in checkpoints])

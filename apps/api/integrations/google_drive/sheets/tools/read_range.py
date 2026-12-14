@@ -23,13 +23,14 @@ from services.agents.runtime.tools.contract import (
 )
 
 from ...client import PROVIDER_KEY
-from ...tools.utils import DRIVE_BINDING, google_drive_available
+from ...tools.utils import DRIVE_BINDING, RESULTS_FIELD, google_drive_available
 from ..operations.read_range import MAX_CELLS, read_range
 from .schemas import SheetsRangeOutput
 from .utils import (
     ACCOUNT_FIELD,
-    RESULTS_FIELD,
     SPREADSHEET_FIELD,
+    AccountArg,
+    SpreadsheetArg,
     run_sheets_read,
     spreadsheet_target,
 )
@@ -37,14 +38,7 @@ from .utils import (
 
 async def google_drive_read_spreadsheet_range(
     ctx: RunContext[RuntimeDeps],
-    spreadsheet: Annotated[
-        str,
-        Field(
-            min_length=1,
-            max_length=2_000,
-            description="A Google Sheets link (docs.google.com/spreadsheets/d/...) or its ID.",
-        ),
-    ],
+    spreadsheet: SpreadsheetArg,
     range: Annotated[
         str,
         Field(
@@ -56,14 +50,7 @@ async def google_drive_read_spreadsheet_range(
             ),
         ),
     ],
-    account: Annotated[
-        str | None,
-        Field(
-            max_length=320,
-            description="The Google account's email address. Needed only when several are "
-            "selected.",
-        ),
-    ] = None,
+    account: AccountArg = None,
 ) -> dict:
     spreadsheet_id, _ = spreadsheet_target(spreadsheet)
 

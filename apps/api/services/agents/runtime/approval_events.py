@@ -147,16 +147,25 @@ async def _project_display_args(
         approval_metadata = metadata.get(approval.tool_call_id, {})
         nested_call = code_mode_nested_call(approval_metadata)
         tool_name = nested_call.tool_name if nested_call is not None else approval.tool_name
-        args = nested_call.args_as_dict() if nested_call is not None else approval.args_as_dict()
+        # A call that suspends again after approval shows the arguments that ran.
+        reviewed = None if nested_call is not None else approval_metadata.get("reviewed_args")
+        args = (
+            nested_call.args_as_dict()
+            if nested_call is not None
+            else reviewed or approval.args_as_dict()
+        )
         definition = resolve_runtime_tool_definition(
             tool_name,
             deps.workspace_tool_definitions,
         )
-        if definition is None or definition.approval_display_args is None:
-            continue
         try:
-            projected = definition.approval_display_args(deps, args)
-            display_args = await projected if isawaitable(projected) else projected
+            if definition is None or definition.approval_display_args is None:
+                if reviewed is None:
+                    continue
+                display_args = args
+            else:
+                projected = definition.approval_display_args(deps, args)
+                display_args = await projected if isawaitable(projected) else projected
         except Exception:
             logger.exception(
                 "Approval display argument projection failed",

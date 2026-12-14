@@ -13,13 +13,13 @@ const COLUMNS: DataColumn[] = [
 
 export function GoogleDriveFileTable({
   emptyLabel,
-  hasMore,
-  moreLabel,
+  hasMore = false,
+  moreLabel = "",
   rows,
 }: {
   emptyLabel: string
-  hasMore: boolean
-  moreLabel: string
+  hasMore?: boolean
+  moreLabel?: string
   rows: DataRow[]
 }) {
   return (

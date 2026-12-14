@@ -38,6 +38,13 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null
 }
 
+function createSummary(args: Record<string, unknown>, kindLabel: string, source: string | null) {
+  if (args["kind"] === "upload") return `Uploads ${source ?? "a workspace File"}`
+  if (args["kind"] === "folder") return `New ${kindLabel}`
+  if (!text(args["text"])) return `New ${kindLabel} · Starts empty`
+  return `New ${kindLabel} · Starts with ${args["kind"] === "spreadsheet" ? "CSV rows" : "text"}`
+}
+
 export function parseDriveWriteRequest(name: string, args: unknown): DriveWriteRequest | null {
   if (!isRecord(args)) return null
   const folder = label(args["folder"])
@@ -57,25 +64,12 @@ export function parseDriveWriteRequest(name: string, args: unknown): DriveWriteR
   const kind = typeof args["kind"] === "string" ? NEW_KINDS[args["kind"]] : undefined
   if (!kind) return null
   const source = label(args["source"])
-  const startsWith =
-    args["kind"] === "upload"
-      ? null
-      : text(args["text"])
-        ? args["kind"] === "spreadsheet"
-          ? "Starts with CSV rows"
-          : "Starts with text"
-        : args["kind"] === "folder"
-          ? null
-          : "Starts empty"
   return {
     action: "create",
     location: folder ?? "My Drive",
     kind: kind.kind,
     source,
-    summary:
-      args["kind"] === "upload"
-        ? `Uploads ${source ?? "a workspace File"}`
-        : [`New ${kind.label}`, startsWith].filter(Boolean).join(" · "),
+    summary: createSummary(args, kind.label, source),
     title: text(args["title"]),
   }
 }

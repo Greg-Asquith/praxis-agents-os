@@ -39,7 +39,6 @@ export function PendingRoute() {
             </div>
           </div>
         </section>
-
       </div>
     </main>
   )

@@ -4,9 +4,10 @@
 
 import re
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import parse_qs, urlsplit
 
+from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
 
 from services.agents.runtime.context import RuntimeDeps
@@ -25,7 +26,21 @@ from ..client import sheets_client_for_principal
 
 SPREADSHEET_FIELD = ToolFieldPresentation(key="spreadsheet", label="Spreadsheet", format="text")
 ACCOUNT_FIELD = ToolFieldPresentation(key="account", label="Account", secondary=True)
-RESULTS_FIELD = (ToolFieldPresentation(key="results", label="Accounts", format="list"),)
+SpreadsheetArg = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=2_000,
+        description="A Google Sheets link (docs.google.com/spreadsheets/d/...) or its ID.",
+    ),
+]
+AccountArg = Annotated[
+    str | None,
+    Field(
+        max_length=320,
+        description="The Google account's email address. Needed only when several are selected.",
+    ),
+]
 _SPREADSHEET_ID = re.compile(r"[A-Za-z0-9_-]{20,128}")
 _SPREADSHEET_PATH = re.compile(r"/spreadsheets(?:/u/\d{1,2})?/d/([A-Za-z0-9_-]{20,128})(?:/.*)?")
 _GID = re.compile(r"\d{1,10}")

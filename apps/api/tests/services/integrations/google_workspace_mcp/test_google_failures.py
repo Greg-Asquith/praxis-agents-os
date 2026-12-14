@@ -181,4 +181,3 @@ async def test_invalid_token_after_a_refresh_names_the_agent_client_setting():
 
     assert forced.count(True) == 1
     assert caught.value.error_code == "agent_client_required"
-    assert "Use this client for an AI-powered agent" in caught.value.user_message

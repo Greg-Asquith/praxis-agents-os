@@ -1,8 +1,8 @@
 // apps/web/src/integrations/sharepoint/presenters/copy-to-files.tsx
 
+import { FileHeading } from "@/components/tool-ui/file-heading"
 import { defineIntegrationReadPresenter } from "@/integrations/read-presenter"
 import { SavedFileSummary } from "@/integrations/saved-file-summary"
-import { SharePointFileHeading } from "@/integrations/sharepoint/components/file-heading"
 import { parseCopyResult } from "@/integrations/sharepoint/lib/copy-result"
 import { sharePointProvider } from "@/integrations/sharepoint/provider"
 
@@ -16,7 +16,11 @@ export const sharePointCopyToFilesPresenter = defineIntegrationReadPresenter(sha
     <div className="grid min-w-0 gap-3">
       <div>
         <p className="text-muted-foreground mb-1 text-xs">Source file</p>
-        <SharePointFileHeading name={result.source.name} webUrl={result.source.webUrl} />
+        <FileHeading
+          linkLabel="Open in SharePoint"
+          name={result.source.name}
+          webUrl={result.source.webUrl}
+        />
       </div>
       <SavedFileSummary file={result} />
     </div>

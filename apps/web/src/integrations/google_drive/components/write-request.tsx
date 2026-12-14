@@ -23,17 +23,11 @@ export function DriveWriteRequestRow({ request }: { request: DriveWriteRequest }
         </p>
         <p className="text-muted-foreground truncate text-xs">{request.summary}</p>
       </div>
-      <DriveLocation label={request.location} />
+      <span className="bg-muted inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs">
+        <FolderIcon className="text-muted-foreground size-3.5 shrink-0" />
+        <span className="truncate font-medium">{request.location}</span>
+      </span>
     </section>
-  )
-}
-
-function DriveLocation({ label }: { label: string }) {
-  return (
-    <span className="bg-muted inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs">
-      <FolderIcon className="text-muted-foreground size-3.5 shrink-0" />
-      <span className="truncate font-medium">{label}</span>
-    </span>
   )
 }
 

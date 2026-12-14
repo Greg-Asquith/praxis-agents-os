@@ -273,6 +273,10 @@ with nobody watching.
   then repeats the saved call with `requestState` and `inputResponses`, never
   rebuilt arguments, because the vendor binds the answer to the arguments
   its form showed. A fresh form in reply suspends the run again.
+- When an approver changed the call before the vendor asked, dispatch saves
+  the arguments that ran as `reviewed_args` on the confirmation. The card
+  shows them, and the answer resumes the tool with them, so its audit record
+  and checks match the call the vendor confirmed.
 - A refusing choice, such as Google's `DENY_ONCE`, is an ordinary `denied`
   decision. Like Decline, it first asks for an optional message, which the
   agent sees with the refusal. Praxis doesn't call the vendor for it: the

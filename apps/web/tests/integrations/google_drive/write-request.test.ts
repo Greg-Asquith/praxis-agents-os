@@ -16,4 +16,18 @@ describe("parseDriveWriteRequest", () => {
       title: "Copy of Q4 Plan",
     })
   })
+
+  it("says what a new spreadsheet starts with and refuses an unknown kind", () => {
+    const create = (args: Record<string, unknown>) =>
+      parseDriveWriteRequest("google_drive_create_file", { title: "Budget", ...args })
+
+    expect(create({ kind: "spreadsheet", text: "a,b" })?.summary).toBe(
+      "New Google Sheet · Starts with CSV rows"
+    )
+    expect(create({ kind: "folder" })).toMatchObject({
+      location: "My Drive",
+      summary: "New Folder",
+    })
+    expect(create({ kind: "script" })).toBeNull()
+  })
 })

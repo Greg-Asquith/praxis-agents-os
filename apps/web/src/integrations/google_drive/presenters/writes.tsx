@@ -28,10 +28,6 @@ const CHECK = "Check Google Drive before trying again."
 const CREATE = "google_drive_create_file"
 const COPY = "google_drive_copy_file"
 
-function writeArgs(value: unknown): WriteArgs | null {
-  return isRecord(value) ? value : null
-}
-
 function settledFailure(result: DriveWriteResult): string | null {
   return result.outcome === "failed"
     ? (result.detail ?? "Google Drive didn't make the file.")
@@ -63,8 +59,6 @@ function renderWrite(tool: string) {
             <p className="text-xs font-medium">Possible Matches</p>
             <GoogleDriveFileTable
               emptyLabel="Google Drive shows no new file with this title yet."
-              hasMore={false}
-              moreLabel=""
               rows={result.candidates.map(driveFileRow)}
             />
           </div>
@@ -92,7 +86,7 @@ function variant(
   verb: IntegrationWriteCopySpec["verb"]
 ) {
   return defineIntegrationWriteVariant(googleDriveProvider, {
-    approval: { parseArgs: writeArgs, prompt },
+    approval: { parseArgs: (value) => (isRecord(value) ? value : null), prompt },
     copy: { check: CHECK, effect, object: "file", verb },
     details: details(tool),
     parseResult: parseDriveWriteResult,

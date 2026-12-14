@@ -14,7 +14,7 @@ from services.integrations.mcp import (
     VendorConfirmationRequiredError,
 )
 
-from ..client import call_drive_tool
+from ..client import PROVIDER_KEY, call_drive_tool
 from .utils import GOOGLE_FOLDER_TYPE, file_item
 
 type NewFileKind = Literal["document", "spreadsheet", "presentation", "folder", "upload"]
@@ -96,7 +96,7 @@ def _with_upload(
     if _held(arguments) != answer.state.arguments:
         raise IntegrationError(
             "The File changed after Google asked. Ask for the upload again.",
-            provider_key="google_drive",
+            provider_key=PROVIDER_KEY,
             operation="create_file",
             failure_disposition=IntegrationFailureDisposition.NOT_DISPATCHED,
             error_code="vendor_confirmation_stale",

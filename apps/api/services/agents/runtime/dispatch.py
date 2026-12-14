@@ -97,6 +97,7 @@ from services.agents.runtime.tools.registry import (
     resolve_runtime_tool_definition,
 )
 from services.agents.runtime.untrusted import serialize_untrusted_content
+from services.agents.vendor_confirmation import VENDOR_CONFIRMATION_KIND
 from services.audit_events.enums import AuditStatus
 from services.audit_events.tool_events import (
     ToolAuditOutcome,
@@ -561,6 +562,12 @@ async def dispatch_tool_execution(
             metadata[CODE_MODE_HANDLER_STARTED_METADATA_KEY] = True
         result = await handler(args)
     except ApprovalRequired as exc:
+        if (
+            approval_ref is not None
+            and (exc.metadata or {}).get("kind") == VENDOR_CONFIRMATION_KIND
+        ):
+            # An approved call replays the model's arguments, so the answer needs the ones that ran.
+            exc.metadata["reviewed_args"] = to_jsonable_python(args)
         await record_invocation(
             deps=ctx.deps,
             tool_name=tool_name,

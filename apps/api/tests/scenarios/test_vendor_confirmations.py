@@ -17,6 +17,9 @@ from services.agents.runtime.tools.contract import (
     TOOL_EFFECT_SCOPE_EXTERNAL,
     TOOL_EFFECT_WRITE,
     TOOL_EGRESS_EXTERNAL_WRITE,
+    TOOL_POLICY_APPROVAL,
+    ToolFieldPresentation,
+    ToolPresentation,
 )
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG, runtime_tool
 from services.integrations.mcp import (
@@ -102,14 +105,8 @@ class GoogleLikeServer:
         return httpx2.Response(200, json={"jsonrpc": "2.0", "id": message["id"], "result": result})
 
 
-@pytest.mark.parametrize("choice", ["ALLOW_ONCE", None], ids=["allow", "deny"])
-async def test_confirmation_suspends_and_the_answer_sends_the_saved_call(
-    db_session_factory, choice
-):
-    mcp_client._live_tools.clear()
-    server = GoogleLikeServer()
+def register_trash_tool(server: GoogleLikeServer, invocations: list[str], **options) -> None:
     transport = httpx2.MockTransport(server.handle)
-    invocations: list[str] = []
 
     @runtime_tool(
         name=TOOL_NAME,
@@ -120,6 +117,7 @@ async def test_confirmation_suspends_and_the_answer_sends_the_saved_call(
         effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
         egress=TOOL_EGRESS_EXTERNAL_WRITE,
         configurable=False,
+        **options,
     )
     async def trash(ctx: RunContext[RuntimeDeps], file_id: str) -> str:
         invocations.append(file_id)
@@ -144,6 +142,15 @@ async def test_confirmation_suspends_and_the_answer_sends_the_saved_call(
             answerer_user_id=ctx.deps.user.id,
         )
         return json.dumps(result.content)
+
+
+@pytest.mark.parametrize("choice", ["ALLOW_ONCE", None], ids=["allow", "deny"])
+async def test_confirmation_suspends_and_the_answer_sends_the_saved_call(
+    db_session_factory, choice
+):
+    mcp_client._live_tools.clear()
+    server = GoogleLikeServer()
+    register_trash_tool(server, [])
 
     try:
         context = await build_scenario_agent(db_session_factory, tool_names=[TOOL_NAME])
@@ -200,3 +207,49 @@ async def test_confirmation_suspends_and_the_answer_sends_the_saved_call(
     assert answered["inputResponses"] == {
         "approval_choice": {"action": "accept", "content": {"approval_choice": "ALLOW_ONCE"}}
     }
+
+
+async def test_an_approvers_change_survives_the_vendors_confirmation(db_session_factory):
+    mcp_client._live_tools.clear()
+    server = GoogleLikeServer()
+    invocations: list[str] = []
+    register_trash_tool(
+        server,
+        invocations,
+        default_policy=TOOL_POLICY_APPROVAL,
+        presentation=ToolPresentation(
+            arg_fields=(ToolFieldPresentation(key="file_id", label="File", editable=True),)
+        ),
+    )
+    try:
+        context = await build_scenario_agent(db_session_factory, tool_names=[TOOL_NAME])
+        model = scripted_model(
+            turns=[ToolTurn((ToolCall(TOOL_NAME, {"file_id": "f"}, "trash"),)), "Done."]
+        )
+        await run_scenario(db_session_factory, context, model=model)
+        asked = await resume_scenario(
+            db_session_factory,
+            context,
+            model=model,
+            decisions=[
+                ScenarioDecision(
+                    tool_call_id="trash", decision="approved", override_args={"file_id": "g"}
+                )
+            ],
+        )
+        assert asked.run.status == "awaiting_approval"
+        resumed = await resume_scenario(
+            db_session_factory,
+            context,
+            model=model,
+            decisions=[
+                ScenarioDecision(
+                    tool_call_id="trash", decision="approved", vendor_choice="ALLOW_ONCE"
+                )
+            ],
+        )
+    finally:
+        RUNTIME_TOOL_CATALOG.pop(TOOL_NAME, None)
+
+    assert resumed.run.status == "completed"
+    assert invocations == ["g", "g"]

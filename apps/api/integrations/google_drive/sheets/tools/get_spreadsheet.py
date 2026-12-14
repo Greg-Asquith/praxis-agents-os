@@ -2,9 +2,6 @@
 
 """Gets a Google Sheets spreadsheet's sheets, their sizes, and its named ranges."""
 
-from typing import Annotated
-
-from pydantic import Field
 from pydantic_ai import RunContext
 
 from services.agents.runtime.context import RuntimeDeps
@@ -16,13 +13,14 @@ from services.agents.runtime.tools.contract import (
     ToolPresentation,
 )
 
-from ...tools.utils import DRIVE_BINDING, google_drive_available
+from ...tools.utils import DRIVE_BINDING, RESULTS_FIELD, google_drive_available
 from ..operations.get_spreadsheet import get_spreadsheet
 from .schemas import SheetsSpreadsheetOutput
 from .utils import (
     ACCOUNT_FIELD,
-    RESULTS_FIELD,
     SPREADSHEET_FIELD,
+    AccountArg,
+    SpreadsheetArg,
     run_sheets_read,
     spreadsheet_target,
 )
@@ -30,22 +28,8 @@ from .utils import (
 
 async def google_drive_get_spreadsheet(
     ctx: RunContext[RuntimeDeps],
-    spreadsheet: Annotated[
-        str,
-        Field(
-            min_length=1,
-            max_length=2_000,
-            description="A Google Sheets link (docs.google.com/spreadsheets/d/...) or its ID.",
-        ),
-    ],
-    account: Annotated[
-        str | None,
-        Field(
-            max_length=320,
-            description="The Google account's email address. Needed only when several are "
-            "selected.",
-        ),
-    ] = None,
+    spreadsheet: SpreadsheetArg,
+    account: AccountArg = None,
 ) -> dict:
     spreadsheet_id, linked_sheet_id = spreadsheet_target(spreadsheet)
     return await run_sheets_read(

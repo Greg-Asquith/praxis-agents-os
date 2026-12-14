@@ -206,11 +206,17 @@ and the person's answer and choice go in the write's audit intent. Google
 asks before creating in a shared folder. For an upload the saved form keeps
 a SHA-256 digest, not the bytes; on the answer, the tool reads the File
 revision pinned when Google asked and sends it only if it matches the digest.
+When Google asks the person to confirm, it has run nothing, so the audit
+record closes that attempt as skipped with the reason
+`vendor_confirmation_required`. The answer starts a new attempt with its own
+record.
+
 Neither write is retried. When Google's reply is lost, the write is recorded
 as unverified, and one `search_files` call lists up to five files the person
 created since the call started with the same title, and the same folder when
 it is known (My Drive for a create without one). The result shows them as
-possible matches to check before trying again.
+possible matches to check before trying again. A copy with no title and no
+folder has nothing to search by, so it lists none.
 
 Under approval, the card shows the title, folder, and text as editable fields,
 and an upload's File revision is pinned, so a File that changed after review

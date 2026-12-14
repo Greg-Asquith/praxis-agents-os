@@ -239,7 +239,8 @@ def _add_vendor_confirmation_result(
         raise AppValidationError(
             "Choose one of the provider's answers.", field="vendor_choice"
         ) from exc
-    results.approvals[call_id] = ToolApproved()
+    # Changes an approver made before the provider asked stay in force.
+    results.approvals[call_id] = ToolApproved(override_args=node.metadata.get("reviewed_args"))
     results.metadata[call_id] = {VENDOR_CONFIRMATION_ANSWER_KEY: answer.model_dump(mode="json")}
 
 

@@ -20,6 +20,7 @@ from services.audit_events import (
     PendingIntegrationOperationDetail,
     terminal_applied_operation_detail,
     terminal_failed_operation_detail,
+    terminal_skipped_operation_detail,
 )
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.context.targeted import run_context_scope
@@ -180,6 +181,9 @@ async def _audited(ctx, entry, write: DriveWrite, state: DriveWriteState, answer
 
 
 async def _candidates(client, entry, write: DriveWrite, started: datetime) -> list[dict]:
+    # Without a title or folder the search would list the person's unrelated new files.
+    if write.title is None and write.parent_id is None:
+        return []
     # Best effort: the write is already recorded as unverified, so a failed search adds nothing.
     try:
         return await find_new_files(
@@ -234,15 +238,21 @@ def _successful(entry, pending, state: DriveWriteState):
 
 
 def _failed(pending, state: DriveWriteState, exc: Exception):
+    if isinstance(exc, VendorConfirmationRequiredError):
+        # Google ran nothing, so the attempt closes as skipped; the answer starts a fresh one.
+        state.confirmation = exc
+        return IntegrationAuditOutcome(
+            _result(state, outcome="failed", error_code=exc.error_code, detail=exc.user_message),
+            operation_detail=terminal_skipped_operation_detail(
+                pending, action=state.action, reason=exc.error_code
+            ),
+        )
     ambiguous = failure_is_ambiguous(exc)
     error_code = "unverified_mutation" if ambiguous else integration_failure_code(exc)
     if ambiguous:
         detail = _UNVERIFIED_DETAIL
     else:
         detail = exc.user_message if isinstance(exc, IntegrationError) else None
-    # Google ran nothing; the person's answer starts a fresh attempt with its own audit record.
-    if isinstance(exc, VendorConfirmationRequiredError):
-        state.confirmation = exc
     result = _result(
         state,
         outcome="unverified" if ambiguous else "failed",
