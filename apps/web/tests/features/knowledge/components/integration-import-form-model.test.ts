@@ -7,7 +7,6 @@ import {
   buildIntegrationImportPayload,
   eligibleKnowledgeSourceProviders,
   INTEGRATION_IMPORT_IS_PRIVATE_DEFAULT,
-  integrationImportErrorMessage,
   integrationImportResourceState,
   validateIntegrationImportForm,
 } from "@/features/knowledge/components/integration-import-form-model"
@@ -166,13 +165,5 @@ describe("integration Knowledge Base import form", () => {
       integrationImportResourceState({ hasError: false, isLoading: false, resourceCount: 0 }),
       integrationImportResourceState({ hasError: false, isLoading: false, resourceCount: 1 }),
     ]).toEqual(["loading", "error", "empty", "ready"])
-  })
-
-  it("keeps provider internals out of error copy", () => {
-    expect(
-      integrationImportErrorMessage(
-        "Notion returned an invalid page response | provider=notion | operation=search"
-      )
-    ).toBe("Notion returned an invalid page response")
   })
 })

@@ -74,7 +74,7 @@ def configure_test_environment() -> None:
     os.environ.setdefault(
         "INTEGRATIONS_ENABLED_PROVIDERS",
         '["gmail", "google_ads", "google_analytics", "google_search_console", "airtable", "bigquery", "notion", '
-        '"meta_ads", "outlook_mail", "outlook_calendar", "sharepoint", "microsoft_teams", '
+        '"meta_ads", "outlook_mail", "outlook_calendar", "sharepoint", "microsoft_teams", "google_drive", '
         '"icloud_mail", "icloud_calendar"]',
     )
     os.environ.setdefault("ANTHROPIC_API_KEY", "sk-ant-test")

@@ -1,7 +1,7 @@
 // apps/web/src/integrations/sharepoint/components/item-table.tsx
 
-import { EmptyResult } from "@/components/tool-ui/empty-result"
-import { DataTable, type DataColumn, type DataRow } from "@/components/ui/data-table"
+import { FileTable } from "@/components/tool-ui/file-table"
+import type { DataColumn, DataRow } from "@/components/ui/data-table"
 
 const COLUMNS: DataColumn[] = [
   { key: "name", label: "Name", kind: "text", width: 240 },
@@ -16,24 +16,20 @@ const COLUMNS: DataColumn[] = [
 export function SharePointItemTable({
   rows,
   hasMore,
-  emptyLabel = "No files or folders found.",
+  emptyLabel,
 }: {
   rows: DataRow[]
   hasMore: boolean
   emptyLabel?: string
 }) {
-  const more = hasMore ? "More items are available in this folder." : null
-  if (rows.length === 0) {
-    return <EmptyResult>{more ?? emptyLabel}</EmptyResult>
-  }
   return (
-    <DataTable
+    <FileTable
       columns={COLUMNS}
+      {...(emptyLabel ? { emptyLabel } : {})}
       exportFilename="sharepoint-items.csv"
-      rowNoun={["item", "items"]}
-      pageSize={25}
+      hasMore={hasMore}
+      moreLabel="More items are available in this folder."
       rows={rows}
-      truncationNote={more}
     />
   )
 }

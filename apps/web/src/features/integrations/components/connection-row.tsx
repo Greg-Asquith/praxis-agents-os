@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import {
   ChevronDownIcon,
   ChevronRightIcon,
+  CircleAlertIcon,
   EllipsisIcon,
   KeyRoundIcon,
   RefreshCwIcon,
@@ -85,6 +86,8 @@ export function ConnectionRow({
     supportsDiscovery: provider.requires_discovery,
   })
   const canUseLifecycleActions = canEdit && connection.status !== "revoked"
+  const needsSignIn =
+    status.action === "reauthenticate" && canEdit && connection.credential?.auth_mode === "oauth"
   const canEditResources = connectionResourcesAreEditable(canEdit, connection.status)
   const previousStatus = useRef(connection.status)
   const replacementTriggerRef = useRef<HTMLButtonElement>(null)
@@ -180,7 +183,13 @@ export function ConnectionRow({
                 This account is also connected elsewhere in this workspace.
               </p>
             ) : null}
-            {error ? (
+            {needsSignIn ? (
+              <p className="text-destructive flex items-center gap-1 text-xs">
+                <CircleAlertIcon className="size-3.5" aria-hidden="true" />
+                {provider.oauth_account_name} no longer accepts this account's saved sign-in. Agents
+                can't use it until you sign in again.
+              </p>
+            ) : error ? (
               <Alert className="mt-1" variant="destructive">
                 <AlertTitle>Connection action failed</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
@@ -229,9 +238,7 @@ export function ConnectionRow({
               {discoveryMutation.isPending ? "Restarting" : "Try Again"}
             </Button>
           ) : null}
-          {status.action === "reauthenticate" &&
-          canEdit &&
-          connection.credential?.auth_mode === "oauth" ? (
+          {needsSignIn ? (
             <ConnectOAuthButton
               connectionId={connection.id}
               connectionLabel={connection.label}
@@ -287,7 +294,7 @@ export function ConnectionRow({
                     ? "Check Connection"
                     : "Check Stored Credential"}
                 </DropdownMenuItem>
-                {connection.credential?.auth_mode === "oauth" ? (
+                {connection.credential?.auth_mode === "oauth" && !needsSignIn ? (
                   <DropdownMenuItem
                     disabled={refreshMutation.isPending}
                     onClick={() => void runAction(() => refreshMutation.mutateAsync(connection.id))}

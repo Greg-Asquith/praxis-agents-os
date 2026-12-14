@@ -301,11 +301,11 @@ def _size_setting(name: str) -> int:
         raise RuntimeError(f"Missing file size setting: {name}") from exc
 
 
-def tool_result_max_size_bytes() -> int:
-    """Returns the shared retrieval and storage limit for a retained JSON result."""
+def tool_result_max_size_bytes(content_type: str = "application/json") -> int:
+    """Returns the shared retrieval and storage limit for a retained tool result."""
     return min(
         settings.MAX_FILE_SIZE_AGENT_FILE,
-        max_size_bytes(contract_for_content_type("application/json")),
+        max_size_bytes(contract_for_content_type(content_type)),
     )
 
 

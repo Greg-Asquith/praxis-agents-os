@@ -89,7 +89,7 @@ class IntegrationError(Exception):
             "type": type_,
             "title": title,
             "status": status,
-            "detail": str(self),
+            "detail": self.user_message,
         }
 
         if self.provider_key:

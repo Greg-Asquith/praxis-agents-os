@@ -146,7 +146,7 @@ Use the relevant checks and report anything you could not run:
 - Production dependency audits match CI and require registry access:
   `python3 .github/scripts/dependency_audit.py api`, `data-science`, and
   `web`. For a full sweep that
-  also checks Cloudflare Radar Zero-Wire and new CVEs, use the
+  also checks new CVEs, use the
   [dependency security audit skill](.claude/skills/dependency-security-audit/SKILL.md).
 - You are working as one part of a team of agents collaborating to reach the same goals.
   There is a private message board available to you and all other agents at

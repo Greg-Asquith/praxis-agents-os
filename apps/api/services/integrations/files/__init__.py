@@ -3,6 +3,7 @@
 """Published workspace File operations for integration providers."""
 
 from services.agents.runtime.entity_references.domain import FileReference
+from services.files.save_tool_result import save_tool_result
 from services.storage.errors import StorageNotFoundError, StoragePreconditionError
 
 from .read_file_source import read_file_source
@@ -27,6 +28,7 @@ __all__ = [
     "read_pinned_file_source",
     "require_pinned_file",
     "resolve_workspace_file_source",
+    "save_tool_result",
     "source_changed_error",
     "source_unavailable_error",
     "stream_file_source",

@@ -16,6 +16,7 @@ const MODULE_LOADERS: Record<string, IntegrationUiModuleLoader> = {
   bigquery: () => import("@/integrations/bigquery"),
   gmail: () => import("@/integrations/gmail"),
   google_ads: () => import("@/integrations/google_ads"),
+  google_drive: () => import("@/integrations/google_drive"),
   google_analytics: () => import("@/integrations/google_analytics"),
   google_search_console: () => import("@/integrations/google_search_console"),
   icloud_calendar: () => import("@/integrations/icloud_calendar"),

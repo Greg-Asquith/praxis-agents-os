@@ -7,11 +7,13 @@ from uuid import uuid4
 import pytest
 from pydantic import BaseModel
 from pydantic_ai import ToolReturn
+from pydantic_ai.messages import BinaryContent
 
 from services.agents.runtime.dispatch import (
     OutputContractError,
     prepare_public_result,
     truncate_result,
+    validate_output,
 )
 from services.agents.runtime.tools.contract import RuntimeToolDefinition
 from utils.json_safe import REDACTED_VALUE
@@ -107,3 +109,14 @@ def test_public_result_requires_an_explicit_sufficient_bound(
             _definition(max_public_result_chars=max_public_result_chars),
             result,
         )
+
+
+def test_declared_output_with_images_validates_its_one_structured_item() -> None:
+    definition = _definition(output_model=PublicOutput)
+    image = BinaryContent(data=b"png", media_type="image/png")
+
+    validate_output(definition, [{"rows": []}, image])
+    with pytest.raises(OutputContractError):
+        validate_output(definition, [{"rows": "not rows"}, image])
+    with pytest.raises(OutputContractError):
+        validate_output(definition, [{"rows": []}, {"rows": []}, image])

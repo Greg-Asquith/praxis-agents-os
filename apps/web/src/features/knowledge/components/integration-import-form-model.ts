@@ -84,10 +84,6 @@ export function integrationImportResourceState({
   return resourceCount === 0 ? "empty" : "ready"
 }
 
-export function integrationImportErrorMessage(message: string): string {
-  return message.split(" | ", 1)[0] ?? message
-}
-
 export function validateIntegrationImportForm(
   state: IntegrationImportFormState
 ): FormValidationEntry[] {

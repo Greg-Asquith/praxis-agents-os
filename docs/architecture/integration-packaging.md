@@ -428,6 +428,20 @@ choice (see [agent runtime](agent-runtime.md#vendor-confirmations)).
 Providers keep their manifests, scopes, pins, and wrappers. Wrapped tools stay
 `code_eligible=False`.
 
+The Google Workspace MCP seam (`services/integrations/google_workspace_mcp/`)
+sits on the vendor MCP seam for providers that call Google's hosted servers.
+`google_mcp_client` builds a client for `https://HOST/mcp/v1` in the stateless
+mode, named `Praxis`, with Google's failure classifier as its response error
+mapper. `call_google_tool` classifies `isError` results and names a
+per-minute quota stop once the shared retries give up. The classifier turns
+Google's replies into stable recovery codes (`mcp_service_disabled`,
+`scope_missing`, `quota_daily`, `quota_minute`, `agent_client_required`, and
+`restricted_by_policy`) with fix text. `check_google_connection` runs
+`server/discover` and the product's cheapest read, keeps a healthy answer for
+an hour per connection and a recovery code for five minutes, and returns the
+code for discovery to record as a degraded reason. Each product package keeps its host, scopes, manifest, pins, and
+tools.
+
 ### 4.7 Integration operation runtime
 
 Provider tools contribute typed operations and safe evidence; the integration

@@ -2,13 +2,13 @@
 
 # Google Workspace
 
-No Google Workspace provider is built yet. Drive, Calendar, Sheets, Docs,
-and Slides are planned as one provider package each, calling Google's hosted MCP
-servers. This page holds the live qualification record that those providers
-depend on. The setup guide and connection health reasons are pending and will
-be added here. The shared MCP client already shows Google's
-confirmation forms in the tool row and answers them on resume
-([agent runtime](../../architecture/agent-runtime.md#vendor-confirmations)).
+Google Drive is built as a read-only provider on Google's hosted Drive MCP
+server. Calendar, Sheets, Docs, and Slides are planned as one provider package
+each on the same servers and are pending. This page covers the Google Cloud
+setup, the shared Google layer, the Drive provider, connection health reasons,
+and the live qualification record those providers depend on. The shared MCP
+client shows Google's confirmation forms in the tool row and answers them on
+resume ([agent runtime](../../architecture/agent-runtime.md#vendor-confirmations)).
 
 ## Google Cloud project
 
@@ -41,6 +41,132 @@ for an AI-powered agent** selected, created in the Cloud Console under
 **Google Auth Platform > Clients > Create Client**. The setting sits on
 the same page as the redirect URIs. The Praxis integration callback
 (`INTEGRATIONS_OAUTH_REDIRECT_URI`) works as the redirect URI.
+
+## Set up a Google Workspace product
+
+To let people connect Google Drive, complete these steps once per deployment:
+
+1. In the Google Cloud project that owns the OAuth client, enable the product
+   API and its MCP service, as the previous section shows.
+2. In the Cloud Console, go to **Google Auth Platform > Clients > Create
+   Client** and create a **Web application** client. Select **Use this client
+   for an AI-powered agent**, and add `INTEGRATIONS_OAUTH_REDIRECT_URI` as an
+   authorised redirect URI.
+3. Set `GOOGLE_DRIVE_OAUTH_CLIENT_ID` and `GOOGLE_DRIVE_OAUTH_CLIENT_SECRET`
+   to that client's values. On GCP, bind both through
+   `RUNTIME_SECRET_BINDINGS` (`deploy/gcp/.env.example`).
+4. Add `google_drive` to `INTEGRATIONS_ENABLED_PROVIDERS` and restart the API
+   and worker.
+
+Each person then connects their own Drive from the integrations page. Drive
+asks for `openid`, `email`, and `drive.readonly`.
+
+Each MCP service allows 5,000 requests a day per project on Google's Standard
+Tier, shared by everyone in the deployment, and failed calls count too
+([Limits](#9-limits)). Every Drive tool call makes one request,
+`google_drive_get_file` and an image read make two, and each server's tool
+list is read at most once an hour per process. To go past the cap, move the project to the Scaled Tier, which needs
+a billing account, and request a quota increase.
+
+## Shared Google layer
+
+`services/integrations/google_workspace_mcp/` is the layer every Google
+Workspace provider uses on top of the vendor MCP client
+([integration packaging](../../architecture/integration-packaging.md)):
+
+- `google_mcp_client` targets `/mcp/v1` in the stateless `2026-07-28` mode
+  and sends `Praxis` as the client name, so Google's forms read "Allow Praxis
+  to use ...".
+- `call_google_tool` calls one pinned tool once. An `isError` result is
+  classified and raised, never retried, because failed calls spend quota.
+- The classifier reads the HTTP status, `WWW-Authenticate`, and reply text,
+  because Google sends most failures as a `403` or `200` result with
+  `isError: true` rather than a JSON-RPC error.
+- `check_google_connection` runs `server/discover` and the product's cheapest
+  read. Each process keeps a healthy answer for an hour per connection and a
+  recovery code for five minutes, so a finished fix shows on the next try.
+  Discovery records a recovery code as the connection's degraded reason; any other failure, such
+  as a refused token refresh, fails discovery as before.
+
+## Connection health reasons
+
+A tool result carries the code as `error_code` and the fix as its message.
+Discovery records the same code as the connection's status reason:
+
+| Code | What happened | Fix |
+| --- | --- | --- |
+| `mcp_service_disabled` | The product's MCP service isn't enabled in the OAuth client's project. | An administrator enables the service the message names (for Drive, `drivemcp.googleapis.com`), then tries again. |
+| `scope_missing` | The grant lacks a scope the tool needs. | The person reconnects and allows everything the product asks for. |
+| `agent_client_required` | Google refused the token again after a refresh, which is how it answers a client without the AI agent setting. | An administrator selects **Use this client for an AI-powered agent** on the client and saves, then the person reconnects. |
+| `quota_daily` | The project used the day's 5,000 requests. Not retried. | Wait until midnight Pacific Time, or move to the Scaled Tier. |
+| `quota_minute` | A per-minute limit, after the shared retries backed off. | Wait a minute, then try again. |
+| `restricted_by_policy` | A data loss prevention or grounding policy withheld the content. | Ask a Workspace administrator about the policy. |
+
+Discovery uses the token it checked moments earlier, so a `401` that
+survives the client's retry reads as `agent_client_required` there. Its fix
+ends with reconnecting, which also clears a revoked grant. A Workspace admin
+block has no code yet, because the live qualification recorded no
+admin-block reply.
+
+## Google Drive
+
+`integrations/google_drive/` discovers one `google_drive_account` resource
+per grant, named by the account's email address, and runs the health check.
+The provider pins six of the server's tools and wraps them as five read
+tools. All default to `auto`, take no Google confirmation, and stay out of
+Code Mode:
+
+| Praxis tool | Google MCP tools | Returns |
+| --- | --- | --- |
+| `google_drive_search_files` | `search_files` | Up to 25 files whose title or text contains the words, optionally of one kind, outside the bin |
+| `google_drive_list_folder` | `search_files` | Up to 50 files and folders directly inside a folder, or the top of My Drive when no folder is given, newest first |
+| `google_drive_list_recent_files` | `list_recent_files` | Up to 25 files the person worked on recently |
+| `google_drive_get_file` | `get_file_metadata`, `get_file_permissions` | Details, link sharing, and up to 100 people or groups with their roles |
+| `google_drive_read_file` | `read_file_content`, and `download_file_content` for images | Up to 64 KiB of Google's text, and optionally up to 50 comment threads. For a PNG or JPEG, the image itself too, up to 5 MiB |
+
+The wrappers fix Google's optional arguments in code: snippets are always
+left out, and search asks for rich metadata so owner names arrive. Search
+turns the words into one quoted `fullText contains` clause plus a MIME type
+filter, so model text never becomes query syntax. Folder listing sends
+`parentId = 'ID' and trashed = false`, where the ID is `root` or a folder
+reference's ID, which allows only letters, digits, `-`, and `_`.
+
+Every name, owner, description, comment, display name, MIME type, and file
+text is an untrusted-content node with `google_drive_file` provenance. Email
+addresses appear only for the person's own address and for addresses in their
+organisation's domain, and never for `gmail.com` or `googlemail.com` accounts.
+View links are kept only for HTTPS `drive.google.com` and `docs.google.com`
+URLs.
+
+For a PNG or JPEG, `google_drive_read_file` returns Google's text, which is
+Google's own reading of the image, and attaches the image when the agent's
+model can see images. `download_file_content` replies with `structuredContent`
+`{id, title, mimeType, content}`, where `content` is base64, and repeats it as
+a text part (recorded 2026-12-14). A 1.9 MB screenshot is about a 5 MB reply,
+so the Drive client accepts replies up to 16 MiB. An image over 5 MiB, or a
+reply over the cap, returns the text with no `image`. The model gets the
+image, and `save_tool_result` keeps the same bytes as a hidden File on the
+conversation, so the tool row shows the picture above Google's text. When the
+workspace can't keep the image, for example because its storage is full, the
+read returns the text alone.
+
+`google_drive_read_file` refuses a file type Google can't read as text before
+any request, using the MIME type the file reference carries. Text is cut at
+64 KiB without splitting a character, at the last line break within 8 KiB of
+the cap, so table rows stay whole. Google's reply has no completeness flag, so
+the tool description says Google may leave out part of a very large file.
+
+The web module (`apps/web/src/integrations/google_drive/`) shows search,
+folder, and recent files in the shared `FileTable` kit. Each Drive file
+carries a stable `kind` (`folder`, `document`, `spreadsheet`, `presentation`,
+`pdf`, `image`, or `file`), which `FileTable` turns into an icon beside the
+name; each row opens in Drive from one icon link, and the type label stays a
+hidden column for the CSV. A read shows an image file's picture first, with
+Google's text behind a closed **Text Google Read From the Image** disclosure;
+other files show their text in the shared `FileTextView`. Comments sit behind
+a closed **Comments** disclosure. Details show one line of facts, link sharing
+as a badge, and a sharing table. Each person connects their own Drive; the
+connect help says the access is read-only.
 
 ## Live qualification record
 

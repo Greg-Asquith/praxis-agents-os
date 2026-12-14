@@ -31,7 +31,6 @@ import {
 } from "@/features/knowledge/components/integration-browse-model"
 import {
   availableKnowledgeSourceResources,
-  integrationImportErrorMessage,
   integrationImportResourceState,
   validateIntegrationImportForm,
 } from "@/features/knowledge/components/integration-import-form-model"
@@ -121,10 +120,10 @@ export function IntegrationImportSourcePicker({
   const requestGenerationRef = useRef(0)
   const listError = isSearching
     ? searchQuery.isError
-      ? integrationImportErrorMessage(getErrorMessage(searchQuery.error))
+      ? getErrorMessage(searchQuery.error)
       : null
     : browseQuery.isError
-      ? integrationImportErrorMessage(getErrorMessage(browseQuery.error))
+      ? getErrorMessage(browseQuery.error)
       : null
 
   useEffect(() => {
@@ -159,7 +158,7 @@ export function IntegrationImportSourcePicker({
       }
     } catch (mutationError) {
       if (requestGenerationRef.current === requestGeneration) {
-        setPreviewError(integrationImportErrorMessage(getErrorMessage(mutationError)))
+        setPreviewError(getErrorMessage(mutationError))
       }
     }
   }
@@ -176,9 +175,7 @@ export function IntegrationImportSourcePicker({
     return (
       <Alert variant="destructive">
         <AlertTitle>Connected Locations Unavailable</AlertTitle>
-        <AlertDescription>
-          {integrationImportErrorMessage(getErrorMessage(resourcesError))}
-        </AlertDescription>
+        <AlertDescription>{getErrorMessage(resourcesError)}</AlertDescription>
       </Alert>
     )
   }

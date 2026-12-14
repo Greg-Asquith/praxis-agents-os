@@ -50,7 +50,7 @@ from .wire import (
 )
 
 AccessTokenFn = Callable[[bool], Awaitable[str]]
-ResponseErrorMapper = Callable[[httpx2.Response], IntegrationError | None]
+ResponseErrorMapper = Callable[[httpx2.Response, str], IntegrationError | None]
 DEFAULT_MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 DRIFT_CHECK_INTERVAL_SECONDS = 3_600.0
 _MAX_TOOL_LIST_PAGES = 20
@@ -536,7 +536,7 @@ class McpClient:
 
     def _map_error(self, response: httpx2.Response, *, operation: str) -> IntegrationError | None:
         if self._response_error_mapper is not None:
-            mapped = self._response_error_mapper(response)
+            mapped = self._response_error_mapper(response, operation)
             if mapped is not None:
                 return mapped
         if response.status_code in {401, 404, 429} or response.status_code >= 500:

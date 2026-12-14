@@ -324,9 +324,18 @@ def validate_output(
     if definition is None or definition.output_model is None:
         return
     try:
-        definition.output_model.model_validate(result)
+        definition.output_model.model_validate(_structured_part(result))
     except ValidationError as exc:
         raise _output_contract_error(definition, str(exc)) from exc
+
+
+def _structured_part(result: Any) -> Any:
+    # A result with images declares its one structured item; the images carry no schema.
+    if isinstance(result, list) and any(is_multi_modal_content(item) for item in result):
+        structured = [item for item in result if not is_multi_modal_content(item)]
+        if len(structured) == 1:
+            return structured[0]
+    return result
 
 
 def prepare_public_result(

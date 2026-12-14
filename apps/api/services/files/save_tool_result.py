@@ -1,6 +1,6 @@
 # apps/api/services/files/save_tool_result.py
 
-"""Retains complete tool results without adding documents to the Files listing."""
+"""Retains complete tool results, or an image a tool showed, outside the Files listing."""
 
 from __future__ import annotations
 
@@ -30,9 +30,11 @@ async def save_tool_result(
     tool_call_id: str,
     name: str,
     content: bytes,
+    content_type: str = "application/json",
+    extension: str = ".json",
 ) -> FileRevisionWriteResult:
-    """Saves an internal JSON snapshot inside the caller's transaction."""
-    maximum = tool_result_max_size_bytes()
+    """Saves the output inside the caller's transaction."""
+    maximum = tool_result_max_size_bytes(content_type)
     if len(content) > maximum:
         raise AppValidationError(
             f"Tool result contains {len(content):,} bytes; the storage limit is {maximum:,} bytes. "
@@ -46,16 +48,16 @@ async def save_tool_result(
         name=name,
         size_bytes=len(content),
         content_hash=sha256_hex(content),
-        content_type="application/json",
-        extension=".json",
+        content_type=content_type,
+        extension=extension,
     )
     saved = await create_file_with_revision(
         deps.db,
         workspace=deps.workspace,
         name=name,
         content=content,
-        content_type="application/json",
-        extension=".json",
+        content_type=content_type,
+        extension=extension,
         actor=FileRevisionActor(agent_id=deps.agent.id),
         reservation=reservation,
     )

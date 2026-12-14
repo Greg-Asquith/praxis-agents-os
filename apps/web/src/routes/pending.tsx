@@ -40,9 +40,6 @@ export function PendingRoute() {
           </div>
         </section>
 
-        <p className="text-muted-foreground text-xs">
-          A safe place for your agents to do real work.
-        </p>
       </div>
     </main>
   )

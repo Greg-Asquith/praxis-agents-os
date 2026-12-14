@@ -8,10 +8,7 @@ import type { IntegrationConnection, IntegrationProvider } from "@/features/inte
 import { useCreateDocumentFromIntegrationMutation } from "@/features/knowledge/api/create-document-from-integration"
 import { useImportIntegrationContainerMutation } from "@/features/knowledge/api/import-integration-container"
 import { IntegrationFolderImport } from "@/features/knowledge/components/integration-folder-import"
-import {
-  buildIntegrationImportPayload,
-  integrationImportErrorMessage,
-} from "@/features/knowledge/components/integration-import-form-model"
+import { buildIntegrationImportPayload } from "@/features/knowledge/components/integration-import-form-model"
 import { IntegrationImportReview } from "@/features/knowledge/components/integration-import-review"
 import { IntegrationImportSourcePicker } from "@/features/knowledge/components/integration-import-source-picker"
 import {
@@ -72,7 +69,7 @@ export function IntegrationImportDialog({
       await createMutation.mutateAsync(payload)
       onOpenChange(false)
     } catch (mutationError) {
-      setError(integrationImportErrorMessage(getErrorMessage(mutationError)))
+      setError(getErrorMessage(mutationError))
     }
   }
 
@@ -93,7 +90,7 @@ export function IntegrationImportDialog({
       })
       onOpenChange(false)
     } catch (mutationError) {
-      setError(integrationImportErrorMessage(getErrorMessage(mutationError)))
+      setError(getErrorMessage(mutationError))
     }
   }
 
