@@ -31,7 +31,8 @@ type ApprovalSpec<Args> = {
   label?: string
   parseArgs: (value: unknown) => Args | null
   prompt: string | ((args: Args) => string)
-  renderFields?: boolean
+  // "summary" hands the fields to renderSummary through ApprovalFieldsSlot.
+  renderFields?: boolean | "summary"
   renderInvalidDraft?: boolean
   renderSummary?: (
     value: unknown,
@@ -313,6 +314,7 @@ function renderApproval<Args, Result>(
       {...provenance}
       fallbackFields={renderFields ? approvalFallbackFields(currentArgs, allFields) : []}
       fields={renderFields ? fields : []}
+      fieldsInSummary={variant.approval.renderFields === "summary"}
       icon={icon}
       label={variant.approval.label}
       prompt={approvalCopy(variant.approval.prompt, currentParsedArgs ?? args)}

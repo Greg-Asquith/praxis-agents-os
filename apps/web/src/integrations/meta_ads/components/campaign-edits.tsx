@@ -1,7 +1,7 @@
 // apps/web/src/integrations/meta_ads/components/campaign-edits.tsx
 
 import { TriangleAlertIcon } from "lucide-react"
-import { useId, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 
 import type { EditedValue } from "@/components/tool-ui/edited-values"
 import { Badge } from "@/components/ui/badge"
@@ -15,6 +15,8 @@ import {
   type MetaAdsOutcomeRow,
 } from "@/integrations/meta_ads/components/outcome-table"
 import { SettingLine, SettingRow, SettingRows } from "@/integrations/ads/components/setting-rows"
+import { SettingsDialog } from "@/integrations/ads/components/settings-dialog"
+import { EditTable } from "@/integrations/meta_ads/components/edit-table"
 import { adsManagerObjectUrl } from "@/integrations/meta_ads/lib/ads-manager-link"
 import { budgetMoney } from "@/integrations/meta_ads/lib/budget-change"
 import {
@@ -75,31 +77,59 @@ export function CampaignEditApproval({
   const edit: Edit = (id, change) => {
     onFieldEdit("changes", editCampaigns(rows, id, change))
   }
+  const [editing, setEditing] = useState<string | null>(null)
+  const open = rows.find((row) => row.edit.id === editing && row.included)
   return (
     <div className="grid min-w-0 gap-3">
       <ChangeBanner detail={`${String(kept)} ${pluralize(kept, "campaign")}`} />
-      <SettingRows ariaLabel="Campaigns to change" defaultOpen={rows[0]?.edit.id ?? null}>
-        {rows.map((row) => (
-          <CampaignRow key={row.edit.id} disabled={disabled} edit={edit} row={row} />
-        ))}
-      </SettingRows>
+      <EditTable
+        ariaLabel="Campaigns to change"
+        disabled={disabled}
+        noun="Campaign"
+        onCancel={(id) => {
+          edit(id, { included: false })
+        }}
+        onEdit={setEditing}
+        onUndo={(id) => {
+          edit(id, { included: true })
+        }}
+        rows={rows.map(({ edit: campaign, included }) => ({
+          id: campaign.id,
+          included,
+          name: campaign.name,
+          problem: campaignProblems(campaign)[0] ?? null,
+          summary: campaignSummary(campaign),
+        }))}
+      />
+      {open ? (
+        <CampaignDialog
+          disabled={disabled}
+          edit={edit}
+          onClose={() => {
+            setEditing(null)
+          }}
+          row={open}
+        />
+      ) : null}
     </div>
   )
 }
 
-function CampaignRow({
+/** One campaign's settings in a modal over the list; edits apply to the draft as they're made. */
+function CampaignDialog({
   disabled,
   edit,
+  onClose,
   row,
 }: {
   disabled: boolean
   edit: Edit
+  onClose: () => void
   row: CampaignEditRow
 }) {
-  const { edit: campaign, included } = row
-  const problems = included ? campaignProblems(campaign) : []
+  const campaign = row.edit
+  const problems = campaignProblems(campaign)
   const href = adsManagerObjectUrl("campaign", campaign.accountId, campaign.id)
-  const summary = !included ? "Left as it is" : (problems[0] ?? campaignSummary(campaign))
   const settings = new Map(campaign.settings.map((setting) => [setting.key, setting]))
   const name = settings.get("name")
   const grouped = ROWS.flatMap((item) => {
@@ -107,59 +137,50 @@ function CampaignRow({
     return setting ? [{ ...item, setting }] : []
   })
   return (
-    <SettingRow
-      rowKey={campaign.id}
-      summary={summary}
+    <SettingsDialog
+      actions={href ? <MetaAdsLink href={href}>Open in Ads Manager</MetaAdsLink> : null}
+      eyebrow="Campaign"
+      onClose={onClose}
       title={campaign.name}
-      tone={problems.length > 0 ? "error" : "neutral"}
     >
-      <SwitchField
-        checked={included}
-        disabled={disabled}
-        label="Change This Campaign"
-        onChange={(checked) => {
-          edit(campaign.id, { included: checked })
-        }}
-      />
-      {included ? (
-        <>
-          <SettingRows
-            ariaLabel={`${campaign.name} settings`}
-            defaultOpen={grouped[0]?.key ?? null}
+      <SettingRows
+        sections
+        ariaLabel={`${campaign.name} settings`}
+        bare
+        defaultOpen={grouped[0]?.key ?? null}
+      >
+        {name ? (
+          <NameLine campaign={campaign} disabled={disabled} edit={edit} setting={name} />
+        ) : null}
+        {grouped.map((item) => (
+          <SettingRow
+            key={item.key}
+            rowKey={item.key}
+            summary={changeSummary(campaign, item.setting)}
+            title={item.title}
           >
-            {name ? (
-              <NameLine campaign={campaign} disabled={disabled} edit={edit} setting={name} />
-            ) : null}
-            {grouped.map((item) => (
-              <SettingRow
-                key={item.key}
-                rowKey={item.key}
-                summary={changeSummary(campaign, item.setting)}
-                title={item.title}
-              >
-                <SettingField
-                  campaign={campaign}
-                  disabled={disabled}
-                  edit={edit}
-                  setting={item.setting}
-                />
-              </SettingRow>
-            ))}
-          </SettingRows>
-          {problems.map((problem) => (
-            <p key={problem} className="text-destructive text-sm font-medium">
-              {problem}
-            </p>
-          ))}
-          {campaignNotes(campaign).map((note) => (
-            <p key={note} className="text-foreground/75 text-sm">
-              {note}
-            </p>
-          ))}
-        </>
-      ) : null}
-      {href ? <MetaAdsLink href={href}>Open in Ads Manager</MetaAdsLink> : null}
-    </SettingRow>
+            <SettingField
+              campaign={campaign}
+              disabled={disabled}
+              edit={edit}
+              setting={item.setting}
+            />
+          </SettingRow>
+        ))}
+      </SettingRows>
+      <div className="grid gap-2 border-t p-4 empty:hidden">
+        {problems.map((problem) => (
+          <p key={problem} className="text-destructive text-sm font-medium">
+            {problem}
+          </p>
+        ))}
+        {campaignNotes(campaign).map((note) => (
+          <p key={note} className="text-foreground/75 text-sm">
+            {note}
+          </p>
+        ))}
+      </div>
+    </SettingsDialog>
   )
 }
 

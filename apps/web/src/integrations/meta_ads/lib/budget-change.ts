@@ -46,7 +46,7 @@ const REFERENCES = [
 export const BUDGET_OBJECT_TITLES = { campaign: "Campaign", adset: "Ad Set" } as const
 const KIND_SUFFIXES = { daily: "a day", lifetime: "in total" } as const
 // Average days in a month, matching the Google Ads budget estimate.
-const DAYS_PER_MONTH = 30.4
+export const DAYS_PER_MONTH = 30.4
 
 export function parseBudgetChangeArgs(value: unknown): BudgetChangeArgs | null {
   if (!isRecord(value) || !Array.isArray(value["updates"])) return null
@@ -132,7 +132,7 @@ export function budgetNotes(change: BudgetChange): string[] {
   return notes
 }
 
-function recentChangesNote(check: BudgetCheck | null): string | null {
+export function recentChangesNote(check: BudgetCheck | null): string | null {
   if (check === null || check.unavailable) return null
   const limit = "Meta limits how often a budget can change, so it might reject this one."
   const count = check.recentChanges ?? 0

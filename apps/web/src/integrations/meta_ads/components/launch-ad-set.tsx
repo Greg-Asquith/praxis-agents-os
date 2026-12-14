@@ -1,25 +1,23 @@
 // apps/web/src/integrations/meta_ads/components/launch-ad-set.tsx
 
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 
 import type { EditedValue } from "@/components/tool-ui/edited-values"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { SettingRow } from "@/integrations/ads/components/setting-rows"
+import { SettingsDialog } from "@/integrations/ads/components/settings-dialog"
 import { AdEditor } from "@/integrations/meta_ads/components/ad-editor"
+import { AutomaticChanges } from "@/integrations/meta_ads/components/automatic-changes"
+import { CreateCampaignApproval } from "@/integrations/meta_ads/components/campaign-summary"
+import { UrlTagsRow } from "@/integrations/meta_ads/components/url-tags-row"
 import { CreateAdSetApproval } from "@/integrations/meta_ads/components/ad-set-summary"
+import { pluralize, urlDomain } from "@/lib/format"
 import {
-  adSetLine,
   adSetEdit,
   adsEdit,
+  adsIn,
+  campaignEdit,
   launchSettingEdit,
   type LaunchArgs,
 } from "@/integrations/meta_ads/lib/launch-model"
@@ -37,6 +35,74 @@ type EditProps = {
   onEdit: (edits: Record<string, EditedValue>) => void
 }
 
+/** The campaign and the settings every ad shares, in a modal over the launch card. */
+export function LaunchCampaignDialog({
+  args,
+  disabled,
+  fields,
+  onClose,
+  onEdit,
+  urlRow,
+}: EditProps & {
+  // The approval card's Page, Instagram, link, and button fields.
+  fields: ReactNode
+  urlRow: AdRow | undefined
+}) {
+  const id = useId()
+  return (
+    <SettingsDialog
+      eyebrow="Campaign · shared by every ad set"
+      onClose={onClose}
+      title={args.campaign.name || "Unnamed campaign"}
+    >
+      <CreateCampaignApproval
+        args={args.campaign}
+        disabled={disabled}
+        embedded
+        extraRows={
+          <>
+            {fields ? (
+              <SettingRow
+                rowKey="page"
+                summary={[args.ads.pageName, urlDomain(args.ads.shared.link)]
+                  .filter(Boolean)
+                  .join(" · ")}
+                title="Page and Link"
+              >
+                {fields}
+              </SettingRow>
+            ) : null}
+            {urlRow && !urlRow.ad.post ? (
+              <UrlTagsRow
+                args={args.ads}
+                disabled={disabled}
+                id={id}
+                onEdit={(ads) => {
+                  onEdit(adsEdit(ads))
+                }}
+                onEditSetting={(key, value) => {
+                  onEdit(launchSettingEdit(args, urlRow.ad.index, key, value))
+                }}
+                row={urlRow}
+              />
+            ) : null}
+            <AutomaticChanges
+              args={args.ads}
+              disabled={disabled}
+              onChange={(value) => {
+                onEdit({ automatic_changes: value })
+              }}
+            />
+          </>
+        }
+        onEdit={(edits) => {
+          onEdit(campaignEdit(args, edits))
+        }}
+      />
+    </SettingsDialog>
+  )
+}
+
 /** One ad set's settings in a modal over the list; edits apply to the draft as they're made. */
 export function LaunchAdSetDialog({
   adSet,
@@ -46,10 +112,10 @@ export function LaunchAdSetDialog({
   onEdit,
   onShowAds,
 }: EditProps & { adSet: LaunchArgs["adSets"][number]; onShowAds: (key: string) => void }) {
+  const ads = adsIn(args, adSet.key).length
   return (
-    <LaunchDialog
-      description={`Ad set · ${adSetLine(args, adSet.key)}`}
-      footer={
+    <SettingsDialog
+      actions={
         <Button
           onClick={() => {
             onShowAds(adSet.key)
@@ -60,6 +126,7 @@ export function LaunchAdSetDialog({
           See Its Ads
         </Button>
       }
+      eyebrow={`Ad Set · ${String(ads)} ${pluralize(ads, "ad")}`}
       onClose={onClose}
       title={adSet.args.name || "Unnamed ad set"}
     >
@@ -71,7 +138,7 @@ export function LaunchAdSetDialog({
           onEdit(adSetEdit(args, adSet.key, edits))
         }}
       />
-    </LaunchDialog>
+    </SettingsDialog>
   )
 }
 
@@ -87,77 +154,39 @@ export function LaunchAdDialog({
     onEdit(adsEdit(ads))
   }
   return (
-    <LaunchDialog
-      description="Praxis preview, not Meta's. Meta reviews each ad after it's built."
-      onClose={onClose}
-      title={row.ad.name || "Unnamed ad"}
-    >
-      <AdEditor
-        key={row.ad.index}
-        args={args.ads}
-        count={1}
-        disabled={disabled}
-        onEdit={editAds}
-        onEditSetting={(key: SharedKey, value) => {
-          onEdit(launchSettingEdit(args, row.ad.index, key, value))
-        }}
-        onSelect={() => undefined}
-        renderAdSets={(current, id) => (
-          <LaunchAdSetPicker
-            adSets={args.adSets.map((item) => ({ key: item.key, name: item.args.name }))}
-            disabled={disabled}
-            id={id}
-            onChange={(keys) => {
-              editAds(
-                setAdSets(
-                  args.ads,
-                  current.ad.index,
-                  keys.map((key) => ({ adset_id: key }))
+    <SettingsDialog eyebrow="Ad" onClose={onClose} title={row.ad.name || "Unnamed ad"}>
+      <div className="p-5">
+        <AdEditor
+          key={row.ad.index}
+          args={args.ads}
+          count={1}
+          disabled={disabled}
+          onEdit={editAds}
+          onEditSetting={(key: SharedKey, value) => {
+            onEdit(launchSettingEdit(args, row.ad.index, key, value))
+          }}
+          onSelect={() => undefined}
+          renderAdSets={(current, id) => (
+            <LaunchAdSetPicker
+              adSets={args.adSets.map((item) => ({ key: item.key, name: item.args.name }))}
+              disabled={disabled}
+              id={id}
+              onChange={(keys) => {
+                editAds(
+                  setAdSets(
+                    args.ads,
+                    current.ad.index,
+                    keys.map((key) => ({ adset_id: key }))
+                  )
                 )
-              )
-            }}
-            selected={current.ad.adSetIds}
-          />
-        )}
-        row={row}
-      />
-    </LaunchDialog>
-  )
-}
-
-function LaunchDialog({
-  children,
-  description,
-  footer = null,
-  onClose,
-  title,
-}: {
-  children: ReactNode
-  description: string
-  footer?: ReactNode
-  onClose: () => void
-  title: string
-}) {
-  // Mounted only while open, so the content never outlives what it edits.
-  return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!next) onClose()
-      }}
-      open
-    >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <div className="min-w-0">{children}</div>
-        <DialogFooter>
-          {footer}
-          <DialogClose render={<Button type="button" />}>Done</DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+              }}
+              selected={current.ad.adSetIds}
+            />
+          )}
+          row={row}
+        />
+      </div>
+    </SettingsDialog>
   )
 }
 

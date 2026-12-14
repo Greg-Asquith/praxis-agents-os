@@ -126,7 +126,7 @@ export function MetaAdsInsightsApproval({
                 </span>
               </div>
             </div>
-            <SettingRows ariaLabel="Report settings" defaultOpen="fields">
+            <SettingRows sections ariaLabel="Report settings" defaultOpen="fields">
               <SettingRow
                 rowKey="level"
                 summary={

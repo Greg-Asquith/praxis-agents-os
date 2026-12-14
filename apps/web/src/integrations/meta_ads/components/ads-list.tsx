@@ -1,8 +1,9 @@
 // apps/web/src/integrations/meta_ads/components/ads-list.tsx
 
+import { PencilIcon } from "lucide-react"
 import { useState } from "react"
 
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { PaginationControls, paginateItems } from "@/components/ui/pagination-controls"
 import {
   Select,
@@ -34,6 +35,7 @@ export type AdsFilter = { adSet: string | null; flaggedOnly: boolean }
 /** Every ad in the request; choosing one opens its editor. */
 export function AdsList({
   args,
+  editLabel = null,
   filter,
   onFilter,
   rows,
@@ -41,6 +43,8 @@ export function AdsList({
   onSelect,
 }: {
   args: CreateAdsArgs
+  // Shown as a button on each row where choosing an ad opens it in a modal.
+  editLabel?: string | null
   // Set by a card that filters from elsewhere, such as a launch's ad set table.
   filter?: AdsFilter
   onFilter?: (filter: AdsFilter) => void
@@ -161,6 +165,15 @@ export function AdsList({
                   </span>
                 </span>
                 <CheckMark check={row.check} checks={row.checks} />
+                {editLabel ? (
+                  <span
+                    aria-hidden="true"
+                    className={buttonVariants({ size: "sm", variant: "outline" })}
+                  >
+                    <PencilIcon data-icon="inline-start" />
+                    {editLabel}
+                  </span>
+                ) : null}
               </button>
             </li>
           )

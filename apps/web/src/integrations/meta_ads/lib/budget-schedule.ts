@@ -295,17 +295,21 @@ export function highestBudget(args: BudgetScheduleArgs): number | null {
   return increases.length > 0 ? daily + Math.max(...increases) : null
 }
 
-type TimelineBar = { left: number; width: number; tone: "existing" | "new" | "blocked" }
-
-export type ScheduleTimeline = {
-  from: string
-  to: string
-  now: TimelineBar[]
-  after: TimelineBar[]
+type TimelineBar = {
+  left: number
+  width: number
+  tone: "existing" | "new" | "blocked"
+  label: string
 }
 
-/** Existing and new periods as bars across the dates they span, in percent of the width. */
-export function scheduleTimeline(args: BudgetScheduleArgs): ScheduleTimeline | null {
+export type ScheduleTimeline = { from: string; to: string; bars: TimelineBar[] }
+
+/** Existing and new periods as labelled bars across the dates they span, in percent of the width. */
+export function scheduleTimeline(
+  args: BudgetScheduleArgs,
+  // The row number of each period in `args.periods`, for its "Period N" label.
+  numbers: readonly number[]
+): ScheduleTimeline | null {
   const span = (period: { start: string; end: string }) => {
     const start = minutes(period.start)
     const end = minutes(period.end)
@@ -313,29 +317,28 @@ export function scheduleTimeline(args: BudgetScheduleArgs): ScheduleTimeline | n
   }
   const existing = (args.check?.existing ?? []).flatMap((period) => {
     const times = span(period)
-    return times ? [{ ...times, tone: "existing" as const }] : []
+    return times ? [{ ...times, tone: "existing" as const, label: "Existing" }] : []
   })
   const problems = periodProblems(args)
   const added = args.periods.flatMap((period, index) => {
     const times = span(period)
     const tone = problems[index] === null ? ("new" as const) : ("blocked" as const)
-    return times ? [{ ...times, tone }] : []
+    return times ? [{ ...times, tone, label: `Period ${String(numbers[index] ?? index + 1)}` }] : []
   })
   const all = [...existing, ...added]
   if (all.length === 0) return null
   const from = Math.min(...all.map((bar) => bar.start))
   const to = Math.max(...all.map((bar) => bar.end))
-  const bar = ({ start, end, tone }: (typeof all)[number]): TimelineBar => ({
-    left: ((start - from) / (to - from)) * 100,
-    width: ((end - start) / (to - from)) * 100,
-    tone,
-  })
   const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })
   return {
     from: day.format(new Date(from * 60_000)),
     to: day.format(new Date(to * 60_000)),
-    now: existing.map(bar),
-    after: all.map(bar),
+    bars: all.map(({ start, end, tone, label }) => ({
+      left: ((start - from) / (to - from)) * 100,
+      width: ((end - start) / (to - from)) * 100,
+      tone,
+      label,
+    })),
   }
 }
 
@@ -354,22 +357,38 @@ export function formatLocalTime(value: string): string {
   }).format(new Date(at * 60_000))
 }
 
-/** One line for a period: its times and how much the budget rises. */
-export function periodSummary(period: BudgetPeriod, check: ScheduleCheck | null): string {
-  const times = `${formatLocalTime(period.start)} → ${formatLocalTime(period.end)}`
-  const increase = increaseOf(period, check?.dailyBudget ?? null)
-  const amount =
-    increase === null ? null : budgetMoney(increase.toFixed(2), check?.currency ?? null)
-  if (period.increasePercent !== null)
-    return `${times} · +${period.increasePercent}%${amount ? ` (${amount})` : ""}`
-  return `${times} · +${amount ?? period.increaseAmount ?? ""}`
+/** A period's increase, and the daily budget it makes while it runs. */
+export function periodIncrease(
+  period: BudgetPeriod,
+  check: ScheduleCheck | null
+): { increase: string; budget: string | null } {
+  const amount = increaseOf(period, check?.dailyBudget ?? null)
+  const increase =
+    period.increasePercent !== null
+      ? `+${period.increasePercent}%`
+      : `+${amount === null ? (period.increaseAmount ?? "") : budgetMoney(amount.toFixed(2), check?.currency ?? null)}`
+  return { increase, budget: resultingBudget(amount, check) }
 }
 
-export function existingSummary(period: ExistingPeriod, currency: string | null): string {
-  const times = `${formatLocalTime(period.start)} → ${formatLocalTime(period.end)}`
-  if (period.increaseAmount !== null)
-    return `${times} · +${budgetMoney(period.increaseAmount, currency)}`
-  return `${times} · Percentage increase (${period.value})`
+/** An already scheduled period's increase, and the daily budget it makes while it runs. */
+export function existingIncrease(
+  period: ExistingPeriod,
+  check: ScheduleCheck
+): { increase: string; budget: string | null } {
+  if (period.increaseAmount === null) return { increase: "Set in Ads Manager", budget: null }
+  return {
+    increase: `+${budgetMoney(period.increaseAmount, check.currency)}`,
+    budget: resultingBudget(
+      minor(period.increaseAmount) !== null ? Number(period.increaseAmount) : null,
+      check
+    ),
+  }
+}
+
+function resultingBudget(increase: number | null, check: ScheduleCheck | null): string | null {
+  const daily = check?.dailyBudget ? Number(check.dailyBudget) : null
+  if (increase === null || daily === null) return null
+  return `${budgetMoney((daily + increase).toFixed(2), check?.currency ?? null)} a day`
 }
 
 export function budgetScheduleDetails(args: BudgetScheduleArgs | null): FanOutDetail[] {

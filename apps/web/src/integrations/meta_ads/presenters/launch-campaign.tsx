@@ -41,6 +41,7 @@ const build = defineIntegrationWriteVariant<LaunchArgs, LaunchResult>(metaAdsPro
         ? "Check access again before approving."
         : launchProblem(args)
     },
+    renderFields: "summary",
     renderInvalidDraft: true,
     renderSummary: (value, fallback, _onFieldEdit, disabled, controls) => {
       const args = parseLaunchArgs(value)

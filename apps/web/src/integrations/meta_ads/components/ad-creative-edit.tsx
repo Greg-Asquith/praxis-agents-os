@@ -65,11 +65,11 @@ export function AdCreativeEdit({
       </p>
       {before && beforeRow && !row.ad.post ? (
         <div className="flex flex-wrap items-start justify-center gap-4">
-          <div className="grid w-60 gap-1.5">
+          <div className="grid w-80 max-w-full gap-1.5">
             <p className="text-center text-sm font-medium">Now</p>
             <AdPreview {...adPreviewProps(before, beforeRow)} placement="feed" />
           </div>
-          <div className="grid w-60 gap-1.5">
+          <div className="grid w-80 max-w-full gap-1.5">
             <p className="text-center text-sm font-medium">After Approval</p>
             <AdPreview {...adPreviewProps(args, row)} placement="feed" />
           </div>

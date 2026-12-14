@@ -1,7 +1,7 @@
 // apps/web/src/integrations/meta_ads/components/targeting-edits.tsx
 
 import { TriangleAlertIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import type { EditedValue } from "@/components/tool-ui/edited-values"
 import { Badge } from "@/components/ui/badge"
@@ -22,6 +22,8 @@ import {
   type MetaAdsOutcomeRow,
 } from "@/integrations/meta_ads/components/outcome-table"
 import { SettingRow, SettingRows } from "@/integrations/ads/components/setting-rows"
+import { SettingsDialog } from "@/integrations/ads/components/settings-dialog"
+import { EditTable } from "@/integrations/meta_ads/components/edit-table"
 import { adsManagerObjectUrl } from "@/integrations/meta_ads/lib/ads-manager-link"
 import {
   AGE_OPTIONS,
@@ -96,85 +98,127 @@ export function TargetingEditApproval({
   const edit: Edit = (id, change) => {
     onFieldEdit("changes", editTargeting(rows, id, change))
   }
+  const [editing, setEditing] = useState<string | null>(null)
+  const open = rows.find((row) => row.edit.id === editing && row.included)
   return (
     <div className="grid min-w-0 gap-3">
       <ChangeBanner detail={`${String(kept)} ${pluralize(kept, "ad set")}`} />
-      <SettingRows ariaLabel="Ad sets to change" defaultOpen={rows[0]?.edit.id ?? null}>
-        {rows.map((row) => (
-          <AdSetRow key={row.edit.id} disabled={disabled} edit={edit} row={row} />
-        ))}
-      </SettingRows>
+      <EditTable
+        ariaLabel="Ad sets to change"
+        disabled={disabled}
+        extraLabel="Audience"
+        footnote="Audience figures are Meta's monthly estimates for the targeting after the change."
+        noun="Ad Set"
+        onCancel={(id) => {
+          edit(id, { included: false })
+        }}
+        onEdit={setEditing}
+        onUndo={(id) => {
+          edit(id, { included: true })
+        }}
+        rows={rows.map((row) => ({
+          extra: <AudienceCell row={row} />,
+          id: row.edit.id,
+          included: row.included,
+          name: row.edit.name,
+          problem: rowProblems(row)[0] ?? null,
+          summary: editSummary(row) || "No changes",
+        }))}
+      />
+      {open ? (
+        <AdSetDialog
+          disabled={disabled}
+          edit={edit}
+          onClose={() => {
+            setEditing(null)
+          }}
+          row={open}
+        />
+      ) : null}
     </div>
   )
 }
 
-function AdSetRow({ disabled, edit, row }: SectionProps) {
-  const { edit: adSet, included } = row
-  const problems = included
-    ? [entryProblem(adSet), ...currentProblems(adSet)].filter((item) => item !== null)
+function rowProblems(row: TargetingEditRow) {
+  return row.included
+    ? [entryProblem(row.edit), ...currentProblems(row.edit)].filter((item) => item !== null)
     : []
-  const summary = !included ? "Left as it is" : (problems[0] ?? (editSummary(row) || "No changes"))
+}
+
+/** One ad set's targeting in a modal over the list; edits apply to the draft as they're made. */
+function AdSetDialog({ disabled, edit, onClose, row }: SectionProps & { onClose: () => void }) {
+  const adSet = row.edit
+  const problems = rowProblems(row)
   const href = adsManagerObjectUrl("adset", adSet.accountId, adSet.id)
   return (
-    <SettingRow
-      rowKey={adSet.id}
-      summary={summary}
+    <SettingsDialog
+      actions={href ? <MetaAdsLink href={href}>Open in Ads Manager</MetaAdsLink> : null}
+      eyebrow="Ad Set · Targeting"
+      onClose={onClose}
       title={adSet.name}
-      tone={problems.length > 0 ? "error" : "neutral"}
     >
-      <SwitchField
-        checked={included}
-        disabled={disabled}
-        label="Change This Ad Set"
-        onChange={(checked) => {
-          edit(adSet.id, { included: checked })
-        }}
-      />
-      {included ? (
-        <>
-          <EstimatedAudience row={row} />
-          <Sections disabled={disabled} edit={edit} row={row} />
-          {problems.map((problem) => (
-            <p key={problem} className="text-destructive text-sm font-medium">
-              {problem}
-            </p>
-          ))}
-          {targetingWarnings(adSet).map((warning) => (
-            <p key={warning} className="text-warning-text flex items-start gap-2 text-sm">
-              <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              {warning}
-            </p>
-          ))}
-          {targetingNotes(adSet).map((note) => (
-            <p key={note} className="text-foreground/75 text-sm">
-              {note}
-            </p>
-          ))}
-        </>
-      ) : null}
-      {href ? <MetaAdsLink href={href}>Open in Ads Manager</MetaAdsLink> : null}
-    </SettingRow>
+      <AudienceLine row={row} />
+      <Sections disabled={disabled} edit={edit} row={row} />
+      <div className="grid gap-2 border-t p-4 empty:hidden">
+        {problems.map((problem) => (
+          <p key={problem} className="text-destructive text-sm font-medium">
+            {problem}
+          </p>
+        ))}
+        {targetingWarnings(adSet).map((warning) => (
+          <p key={warning} className="text-warning-text flex items-start gap-2 text-sm">
+            <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {warning}
+          </p>
+        ))}
+        {targetingNotes(adSet).map((note) => (
+          <p key={note} className="text-foreground/75 text-sm">
+            {note}
+          </p>
+        ))}
+      </div>
+    </SettingsDialog>
   )
+}
+
+function ChangeBadge({ row }: { row: TargetingEditRow }) {
+  const change = estimateChange(row.edit)
+  return change ? (
+    <Badge variant={change.startsWith("-") ? "secondary" : "success"}>{change}</Badge>
+  ) : null
 }
 
 /** Meta's estimate with the change, its move from now, and the estimate now. */
-function EstimatedAudience({ row }: { row: TargetingEditRow }) {
-  const check = row.edit.check
-  const before = estimateText(check?.estimates.before)
+function AudienceCell({ row }: { row: TargetingEditRow }) {
+  const before = estimateText(row.edit.check?.estimates.before)
+  const after = afterEstimate(row.edit)
+  if (!row.included) return null
+  if (!before && !after) return <span className="text-muted-foreground text-sm">—</span>
+  return (
+    <div className="grid gap-1 text-sm whitespace-normal">
+      {after ? (
+        <p className="flex flex-wrap items-center gap-2">
+          {after}
+          <ChangeBadge row={row} />
+        </p>
+      ) : (
+        <p className="text-muted-foreground">Meta estimates again when you approve</p>
+      )}
+      {before ? <p className="text-muted-foreground">Now {before}</p> : null}
+    </div>
+  )
+}
+
+function AudienceLine({ row }: { row: TargetingEditRow }) {
+  const before = estimateText(row.edit.check?.estimates.before)
   const after = afterEstimate(row.edit)
   if (!before && !after) return null
-  const change = estimateChange(row.edit)
   return (
-    <div className="bg-background grid min-w-0 gap-1 rounded-lg border px-3 py-2.5">
-      <p className="text-sm font-medium">Estimated Audience</p>
-      <p className="flex flex-wrap items-center gap-2 text-lg font-semibold tabular-nums">
-        {after ?? "Meta estimates again when you approve"}
-        {change ? (
-          <Badge variant={change.startsWith("-") ? "secondary" : "success"}>{change}</Badge>
-        ) : null}
-      </p>
-      {before ? <p className="text-muted-foreground text-sm">Current Setting: {before}</p> : null}
-    </div>
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-5 py-3 text-sm">
+      {after ? <>Audience after the change: {after}</> : "Meta estimates again when you approve"}
+      <ChangeBadge row={row} />
+      {before ? <span className="text-muted-foreground">· now {before}</span> : null}
+    </p>
   )
 }
 
@@ -189,7 +233,7 @@ function Sections({ disabled, edit, row }: SectionProps) {
     edit(adSet.id, change)
   }
   return (
-    <SettingRows ariaLabel="Targeting" defaultOpen={null}>
+    <SettingRows sections ariaLabel="Targeting" bare defaultOpen={null}>
       <SettingRow rowKey="locations" summary={placesText(after)} title="Locations">
         {(["locations", "excluded_locations"] as const).map((field) => (
           <ListEditor

@@ -361,11 +361,11 @@ function PreviewPanel({ args, row }: Pick<Edits, "args" | "row">) {
   return (
     <div className="grid justify-items-center gap-3">
       <div className="flex flex-wrap items-start justify-center gap-4">
-        <div className="grid w-60 gap-1.5">
+        <div className="grid w-80 max-w-full gap-1.5">
           <p className="text-center text-sm font-medium">Feed</p>
           <AdPreview {...props} placement="feed" />
         </div>
-        <div className="grid w-60 gap-1.5">
+        <div className="grid w-80 max-w-full gap-1.5">
           <p className="text-center text-sm font-medium">Stories and Reels</p>
           <AdPreview {...props} placement="stories" />
         </div>

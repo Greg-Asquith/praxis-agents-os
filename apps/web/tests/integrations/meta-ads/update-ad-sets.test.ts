@@ -103,7 +103,7 @@ describe("Meta Ads ad set edits", () => {
 })
 
 describe("Meta Ads update ad sets presenter", () => {
-  it("shows each ad set's settings now and after, with its impact notes", () => {
+  it("lists each ad set with what changes, for Edit to open", () => {
     const schedule = { windows: [{ days: ["monday"], start_hour: 9, end_hour: 17 }] }
     const html = render(
       approval({
@@ -122,8 +122,7 @@ describe("Meta Ads update ad sets presenter", () => {
     )
 
     expect(html).toContain("Spring UK")
-    expect(html).toContain("15 May 2026")
-    expect(html).toContain("This restarts learning.")
+    expect(html).toContain("End Date: 31 May 2026")
     expect(html).not.toMatch(APPROVE_DISABLED)
   })
 

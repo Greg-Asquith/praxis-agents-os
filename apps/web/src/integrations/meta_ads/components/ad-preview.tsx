@@ -80,7 +80,7 @@ function FeedPreview({
           {cards.map((card, index) => (
             <div
               key={keys[index]}
-              className="grid w-[72%] shrink-0 snap-start overflow-hidden rounded-lg border"
+              className="grid w-[80%] shrink-0 snap-start content-start overflow-hidden rounded-lg border"
             >
               <MediaFrame media={card.media} shape="square" />
               <LinkBar
@@ -88,6 +88,7 @@ function FeedPreview({
                 description={card.description}
                 domain={null}
                 headline={cutOff(card.headline, RECOMMENDED_LENGTHS.cardHeadline).shown}
+                stacked
               />
             </div>
           ))}
@@ -160,14 +161,22 @@ function LinkBar({
   description,
   domain,
   headline,
+  stacked = false,
 }: {
   callToAction: string
   description: string | null
   domain: string | null
   headline: string | null
+  // Carousel cards are too narrow for text beside the button.
+  stacked?: boolean
 }) {
   return (
-    <div className="bg-muted/50 flex min-w-0 items-center justify-between gap-3 px-3 py-2">
+    <div
+      className={cn(
+        "bg-muted/50 flex min-w-0 gap-3 px-3 py-2",
+        stacked ? "flex-col items-stretch" : "items-center justify-between"
+      )}
+    >
       <div className="grid min-w-0 gap-0.5">
         {domain ? (
           <p className="text-muted-foreground truncate text-[0.6875rem] tracking-wide uppercase">

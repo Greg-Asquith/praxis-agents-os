@@ -1,8 +1,10 @@
 // apps/web/src/integrations/meta_ads/components/ad-edits.tsx
 
+import { useState } from "react"
+
 import type { EditedValue } from "@/components/tool-ui/edited-values"
 import { AdCreativeEdit } from "@/integrations/meta_ads/components/ad-creative-edit"
-import { SwitchField, TextField } from "@/integrations/ads/components/controls"
+import { TextField } from "@/integrations/ads/components/controls"
 import { ChangeBanner } from "@/integrations/ads/components/change-banner"
 import {
   MetaAdsLink,
@@ -10,6 +12,8 @@ import {
   type MetaAdsOutcomeRow,
 } from "@/integrations/meta_ads/components/outcome-table"
 import { SettingRow, SettingRows } from "@/integrations/ads/components/setting-rows"
+import { SettingsDialog } from "@/integrations/ads/components/settings-dialog"
+import { EditTable } from "@/integrations/meta_ads/components/edit-table"
 import {
   adEditRows,
   adEditSummary,
@@ -52,89 +56,123 @@ export function AdEditApproval({
   const edit: Edit = (id, change) => {
     onFieldEdit("changes", editAds(rows, id, change))
   }
+  const [editing, setEditing] = useState<string | null>(null)
+  const open = rows.find((row) => row.edit.id === editing && row.included)
   return (
     <div className="grid min-w-0 gap-3">
       <ChangeBanner
         detail={`${String(kept)} ${pluralize(kept, "ad")}${timeZone ? ` · Times in ${timeZone}` : ""}`}
       />
-      <SettingRows ariaLabel="Ads to change" defaultOpen={rows[0]?.edit.id ?? null}>
-        {rows.map((row) => (
-          <AdRow
-            key={row.edit.id}
-            catalogue={args.catalogue}
-            disabled={disabled}
-            edit={edit}
-            row={row}
-          />
-        ))}
-      </SettingRows>
+      <EditTable
+        ariaLabel="Ads to change"
+        disabled={disabled}
+        noun="Ad"
+        onCancel={(id) => {
+          edit(id, { included: false })
+        }}
+        onEdit={setEditing}
+        onUndo={(id) => {
+          edit(id, { included: true })
+        }}
+        rows={rows.map(({ edit: ad, included }) => ({
+          id: ad.id,
+          included,
+          name: ad.name,
+          problem: currentAdProblems(ad)[0] ?? null,
+          summary: adEditSummary(ad),
+        }))}
+      />
+      {open ? (
+        <AdDialog
+          catalogue={args.catalogue}
+          disabled={disabled}
+          edit={edit}
+          onClose={() => {
+            setEditing(null)
+          }}
+          row={open}
+        />
+      ) : null}
     </div>
   )
 }
 
-function AdRow({
+/** One ad's times and creative in a modal over the list; edits apply to the draft as they're made. */
+function AdDialog({
   catalogue,
   disabled,
   edit,
+  onClose,
   row,
 }: {
   catalogue: unknown
   disabled: boolean
   edit: Edit
+  onClose: () => void
   row: AdEditRow
 }) {
-  const { edit: ad, included } = row
-  const problems = included ? currentAdProblems(ad) : []
-  const note = included ? adNote(ad) : null
+  const ad = row.edit
+  const problems = currentAdProblems(ad)
+  const note = adNote(ad)
   const href = adsManagerObjectUrl("ad", ad.accountId, ad.id)
   const schedules = ad.settings.some((setting) => setting.key !== "name")
   const adSetRuns = schedules ? adSetScheduleText(ad) : null
-  const summary = !included ? "Left as it is" : (problems[0] ?? adEditSummary(ad))
   return (
-    <SettingRow
-      rowKey={ad.id}
-      summary={summary}
+    <SettingsDialog
+      actions={href ? <MetaAdsLink href={href}>Open in Ads Manager</MetaAdsLink> : null}
+      eyebrow="Ad"
+      onClose={onClose}
       title={ad.name}
-      tone={problems.length > 0 ? "error" : "neutral"}
     >
-      <SwitchField
-        checked={included}
-        disabled={disabled}
-        label="Change This Ad"
-        onChange={(checked) => {
-          edit(ad.id, { included: checked })
-        }}
-      />
-      {included ? (
-        <>
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            {ad.settings.map((setting) => (
-              <AdEditField
-                key={setting.key}
-                ad={ad}
-                disabled={disabled}
-                onChange={(value) => {
-                  edit(ad.id, { key: setting.key, value })
-                }}
-                setting={setting}
-              />
-            ))}
-            {adSetRuns ? (
-              <div className="grid min-w-0 content-start gap-1">
-                <p className="text-sm font-medium">Ad Set Runs</p>
-                <p className="text-foreground/80 flex min-h-9 items-center text-sm">{adSetRuns}</p>
-                <p className="text-muted-foreground text-sm">
-                  The ad's times must fall inside this.
-                </p>
-              </div>
+      <SettingRows
+        sections
+        ariaLabel={`${ad.name} settings`}
+        bare
+        defaultOpen={ad.settings.length > 0 ? "times" : "creative"}
+      >
+        {ad.settings.length > 0 ? (
+          <SettingRow
+            rowKey="times"
+            summary={adEditSummary({ ...ad, creative: null })}
+            title="Name and Times"
+          >
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              {ad.settings.map((setting) => (
+                <AdEditField
+                  key={setting.key}
+                  ad={ad}
+                  disabled={disabled}
+                  onChange={(value) => {
+                    edit(ad.id, { key: setting.key, value })
+                  }}
+                  setting={setting}
+                />
+              ))}
+              {adSetRuns ? (
+                <div className="grid min-w-0 content-start gap-1">
+                  <p className="text-sm font-medium">Ad Set Runs</p>
+                  <p className="text-foreground/80 flex min-h-9 items-center text-sm">
+                    {adSetRuns}
+                  </p>
+                  <p className="text-muted-foreground text-sm">
+                    The ad's times must fall inside this.
+                  </p>
+                </div>
+              ) : null}
+            </div>
+            {schedules ? (
+              <p className="text-muted-foreground text-sm">
+                Leave a time empty and the ad follows its ad set's schedule.
+              </p>
             ) : null}
-          </div>
-          {schedules ? (
-            <p className="text-muted-foreground text-sm">
-              Leave a time empty and the ad follows its ad set's schedule.
-            </p>
-          ) : null}
-          {ad.creative ? (
+          </SettingRow>
+        ) : null}
+        {ad.creative ? (
+          <SettingRow
+            rowKey="creative"
+            summary={adEditSummary({ ...ad, settings: [] })}
+            title="Creative"
+          >
             <AdCreativeEdit
               ad={ad}
               catalogue={catalogue}
@@ -143,17 +181,18 @@ function AdRow({
                 edit(ad.id, { creative, name })
               }}
             />
-          ) : null}
-          {problems.map((problem) => (
-            <p key={problem} className="text-destructive text-sm font-medium">
-              {problem}
-            </p>
-          ))}
-          {note ? <p className="text-foreground/75 text-sm">{note}</p> : null}
-        </>
-      ) : null}
-      {href ? <MetaAdsLink href={href}>Open in Ads Manager</MetaAdsLink> : null}
-    </SettingRow>
+          </SettingRow>
+        ) : null}
+      </SettingRows>
+      <div className="grid gap-2 border-t p-4 empty:hidden">
+        {problems.map((problem) => (
+          <p key={problem} className="text-destructive text-sm font-medium">
+            {problem}
+          </p>
+        ))}
+        {note ? <p className="text-foreground/75 text-sm">{note}</p> : null}
+      </div>
+    </SettingsDialog>
   )
 }
 

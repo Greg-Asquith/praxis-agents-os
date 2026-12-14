@@ -9,6 +9,7 @@ import {
   parseBudgetScheduleArgs,
   periodProblems,
   periodRows,
+  scheduleTimeline,
 } from "@/integrations/meta_ads/lib/budget-schedule"
 import { metaAdsScheduleBudgetIncreasesPresenter } from "@/integrations/meta_ads/presenters/schedule-budget-increases"
 import { APPROVE_DISABLED, props, render } from "./presenter-harness"
@@ -75,6 +76,20 @@ describe("Meta Ads budget increase periods", () => {
     expect(periodProblems(args)[1]).toContain("overlaps")
     expect(periodProblems(args)[2]).toContain("3 hours")
     expect(budgetScheduleProblem(args)).not.toBeNull()
+  })
+
+  it("labels timeline bars by row number, with blocked periods apart", () => {
+    const args = parse([
+      { start: "2026-11-27T00:00", end: "2026-11-28T00:00", increase_amount: "20" },
+      { start: "2026-12-25T00:00", end: "2026-12-25T06:00", increase_amount: "20" },
+    ])
+    // Row 1 is left out, so these are rows 2 and 3.
+    const bars = scheduleTimeline(args, [2, 3])?.bars
+    expect(bars?.map((bar) => [bar.label, bar.tone])).toEqual([
+      ["Existing", "existing"],
+      ["Period 2", "new"],
+      ["Period 3", "blocked"],
+    ])
   })
 
   it("lines edited periods up with the proposal so a left-out one can come back", () => {

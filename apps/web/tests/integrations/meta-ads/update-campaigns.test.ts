@@ -91,7 +91,7 @@ describe("Meta Ads campaign edits", () => {
 })
 
 describe("Meta Ads update campaigns presenter", () => {
-  it("shows each ad set's bid with its current one, and blocks a change Meta refused", () => {
+  it("lists the campaign with Meta's problem, and blocks a change Meta refused", () => {
     const html = render(
       metaAdsUpdateCampaignsPresenter.render(
         props(
@@ -107,7 +107,7 @@ describe("Meta Ads update campaigns presenter", () => {
       )
     )
 
-    expect(html).toContain("Retargeting")
+    expect(html).toContain("Meta says the target cost is too low.")
     expect(html).toMatch(APPROVE_DISABLED)
   })
 })

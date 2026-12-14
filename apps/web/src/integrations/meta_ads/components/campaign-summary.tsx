@@ -1,6 +1,6 @@
 // apps/web/src/integrations/meta_ads/components/campaign-summary.tsx
 
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
 
 import type { EditedValue } from "@/components/tool-ui/edited-values"
 import { Input } from "@/components/ui/input"
@@ -48,12 +48,15 @@ export function CreateCampaignApproval({
   args,
   disabled,
   embedded = false,
+  extraRows = null,
   onEdit,
 }: {
   args: CreateCampaignArgs
   disabled: boolean
   // True inside a launch, which sets the status itself and builds only some objectives.
   embedded?: boolean
+  // More settings in the same sections, such as a launch's URL tags.
+  extraRows?: ReactNode
   onEdit: (edits: Record<string, EditedValue>) => void
 }) {
   const nameId = useId()
@@ -84,7 +87,7 @@ export function CreateCampaignApproval({
           value={args.status}
         />
       )}
-      <SettingRows ariaLabel="Campaign Settings" bare={embedded} defaultOpen="budget">
+      <SettingRows sections ariaLabel="Campaign Settings" bare={embedded} defaultOpen="budget">
         <SettingLine htmlFor={nameId} title="Name">
           <Input
             className="text-sm font-medium"
@@ -227,6 +230,7 @@ export function CreateCampaignApproval({
             }}
           />
         </SettingRow>
+        {extraRows}
       </SettingRows>
     </div>
   )

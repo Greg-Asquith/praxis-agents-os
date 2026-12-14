@@ -88,7 +88,7 @@ export function CreateAdsApproval({
             />
           </section>
         ) : null}
-        <SettingRows ariaLabel="Settings for all ads">
+        <SettingRows sections ariaLabel="Settings for all ads">
           {row && !row.ad.post ? (
             <UrlTagsRow
               args={args}

@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState, type ReactNode } from "react"
 import { CheckIcon, WrenchIcon } from "lucide-react"
 
+import { ApprovalFieldsSlot } from "@/components/tool-ui/approval-fields-slot"
 import { ApprovalRequestFields } from "@/components/tool-ui/approval-request-fields"
 import { approvalDisplayError } from "@/components/tool-ui/approval-args"
 import { fieldOptionsError } from "@/components/tool-ui/field-options"
@@ -51,6 +52,7 @@ export function ToolApprovalDecisionCard({
   toolName,
   validationError = null,
   derivedFromUntrusted = false,
+  fieldsInSummary = false,
   taintSources = NO_TAINT_SOURCES,
 }: {
   activityId: string
@@ -67,6 +69,8 @@ export function ToolApprovalDecisionCard({
   toolName: string
   validationError?: string | null
   derivedFromUntrusted?: boolean
+  // The summary places the fields itself, from ApprovalFieldsSlot; they stay mounted so checks run.
+  fieldsInSummary?: boolean
   taintSources?: { source_kind: string; source_ref: string }[]
 }) {
   const [isDeclining, setIsDeclining] = useState(false)
@@ -105,6 +109,22 @@ export function ToolApprovalDecisionCard({
       return next
     })
   }, [])
+
+  const requestFields = (
+    <ApprovalRequestFields
+      activityId={activityId}
+      args={args}
+      decision={controls.decision}
+      disabled={disabled || isDecided}
+      fallbackFields={fallbackFields}
+      fields={fields}
+      onEditsChange={(edits) => {
+        controls.onDecisionChange({ decision: "pending", edits, message: "" })
+      }}
+      onEntityValidityChange={handleEntityValidityChange}
+      toolName={toolName}
+    />
+  )
 
   return (
     <ToolApprovalCard
@@ -166,19 +186,7 @@ export function ToolApprovalDecisionCard({
       ) : (
         <>
           {derivedFromUntrusted ? <UntrustedDataNotice sources={taintSources} /> : null}
-          <ApprovalRequestFields
-            activityId={activityId}
-            args={args}
-            decision={controls.decision}
-            disabled={disabled || isDecided}
-            fallbackFields={fallbackFields}
-            fields={fields}
-            onEditsChange={(edits) => {
-              controls.onDecisionChange({ decision: "pending", edits, message: "" })
-            }}
-            onEntityValidityChange={handleEntityValidityChange}
-            toolName={toolName}
-          />
+          {fieldsInSummary ? null : requestFields}
         </>
       )}
       {controls.decision.decision === "denied" && controls.decision.message ? (
@@ -191,7 +199,13 @@ export function ToolApprovalDecisionCard({
           }}
         />
       ) : null}
-      {children}
+      {fieldsInSummary ? (
+        <ApprovalFieldsSlot value={isDeclining && !isDecided ? null : requestFields}>
+          {children}
+        </ApprovalFieldsSlot>
+      ) : (
+        children
+      )}
     </ToolApprovalCard>
   )
 }

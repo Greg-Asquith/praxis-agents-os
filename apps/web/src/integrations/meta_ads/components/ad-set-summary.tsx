@@ -63,7 +63,7 @@ export function CreateAdSetApproval({
           value={args.status}
         />
       )}
-      <SettingRows ariaLabel="Ad Set Settings" bare={embedded} defaultOpen="goal">
+      <SettingRows sections ariaLabel="Ad Set Settings" bare={embedded} defaultOpen="goal">
         <SettingLine htmlFor={nameId} title="Name">
           <Input
             className="text-sm font-medium"

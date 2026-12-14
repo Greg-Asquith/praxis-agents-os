@@ -50,7 +50,7 @@ export function CopyAdsApproval({
           Each copy keeps its source ad&apos;s picture, text, link, and automatic changes.
         </p>
         <DeliveryNote lines={statusLines(args, rows)} runs={runs} />
-        <SettingRows ariaLabel="Ads to copy">
+        <SettingRows sections ariaLabel="Ads to copy">
           {args.copies.map((copy, index) => {
             const active = rows[index]?.status === "active"
             return (

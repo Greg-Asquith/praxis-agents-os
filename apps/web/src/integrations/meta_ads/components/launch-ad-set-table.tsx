@@ -3,7 +3,7 @@
 import { useMemo } from "react"
 
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { EditButton } from "@/integrations/ads/components/edit-button"
 import { DataTable, type DataColumn, type DataRow } from "@/components/ui/data-table"
 import { adSetSummaries } from "@/integrations/meta_ads/lib/create-ad-set"
 import type { AdRow } from "@/integrations/meta_ads/lib/create-ads-checks"
@@ -14,13 +14,13 @@ import { SELECTED_ROW_CLASS } from "@/integrations/ads/lib/selected-row"
 
 // Below this many ad sets the table's search only adds noise.
 const SEARCH_FROM = 10
+const BUDGET: DataColumn = { key: "budget", kind: "text", label: "Budget", width: 160 }
 const COLUMNS: DataColumn[] = [
-  { key: "name", kind: "text", label: "Ad Set", width: 200 },
-  { key: "who", kind: "text", label: "Who Sees It", width: 260 },
-  { key: "budget", kind: "text", label: "Budget" },
-  { key: "ads", kind: "number", label: "Ads" },
-  { key: "check", kind: "text", label: "Check" },
-  { key: "edit", kind: "text", label: "Settings" },
+  { key: "name", kind: "text", label: "Ad Set", width: 180 },
+  { key: "who", kind: "text", label: "Who Sees It", width: "auto" },
+  { key: "ads", kind: "number", label: "Ads", width: 72 },
+  { key: "check", kind: "text", label: "Check", width: 128 },
+  { key: "edit", kind: "text", label: "Settings", width: 96 },
 ]
 
 /** The launch's ad sets; a click shows only its ads below, and Edit opens its settings. */
@@ -68,7 +68,12 @@ export function LaunchAdSetTable({
   )
   return (
     <DataTable
-      columns={COLUMNS}
+      // A campaign budget is the same on every row, so the campaign line shows it instead.
+      columns={
+        args.campaign.budget.mode === "ad_set"
+          ? [...COLUMNS.slice(0, 2), BUDGET, ...COLUMNS.slice(2)]
+          : COLUMNS
+      }
       onRowClick={(row) => {
         const key = String(row["key"])
         onSelect(key === selected ? null : key)
@@ -89,19 +94,12 @@ export function LaunchAdSetTable({
           )
         if (column.key !== "edit") return null
         return (
-          <Button
-            aria-label={`Edit ${String(row["name"])}`}
-            onClick={(event) => {
-              // The row selects the ad set's ads on click; editing shouldn't.
-              event.stopPropagation()
+          <EditButton
+            name={String(row["name"])}
+            onClick={() => {
               onEdit(String(row["key"]))
             }}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Edit
-          </Button>
+          />
         )
       }}
       rowClassName={(row) => (row["key"] === selected ? SELECTED_ROW_CLASS : undefined)}

@@ -42,15 +42,15 @@ Use one agency-owned app for each deployment. Complete this setup in Meta:
 
 The setup requests these permissions:
 
-| Permission | Intended use |
-| --- | --- |
-| `ads_read` | Ad account reporting |
-| `ads_management` | Ad account management; required for writable discovery |
-| `business_management` | Business asset access |
-| `pages_show_list` | Listing the Pages an ad account can advertise as |
-| `pages_manage_ads` | Advertising as a Page |
-| `pages_read_engagement` | Page data for ads, and Page posts to run as ads |
-| `instagram_basic` | Instagram posts to run as ads |
+| Permission              | Intended use                                           |
+| ----------------------- | ------------------------------------------------------ |
+| `ads_read`              | Ad account reporting                                   |
+| `ads_management`        | Ad account management; required for writable discovery |
+| `business_management`   | Business asset access                                  |
+| `pages_show_list`       | Listing the Pages an ad account can advertise as       |
+| `pages_manage_ads`      | Advertising as a Page                                  |
+| `pages_read_engagement` | Page data for ads, and Page posts to run as ads        |
+| `instagram_basic`       | Instagram posts to run as ads                          |
 
 Pages are read per ad account by `meta_ads_list_assets`; they aren't
 connection resources. An empty discovery result
@@ -117,15 +117,15 @@ the shared active-context resolver.
 
 Provider errors follow the existing integration exceptions and retry policy:
 
-| Graph code | Treatment |
-| --- | --- |
-| `190` | Authentication failure (`meta_ads_token_invalid`); replace the expired or revoked token |
-| `10` | Permission failure for the agency's Meta app (`meta_ads_app_not_permitted`); check the app's access |
-| `200`-`299` | Permission failure for the system user (`meta_ads_permission_denied`); check its assignments for the account and asset |
-| `4`, `17`, `32`, `613`, `80000`-`80014`, or HTTP 429 | Rate limit; fail without retrying, with the reported wait time when available |
-| `1`, `2`, or `is_transient=true` | Transient failure; use the shared bounded retry path |
-| `100` with subcode `33` | Validation failure (`meta_ads_object_unavailable`): the ID doesn't exist or the token can't see it, so neither cause is claimed |
-| `100` and other Graph errors | Validation failure |
+| Graph code                                           | Treatment                                                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `190`                                                | Authentication failure (`meta_ads_token_invalid`); replace the expired or revoked token                                         |
+| `10`                                                 | Permission failure for the agency's Meta app (`meta_ads_app_not_permitted`); check the app's access                             |
+| `200`-`299`                                          | Permission failure for the system user (`meta_ads_permission_denied`); check its assignments for the account and asset          |
+| `4`, `17`, `32`, `613`, `80000`-`80014`, or HTTP 429 | Rate limit; fail without retrying, with the reported wait time when available                                                   |
+| `1`, `2`, or `is_transient=true`                     | Transient failure; use the shared bounded retry path                                                                            |
+| `100` with subcode `33`                              | Validation failure (`meta_ads_object_unavailable`): the ID doesn't exist or the token can't see it, so neither cause is claimed |
+| `100` and other Graph errors                         | Validation failure                                                                                                              |
 
 The stable codes in brackets become each failed account's `error_code`. Every
 mapped error also keeps Meta's code, subcode and validated `fbtrace_id` as
@@ -205,8 +205,7 @@ empty lists. Each action retains its action type, value, attribution
 windows, and requested device or destination breakdown values. Custom actions
 also carry nullable `custom_conversion_id`, `custom_conversion_name`, and
 `custom_event_name` fields.
-Money metrics stay in major currency units; Insights spend is never divided by
-100. `MONEY_FIELDS` in `insights_fields.py` is the only list of amounts in the
+Money metrics stay in major currency units; Insights spend is never divided by 100. `MONEY_FIELDS` in `insights_fields.py` is the only list of amounts in the
 account currency, and each result's `money_fields` names the requested ones.
 Marketing messages spend is excluded because Meta reports its own currency.
 Counts are integers and rates remain decimal numbers. CTR is percentage points.
@@ -387,17 +386,17 @@ they exclude provider names, amounts, name filters, and conversion metadata.
 ad sets can use. It reads each kind separately, so a refusal on one kind
 doesn't hide the others:
 
-| Kind | Meta edge | Returned |
-| --- | --- | --- |
-| `pages` | `act_{id}/promote_pages` | Up to 1,000 Pages, as `MetaAdsPageReference` (`meta_ads_page`) |
-| `instagram_accounts` | `act_{id}/connected_instagram_accounts` | Up to 1,000 accounts, as `MetaAdsInstagramAccountReference` (`meta_ads_instagram_account`) with `instagram_user_id` |
-| `images` | `act_{id}/adimages` | Up to 50 active images, as `MetaAdsMediaReference` with `image_hash` |
-| `videos` | `act_{id}/advideos` | Up to 50 videos, as `MetaAdsMediaReference` with `video_id` and `media_status` |
-| `posts` | `{page_id}/published_posts` and `{ig_user_id}/media` | The 25 most recent posts of each of the first 5 Pages and 5 Instagram accounts, as `MetaAdsPostReference` (`meta_ads_post`) beside each post's text |
-| `pixels` | `act_{id}/adspixels` | Up to 200 pixels (datasets), as `MetaAdsPixelReference` (`meta_ads_pixel`) |
-| `apps` | `act_{id}/advertisable_applications` | Up to 200 apps, as `MetaAdsApplicationReference` (`meta_ads_application`) with `store_urls` |
-| `audiences` | `act_{id}/customaudiences` | Up to 200 custom and lookalike audiences, as `MetaAdsAudienceReference` (`meta_ads_audience`) with `subtype` and an approximate size range |
-| `dsa_suggestions` | `act_{id}/dsa_recommendations` | Up to 20 names Meta suggests as the payer and beneficiary of ads shown in the EU, as plain text |
+| Kind                 | Meta edge                                            | Returned                                                                                                                                            |
+| -------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pages`              | `act_{id}/promote_pages`                             | Up to 1,000 Pages, as `MetaAdsPageReference` (`meta_ads_page`)                                                                                      |
+| `instagram_accounts` | `act_{id}/connected_instagram_accounts`              | Up to 1,000 accounts, as `MetaAdsInstagramAccountReference` (`meta_ads_instagram_account`) with `instagram_user_id`                                 |
+| `images`             | `act_{id}/adimages`                                  | Up to 50 active images, as `MetaAdsMediaReference` with `image_hash`                                                                                |
+| `videos`             | `act_{id}/advideos`                                  | Up to 50 videos, as `MetaAdsMediaReference` with `video_id` and `media_status`                                                                      |
+| `posts`              | `{page_id}/published_posts` and `{ig_user_id}/media` | The 25 most recent posts of each of the first 5 Pages and 5 Instagram accounts, as `MetaAdsPostReference` (`meta_ads_post`) beside each post's text |
+| `pixels`             | `act_{id}/adspixels`                                 | Up to 200 pixels (datasets), as `MetaAdsPixelReference` (`meta_ads_pixel`)                                                                          |
+| `apps`               | `act_{id}/advertisable_applications`                 | Up to 200 apps, as `MetaAdsApplicationReference` (`meta_ads_application`) with `store_urls`                                                         |
+| `audiences`          | `act_{id}/customaudiences`                           | Up to 200 custom and lookalike audiences, as `MetaAdsAudienceReference` (`meta_ads_audience`) with `subtype` and an approximate size range          |
+| `dsa_suggestions`    | `act_{id}/dsa_recommendations`                       | Up to 20 names Meta suggests as the payer and beneficiary of ads shown in the EU, as plain text                                                     |
 
 Pages and Instagram accounts are read 100 at a time, up to 1,000 of each,
 because an agency's ad account can advertise as hundreds of Pages. The Page
@@ -475,12 +474,12 @@ creation to reuse.
 Meta's `/search` edge once, through the first selected account, because
 targeting keys don't depend on the ad account. `limit` is at most 45.
 
-| `kind` | Meta search | Key |
-| --- | --- | --- |
+| `kind`                                  | Meta search                                                                                               | Key                                                   |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `country`, `region`, `city`, `postcode` | `type=adgeolocation` with one `location_types` value (`zip` for postcodes) and an optional `country_code` | Country code, region or city number, or `CC:postcode` |
-| `interest` | `type=adinterest` | Interest ID |
-| `behavior`, `demographic` | `type=adTargetingCategory` with `class=behaviors` or `demographics`, matched by name here | Category ID |
-| `language` | `type=adlocale` | Locale number |
+| `interest`                              | `type=adinterest`                                                                                         | Interest ID                                           |
+| `behavior`, `demographic`               | `type=adTargetingCategory` with `class=behaviors` or `demographics`, matched by name here                 | Category ID                                           |
+| `language`                              | `type=adlocale`                                                                                           | Locale number                                         |
 
 Each option has `kind`, `key`, `name`, `description` (the place's country or
 the interest's path), `audience_size_range` from Meta's
@@ -536,8 +535,11 @@ that the range may change. `delivery_estimate` isn't used, because it loses
 fields on 27 October 2026. The tool description tells the agent to estimate
 before proposing an ad set and to quote the range as Meta's estimate. Audit
 records counts of locations, detailed groups, and audiences, and whether
-Meta returned an estimate. The presenter describes the draft in plain words
-(`lib/targeting-sentence.ts`) and shows one line per account.
+Meta returned an estimate. The presenter shows one sentence ("Meta estimates
+this targeting reaches 1.2M to 1.4M people a month", or that Meta returned no
+estimate), Meta's notes as warning lines, the draft as a two-column table
+(Locations, Age and Gender, Interests, Audiences, Widen Audience), and a
+footnote that the figure is an estimate.
 
 ## Writes
 
@@ -707,7 +709,13 @@ The tool works as follows:
    budget to change about four times an hour and rejects more (`613`,
    subcode `1487632`). When the history is truncated or unreadable, the
    counts are lower bounds and the card says recent changes couldn't all be
-   read. A broken rule or rejected dry run blocks approval. The card edits
+   read. A broken rule or rejected dry run blocks approval. The card shows one
+   sentence on what the kept daily budgets add up to, then one table with a
+   row per budget: include box, name, current amount, new amount, change,
+   check, and an Ads Manager link. A new amount is a one-line button that
+   opens a popover with the money input. Rows to fix or that might be
+   rejected are counted above the table, with a Show Only Problems toggle.
+   The table searches from 10 rows and pages at 25. The card edits
    amounts and removes rows (`updates` is an editable `structured` field);
    these checks describe the proposed amounts, so an edited amount is
    checked again in step 2. If an account can't be read, or Meta can't run a dry run, those
@@ -777,12 +785,14 @@ The tool works as follows:
 1. Approval display re-reads the reference and the object, reads the account
    capability, reads the object's periods with
    `GET /{id}/budget_schedules`, and applies the rules. The card shows the
-   daily budget, the highest daily budget during the new periods, the
-   periods already scheduled, one row per proposed period with its times,
-   increase, and any problem, and a Now/After strip of existing and new
-   periods. The operator can edit each period's times and increase, switch
-   between a fixed amount and a percentage, or switch a period off and back
-   on (`periods` is an editable `structured` field). Periods have no ID, so
+   daily budget, the highest daily budget during the new periods, and any
+   problems at the top. One strip shows the new, already scheduled, and
+   blocked periods across their dates, and one table lists each proposed
+   period with a checkbox, its times, increase, and check, and an Edit button
+   that opens its times and increase in a popover, with the already scheduled
+   periods greyed beneath. The operator can edit each period's times and
+   increase, switch between a fixed amount and a percentage, or untick a
+   period and tick it again (`periods` is an editable `structured` field). Periods have no ID, so
    the card matches the edited list to the proposal by order. The card
    checks edited periods with the same rules, and the server checks them
    again.
@@ -820,13 +830,13 @@ settings that change. Status stays with `meta_ads_update_status` and budget
 amounts with `meta_ads_update_budgets`. Objective and buying type never
 change; the agent copies the campaign or creates a new one.
 
-| Setting | Meta field |
-| --- | --- |
-| `name` | `name` |
-| `spend_limit` (an amount, or `remove`) | `spend_cap` in minor units; `remove` sends `922337203685478` |
-| `bid_strategy` | `bid_strategy` |
+| Setting                                                                       | Meta field                                                            |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `name`                                                                        | `name`                                                                |
+| `spend_limit` (an amount, or `remove`)                                        | `spend_cap` in minor units; `remove` sends `922337203685478`          |
+| `bid_strategy`                                                                | `bid_strategy`                                                        |
 | `ad_set_bids` (`ad_set` and `bid_amount` for every ad set that isn't deleted) | `adset_bid_amounts`, a JSON object of ad set ID to bid in minor units |
-| `share_between_ad_sets` (only `false`) | `is_adset_budget_sharing_enabled=false` |
+| `share_between_ad_sets` (only `false`)                                        | `is_adset_budget_sharing_enabled=false`                               |
 
 `operations/edit_campaign.py` holds the rules, checked against the campaign,
 its ad sets, and its lifetime spend as they are now:
@@ -909,19 +919,19 @@ budget amounts with `meta_ads_update_budgets`, and targeting with
 `meta_ads_update_targeting` (see [Editing targeting](#editing-targeting)).
 Placement edits are pending.
 
-| Setting | Meta field |
-| --- | --- |
-| `name` | `name` |
-| `start_date`, `end_date` (`YYYY-MM-DD` in the account's time zone; `end_date: "none"` runs continuously) | `start_time`, `end_time` (`0` runs continuously) |
-| `bid_strategy` | `bid_strategy` |
-| `bid_amount` (cost per result goal or bid cap) | `bid_amount` in minor units |
-| `min_roas` (a ratio such as `2.5`) | `bid_constraints.roas_average_floor` (ratio × 10,000) |
-| `min_daily_spend`, `max_daily_spend`, `min_lifetime_spend`, `max_lifetime_spend` (an amount, or `remove`) | `daily_min_spend_target`, `daily_spend_cap`, `lifetime_min_spend_target`, `lifetime_spend_cap` in minor units; `remove` sends `922337203685478` |
-| `eu_payer`, `eu_beneficiary` | `dsa_payor`, `dsa_beneficiary` |
-| `goal` (a goal key from [Goals](#goals)) | `optimization_goal`, with `billing_event=IMPRESSIONS` |
-| `pixel` with `conversion_event` or `custom_conversion_id`; `page`; `app` with `app_store` | `promoted_object`, sent whole: the new values merged with the current ones |
-| `attribution` (`click_days` 1 or 7, `view_days` and `engaged_view_days` 0 or 1) | `attribution_spec` entries of `CLICK_THROUGH`, `VIEW_THROUGH`, and `ENGAGED_VIDEO_VIEW` with `window_days`; a 0 window is left out |
-| `frequency_cap` (`max_impressions` and `every_days`, each 1 to 90, or `remove`) | `frequency_control_specs` with `event=IMPRESSIONS`, `max_frequency`, and `interval_days`; `remove` sends `[]` |
+| Setting                                                                                                                     | Meta field                                                                                                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                                                                                                                      | `name`                                                                                                                                                                                                                            |
+| `start_date`, `end_date` (`YYYY-MM-DD` in the account's time zone; `end_date: "none"` runs continuously)                    | `start_time`, `end_time` (`0` runs continuously)                                                                                                                                                                                  |
+| `bid_strategy`                                                                                                              | `bid_strategy`                                                                                                                                                                                                                    |
+| `bid_amount` (cost per result goal or bid cap)                                                                              | `bid_amount` in minor units                                                                                                                                                                                                       |
+| `min_roas` (a ratio such as `2.5`)                                                                                          | `bid_constraints.roas_average_floor` (ratio × 10,000)                                                                                                                                                                             |
+| `min_daily_spend`, `max_daily_spend`, `min_lifetime_spend`, `max_lifetime_spend` (an amount, or `remove`)                   | `daily_min_spend_target`, `daily_spend_cap`, `lifetime_min_spend_target`, `lifetime_spend_cap` in minor units; `remove` sends `922337203685478`                                                                                   |
+| `eu_payer`, `eu_beneficiary`                                                                                                | `dsa_payor`, `dsa_beneficiary`                                                                                                                                                                                                    |
+| `goal` (a goal key from [Goals](#goals))                                                                                    | `optimization_goal`, with `billing_event=IMPRESSIONS`                                                                                                                                                                             |
+| `pixel` with `conversion_event` or `custom_conversion_id`; `page`; `app` with `app_store`                                   | `promoted_object`, sent whole: the new values merged with the current ones                                                                                                                                                        |
+| `attribution` (`click_days` 1 or 7, `view_days` and `engaged_view_days` 0 or 1)                                             | `attribution_spec` entries of `CLICK_THROUGH`, `VIEW_THROUGH`, and `ENGAGED_VIDEO_VIEW` with `window_days`; a 0 window is left out                                                                                                |
+| `frequency_cap` (`max_impressions` and `every_days`, each 1 to 90, or `remove`)                                             | `frequency_control_specs` with `event=IMPRESSIONS`, `max_frequency`, and `interval_days`; `remove` sends `[]`                                                                                                                     |
 | `ad_schedule` (`time_zone` `viewer` or `account`, and up to 7 windows of `days`, `start_hour`, and `end_hour`, or `remove`) | `pacing_type=["day_parting"]` and `adset_schedule` entries of `start_minute`, `end_minute`, `days` (0 is Sunday), and `timezone_type` (`USER` or `ADVERTISER`); `remove` sends `pacing_type=["standard"]` and `adset_schedule=[]` |
 
 `operations/edit_ad_set.py` holds the rules, checked against the ad set and
@@ -996,6 +1006,7 @@ tool works as follows:
    and each result row carries the same names. For an edit of the
    conversion event or custom conversion, `_checks.conversions` lists the
    account's usable custom conversions on the ad set's pixel.
+
 2. The card opens with the same "Changes take effect straight away"
    banner as the budget card, then one row per ad set, one open at a
    time, laid out like the Create Ad Set card. A closed row shows the new
@@ -1062,11 +1073,11 @@ own start and end times, and changes what they say or show, in one approval.
 Each entry names one ad and only the settings that change. Status stays with
 `meta_ads_update_status` and ad set dates with `meta_ads_update_ad_sets`.
 
-| Setting | Meta field |
-| --- | --- |
-| `name` | `name` |
+| Setting                                                                         | Meta field                                                                                                          |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `name`                                                                          | `name`                                                                                                              |
 | `start_at`, `end_at` (`YYYY-MM-DDTHH:MM` in the account's time zone, or `none`) | `ad_schedule_start_time`, `ad_schedule_end_time` as ISO 8601 with the account's offset; `none` sends an empty value |
-| `creative` (only the parts that change) | `creative` as a new inline creative, plus `conversion_domain` when the ad set's promoted object has a pixel |
+| `creative` (only the parts that change)                                         | `creative` as a new inline creative, plus `conversion_domain` when the ad set's promoted object has a pixel         |
 
 `operations/edit_ad.py` holds the rules, checked against the ad and its ad
 set as they are now:
@@ -1184,19 +1195,19 @@ then. See [Live qualification record](#live-qualification-record).
 where their ads show, in one approval. The agent describes each change as additions and removals,
 never as a whole targeting spec:
 
-| Argument | What it changes |
-| --- | --- |
-| `add_locations`, `remove_locations`, `add_excluded_locations`, `remove_excluded_locations` | Places in `geo_locations` or `excluded_geo_locations`; additions take places from `meta_ads_search_targeting`, removals take `{kind, key}` |
-| `location_types` (`home_or_recent` or `home`) | `geo_locations.location_types` |
-| `age_min`, `age_max` (13 to 65; `age_max: "none"` for 65+) | `age_min`, `age_max` |
-| `genders` (`all`, `men`, or `women`) | `genders` |
-| `languages` (locale keys, or `all`) | `locales`, replaced whole |
-| `detailed` (groups, or `none`), or `add_detailed_items` (`group` 1 to 5, one past the last starts a group) and `remove_detailed_items` (keys) | `flexible_spec` |
-| `add_audiences`, `remove_audiences`, `add_excluded_audiences`, `remove_excluded_audiences` | `custom_audiences`, `excluded_custom_audiences` |
-| `advantage_audience` | `targeting_automation.advantage_audience` |
-| `eu_payer`, `eu_beneficiary` | `dsa_payor`, `dsa_beneficiary` |
-| `placements` (`automatic`, or `manual` with `positions` and `devices`), or `remove_platforms` and `remove_positions` | `publisher_platforms`, the `*_positions` lists, and `device_platforms`; removals from automatic placements start from every position Praxis offers |
-| `inventory_filter` (`facebook` and `audience_network`: `expanded`, `moderate`, or `limited`) | `brand_safety_content_filter_levels` as `FACEBOOK_` or `AN_` with `RELAXED`, `STANDARD`, or `STRICT` |
+| Argument                                                                                                                                      | What it changes                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `add_locations`, `remove_locations`, `add_excluded_locations`, `remove_excluded_locations`                                                    | Places in `geo_locations` or `excluded_geo_locations`; additions take places from `meta_ads_search_targeting`, removals take `{kind, key}`         |
+| `location_types` (`home_or_recent` or `home`)                                                                                                 | `geo_locations.location_types`                                                                                                                     |
+| `age_min`, `age_max` (13 to 65; `age_max: "none"` for 65+)                                                                                    | `age_min`, `age_max`                                                                                                                               |
+| `genders` (`all`, `men`, or `women`)                                                                                                          | `genders`                                                                                                                                          |
+| `languages` (locale keys, or `all`)                                                                                                           | `locales`, replaced whole                                                                                                                          |
+| `detailed` (groups, or `none`), or `add_detailed_items` (`group` 1 to 5, one past the last starts a group) and `remove_detailed_items` (keys) | `flexible_spec`                                                                                                                                    |
+| `add_audiences`, `remove_audiences`, `add_excluded_audiences`, `remove_excluded_audiences`                                                    | `custom_audiences`, `excluded_custom_audiences`                                                                                                    |
+| `advantage_audience`                                                                                                                          | `targeting_automation.advantage_audience`                                                                                                          |
+| `eu_payer`, `eu_beneficiary`                                                                                                                  | `dsa_payor`, `dsa_beneficiary`                                                                                                                     |
+| `placements` (`automatic`, or `manual` with `positions` and `devices`), or `remove_platforms` and `remove_positions`                          | `publisher_platforms`, the `*_positions` lists, and `device_platforms`; removals from automatic placements start from every position Praxis offers |
+| `inventory_filter` (`facebook` and `audience_network`: `expanded`, `moderate`, or `limited`)                                                  | `brand_safety_content_filter_levels` as `FACEBOOK_` or `AN_` with `RELAXED`, `STANDARD`, or `STRICT`                                               |
 
 Adding something already there, or removing something that isn't, is an
 error, which checks the agent's picture of the ad set. Audiences must come
@@ -1265,9 +1276,12 @@ The tool works like [Editing ad sets](#editing-ad-sets), through
    the whole spec. Estimates share a 20-second budget; past it, the card
    says so. An estimate under 100,000 people adds a note that it may limit
    delivery. `requested` is the entry as proposed.
-2. The card shows one row per ad set, one open at a time. An open row
-   shows Meta's estimated audience with the change, its percentage move,
-   and the estimate now, then the targeting in rows laid out like the
+2. The card is a table with one row per ad set, and an Audience column with
+   the estimate after the change, its percentage move, and "Now" the current
+   estimate (or "Meta estimates again when you approve"), under a footnote that
+   the figures are Meta's monthly estimates. Edit opens the ad set in a
+   modal. The modal shows one line under the title with Meta's estimated audience after the
+   change, its percentage move, and the estimate now, then the targeting in rows laid out like the
    Create Ad Set card: **Locations**, **Age and Gender**, **Interests**,
    **Audiences**, **Widen Audience**, **Placements**, and **EU
    Transparency**, each with a "Current Setting" line. **Placements** shows
@@ -1427,12 +1441,12 @@ ad set an ad goes in. One ad set keeps the design's name; several name each
 ad `{name} | {ad set name}`. Names must be unique within the call and within
 each ad set, so the candidates for a lost create can be looked up by name.
 
-| Format | Takes |
-| --- | --- |
-| `image` | `media` (library image or workspace image File), `headline`, optional `vertical_media` |
-| `video` | `media` (ready library video), `headline`, optional `vertical_media` and `thumbnail` image |
-| `carousel` | 2-10 `cards`, each with different media, a `headline`, and optional description, link, button, and video thumbnail |
-| `existing_post` | `post` from `meta_ads_list_assets(kinds=["posts"])`; an Instagram post can also take `link` and `call_to_action` |
+| Format          | Takes                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `image`         | `media` (library image or workspace image File), `headline`, optional `vertical_media`                             |
+| `video`         | `media` (ready library video), `headline`, optional `vertical_media` and `thumbnail` image                         |
+| `carousel`      | 2-10 `cards`, each with different media, a `headline`, and optional description, link, button, and video thumbnail |
+| `existing_post` | `post` from `meta_ads_list_assets(kinds=["posts"])`; an Instagram post can also take `link` and `call_to_action`   |
 
 Every design but `existing_post` has `primary_text` (1-2,200 characters, at
 most 30 hashtags) and an optional `disclaimer` (terms and conditions, offer
@@ -1850,14 +1864,14 @@ the one thing the card can't change.
 objective, optimisation goal, destination, promoted asset, and minimum-budget
 kind. The table holds only the combinations Meta's mapping table confirms:
 
-| Goal | Campaign objective | Meta settings | Needs |
-| --- | --- | --- | --- |
-| `reach`, `impressions`, `ad_recall_lift` | Awareness | `REACH`, `IMPRESSIONS`, `AD_RECALL_LIFT` | `page` |
-| `link_clicks`, `landing_page_views` | Traffic | `LINK_CLICKS`, `LANDING_PAGE_VIEWS` to a website | nothing |
-| `post_engagement` | Engagement | `POST_ENGAGEMENT`, `ON_POST` | nothing |
-| `page_likes` | Engagement | `PAGE_LIKES`, `ON_PAGE` | `page` |
-| `app_installs` | App promotion | `APP_INSTALLS` | `app` and `app_store` |
-| `website_conversions` | Sales | `OFFSITE_CONVERSIONS`, `WEBSITE` | `pixel` with `conversion_event` or `custom_conversion_id` |
+| Goal                                     | Campaign objective | Meta settings                                    | Needs                                                     |
+| ---------------------------------------- | ------------------ | ------------------------------------------------ | --------------------------------------------------------- |
+| `reach`, `impressions`, `ad_recall_lift` | Awareness          | `REACH`, `IMPRESSIONS`, `AD_RECALL_LIFT`         | `page`                                                    |
+| `link_clicks`, `landing_page_views`      | Traffic            | `LINK_CLICKS`, `LANDING_PAGE_VIEWS` to a website | nothing                                                   |
+| `post_engagement`                        | Engagement         | `POST_ENGAGEMENT`, `ON_POST`                     | nothing                                                   |
+| `page_likes`                             | Engagement         | `PAGE_LIKES`, `ON_PAGE`                          | `page`                                                    |
+| `app_installs`                           | App promotion      | `APP_INSTALLS`                                   | `app` and `app_store`                                     |
+| `website_conversions`                    | Sales              | `OFFSITE_CONVERSIONS`, `WEBSITE`                 | `pixel` with `conversion_event` or `custom_conversion_id` |
 
 Messenger and WhatsApp traffic, lead, and conversation goals are left out,
 because ad creation can't fill those ad sets. Other combinations stay out
@@ -2045,15 +2059,15 @@ that fails. Each problem carries a category, a message, who can fix it, the
 check, the asset's kind, ID and label, Meta's code, subcode and trace, and
 whether the cause is confirmed or only likely:
 
-| Category | Meaning | Who can fix it |
-| --- | --- | --- |
-| `account` | The account isn't active, or the system user can't advertise in it | Business administrator |
-| `grant` | Discovery proved the token lacks `ads_management` | Connection owner |
-| `connection` | Meta refused the token, its app proof or the app itself | Connection owner |
-| `denied` | Meta refused, or couldn't find or show, one asset | Business administrator |
-| `missing` | A complete list didn't include the asset | Operator |
-| `incomplete` | The list ended early, or the last discovery didn't finish | Operator or connection owner |
-| `unavailable` | Meta was throttled or didn't answer | Operator |
+| Category      | Meaning                                                            | Who can fix it               |
+| ------------- | ------------------------------------------------------------------ | ---------------------------- |
+| `account`     | The account isn't active, or the system user can't advertise in it | Business administrator       |
+| `grant`       | Discovery proved the token lacks `ads_management`                  | Connection owner             |
+| `connection`  | Meta refused the token, its app proof or the app itself            | Connection owner             |
+| `denied`      | Meta refused, or couldn't find or show, one asset                  | Business administrator       |
+| `missing`     | A complete list didn't include the asset                           | Operator                     |
+| `incomplete`  | The list ended early, or the last discovery didn't finish          | Operator or connection owner |
+| `unavailable` | Meta was throttled or didn't answer                                | Operator                     |
 
 The card shows the problem above the draft with **Check Access Again** and
 the technical details behind **Show Details**. It blocks approval until a
@@ -2080,12 +2094,17 @@ budget, or the sum of the ad sets' daily budgets, with Meta's 75% daily and
 7-times weekly flexibility; a lifetime budget shows its total and end date.
 Every problem that blocks approval is listed on top, each ad set or ad
 problem with **Fix**, which opens its settings, and **Show Only Problems**
-filters both tables to the rows that need fixing. **Shared by Every Ad Set**
-holds the campaign, URL tags, and automatic changes as one-line rows; the
-campaign row starts open when it has a problem. The ad set table shows who
-each ad set reaches, its budget, its ad count, and its check. Clicking a row
-filters the ads table below to that ad set, and **Edit** opens its settings
-in a modal over the list. Clicking an ad opens its editor in a modal too.
+filters both tables to the rows that need fixing. **Campaign** is one line:
+the campaign's name, objective, budget, Page and link domain, or its problem,
+with **Edit**. Edit opens a modal with the campaign's settings plus Page and
+Link (the approval card's Page, Instagram, link and button fields, placed
+there through `renderFields: "summary"` and kept mounted while the modal is
+closed, so their checks still hold approval), URL tags, and automatic
+changes. The ad set table shows who each ad set reaches, its ad count, its
+check, and an outlined **Edit**; it adds a budget column only when each ad
+set has its own budget. Clicking a row filters the ads table below to that
+ad set, and **Edit** opens its settings in a modal over the list. Clicking
+an ad, or its **Edit**, opens its editor in a modal too.
 The modals reuse the ad set and Create Ads cards, so every setting is
 editable and edits are written back in the shape the tool takes as they're
 made. A modal is mounted only while it's open. Each ad picks its ad sets
@@ -2146,12 +2165,12 @@ paused, partly built campaign costs nothing.
 The result's `state` comes from what Meta showed when each object was read
 back, never from what was requested, and the first that applies wins:
 
-| State | When | What the operator is told |
-| --- | --- | --- |
-| `on` | Meta shows a created object switched on | Check it in Ads Manager and pause it if it shouldn't run. |
+| State     | When                                                                                                                                                                                                  | What the operator is told                                                                                                                                                                                                                                                                             |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `on`      | Meta shows a created object switched on                                                                                                                                                               | Check it in Ads Manager and pause it if it shouldn't run.                                                                                                                                                                                                                                             |
 | `unknown` | A create or upload wasn't confirmed, a created object wasn't read back, or Meta shows a campaign or ad set with settings other than approved, or an ad with an automatic change the approval left off | What Meta created, or whether it's off, isn't confirmed. Check Ads Manager or read the campaign again before building or turning on anything. When everything was built and reads back paused and only settings differ, the message says to check the marked rows, and the rows name each difference. |
-| `partial` | Something failed, and everything built reads back paused | Nothing can spend. Add only what's missing with the step tools; don't launch again. |
-| `paused` | Everything was built and reads back paused | Nothing can spend. Review it, then turn it on in a separate approval. |
+| `partial` | Something failed, and everything built reads back paused                                                                                                                                              | Nothing can spend. Add only what's missing with the step tools; don't launch again.                                                                                                                                                                                                                   |
+| `paused`  | Everything was built and reads back paused                                                                                                                                                            | Nothing can spend. Review it, then turn it on in a separate approval.                                                                                                                                                                                                                                 |
 
 A throttle or time-limit stop puts Meta's wait time or the stop reason before
 that message. `unknown` and `on` are audited as unverified, so the card, the
@@ -2170,11 +2189,11 @@ built is listed next with why. One next step is offered only when the
 evidence makes it safe, and each sends the person's own instruction to the
 agent rather than writing anything itself:
 
-| Button | Offered when | What the agent is asked |
-| --- | --- | --- |
-| **Refresh Status** | Anything is unconfirmed, or Meta shows a switch on | Read the campaign, ad sets, and ads again with `meta_ads_list_objects`, and only read |
-| **Fix N Failed Ads…** | The build is `partial`, nothing is unconfirmed, and the ads failed in ad sets that exist | Create only those ads, into those ad sets, with `meta_ads_create_ads` and its own approval |
-| **Review Activation…** | Everything was built, reads back paused, and no ad is rejected | Read the campaign again, then propose `meta_ads_update_status` for its own approval |
+| Button                 | Offered when                                                                             | What the agent is asked                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| **Refresh Status**     | Anything is unconfirmed, or Meta shows a switch on                                       | Read the campaign, ad sets, and ads again with `meta_ads_list_objects`, and only read      |
+| **Fix N Failed Ads…**  | The build is `partial`, nothing is unconfirmed, and the ads failed in ad sets that exist | Create only those ads, into those ad sets, with `meta_ads_create_ads` and its own approval |
+| **Review Activation…** | Everything was built, reads back paused, and no ad is rejected                           | Read the campaign again, then propose `meta_ads_update_status` for its own approval        |
 
 **Open in Ads Manager** is offered whenever the campaign exists. Below, the
 ad set table shows each ad set's built ads (short counts first), its switch
@@ -2325,30 +2344,30 @@ credential or designated test-asset evidence is recorded.
 For deployment qualification, record the date, Graph version, app mode,
 permission access levels, and anonymised asset aliases for these checks:
 
-| Check | Evidence still required |
-| --- | --- |
-| Partner access | Read and designated reversible write on an owned and a partner ad account; required operation on a partner Page |
-| Identity and discovery | System user identity, granted permissions, and populated account tasks for owned and partner assets |
-| App secret | Successful correct proof and redacted exact error bodies for missing proof and a second app's token |
-| API tier | Initial tier and the dashboard's Full access request prerequisites |
-| Connection UI | Owned and partner discovery, selection beside a Google Ads account, and read-only reporting access |
-| Status change | `POST /{id}` reply for a status change; throttle and permission rejection codes; Ads Manager deep links for a campaign, an ad set, and an ad; ad set placement, destination, and promoted-object fields; campaign budget fields; `CAMPAIGN_PAUSED` and `ADSET_PAUSED` for children that are on |
-| Budget increases | `capabilities` containing `CAN_USE_BUDGET_SCHEDULING_API`; `GET /{id}/budget_schedules` field shapes (`time_start` format, `budget_value` units); `POST` reply with `id`; whether the edge accepts `validate_only`; what Meta stores for `MULTIPLIER`; whether Meta rejects overlapping periods; whether a high-demand period can be deleted |
-| Budget change | `validate_only` reply and rejection for a budget below the minimum; `POST /{id}` reply for `daily_budget` and `lifetime_budget`; the `613`/`1487632` limit on ad set budget changes; budget `event_type` names in `activities` |
-| Campaign edits | `validate_only` on a campaign update; `spend_cap` read back after removal; `adset_bid_amounts` on a switch to `COST_CAP` and `LOWEST_COST_WITH_BID_CAP`, and whether it's refused without a switch; whether a `roas_goal` switch can carry each ad set's floor; whether campaign `stop_time` binds the ad sets; Insights `spend` with `date_preset=maximum` for a campaign with no delivery |
-| Ad set edits | `validate_only` on an ad set update; a new start date after delivery; leaving `roas_goal` at ad set level; the `learning_stage_info` shape on an active ad set; spend control read-back for an unset cap; a goal and a promoted object change on a delivered ad set; attribution windows per goal, the engaged-view write value, and a change after delivery; `frequency_control_specs=[]` removing a cap; `adset_schedule` read-back; whether ad sets in legacy Advantage+ campaigns accept updates; bid `event_type` names in `activities`; the time for 50 ad sets in sequence |
-| Ad edits | `validate_only` on an ad update; `ad_schedule_start_time` and `ad_schedule_end_time` read-back shape and time zone; an empty value removing an ad's own time; minimum length and edits after the ad starts; whether ads in legacy Advantage+ campaigns accept a rename; an inline creative on `POST /{ad_id}`; whether the old version keeps delivering during review and learning resets; the read shape of `creative{...}` in `CREATIVE_FIELDS`, including `destination_spec`, placement labels, and keys Meta adds on read |
-| Targeting edits | That `targeting` on `POST /{adset_id}` replaces the whole spec; `zips`, `regions`, `cities`, and `flexible_spec` read shapes against the write shapes; `location_types` in `excluded_geo_locations`; whether a targeting change sends ads to review; `reachestimate` latency with a whole spec; `ADS_TARGETING__REQUIRE_EXPLICIT_ADVANTAGE_AUDIENCE_FLAG` on updates; an update to an ad set that reads back with Instagram `explore` |
-| Pages and media | `promote_pages`, `connected_instagram_accounts` (whether its IDs work as `instagram_user_id` for a system user and a partner-shared Page), `adimages`, and `advideos` fields and permission errors |
-| Media upload | `adimages` multipart reply and whether the hash is the MD5 of the bytes across re-uploads; `advideos` phase replies, chunk sizes, `title` on `finish`, `cancel`, `status.video_status` values, and processing time for a 50 MB video |
-| Ad creation | `validate_only` on `/ads` with an inline creative, and whether one design in two ad sets shares a creative; every `creative_features_spec` key and explicit value per format read back off, and each offered change read back on; the empty description; placement rules for an image and a video; `/thumbnails` URIs as `image_url`; `ACTIVE` ads entering review then delivering and `PAUSED` staying off; `preview_shareable_link` and its host; `ad_review_feedback` shape; 50 ads with 20 inline images within the timeout |
-| Existing post ads | `published_posts` and Instagram `media` fields with a system user token, for an owned and a partner-shared Page; `boost_eligibility_info` shape; `validate_only` on `/ads` with `object_story_id` and with `source_instagram_media_id`; which automatic-change keys and explicit values Meta accepts on a post, read back off |
-| Targeting assets | `adspixels`, `advertisable_applications` (whether the edge exists and returns `object_store_urls`), `customaudiences` (the approximate size fields and `-1`), and `dsa_recommendations` reply shapes and permission errors with a system user token |
-| Targeting | `/search` reply shapes for each kind, including demographic `type` values and whether `relationship_statuses` or `education_statuses` take `{id}` items; `reachestimate` reply shape (`data` as an object), `-1`, and `estimate_ready`; a narrower estimate for two `flexible_spec` groups than for one (AND between groups) |
-| Ad set creation | `validate_only` on `/adsets` for each goal row, and the unconfirmed rows (Sales `VALUE`, `LANDING_PAGE_VIEWS`, `LINK_CLICKS`; Leads; Engagement `THRUPLAY` and `CONVERSATIONS`; Awareness `THRUPLAY`); the `bid_constraints` shape for a minimum return on ad spend; the promoted object for a custom conversion; `minimum_budgets` field names per goal; `default_dsa_payor` and `default_dsa_beneficiary` on the account; whether Instagram `explore_home` survives v26; the default attribution setting; destination types read back for website traffic |
-| Campaign creation | `validate_only` on `/campaigns` for each budget mode, and error 4834011 without `is_adset_budget_sharing_enabled`; that object creation still has no idempotency key; `min_daily_budget` against `minimum_budgets` in the test account currency; `min_campaign_group_spend_cap` units; the Ads Manager campaign link; `advantage_state_info` on a campaign with an Advantage+ ad set |
-| Ad copies | `/copies` reply shape (`copied_ad_id`), `NO_RENAME` keeping the source name, `status_option` read back, whether `/copies` accepts `validate_only`, whether a copy shares its source's creative, and whether Meta turns on automatic changes the source didn't have |
-| Recovery and secrecy | Invalid-token and wrong-app guidance, with no token or proof in logs or audit evidence |
+| Check                  | Evidence still required                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Partner access         | Read and designated reversible write on an owned and a partner ad account; required operation on a partner Page                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Identity and discovery | System user identity, granted permissions, and populated account tasks for owned and partner assets                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| App secret             | Successful correct proof and redacted exact error bodies for missing proof and a second app's token                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| API tier               | Initial tier and the dashboard's Full access request prerequisites                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Connection UI          | Owned and partner discovery, selection beside a Google Ads account, and read-only reporting access                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Status change          | `POST /{id}` reply for a status change; throttle and permission rejection codes; Ads Manager deep links for a campaign, an ad set, and an ad; ad set placement, destination, and promoted-object fields; campaign budget fields; `CAMPAIGN_PAUSED` and `ADSET_PAUSED` for children that are on                                                                                                                                                                                                                                                                                    |
+| Budget increases       | `capabilities` containing `CAN_USE_BUDGET_SCHEDULING_API`; `GET /{id}/budget_schedules` field shapes (`time_start` format, `budget_value` units); `POST` reply with `id`; whether the edge accepts `validate_only`; what Meta stores for `MULTIPLIER`; whether Meta rejects overlapping periods; whether a high-demand period can be deleted                                                                                                                                                                                                                                      |
+| Budget change          | `validate_only` reply and rejection for a budget below the minimum; `POST /{id}` reply for `daily_budget` and `lifetime_budget`; the `613`/`1487632` limit on ad set budget changes; budget `event_type` names in `activities`                                                                                                                                                                                                                                                                                                                                                    |
+| Campaign edits         | `validate_only` on a campaign update; `spend_cap` read back after removal; `adset_bid_amounts` on a switch to `COST_CAP` and `LOWEST_COST_WITH_BID_CAP`, and whether it's refused without a switch; whether a `roas_goal` switch can carry each ad set's floor; whether campaign `stop_time` binds the ad sets; Insights `spend` with `date_preset=maximum` for a campaign with no delivery                                                                                                                                                                                       |
+| Ad set edits           | `validate_only` on an ad set update; a new start date after delivery; leaving `roas_goal` at ad set level; the `learning_stage_info` shape on an active ad set; spend control read-back for an unset cap; a goal and a promoted object change on a delivered ad set; attribution windows per goal, the engaged-view write value, and a change after delivery; `frequency_control_specs=[]` removing a cap; `adset_schedule` read-back; whether ad sets in legacy Advantage+ campaigns accept updates; bid `event_type` names in `activities`; the time for 50 ad sets in sequence |
+| Ad edits               | `validate_only` on an ad update; `ad_schedule_start_time` and `ad_schedule_end_time` read-back shape and time zone; an empty value removing an ad's own time; minimum length and edits after the ad starts; whether ads in legacy Advantage+ campaigns accept a rename; an inline creative on `POST /{ad_id}`; whether the old version keeps delivering during review and learning resets; the read shape of `creative{...}` in `CREATIVE_FIELDS`, including `destination_spec`, placement labels, and keys Meta adds on read                                                     |
+| Targeting edits        | That `targeting` on `POST /{adset_id}` replaces the whole spec; `zips`, `regions`, `cities`, and `flexible_spec` read shapes against the write shapes; `location_types` in `excluded_geo_locations`; whether a targeting change sends ads to review; `reachestimate` latency with a whole spec; `ADS_TARGETING__REQUIRE_EXPLICIT_ADVANTAGE_AUDIENCE_FLAG` on updates; an update to an ad set that reads back with Instagram `explore`                                                                                                                                             |
+| Pages and media        | `promote_pages`, `connected_instagram_accounts` (whether its IDs work as `instagram_user_id` for a system user and a partner-shared Page), `adimages`, and `advideos` fields and permission errors                                                                                                                                                                                                                                                                                                                                                                                |
+| Media upload           | `adimages` multipart reply and whether the hash is the MD5 of the bytes across re-uploads; `advideos` phase replies, chunk sizes, `title` on `finish`, `cancel`, `status.video_status` values, and processing time for a 50 MB video                                                                                                                                                                                                                                                                                                                                              |
+| Ad creation            | `validate_only` on `/ads` with an inline creative, and whether one design in two ad sets shares a creative; every `creative_features_spec` key and explicit value per format read back off, and each offered change read back on; the empty description; placement rules for an image and a video; `/thumbnails` URIs as `image_url`; `ACTIVE` ads entering review then delivering and `PAUSED` staying off; `preview_shareable_link` and its host; `ad_review_feedback` shape; 50 ads with 20 inline images within the timeout                                                   |
+| Existing post ads      | `published_posts` and Instagram `media` fields with a system user token, for an owned and a partner-shared Page; `boost_eligibility_info` shape; `validate_only` on `/ads` with `object_story_id` and with `source_instagram_media_id`; which automatic-change keys and explicit values Meta accepts on a post, read back off                                                                                                                                                                                                                                                     |
+| Targeting assets       | `adspixels`, `advertisable_applications` (whether the edge exists and returns `object_store_urls`), `customaudiences` (the approximate size fields and `-1`), and `dsa_recommendations` reply shapes and permission errors with a system user token                                                                                                                                                                                                                                                                                                                               |
+| Targeting              | `/search` reply shapes for each kind, including demographic `type` values and whether `relationship_statuses` or `education_statuses` take `{id}` items; `reachestimate` reply shape (`data` as an object), `-1`, and `estimate_ready`; a narrower estimate for two `flexible_spec` groups than for one (AND between groups)                                                                                                                                                                                                                                                      |
+| Ad set creation        | `validate_only` on `/adsets` for each goal row, and the unconfirmed rows (Sales `VALUE`, `LANDING_PAGE_VIEWS`, `LINK_CLICKS`; Leads; Engagement `THRUPLAY` and `CONVERSATIONS`; Awareness `THRUPLAY`); the `bid_constraints` shape for a minimum return on ad spend; the promoted object for a custom conversion; `minimum_budgets` field names per goal; `default_dsa_payor` and `default_dsa_beneficiary` on the account; whether Instagram `explore_home` survives v26; the default attribution setting; destination types read back for website traffic                       |
+| Campaign creation      | `validate_only` on `/campaigns` for each budget mode, and error 4834011 without `is_adset_budget_sharing_enabled`; that object creation still has no idempotency key; `min_daily_budget` against `minimum_budgets` in the test account currency; `min_campaign_group_spend_cap` units; the Ads Manager campaign link; `advantage_state_info` on a campaign with an Advantage+ ad set                                                                                                                                                                                              |
+| Ad copies              | `/copies` reply shape (`copied_ad_id`), `NO_RENAME` keeping the source name, `status_option` read back, whether `/copies` accepts `validate_only`, whether a copy shares its source's creative, and whether Meta turns on automatic changes the source didn't have                                                                                                                                                                                                                                                                                                                |
+| Recovery and secrecy   | Invalid-token and wrong-app guidance, with no token or proof in logs or audit evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Keep tokens, secrets, proofs, identifying asset values, and echoed URLs out of
 the record. Consult Meta's [system user overview](https://developers.facebook.com/docs/marketing-api/system-users/overview),

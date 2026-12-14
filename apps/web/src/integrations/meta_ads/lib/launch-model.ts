@@ -6,7 +6,6 @@ import { budgetMoney } from "@/integrations/meta_ads/lib/budget-change"
 import {
   parseCreateAdSetArgs,
   createAdSetProblem,
-  adSetSummaries,
   type CreateAdSetArgs,
 } from "@/integrations/meta_ads/lib/create-ad-set"
 import {
@@ -190,7 +189,7 @@ export function launchSettingEdit(
 }
 
 /** The ads that go in one ad set. */
-function adsIn(args: LaunchArgs, key: string) {
+export function adsIn(args: LaunchArgs, key: string) {
   return args.ads.ads.filter((ad) => ad.adSetIds.includes(key))
 }
 
@@ -236,16 +235,6 @@ export function spendLine(args: LaunchArgs): string | null {
       ? " Meta may spend up to 75% more on some days, but no more than 7 times this in a week."
       : ""
   return `Up to ${parts.join(" plus ")}.${flexible}`
-}
-
-/** One line for an ad set: its budget and how many ads it holds. */
-export function adSetLine(args: LaunchArgs, key: string): string {
-  const item = args.adSets.find((candidate) => candidate.key === key)
-  const count = adsIn(args, key).length
-  const summaries = item ? adSetSummaries(item.args) : null
-  return [summaries?.budget, `${String(count)} ${pluralize(count, "ad")}`]
-    .filter(Boolean)
-    .join(" · ")
 }
 
 /** The first thing that stops this ad set from being approved. */

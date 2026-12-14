@@ -124,7 +124,7 @@ describe("Meta Ads update ads presenter", () => {
     )
 
     expect(html).toContain("Sale video")
-    expect(html).toContain("After Approval")
+    expect(html).toContain("New ")
     expect(html).not.toMatch(APPROVE_DISABLED)
   })
 })

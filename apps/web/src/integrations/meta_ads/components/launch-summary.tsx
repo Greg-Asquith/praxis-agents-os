@@ -1,17 +1,20 @@
 // apps/web/src/integrations/meta_ads/components/launch-summary.tsx
 
-import { useId, useState } from "react"
+import { use, useId, useState } from "react"
 
+import { ApprovalFieldsSlot } from "@/components/tool-ui/approval-fields-slot"
 import type { EditedValue } from "@/components/tool-ui/edited-values"
 import { Button } from "@/components/ui/button"
 import { AccessCheck } from "@/integrations/meta_ads/components/access-problem"
+import { EditButton } from "@/integrations/ads/components/edit-button"
+import { SettingsSummary } from "@/integrations/ads/components/settings-summary"
 import { AdsList, type AdsFilter } from "@/integrations/meta_ads/components/ads-list"
-import { AutomaticChanges } from "@/integrations/meta_ads/components/automatic-changes"
-import { CreateCampaignApproval } from "@/integrations/meta_ads/components/campaign-summary"
-import { LaunchAdDialog, LaunchAdSetDialog } from "@/integrations/meta_ads/components/launch-ad-set"
+import {
+  LaunchAdDialog,
+  LaunchAdSetDialog,
+  LaunchCampaignDialog,
+} from "@/integrations/meta_ads/components/launch-ad-set"
 import { LaunchAdSetTable } from "@/integrations/meta_ads/components/launch-ad-set-table"
-import { SettingRow, SettingRows } from "@/integrations/ads/components/setting-rows"
-import { UrlTagsRow } from "@/integrations/meta_ads/components/url-tags-row"
 import type { AccessProblem } from "@/integrations/meta_ads/lib/access-problem"
 import { adRows } from "@/integrations/meta_ads/lib/create-ads-checks"
 import {
@@ -19,18 +22,16 @@ import {
   createCampaignProblem,
 } from "@/integrations/meta_ads/lib/create-campaign"
 import {
-  adsEdit,
   buildSentence,
-  campaignEdit,
   launchProblems,
-  launchSettingEdit,
   spendLine,
   type LaunchArgs,
   type LaunchProblem,
 } from "@/integrations/meta_ads/lib/launch-model"
 import { LAUNCH_LOOKUPS, MetaLookupContext } from "@/integrations/meta_ads/lib/lookups"
 import { MediaAccountContext } from "@/integrations/meta_ads/lib/meta-pictures"
-import { pluralize } from "@/lib/format"
+import { OBJECTIVES } from "@/integrations/meta_ads/lib/objectives"
+import { pluralize, urlDomain } from "@/lib/format"
 
 // More problems than this collapse into a count; the filters find the rest.
 const LISTED_PROBLEMS = 4
@@ -56,11 +57,13 @@ export function LaunchApproval({
   const [filter, setFilter] = useState<AdsFilter>({ adSet: null, flaggedOnly: false })
   const [editingAdSet, setEditingAdSet] = useState<string | null>(null)
   const [editingAd, setEditingAd] = useState<number | null>(null)
+  const [editingCampaign, setEditingCampaign] = useState(false)
+  // The Page, link and button fields live in the campaign modal.
+  const fields = use(ApprovalFieldsSlot)
   const campaignProblem = createCampaignProblem(args.campaign)
   const openAd = rows.find((row) => row.ad.index === editingAd)
   const openAdSet = args.adSets.find((item) => item.key === editingAdSet)
-  // Link and URL tags are shared unless an ad sets its own; the first ad decides.
-  const urlRow = rows[0]
+  const campaignName = args.campaign.name || "Unnamed campaign"
   // The toggle leaves with the last problem, so the filter can't outlive it.
   const shownFilter = { ...filter, flaggedOnly: filter.flaggedOnly && problems.length > 0 }
   const filteredName = args.adSets.find((item) => item.key === filter.adSet)?.args.name
@@ -91,51 +94,33 @@ export function LaunchApproval({
               problems={problems}
             />
           ) : null}
-          <section aria-labelledby={`${id}-shared`} className="grid min-w-0 gap-2">
-            <h3 className="text-sm font-medium" id={`${id}-shared`}>
-              Shared by Every Ad Set
+          <section aria-labelledby={`${id}-campaign`} className="grid min-w-0 gap-2">
+            <h3 className="text-sm font-medium" id={`${id}-campaign`}>
+              Campaign
             </h3>
-            <SettingRows
-              ariaLabel="Shared settings"
-              defaultOpen={campaignProblem ? "campaign" : null}
-            >
-              <SettingRow
-                rowKey="campaign"
-                summary={campaignProblem ?? campaignSummaries(args.campaign).budget}
-                title={args.campaign.name || "Unnamed campaign"}
-                tone={campaignProblem ? "error" : "neutral"}
-              >
-                <CreateCampaignApproval
-                  args={args.campaign}
-                  disabled={disabled}
-                  embedded
-                  onEdit={(edits) => {
-                    onEdit(campaignEdit(args, edits))
+            <SettingsSummary
+              action={
+                <EditButton
+                  name={campaignName}
+                  onClick={() => {
+                    setEditingCampaign(true)
                   }}
                 />
-              </SettingRow>
-              {urlRow && !urlRow.ad.post ? (
-                <UrlTagsRow
-                  args={args.ads}
-                  disabled={disabled}
-                  id={id}
-                  onEdit={(ads) => {
-                    onEdit(adsEdit(ads))
-                  }}
-                  onEditSetting={(key, value) => {
-                    onEdit(launchSettingEdit(args, urlRow.ad.index, key, value))
-                  }}
-                  row={urlRow}
-                />
-              ) : null}
-              <AutomaticChanges
-                args={args.ads}
-                disabled={disabled}
-                onChange={(value) => {
-                  onEdit({ automatic_changes: value })
-                }}
-              />
-            </SettingRows>
+              }
+              summary={
+                campaignProblem ??
+                [
+                  OBJECTIVES[args.campaign.objective].label,
+                  campaignSummaries(args.campaign).budget,
+                  args.ads.pageName,
+                  urlDomain(args.ads.shared.link),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              }
+              title={campaignName}
+              tone={campaignProblem ? "error" : "neutral"}
+            />
           </section>
           <section aria-labelledby={`${id}-ad-sets`} className="grid min-w-0 gap-2">
             <div className="flex flex-wrap items-baseline gap-x-2">
@@ -178,11 +163,28 @@ export function LaunchApproval({
               key={filter.adSet}
               filter={shownFilter}
               onFilter={setFilter}
+              editLabel="Edit"
               onSelect={setEditingAd}
               rows={rows}
               selected={editingAd ?? -1}
             />
           </section>
+          {editingCampaign ? (
+            <LaunchCampaignDialog
+              args={args}
+              disabled={disabled}
+              fields={fields}
+              onClose={() => {
+                setEditingCampaign(false)
+              }}
+              onEdit={onEdit}
+              // Link and URL tags are shared unless an ad sets its own; the first ad decides.
+              urlRow={rows[0]}
+            />
+          ) : (
+            // Kept mounted while the modal is closed, so their checks still hold approval.
+            <div hidden>{fields}</div>
+          )}
           {openAdSet ? (
             <LaunchAdSetDialog
               adSet={openAdSet}
