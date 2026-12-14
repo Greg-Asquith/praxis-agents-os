@@ -110,6 +110,10 @@ ACCESS_NOT_CONFIRMED = (
     "Access wasn't confirmed when this build was approved, so nothing was created. Ask the user "
     "to check access again on the card, then approve."
 )
+_CHANGED_SINCE_REVIEW = (
+    "{what} changed in Meta after this build was reviewed, so nothing was created. Propose "
+    "the launch again so the operator reviews it with the new value."
+)
 
 
 async def meta_ads_launch_campaign(
@@ -225,6 +229,8 @@ async def _prepare(
     _raise_problems(launch_problems(request))
     stores = await check_ad_set_assets(client, entry, request.ad_sets)
     accounts = await _ad_set_accounts(client, entry, request.ad_sets)
+    if changed := _changed_since_review(request, accounts, reviewed):
+        raise ModelRetry(_CHANGED_SINCE_REVIEW.format(what=changed))
     terms: dict[str, AdSetTerms] = {}
     for ad_set, account, store in zip(request.ad_sets, accounts, stores, strict=True):
         try:
@@ -251,6 +257,37 @@ async def _ad_set_accounts(
                 client, account_id=entry.external_id, request=ad_set
             )
     return [read[(ad_set.goal, ad_set.pay_per_click)] for ad_set in ad_sets]
+
+
+def _changed_since_review(
+    request: MetaAdsLaunchCampaignRequest,
+    accounts: Sequence[AdSetAccount],
+    reviewed: Mapping[str, Any],
+) -> str | None:
+    """Names the first account value the operator reviewed that Meta now reports differently.
+
+    The currency prices every amount, the time zone sets the schedule, and an EU default
+    is the name an ad set publishes when the operator left it blank.
+    """
+    live = accounts[0]
+    if (reviewed.get("_currency"), reviewed.get("_timezone")) != (
+        live.currency,
+        live.timezone_name,
+    ):
+        return "The ad account's currency or time zone"
+    shown = reviewed.get("_ad_set_accounts")
+    shown = shown if isinstance(shown, Mapping) else {}
+    for ad_set, account in zip(request.ad_sets, accounts, strict=True):
+        if not reaches_eu(ad_set) or (ad_set.eu_payer and ad_set.eu_beneficiary):
+            continue
+        facts = shown.get(ad_set.key)
+        eu = facts.get("eu") if isinstance(facts, Mapping) else None
+        eu = eu if isinstance(eu, Mapping) else {}
+        if (not ad_set.eu_payer and eu.get("default_payer") != account.dsa_payor) or (
+            not ad_set.eu_beneficiary and eu.get("default_beneficiary") != account.dsa_beneficiary
+        ):
+            return f"The account's EU payer or beneficiary that {ad_set.name} uses"
+    return None
 
 
 def _raise_problems(problems: Sequence[str]) -> None:
@@ -403,6 +440,8 @@ async def _approval_display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dic
         checks.problem = checks.problem or found
     display: dict[str, Any] = {
         **args,
+        # Defaults filled in, such as a daily campaign budget, so the card edits what runs.
+        "campaign": request.campaign.model_dump(mode="json", exclude_none=True),
         # Ads follow the shared settings they copy, so a later shared edit reaches them.
         "ads": follow_shared(args),
         "ad_sets": await _hydrated_ad_sets(deps, checks, request, args["ad_sets"]),
@@ -540,7 +579,8 @@ DEFINITION = RuntimeToolDefinition(
         "meta_ads_create_campaign's arguments, each ad set meta_ads_create_ad_set's arguments "
         "without campaign plus a short key such as uk_prospecting, and each ad "
         "meta_ads_create_ads's design with ad_set_keys in place of ad_sets; every ad set needs "
-        "at least one ad. Follow the same order and rules as those tools: list Pages, pixels, "
+        "at least one ad. A launch can't build leads campaigns or page_likes ad sets yet. "
+        "Follow the same order and rules as those tools: list Pages, pixels, "
         "and media with meta_ads_list_assets, find places and interests with "
         "meta_ads_search_targeting, upload videos with meta_ads_upload_media and wait until "
         "they're ready, and propose the build in plain words first. Workspace image Files can "

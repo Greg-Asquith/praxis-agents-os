@@ -18,6 +18,7 @@ import {
   ASSET_LABELS,
   CONVERSION_EVENT_LABELS,
   GOALS,
+  launchGoals,
   STORE_OPTIONS,
   type Goal,
 } from "@/integrations/meta_ads/lib/goals"
@@ -33,12 +34,17 @@ const CUSTOM = "custom"
 export function AdSetGoal({
   args,
   disabled,
+  launch = false,
   onEdit,
 }: {
   args: CreateAdSetArgs
   disabled: boolean
+  // True inside a launch, which offers only the goals it can build.
+  launch?: boolean
   onEdit: (edits: Record<string, EditedValue>) => void
 }) {
+  const { objective } = args.campaign
+  const goals = launch && objective ? launchGoals(objective) : goalsForCampaign(args.campaign)
   const { asset, clicksBilling } = GOALS[args.goal]
   const strategy = effectiveBid(args)
   const custom = args.customConversion
@@ -53,7 +59,7 @@ export function AdSetGoal({
         onChange={(goal) => {
           onEdit(goalEdits(args, goal as Goal))
         }}
-        options={goalsForCampaign(args.campaign).map((goal) => ({
+        options={goals.map((goal) => ({
           value: goal,
           label: GOALS[goal].label,
         }))}

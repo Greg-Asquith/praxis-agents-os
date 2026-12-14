@@ -125,6 +125,8 @@ def design_problem(
         allowed = APP_BUTTONS if ad_set.objective == "OUTCOME_APP_PROMOTION" else WEBSITE_BUTTONS
         if invalid := [button for button in buttons if button not in allowed]:
             return f"{invalid[0]} isn't available for this ad set's goal."
+        if problem := _domain_problem(design, request, ad_set):
+            return problem
         if design.vertical_media is not None and not _shows_stories(ad_set.placements):
             return (
                 "This ad set doesn't show ads in Stories or Reels, so the vertical version "
@@ -151,6 +153,29 @@ def _post_problem(post: MetaAdsPostReference, request: SharedAdSettings) -> str 
         )
     if post.boostable is False:
         return "Meta doesn't allow this Instagram post to run as an ad. Choose another post."
+    return None
+
+
+def _domain_problem(
+    design: MetaAdsAdContent, request: SharedAdSettings, ad_set: AdSetFacts
+) -> str | None:
+    """Meta needs the website's domain for an ad that shares data with a pixel.
+
+    A post ad without a link has no domain to send, and none is guessed from the post.
+    """
+    pixel = ad_set.promoted_object is not None and ad_set.promoted_object.pixel_id
+    if design.post is None or not pixel:
+        return None
+    if design.post.source == "facebook":
+        return (
+            "A Facebook post can't run in an ad set that measures website conversions, because "
+            "Meta needs the website's domain. Make a new ad with the link instead."
+        )
+    if not (design.link or request.link):
+        return (
+            "This ad set measures website conversions, so add the website link to this "
+            "Instagram post ad."
+        )
     return None
 
 

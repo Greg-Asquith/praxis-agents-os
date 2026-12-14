@@ -1629,7 +1629,9 @@ After approval, the tool:
    images are then checked with a dry run; a rejection stops every ad.
 7. Creates each ad with `POST /act_{id}/ads`, the creative inline, status
    always explicit, and `conversion_domain` when the ad set's promoted
-   object has a pixel and the ad has a link. Four run at a time, and later
+   object has a pixel and the ad has a link. A post ad has no link to take a
+   domain from, so the validator refuses a Facebook post, or an Instagram post
+   without a link, in an ad set with a pixel instead of guessing one. Four run at a time, and later
    ads continue after a failure. A create is sent once. A lost or unclear reply is settled by one
    lookup for the name in the ad set, created since the attempt: one match
    counts as created with `recovered=true`; otherwise the ad is unverified.
@@ -1849,7 +1851,9 @@ Besides `campaign`, `name` (up to 400 characters), `goal`, and `targeting`
   `conversion_event` (such as `PURCHASE`) or `custom_conversion_id`, or
   `app` with `app_store` (`google_play` or `app_store`).
 - `placements`: automatic by default (no placement fields sent), or manual
-  with positions from a closed list and `devices`. The list leaves out
+  with positions from a closed list and `devices`. Automatic placements run
+  on every device, so a device limit needs manual placements; the card
+  resets devices when the operator switches to automatic. The list leaves out
   Facebook video feeds, Instagram Explore, and Messenger Stories.
 - `budget` (`daily` or `lifetime` with an amount) only when the campaign has
   no budget of its own. A lifetime budget needs `end_date`, and a campaign
@@ -1928,8 +1932,10 @@ After approval, the tool:
 5. Decides EU transparency. A country, region, city, or postcode in the EU or
    an associated territory needs both names, given or from the account's
    defaults; otherwise the call fails before anything is sent, naming what to
-   ask the operator for. Given names are sent as `dsa_payor` and
-   `dsa_beneficiary`; defaults are inherited and not sent.
+   ask the operator for. Meta takes the names as a pair, so when either is
+   given both are sent as `dsa_payor` and `dsa_beneficiary`, the missing
+   one from the account's default (`sent`). With neither given, nothing is
+   sent and Meta applies both defaults (`account_defaults`).
 6. Refuses a name already used by an ad set in the campaign, because a lost
    reply is found by name.
 7. Builds the body: `status` (`PAUSED` unless active), the goal's settings,
@@ -1963,10 +1969,13 @@ tools: the step tools remain for fixing or extending a build.
 `tools/schemas/launch.py` holds `MetaAdsLaunchCampaignRequest`:
 
 - `campaign`: `meta_ads_create_campaign`'s arguments. `status` must stay
-  `paused`.
+  `paused`. A launch can't build a `leads` campaign, because no launch goal
+  has that objective.
 - `ad_sets`: `meta_ads_create_ad_set`'s arguments without `campaign` and
   `status`, each with a `key` such as `uk_prospecting`. Keys and names must
-  differ, because a lost create is found by name in its campaign.
+  differ, because a lost create is found by name in its campaign. The
+  `page_likes` goal is pending in a launch until a Page likes ad has a
+  qualified creative format; `meta_ads_create_ad_set` still takes it.
 - `ads`: `meta_ads_create_ads` designs with `ad_set_keys` in place of
   `ad_sets` and no `status`. Every key must name an ad set, and every ad set
   needs an ad.
@@ -1993,7 +2002,9 @@ isn't returned to the agent: the call reaches the card, which explains it.
 
 The approval display reads the account's currency, time zone, campaign minimums, and,
 per ad set key in `_ad_set_accounts`, the goal's daily minimum and EU
-defaults. It hydrates each ad set's Page, pixel, and app, the shared Page and
+defaults. It shows the campaign with its defaults filled in, such as a budget
+without a mode as `campaign_daily`, so the card reviews and edits what the
+build sends. It hydrates each ad set's Page, pixel, and app, the shared Page and
 Instagram account, library media, and posts, and pins each File's revision,
 as `meta_ads_create_ads` does.
 
@@ -2023,7 +2034,10 @@ check clears the problem. The tool declares `page` as its review field, so
 display from the current draft without approving it. A changed Page needs
 that check before approval. A recheck of a still read-only account returns
 the shared write refusal. After approval, a stored `_access_problem` stops
-the tool before any request with `ACCESS_NOT_CONFIRMED`. `for_agent` tells the
+the tool before any request with `ACCESS_NOT_CONFIRMED`. Preparation also
+compares the account's currency and time zone, and each EU default an ad set
+relies on, with the values the card showed; a change stops the tool before
+any write, and the agent proposes the launch again for a fresh review. `for_agent` tells the
 agent not to call again until the user says a refusal is fixed.
 
 The card (`presenters/launch-campaign.tsx`, `components/launch-summary.tsx`,
@@ -2036,10 +2050,14 @@ and end date. One set of rows holds the campaign, each ad set with its ads,
 URL tags, and automatic changes, and one opens at a time; the first row with
 a problem starts open. The rows reuse the campaign, ad set, and Create Ads
 cards, so every setting is editable and edits are written back in the shape
-the tool takes. Each ad picks its ad sets from the launch's own. The approve
-label reads **Approve & Build**. Approval is blocked by the step-tool cards'
-own checks, and by an ad set without ads, two ad sets with one name, or an ad
-naming an ad set the launch doesn't have.
+the tool takes. Each ad picks its ad sets from the launch's own. The
+campaign row offers only the objectives a launch can build, and each ad set
+only the launch goals for that objective. The ad sets read the campaign's
+budget from the parsed campaign, so a budget without a mode counts as the
+daily campaign budget. The approve label reads **Approve & Build**. Approval
+is blocked by the step-tool cards' own checks, and by an ad set without ads,
+an ad set whose goal no longer suits the campaign's objective, two ad sets
+with one name, or an ad naming an ad set the launch doesn't have.
 
 #### Preparation and execution
 
@@ -2051,8 +2069,9 @@ open access problem, then:
 2. Re-reads the audiences, then re-checks the edited build against itself.
 3. Re-reads each ad set's Page, pixel, app, and custom conversion once per
    kind of asset (a Page or pixel problem fails with its `for_agent` text), and the account's minimum and EU defaults once per kind of
-   goal minimum. Each ad set's dates, minimum, and EU names are checked as
-   `meta_ads_create_ad_set` checks them.
+   goal minimum. A currency, time zone or relied-on EU default that differs
+   from the card stops the tool. Each ad set's dates, minimum, and EU names
+   are checked as `meta_ads_create_ad_set` checks them.
 4. Re-reads the ads' Page, Instagram account, posts, and library media, and
    requires each proposed File to be the revision shown.
 5. Re-reads the account for the campaign, refuses a campaign name already in

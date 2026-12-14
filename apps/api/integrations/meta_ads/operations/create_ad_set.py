@@ -246,19 +246,33 @@ async def read_goal_minimum(
         return None
 
 
-def eu_transparency(request: MetaAdsAdSetSettings, account: AdSetAccount) -> MetaAdsEuTransparency:
-    """Decides how the EU names are given, or fails before the create when they can't be.
+@dataclass(frozen=True, slots=True)
+class EuNames:
+    """How the ad set says who pays for and benefits from its EU ads, and the pair it sends."""
+
+    transparency: MetaAdsEuTransparency
+    payer: str | None = None
+    beneficiary: str | None = None
+
+
+def eu_names(request: MetaAdsAdSetSettings, account: AdSetAccount) -> EuNames:
+    """Decides the EU names, or fails before the create when they can't be given.
+
+    Meta takes the names as a pair, so a name given alone is sent with the account's
+    default for the other; with neither given, Meta applies both account defaults.
 
     Raises:
         ValueError: The ad set reaches the EU, and a name is neither given nor an account default.
     """
     if not reaches_eu(request):
-        return "not_needed"
-    if not (request.eu_payer or account.dsa_payor) or not (
-        request.eu_beneficiary or account.dsa_beneficiary
-    ):
+        return EuNames("not_needed")
+    payer = request.eu_payer or account.dsa_payor
+    beneficiary = request.eu_beneficiary or account.dsa_beneficiary
+    if not payer or not beneficiary:
         raise ValueError(EU_NAMES_MISSING)
-    return "sent" if request.eu_payer and request.eu_beneficiary else "account_defaults"
+    if not (request.eu_payer or request.eu_beneficiary):
+        return EuNames("account_defaults")
+    return EuNames("sent", payer, beneficiary)
 
 
 def minimum_problem(
@@ -295,7 +309,7 @@ class AdSetTerms:
 
     start_time: str | None
     end_time: str | None
-    eu: MetaAdsEuTransparency
+    eu: EuNames
     object_store_url: str | None = None
 
 
@@ -324,7 +338,7 @@ def plan_ad_set(
     currency: str,
     start_time: str | None,
     end_time: str | None,
-    eu: MetaAdsEuTransparency,
+    eu: EuNames,
     object_store_url: str | None = None,
     key: str = AD_SET_KEY,
     status: Literal["paused", "active"] = "paused",
@@ -353,9 +367,13 @@ def plan_ad_set(
         body["start_time"] = start_time
     if end_time:
         body["end_time"] = end_time
-    if eu == "sent" and request.eu_payer and request.eu_beneficiary:
-        body.update(dsa_payor=request.eu_payer, dsa_beneficiary=request.eu_beneficiary)
-    plan = AdSetPlan(body=body, eu=eu, intent_fields=_intent_fields(request, body, eu, key))
+    if eu.payer and eu.beneficiary:
+        body.update(dsa_payor=eu.payer, dsa_beneficiary=eu.beneficiary)
+    plan = AdSetPlan(
+        body=body,
+        eu=eu.transparency,
+        intent_fields=_intent_fields(request, body, eu.transparency, key),
+    )
     return plan.with_campaign(campaign_id) if campaign_id else plan
 
 
@@ -391,7 +409,7 @@ def planned_ad_set(request: MetaAdsAdSetSettings) -> PlannedAdSet:
 
 
 def placement_spec(placements: MetaAdsAdSetPlacements) -> dict[str, Any]:
-    """Maps placements to Meta's targeting keys; automatic placements set none."""
+    """Maps placements to Meta's targeting keys; automatic placements, on every device, set none."""
     if placements.mode == "automatic":
         return {}
     spec: dict[str, Any] = {}

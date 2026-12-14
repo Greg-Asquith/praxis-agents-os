@@ -45,7 +45,8 @@ export function AdSetPlacements({
           onChange(
             mode === "manual"
               ? { ...placements, mode: "manual", positions: DEFAULT_POSITIONS }
-              : { ...placements, mode: "automatic", positions: [] }
+              : // Meta's automatic placements cover every device.
+                { mode: "automatic", positions: [], devices: "all" }
           )
         }}
         options={MODE_OPTIONS}

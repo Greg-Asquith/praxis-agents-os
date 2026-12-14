@@ -1,6 +1,6 @@
 // apps/web/src/integrations/meta_ads/lib/goals.ts
 
-import type { Objective } from "@/integrations/meta_ads/lib/objectives"
+import { OBJECTIVE_KEYS, type Objective } from "@/integrations/meta_ads/lib/objectives"
 
 // Keyed as the server's goal table in apps/api/integrations/meta_ads/goals.py.
 export const GOAL_KEYS = [
@@ -92,6 +92,21 @@ export const GOALS: Record<
     clicksBilling: false,
   },
 }
+
+// A launch can't build Page likes ads yet, as apps/api/integrations/meta_ads/tools/schemas/launch.py says.
+const LAUNCH_EXCLUDED: ReadonlySet<Goal> = new Set(["page_likes"])
+
+/** The goals a launch can build for the objective. */
+export function launchGoals(objective: Objective): Goal[] {
+  return GOAL_KEYS.filter(
+    (goal) => GOALS[goal].objective === objective && !LAUNCH_EXCLUDED.has(goal)
+  )
+}
+
+/** The objectives a launch can build: those with at least one launch goal, so never Leads. */
+export const LAUNCH_OBJECTIVE_KEYS = OBJECTIVE_KEYS.filter(
+  (objective) => launchGoals(objective).length > 0
+)
 
 export const ASSET_LABELS: Record<GoalAsset, string> = {
   page: "Facebook Page",

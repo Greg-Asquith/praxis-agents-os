@@ -17,6 +17,7 @@ from pydantic_ai import ModelRetry
 from integrations.meta_ads import throttle
 from integrations.meta_ads.access import account_access_problem, asset_access_problem
 from integrations.meta_ads.client import MetaAdsClient
+from integrations.meta_ads.operations.create_ad_set import EuNames
 from integrations.meta_ads.operations.create_campaign import plan_campaign
 from integrations.meta_ads.operations.creatives import CreativeImage
 from integrations.meta_ads.operations.launch_campaign import (
@@ -28,6 +29,7 @@ from integrations.meta_ads.operations.launch_campaign import (
 )
 from integrations.meta_ads.tools import launch_campaign as tool_module
 from integrations.meta_ads.tools.launch_campaign import DEFINITION, meta_ads_launch_campaign
+from integrations.meta_ads.tools.schemas.campaigns import MetaAdsCreateCampaignRequest
 from integrations.meta_ads.tools.schemas.launch import (
     MetaAdsLaunchCampaignOutput,
     MetaAdsLaunchCampaignRequest,
@@ -49,7 +51,7 @@ from tests.integrations.meta_ads.support import (
     static_token,
     write_tool_context,
 )
-from tests.integrations.meta_ads.test_create_ads import file_source
+from tests.integrations.meta_ads.test_create_ads import FACEBOOK_POST, file_source
 
 PAGE = {"account_id": "123", "page_id": "11", "label": "Acme"}
 IMAGE = {
@@ -115,7 +117,7 @@ def plan(request: MetaAdsLaunchCampaignRequest):
         request,
         campaign=plan_campaign(request.campaign, currency="GBP", start_time=None, end_time=None),
         currency="GBP",
-        terms={item.key: AdSetTerms(None, None, "not_needed") for item in request.ad_sets},
+        terms={item.key: AdSetTerms(None, None, EuNames("not_needed")) for item in request.ad_sets},
         sources=[],
         media={("image", "abc"): CreativeImage("abc")},
     )
@@ -319,6 +321,10 @@ def test_ad_sets_are_checked_against_the_campaign_the_launch_creates():
     ]
 
 
+# The account values the approval card showed, as LaunchGraph reports them.
+REVIEWED_ACCOUNT = {"_currency": "GBP", "_timezone": "Europe/London"}
+
+
 async def run_tool(monkeypatch, graph: LaunchGraph, request: MetaAdsLaunchCampaignRequest, **kw):
     http = httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle))
     ctx, audit = write_tool_context(
@@ -326,7 +332,7 @@ async def run_tool(monkeypatch, graph: LaunchGraph, request: MetaAdsLaunchCampai
         http,
         tool_name="meta_ads_launch_campaign",
         proposed=request.model_dump(mode="json"),
-        reviewed=kw.get("reviewed"),
+        reviewed={**REVIEWED_ACCOUNT, **kw.get("reviewed", {})},
         tool_modules=(tool_module, preparation_module),
     )
     async with http:
@@ -441,9 +447,8 @@ async def test_a_page_the_account_cant_advertise_as_is_refused_before_approval(m
             await tool_module._validate_args(runtime_ctx(entry), **values)
 
 
-async def test_a_refused_pixel_keeps_the_draft_on_the_card_and_nothing_is_built(monkeypatch):
-    graph = LaunchGraph(refuse_reads={"adspixels"})
-    values = launch().model_dump(mode="json")
+async def approval_display(monkeypatch, graph: LaunchGraph, values: dict) -> dict:
+    """Checks the proposal as the runtime does before approval, then builds the card's draft."""
     entry = replace(context_entry("123"), write_allowed=True)
     http = httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle))
 
@@ -456,9 +461,15 @@ async def test_a_refused_pixel_keeps_the_draft_on_the_card_and_nothing_is_built(
     monkeypatch.setattr(tool_module, "meta_ads_client_for_principal", client)
     monkeypatch.setattr(tool_module, "hydrate_references", echo)
     async with http:
-        # The refusal goes to the card, not back to the agent to retry.
         await tool_module._validate_args(runtime_ctx(entry), **values)
-        display = await tool_module._approval_display_args(runtime_ctx(entry).deps, values)
+        return await tool_module._approval_display_args(runtime_ctx(entry).deps, values)
+
+
+async def test_a_refused_pixel_keeps_the_draft_on_the_card_and_nothing_is_built(monkeypatch):
+    values = launch().model_dump(mode="json")
+
+    # The refusal goes to the card, not back to the agent to retry.
+    display = await approval_display(monkeypatch, LaunchGraph(refuse_reads={"adspixels"}), values)
 
     problem = display["_access_problem"]
     assert (problem["category"], problem["fixer"]) == ("denied", "business_admin")
@@ -467,7 +478,7 @@ async def test_a_refused_pixel_keeps_the_draft_on_the_card_and_nothing_is_built(
         200,
         "trace-7",
     )
-    assert display["campaign"] == values["campaign"]
+    assert MetaAdsCreateCampaignRequest.model_validate(display["campaign"]) == launch().campaign
 
     # An approval of the card that still showed the problem sends nothing.
     built = LaunchGraph()
@@ -549,7 +560,7 @@ async def test_evidence_for_a_launch_at_the_maximum_size_stays_within_the_bound(
         request,
         campaign=plan_campaign(request.campaign, currency="GBP", start_time=None, end_time=None),
         currency="GBP",
-        terms={key: AdSetTerms(None, None, "not_needed") for key in keys},
+        terms={key: AdSetTerms(None, None, EuNames("not_needed")) for key in keys},
         sources=[],
         media={("image", f"h{index}"): CreativeImage(f"h{index}") for index in range(10)},
     )
@@ -573,3 +584,71 @@ async def test_evidence_for_a_launch_at_the_maximum_size_stays_within_the_bound(
     terminal = terminal_operation_detail(pending, run.ledger(), identity_key="key")
     assert (run.state, len(graph.created("ads"))) == ("paused", 50)
     assert len(terminal.model_dump_json()) < 1_000_000
+
+
+async def test_the_card_edits_the_campaign_budget_the_build_would_send(monkeypatch):
+    values = launch().model_dump(mode="json")
+    # The agent may leave the mode out; the tool reads that as a daily campaign budget.
+    values["campaign"]["budget"] = {"amount": "60"}
+
+    display = await approval_display(monkeypatch, LaunchGraph(), values)
+
+    assert display["campaign"]["budget"] == {"mode": "campaign_daily", "amount": "60"}
+
+
+@pytest.mark.parametrize(
+    ("reviewed", "targeting", "account"),
+    [
+        # Every amount was reviewed as pounds.
+        ({"_currency": "EUR"}, None, {}),
+        # The ad set publishes the account's EU names, and the payer shown has since changed.
+        (
+            {
+                "_ad_set_accounts": {
+                    "prospecting": {"eu": {"default_payer": "Agency Ltd"}},
+                }
+            },
+            {"locations": [{"kind": "country", "key": "FR"}]},
+            {"default_dsa_payor": "New Agency Ltd", "default_dsa_beneficiary": "Shop Ltd"},
+        ),
+    ],
+)
+async def test_an_account_value_changed_since_review_builds_nothing(
+    monkeypatch, reviewed, targeting, account
+):
+    graph = LaunchGraph()
+    graph.account.update(account)
+    ad_sets = [ad_set("prospecting", "Prospecting"), ad_set("retargeting", "Retargeting")]
+    if targeting:
+        ad_sets[0]["targeting"] = targeting
+
+    entry, _audit = await run_tool(monkeypatch, graph, launch(ad_sets=ad_sets), reviewed=reviewed)
+
+    assert entry["status"] == "error"
+    assert "after this build was reviewed" in entry["error_message"]
+    assert graph.creates == []
+
+
+def test_a_launch_offers_only_goals_it_can_build():
+    leads = launch().model_dump(mode="json")
+    leads["campaign"]["objective"] = "leads"
+    likes = launch().model_dump(mode="json")
+    likes["campaign"]["objective"] = "engagement"
+    likes["ad_sets"] = [
+        {**ad_set(key, name, goal="page_likes", page=PAGE), "pixel": None, "conversion_event": None}
+        for key, name in (("prospecting", "Prospecting"), ("retargeting", "Retargeting"))
+    ]
+
+    with pytest.raises(ValidationError, match="leads campaign"):
+        MetaAdsLaunchCampaignRequest.model_validate(leads)
+    with pytest.raises(ValidationError, match="Page likes"):
+        MetaAdsLaunchCampaignRequest.model_validate(likes)
+
+
+def test_a_facebook_post_in_a_pixel_ad_set_is_refused_rather_than_sent_without_a_domain():
+    post = {"name": "Best post", "ad_set_keys": ["prospecting"], "format": "existing_post"}
+    post["post"] = FACEBOOK_POST.model_dump(mode="json")
+    request = launch(ads=[post, ad("Offer", "retargeting")])
+
+    (problem,) = launch_problems(request)
+    assert problem.startswith("Best post: A Facebook post can't run")

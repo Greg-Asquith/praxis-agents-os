@@ -10,11 +10,12 @@ import httpx2
 import pytest
 from pydantic_ai import ModelRetry
 
-from integrations.meta_ads.operations.create_ad_set import campaign_problems, plan_ad_set
+from integrations.meta_ads.operations.create_ad_set import EuNames, campaign_problems, plan_ad_set
 from integrations.meta_ads.references import MetaAdsCampaignReference
 from integrations.meta_ads.tools import create_ad_set as tool_module
 from integrations.meta_ads.tools.create_ad_set import meta_ads_create_ad_set
 from integrations.meta_ads.tools.schemas.ad_sets import (
+    MetaAdsAdSetPlacements,
     MetaAdsCreateAdSetOutput,
     MetaAdsCreateAdSetRequest,
 )
@@ -191,6 +192,26 @@ async def test_an_eu_ad_set_inherits_the_account_defaults_and_records_it(monkeyp
     assert fields["eu_transparency"] == "account_defaults"
 
 
+async def test_an_eu_name_given_alone_is_sent_with_the_account_default_for_the_other(monkeypatch):
+    defaults = {"default_dsa_payor": "Agency Ltd", "default_dsa_beneficiary": "Shop Ltd"}
+    graph = AdSetGraph([campaign()], account=defaults)
+    france = {"locations": [{"kind": "country", "key": "FR"}]}
+
+    entry, _audit = await run_tool(
+        monkeypatch, graph, args(targeting=france, eu_payer="Client plc")
+    )
+
+    (sent,) = graph.creates
+    assert (sent["dsa_payor"], sent["dsa_beneficiary"]) == ("Client plc", "Shop Ltd")
+    assert entry["data"]["ad_set"]["eu_transparency"] == "sent"
+
+
+def test_a_device_limit_needs_manual_placements():
+    # Automatic placements send no placement keys, so the limit would never reach Meta.
+    with pytest.raises(ValueError, match="manual placements"):
+        MetaAdsAdSetPlacements(mode="automatic", devices="mobile")
+
+
 async def test_a_pixel_the_account_cant_use_is_refused_before_anything_is_sent(monkeypatch):
     graph = AdSetGraph([campaign()])
     other_pixel = {"account_id": "123", "pixel_id": "88", "label": "Other Pixel"}
@@ -329,7 +350,7 @@ def test_each_goal_family_builds_its_meta_settings(overrides, objective, expecte
         currency="GBP",
         start_time=None,
         end_time=None,
-        eu="not_needed",
+        eu=EuNames("not_needed"),
         object_store_url="https://play.google.com/store/apps/details?id=x",
     )
 

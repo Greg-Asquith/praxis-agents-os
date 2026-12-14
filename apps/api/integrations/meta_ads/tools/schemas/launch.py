@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 from services.integrations.context.results import IntegrationFanOutEntry, IntegrationFanOutOutput
 
 from ...creative_features import OFFERED_CHANGE_KEYS
+from ...goals import GOAL_KEYS, GOALS, MetaAdsGoal
 from ...models import MetaAdsId, MetaAdsStrictModel, MetaAdsText
 from ...references import MetaAdsInstagramAccountReference, MetaAdsPageReference
 from .ad_sets import MetaAdsAdSetSettings, MetaAdsCreatedAdSet
@@ -25,13 +26,17 @@ from .ads import (
     MetaAdsUrlTags,
     check_ads,
 )
-from .campaigns import MetaAdsCreateCampaignRequest, MetaAdsCreatedCampaign
+from .campaigns import OBJECTIVES, MetaAdsCreateCampaignRequest, MetaAdsCreatedCampaign
 from .media import MetaAdsMediaUpload
 
 type MetaAdsAdSetKey = Annotated[
     str,
     Field(pattern=r"^[a-z0-9_]{1,40}$", description="Short key such as uk_prospecting."),
 ]
+
+# A Page likes ad needs a creative format a launch can't build yet; leads has no goal here.
+LAUNCH_GOALS: tuple[MetaAdsGoal, ...] = tuple(goal for goal in GOAL_KEYS if goal != "page_likes")
+_LAUNCH_OBJECTIVES = frozenset(GOALS[goal].objective for goal in LAUNCH_GOALS)
 
 
 class MetaAdsLaunchAdSet(MetaAdsAdSetSettings):
@@ -71,6 +76,16 @@ class MetaAdsLaunchCampaignRequest(MetaAdsStrictModel):
             raise ValueError(f"No ad set has the key {unknown[0]}.")
         if empty := [ad_set.name for ad_set in self.ad_sets if ad_set.key not in used]:
             raise ValueError(f"The ad set {empty[0]} needs at least one ad.")
+        if OBJECTIVES[self.campaign.objective] not in _LAUNCH_OBJECTIVES:
+            raise ValueError(
+                f"A launch can't build a {self.campaign.objective} campaign yet. Choose another "
+                "objective, or use meta_ads_create_campaign and build it step by step."
+            )
+        if any(ad_set.goal not in LAUNCH_GOALS for ad_set in self.ad_sets):
+            raise ValueError(
+                "A launch can't build Page likes ad sets yet. Choose another goal, or build it "
+                "with meta_ads_create_ad_set."
+            )
         if self.campaign.status != "paused":
             raise ValueError("A launch builds everything paused, so leave the status paused.")
         if any(ad.status is not None for ad in self.ads):

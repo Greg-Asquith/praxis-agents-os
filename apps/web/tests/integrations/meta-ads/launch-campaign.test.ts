@@ -7,6 +7,7 @@ import {
   accessCheck,
   adSetEdit,
   adsEdit,
+  launchProblem,
   parseLaunchArgs,
   spendLine,
   type LaunchArgs,
@@ -120,6 +121,23 @@ describe("Meta Ads launch model", () => {
       ad_sets: [adSet("uk", "UK prospecting", null), adSet("ie", "Ireland prospecting", null)],
     }
     expect(spendLine(parsed(campaignBudget))).toMatch(/90.*a day in total/)
+  })
+
+  it("reads a campaign budget without a mode as the daily budget the build sends", () => {
+    const args = parsed({
+      campaign: { name: "Spring Sale", objective: "traffic", budget: { amount: "60" } },
+      ad_sets: [adSet("uk", "UK prospecting", null), adSet("ie", "Ireland prospecting", null)],
+    })
+    // The ad sets use the campaign's budget rather than asking for their own.
+    expect(launchProblem(args)).toBeNull()
+    expect(spendLine(args)).toMatch(/60.*a day in total/)
+  })
+
+  it("holds approval when an ad set's goal no longer suits the campaign's objective", () => {
+    const sales = parsed({
+      campaign: { ...display().campaign, objective: "sales" },
+    })
+    expect(launchProblem(sales)).toMatch(/goal/)
   })
 
   it("edits one ad set, and writes ads back with ad set keys and no status", () => {

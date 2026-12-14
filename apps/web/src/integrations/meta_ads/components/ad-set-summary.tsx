@@ -84,7 +84,7 @@ export function CreateAdSetApproval({
           </SettingLine>
         )}
         <SettingRow rowKey="goal" summary={summaries.goal} title="Goal">
-          <AdSetGoal args={args} disabled={disabled} onEdit={onEdit} />
+          <AdSetGoal args={args} disabled={disabled} launch={embedded} onEdit={onEdit} />
         </SettingRow>
         <SettingRow rowKey="budget" summary={summaries.budget} title="Budget and Schedule">
           {campaign.budget ? (

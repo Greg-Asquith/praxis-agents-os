@@ -21,6 +21,8 @@ import {
   parseCreateCampaignArgs,
   type CreateCampaignArgs,
 } from "@/integrations/meta_ads/lib/create-campaign"
+import { launchGoals } from "@/integrations/meta_ads/lib/goals"
+import { OBJECTIVES } from "@/integrations/meta_ads/lib/objectives"
 import { pluralize } from "@/lib/format"
 import { isNonEmptyString, isRecord } from "@/lib/guards"
 
@@ -73,7 +75,7 @@ export function parseLaunchArgs(value: unknown): LaunchArgs | null {
     const args = parseCreateAdSetArgs({
       ...item,
       ...account,
-      campaign: campaignFacts(campaign),
+      campaign: campaignFacts(campaignArgs),
       status: "paused",
       _minimum: isRecord(facts) ? facts["minimum"] : null,
       _minimum_goal: isRecord(facts) ? facts["minimum_goal"] : null,
@@ -101,30 +103,21 @@ export function parseLaunchArgs(value: unknown): LaunchArgs | null {
   }
 }
 
-/** The campaign as the ad set card reads a hydrated campaign reference. */
-function campaignFacts(campaign: Record<string, unknown>): Record<string, unknown> {
-  const budget = isRecord(campaign["budget"]) ? campaign["budget"] : {}
-  const mode = budget["mode"]
-  const categories = Array.isArray(campaign["special_ad_categories"])
-    ? campaign["special_ad_categories"]
-    : []
+/** The campaign as the ad set card reads a hydrated campaign reference, with defaults filled in. */
+function campaignFacts(campaign: CreateCampaignArgs): Record<string, unknown> {
+  const { budget } = campaign
   return {
     campaign_id: "launch",
-    label: campaign["name"],
-    objective: campaign["objective"],
+    label: campaign.name,
+    objective: campaign.objective,
     status: "PAUSED",
     budget:
-      (mode === "campaign_daily" || mode === "campaign_lifetime") && budget["amount"]
-        ? {
-            amount: budget["amount"],
-            kind: mode === "campaign_daily" ? "daily" : "lifetime",
-          }
+      budget.mode !== "ad_set" && budget.amount
+        ? { amount: budget.amount, kind: budget.mode === "campaign_daily" ? "daily" : "lifetime" }
         : null,
-    bid_strategy: campaign["bid_strategy"],
-    share_between_ad_sets: budget["share_between_ad_sets"] === true,
-    special_ad_categories: categories.flatMap((item) =>
-      isRecord(item) && typeof item["category"] === "string" ? [item["category"].toUpperCase()] : []
-    ),
+    bid_strategy: campaign.bidStrategy,
+    share_between_ad_sets: budget.shareBetweenAdSets === true,
+    special_ad_categories: campaign.categories.map((item) => item.category.toUpperCase()),
   }
 }
 
@@ -256,6 +249,9 @@ export function adSetProblem(args: LaunchArgs, key: string): string | null {
   const item = args.adSets.find((candidate) => candidate.key === key)
   if (!item) return null
   if (adsIn(args, key).length === 0) return "Add at least one ad to this ad set."
+  const { goal } = item.args
+  if (!launchGoals(args.campaign.objective).includes(goal))
+    return `Choose a goal for a ${OBJECTIVES[args.campaign.objective].label} campaign.`
   return createAdSetProblem(item.args)
 }
 

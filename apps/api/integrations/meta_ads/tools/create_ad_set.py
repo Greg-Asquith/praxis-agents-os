@@ -43,7 +43,7 @@ from ..operations.create_ad_set import (
     AdSetTerms,
     campaign_problems,
     create_ad_set,
-    eu_transparency,
+    eu_names,
     minimum_problem,
     plan_ad_set,
     reaches_eu,
@@ -290,7 +290,7 @@ def ad_set_terms(
     if problem := minimum_problem(request, account, schedule.days):
         raise ModelRetry(problem)
     try:
-        eu = eu_transparency(request, account)
+        eu = eu_names(request, account)
     except ValueError as exc:
         raise ModelRetry(str(exc)) from None
     return AdSetTerms(schedule.start_time, schedule.end_time, eu, object_store_url)

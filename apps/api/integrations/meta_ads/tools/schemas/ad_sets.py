@@ -75,6 +75,9 @@ class MetaAdsAdSetPlacements(MetaAdsStrictModel):
     def _positions_for_mode(self) -> Self:
         if (self.mode == "manual") != bool(self.positions):
             raise ValueError("Manual placements need positions; automatic placements take none.")
+        # Automatic placements send no placement keys, so a device limit would be dropped.
+        if self.mode == "automatic" and self.devices != "all":
+            raise ValueError("Only manual placements can limit devices; use mode manual.")
         if len(set(self.positions)) != len(self.positions):
             raise ValueError("List each position once.")
         return self

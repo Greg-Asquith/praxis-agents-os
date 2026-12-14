@@ -24,13 +24,17 @@ import {
   type BudgetMode,
   type CreateCampaignArgs,
 } from "@/integrations/meta_ads/lib/create-campaign"
+import { LAUNCH_OBJECTIVE_KEYS } from "@/integrations/meta_ads/lib/goals"
 import { OBJECTIVE_KEYS, OBJECTIVES, type Objective } from "@/integrations/meta_ads/lib/objectives"
 
-const OBJECTIVE_OPTIONS = OBJECTIVE_KEYS.map((key) => ({
-  value: key,
-  label: OBJECTIVES[key].label,
-  description: OBJECTIVES[key].description,
-}))
+const objectiveOptions = (keys: readonly Objective[]) =>
+  keys.map((key) => ({
+    value: key,
+    label: OBJECTIVES[key].label,
+    description: OBJECTIVES[key].description,
+  }))
+const OBJECTIVE_OPTIONS = objectiveOptions(OBJECTIVE_KEYS)
+const LAUNCH_OBJECTIVE_OPTIONS = objectiveOptions(LAUNCH_OBJECTIVE_KEYS)
 const SCOPE_OPTIONS = [
   { value: "campaign", label: "One Budget for the Campaign" },
   { value: "ad_set", label: "A Budget in Each Ad Set" },
@@ -48,7 +52,7 @@ export function CreateCampaignApproval({
 }: {
   args: CreateCampaignArgs
   disabled: boolean
-  // True inside a launch, which sets the status itself.
+  // True inside a launch, which sets the status itself and builds only some objectives.
   embedded?: boolean
   onEdit: (edits: Record<string, EditedValue>) => void
 }) {
@@ -100,7 +104,7 @@ export function CreateCampaignApproval({
             onChange={(objective) => {
               onEdit({ objective, ...bidReset(objective as Objective, budget.mode) })
             }}
-            options={OBJECTIVE_OPTIONS}
+            options={embedded ? LAUNCH_OBJECTIVE_OPTIONS : OBJECTIVE_OPTIONS}
             value={args.objective}
           />
         </SettingRow>
