@@ -85,6 +85,21 @@ describe("Google Drive presenters", () => {
     expect(html).toContain("Editor")
   })
 
+  it("links the saved File and its Drive source", () => {
+    const fileId = "0b7c3a52-5f1e-4c8d-9a3b-2d6e8f1a4c70"
+    const html = render("google_drive_save_to_files", {
+      reference: { version: 1, entity_kind: "file", entity_id: fileId, label: "Saved" },
+      file_id: fileId,
+      revision_id: "6f1d2c3b-4a5e-4f70-8b9c-0d1e2f3a4b5c",
+      name: node("Q3 plan.docx"),
+      content_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      size_bytes: 2048,
+      source: file,
+    })
+    expect(html).toContain(`/files?fileId=${fileId}`)
+    expect(html).toContain(file.web_url)
+  })
+
   it("renders file text and comments", () => {
     const html = render("google_drive_read_file", {
       name: file.name,

@@ -3,11 +3,13 @@
 """Typed Google Drive tool results."""
 
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from services.agents.runtime.untrusted import UntrustedNode
 from services.integrations.context.results import IntegrationFanOutEntry, IntegrationFanOutOutput
+from services.integrations.files import FileReference
 
 from ..references import GoogleDriveFileReference
 
@@ -76,6 +78,16 @@ class DriveFileText(_StrictModel):
     image: DriveImage | None = None
 
 
+class DriveSavedFile(_StrictModel):
+    reference: FileReference
+    file_id: UUID
+    revision_id: UUID
+    name: UntrustedNode
+    content_type: str = Field(max_length=255)
+    size_bytes: int = Field(ge=0)
+    source: DriveFile
+
+
 class DriveFilesEntry(IntegrationFanOutEntry):
     data: DriveFilesData | None = None
 
@@ -98,3 +110,11 @@ class DriveFileTextEntry(IntegrationFanOutEntry):
 
 class DriveFileTextOutput(IntegrationFanOutOutput):
     results: list[DriveFileTextEntry]
+
+
+class DriveSavedFileEntry(IntegrationFanOutEntry):
+    data: DriveSavedFile | None = None
+
+
+class DriveSavedFileOutput(IntegrationFanOutOutput):
+    results: list[DriveSavedFileEntry]

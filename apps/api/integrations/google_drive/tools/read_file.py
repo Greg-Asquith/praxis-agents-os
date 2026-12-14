@@ -80,7 +80,8 @@ async def google_drive_read_file(
     if not readable(file.mime_type):
         raise ModelRetry(
             "Google Drive can't return this type of file as text. Choose a document, "
-            "spreadsheet, presentation, PDF, image, or text file."
+            "spreadsheet, presentation, PDF, image, or text file, or save this one with "
+            "google_drive_save_to_files."
         )
 
     # Google's text for an image is its own reading of it; the agent gets the picture too.

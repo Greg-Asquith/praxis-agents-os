@@ -2,6 +2,7 @@
 
 import { safeHttpUrl } from "@/components/tool-ui/field-resolution"
 import type { FileKind } from "@/components/tool-ui/file-table"
+import { parseSavedFile, type SavedFile } from "@/components/tool-ui/saved-file"
 import { nodeText } from "@/components/tool-ui/untrusted-node"
 import type { DataRow } from "@/components/ui/data-table-model"
 import { isNonNegativeInteger, isRecord } from "@/lib/guards"
@@ -49,6 +50,8 @@ export type DriveFileText = {
   truncated: boolean
   webUrl: string | null
 }
+
+export type DriveSavedFile = SavedFile & { source: DriveFile }
 
 type DrivePost = { author: string; id: string | null; text: string }
 
@@ -212,4 +215,10 @@ function driveImage(value: unknown): DriveFileText["image"] {
   return typeof fileId === "string" && typeof revisionId === "string"
     ? { fileId, revisionId }
     : null
+}
+
+export function parseDriveSavedFile(value: unknown): DriveSavedFile | null {
+  const saved = parseSavedFile(value)
+  const source = isRecord(value) ? driveFile(value["source"]) : null
+  return saved && source ? { ...saved, source } : null
 }

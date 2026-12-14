@@ -9,7 +9,7 @@ export function GoogleDriveConnectHelp() {
     <ConnectHelpCards
       items={[
         {
-          body: "Agents can find and read your files. They can't change, share, or delete anything in your Drive.",
+          body: "Agents can find and read your files, and save copies in your workspace Files. They can't change, share, or delete anything in your Drive.",
           icon: EyeIcon,
           title: "Read-only access",
         },

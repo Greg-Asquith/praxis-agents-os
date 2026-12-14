@@ -63,7 +63,8 @@ def bounded_text(content: str, limit: int = MAX_TEXT_BYTES) -> tuple[str, bool]:
 
 def unsupported_file_error() -> IntegrationValidationError:
     return IntegrationValidationError(
-        "Google Drive can't return this type of file as text.",
+        "Google Drive can't return this type of file as text. Save it with "
+        "google_drive_save_to_files to work with its content.",
         provider_key=PROVIDER_KEY,
         operation="read_file",
         error_code="unsupported_file_type",

@@ -7,10 +7,11 @@ import { googleDriveGetFilePresenter } from "@/integrations/google_drive/present
 import { googleDriveListFolderPresenter } from "@/integrations/google_drive/presenters/list-folder"
 import { googleDriveListRecentFilesPresenter } from "@/integrations/google_drive/presenters/list-recent-files"
 import { googleDriveReadFilePresenter } from "@/integrations/google_drive/presenters/read-file"
+import { googleDriveSaveToFilesPresenter } from "@/integrations/google_drive/presenters/save-to-files"
 import { googleDriveSearchFilesPresenter } from "@/integrations/google_drive/presenters/search-files"
 
 export default {
-  catalogDescription: "Let agents find and read files in Google Drive.",
+  catalogDescription: "Let agents find, read, and save copies of files in Google Drive.",
   ConnectHelp: GoogleDriveConnectHelp,
   Logo: GoogleDriveLogo,
   providerKey: "google_drive",
@@ -20,5 +21,6 @@ export default {
     googleDriveListRecentFilesPresenter,
     googleDriveGetFilePresenter,
     googleDriveReadFilePresenter,
+    googleDriveSaveToFilesPresenter,
   ],
 } satisfies IntegrationUiModule

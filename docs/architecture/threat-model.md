@@ -405,6 +405,15 @@ proposes still goes through its own tool policy and approval. The image is
 kept as a hidden tool-result File on the conversation, with a file-create
 audit event, so the tool row shows it through a short-lived preview grant; the
 public result holds only its File and revision IDs.
+`google_drive_save_to_files` is an internal write on the same read-only
+grant, like SharePoint copies. It reads the file's details first and refuses a
+type Files can't keep or an uploaded file over 20 MiB before downloading. The
+Drive client for a save accepts a reply about 2.7 times that limit, because
+Google repeats the base64 as text, and the decoded bytes are checked against
+the limit again before a File exists. Google's own types are exported to
+Office formats, and an export that isn't a ZIP container fails rather than
+saving Google's plain text under an Office type. The saved File's name keeps
+`google_drive_file` provenance; its bytes stay out of model context.
 The Drive read tests cover framing, link and address filtering, the text and
 image bounds, and the image result; live-model resistance remains unverified.
 

@@ -22,7 +22,12 @@ PRODUCT = "Google Drive"
 MAX_REPLY_BYTES = 16 * 1024 * 1024
 
 
-def drive_mcp_client(access_token: AccessTokenFn, *, connection_key: str) -> McpClient:
+def drive_mcp_client(
+    access_token: AccessTokenFn,
+    *,
+    connection_key: str,
+    max_response_bytes: int = MAX_REPLY_BYTES,
+) -> McpClient:
     """Creates the Drive MCP client for one connection."""
     return google_mcp_client(
         DRIVE_MCP_HOST,
@@ -31,11 +36,18 @@ def drive_mcp_client(access_token: AccessTokenFn, *, connection_key: str) -> Mcp
         product=PRODUCT,
         connection_key=connection_key,
         pins=DRIVE_PINS,
-        max_response_bytes=MAX_REPLY_BYTES,
+        max_response_bytes=max_response_bytes,
     )
 
 
-def drive_client_for_principal(db, *, actor, workspace, entry: ResolvedContextEntry) -> McpClient:
+def drive_client_for_principal(
+    db,
+    *,
+    actor,
+    workspace,
+    entry: ResolvedContextEntry,
+    max_response_bytes: int = MAX_REPLY_BYTES,
+) -> McpClient:
     """Creates a Drive client whose token is checked against the actor on every request."""
 
     async def access_token(force: bool) -> str:
@@ -55,7 +67,11 @@ def drive_client_for_principal(db, *, actor, workspace, entry: ResolvedContextEn
             )
         return credential.access_token
 
-    return drive_mcp_client(access_token, connection_key=str(entry.connection_id))
+    return drive_mcp_client(
+        access_token,
+        connection_key=str(entry.connection_id),
+        max_response_bytes=max_response_bytes,
+    )
 
 
 async def call_drive_tool(

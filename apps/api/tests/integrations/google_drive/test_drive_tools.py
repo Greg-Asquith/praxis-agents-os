@@ -1,6 +1,6 @@
 # apps/api/tests/integrations/google_drive/test_drive_tools.py
 
-"""Google Drive reads: framed vendor text, sharing privacy, bounds, and discovery health."""
+"""Google Drive tools: framed vendor text, sharing privacy, bounds, saves, and discovery health."""
 
 import base64
 from pathlib import Path
@@ -15,16 +15,19 @@ from pydantic_ai.messages import BinaryContent, ModelRequest, ToolReturnPart
 
 from core.exceptions.general import AppValidationError
 from integrations.google_drive.discover_resources import discover_resources
+from integrations.google_drive.operations import download_file
 from integrations.google_drive.operations.download_image import MAX_IMAGE_BYTES
 from integrations.google_drive.operations.read_file import bounded_text
 from integrations.google_drive.references import GoogleDriveFileReference
 from integrations.google_drive.tools.get_file import google_drive_get_file
 from integrations.google_drive.tools.list_folder import google_drive_list_folder
 from integrations.google_drive.tools.read_file import google_drive_read_file
+from integrations.google_drive.tools.save_to_files import google_drive_save_to_files
 from integrations.google_drive.tools.schemas import (
     DriveFileDetailsOutput,
     DriveFilesOutput,
     DriveFileTextOutput,
+    DriveSavedFileOutput,
 )
 from services.agents.runtime.untrusted import (
     UNTRUSTED_CONTENT_END,
@@ -238,6 +241,75 @@ async def test_image_file_returns_googles_text_and_the_image_when_it_can_be_kept
     # The row's copy is the same bytes the model saw, kept as a hidden PNG.
     assert retained.await_args.kwargs["content"] == picture
     assert retained.await_args.kwargs["content_type"] == "image/png"
+
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def _saving(monkeypatch, *, metadata: dict, content: bytes):
+    server = FakeDrive(
+        {
+            "get_file_metadata": lambda _args: result({"id": "doc1", **metadata}),
+            "download_file_content": lambda _args: result(
+                {"content": base64.b64encode(content).decode(), "mimeType": DOCX}
+            ),
+        }
+    )
+    serve(monkeypatch, server)
+    monkeypatch.setattr("integrations.google_drive.tools.save_to_files.drive_client", fixed_client)
+    saved = SimpleNamespace(
+        file=SimpleNamespace(id=uuid4(), name="Q3 plan.docx"),
+        revision=SimpleNamespace(id=uuid4()),
+        bytes_written=len(content),
+    )
+    create = AsyncMock(return_value=saved)
+    monkeypatch.setattr("integrations.google_drive.tools.save_to_files.create_copy", create)
+    return server, create
+
+
+async def test_save_exports_a_google_doc_as_a_word_document(monkeypatch):
+    docx = b"PK\x03\x04" + b"\0" * 60
+    server, create = _saving(
+        monkeypatch,
+        metadata={"title": "Q3 plan", "mimeType": "application/vnd.google-apps.document"},
+        content=docx,
+    )
+
+    output = await google_drive_save_to_files(
+        context("google_drive_save_to_files", entry()), FILE, folder="Reports"
+    )
+
+    assert server.calls[1] == ("download_file_content", {"fileId": "doc1", "exportMimeType": DOCX})
+    kwargs = create.await_args.kwargs
+    assert (kwargs["content"], kwargs["content_type"], kwargs["folder"]) == (docx, DOCX, "Reports")
+    data = DriveSavedFileOutput.model_validate(output).results[0].data
+    assert data.file_id == create.return_value.file.id and data.source.name.content == "Q3 plan"
+
+
+@pytest.mark.parametrize(
+    ("metadata", "downloads"),
+    [
+        ({"mimeType": "application/pdf", "fileSize": "2048"}, False),
+        ({"mimeType": "application/vnd.google-apps.document"}, True),
+    ],
+    ids=["upload-size-known", "export-size-unknown"],
+)
+async def test_save_refuses_a_file_over_the_limit_before_creating_a_file(
+    monkeypatch, metadata, downloads
+):
+    monkeypatch.setattr(download_file, "MAX_SAVE_BYTES", 1024)
+    server, create = _saving(
+        monkeypatch, metadata={"title": "Big", **metadata}, content=b"PK\x03\x04" + b"\0" * 2048
+    )
+
+    output = await google_drive_save_to_files(context("google_drive_save_to_files", entry()), FILE)
+
+    [failed] = DriveSavedFileOutput.model_validate(output).results
+    assert failed.status == "error" and failed.error_code == "file_too_large"
+    assert [name for name, _ in server.calls][1:] == (
+        ["download_file_content"] if downloads else []
+    )
+    create.assert_not_awaited()
 
 
 def test_text_bound_keeps_whole_characters_and_lines():

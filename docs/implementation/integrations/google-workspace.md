@@ -113,8 +113,8 @@ admin-block reply.
 `integrations/google_drive/` discovers one `google_drive_account` resource
 per grant, named by the account's email address, and runs the health check.
 The provider pins six of the server's tools and wraps them as five read
-tools. All default to `auto`, take no Google confirmation, and stay out of
-Code Mode:
+tools and one save into Files. All default to `auto`, take no Google
+confirmation, and stay out of Code Mode:
 
 | Praxis tool | Google MCP tools | Returns |
 | --- | --- | --- |
@@ -123,6 +123,7 @@ Code Mode:
 | `google_drive_list_recent_files` | `list_recent_files` | Up to 25 files the person worked on recently |
 | `google_drive_get_file` | `get_file_metadata`, `get_file_permissions` | Details, link sharing, and up to 100 people or groups with their roles |
 | `google_drive_read_file` | `read_file_content`, and `download_file_content` for images | Up to 64 KiB of Google's text, and optionally up to 50 comment threads. For a PNG or JPEG, the image itself too, up to 5 MiB |
+| `google_drive_save_to_files` | `get_file_metadata`, `download_file_content` | A new workspace File of up to 20 MiB, with the Drive file it came from |
 
 The wrappers fix Google's optional arguments in code: snippets are always
 left out, and search asks for rich metadata so owner names arrive. Search
@@ -156,6 +157,23 @@ any request, using the MIME type the file reference carries. Text is cut at
 the cap, so table rows stay whole. Google's reply has no completeness flag, so
 the tool description says Google may leave out part of a very large file.
 
+`google_drive_save_to_files` is an internal write on the read-only grant, the
+same model as SharePoint copies: the Drive file is unchanged, and an operator
+can switch the tool to `approval`, with the folder editable on the card. It
+reads the file's details first, so the type and size come from Google, not
+the reference. Google Docs export as DOCX, Sheets as XLSX, and Slides as
+PPTX; any other type Files accepts keeps its own type, and folders, forms,
+shortcuts, and SVG files are refused. An uploaded file over 20 MiB fails
+before the download. Google's own types report no size, so their export is
+bounded by the reply: the save's Drive client accepts about 54 MiB, because
+Google sends the base64 twice, and the decoded bytes are checked again
+before a File is created. The 20 MiB limit keeps a save inside the API's
+memory headroom. An Office export that isn't a ZIP container fails, so
+Google's plain-text fallback is never saved under an Office type. The File
+goes through `services/integrations/files/create_copy.py` with the agent as
+revision actor, linked to the conversation, and the audit event records the
+source account and file ID.
+
 The web module (`apps/web/src/integrations/google_drive/`) shows search,
 folder, and recent files in the shared `FileTable` kit. Each Drive file
 carries a stable `kind` (`folder`, `document`, `spreadsheet`, `presentation`,
@@ -164,9 +182,11 @@ name; each row opens in Drive from one icon link, and the type label stays a
 hidden column for the CSV. A read shows an image file's picture first, with
 Google's text behind a closed **Text Google Read From the Image** disclosure;
 other files show their text in the shared `FileTextView`. Comments sit behind
-a closed **Comments** disclosure. Details show one line of facts, link sharing
+a closed **Comments** disclosure. A save shows the Drive file with its link,
+then the saved File with **Open in Files**. Details show one line of facts, link sharing
 as a badge, and a sharing table. Each person connects their own Drive; the
-connect help says the access is read-only.
+connect help says agents can read files and save copies in Files, but can't
+change the Drive.
 
 ## Live qualification record
 

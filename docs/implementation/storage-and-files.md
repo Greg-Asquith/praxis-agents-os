@@ -786,8 +786,10 @@ request ID. Failed cleanup jobs retain their ownership evidence.
 ## Provider File sources
 
 `sharepoint_copy_to_files` imports original document, text, image, and video
-bytes from a selected library, and `outlook_mail_save_attachment` saves one
-Outlook file attachment, both through `services/integrations/files/create_copy.py`.
+bytes from a selected library, `outlook_mail_save_attachment` saves one
+Outlook file attachment, and `google_drive_save_to_files` saves one Drive file,
+exporting Google's own types to Office formats, all through
+`services/integrations/files/create_copy.py`.
 That shared operation owns the immutable File creation and storage services.
 It uses workspace-private storage, a conversation link, and either an agent
 revision actor with an optional named folder, or, for a person's **Save to
@@ -797,7 +799,9 @@ with the same access and retention rules. Download and category limits apply
 before and during the transfer. For SharePoint, exact source size and any
 supplied supported provider hash are checked before local effects. Outlook
 reports no content hash, so Outlook saves rely on the declared and streamed
-size limits. Signed
+size limits. Google Drive returns no hash either; a Drive save checks the
+size Drive reports for an uploaded file, the bounded MCP reply, and the
+decoded bytes against a 20 MiB limit. Signed
 provider URLs are never retained.
 
 `reserve_file_revision` commits cleanup ownership in an isolated tenant

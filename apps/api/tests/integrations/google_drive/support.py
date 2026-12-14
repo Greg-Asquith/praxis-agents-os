@@ -68,11 +68,13 @@ def serve(monkeypatch, server: FakeDrive) -> None:
     )
 
 
-def fixed_client(_ctx, entry):
+def fixed_client(_ctx, entry, *, max_response_bytes=drive_client_module.MAX_REPLY_BYTES):
     async def token(_force: bool) -> str:
         return "token"
 
-    return drive_client_module.drive_mcp_client(token, connection_key=str(entry.connection_id))
+    return drive_client_module.drive_mcp_client(
+        token, connection_key=str(entry.connection_id), max_response_bytes=max_response_bytes
+    )
 
 
 def entry(account: str = ACCOUNT) -> ResolvedContextEntry:
@@ -98,6 +100,7 @@ def context(tool_name: str, *entries: ResolvedContextEntry):
             workspace=SimpleNamespace(id=uuid4()),
             agent=SimpleNamespace(id=uuid4(), name="Drive agent"),
             run=SimpleNamespace(id=uuid4(), user_id=uuid4()),
+            conversation=SimpleNamespace(id=uuid4()),
         ),
         tool_name=tool_name,
         tool_call_id="call-1",
