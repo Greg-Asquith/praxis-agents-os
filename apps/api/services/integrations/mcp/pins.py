@@ -29,6 +29,8 @@ class McpToolPin:
     output_schema_sha256: str
     description_sha256: str
     read_only: bool
+    # Only these pins declare form elicitation, so only they can get a vendor confirmation.
+    accepts_confirmation: bool = False
 
     @property
     def policy(self) -> IntegrationRequestPolicy:
@@ -38,7 +40,9 @@ class McpToolPin:
         return IntegrationRequestPolicy.MUTATION
 
     @classmethod
-    def from_tool(cls, tool: McpTool, *, tool_name: str) -> "McpToolPin":
+    def from_tool(
+        cls, tool: McpTool, *, tool_name: str, accepts_confirmation: bool = False
+    ) -> "McpToolPin":
         """Pins a live tool as it is now; the read-only flag comes from its annotations."""
         return cls(
             vendor_name=tool.name,
@@ -47,6 +51,7 @@ class McpToolPin:
             output_schema_sha256=schema_hash(tool.output_schema),
             description_sha256=schema_hash(tool.description),
             read_only=bool(tool.annotations and tool.annotations.read_only_hint),
+            accepts_confirmation=accepts_confirmation,
         )
 
 

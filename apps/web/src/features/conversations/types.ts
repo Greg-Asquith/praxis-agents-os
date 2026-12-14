@@ -1,6 +1,7 @@
 // apps/web/src/features/conversations/types.ts
 
 import type { ActiveContextTargets } from "@/features/integrations/types"
+import type { VendorConfirmation } from "@/components/tool-ui/approval-types"
 
 export type AgentRunStatus =
   "pending" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled"
@@ -128,6 +129,7 @@ export type AgentRunResumeDecision = {
   decision: "approved" | "denied"
   message?: string | null
   override_args?: Record<string, unknown> | null
+  vendor_choice?: string
 }
 
 export type AgentRunResumeRequest = {
@@ -147,6 +149,7 @@ export type PendingToolApproval = {
   delegation?: PendingDelegatedApproval | null
   derived_from_untrusted?: boolean
   taint_sources?: TaintSource[]
+  vendor_confirmation?: VendorConfirmation
 }
 
 export type TaintSource = {

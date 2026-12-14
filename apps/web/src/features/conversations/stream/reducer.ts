@@ -1,5 +1,6 @@
 // apps/web/src/features/conversations/stream/reducer.ts
 
+import type { VendorConfirmation } from "@/components/tool-ui/approval-types"
 import type {
   Conversation,
   PendingDelegatedApproval,
@@ -56,6 +57,7 @@ export type ApprovalState = {
   delegation?: PendingDelegatedApproval | null
   derived_from_untrusted?: boolean
   taint_sources?: TaintSource[]
+  vendor_confirmation?: VendorConfirmation
   status: "pending"
 }
 
@@ -319,6 +321,9 @@ function reduceStreamEvent(state: AgentStreamState, streamEvent: StreamEvent): A
         ...(streamEvent.data.taint_sources === undefined
           ? {}
           : { taint_sources: streamEvent.data.taint_sources }),
+        ...(streamEvent.data.vendor_confirmation === undefined
+          ? {}
+          : { vendor_confirmation: streamEvent.data.vendor_confirmation }),
         status: "pending" as const,
         tool_call_id: streamEvent.data.tool_call_id,
         root_run_id: streamEvent.data.root_run_id,

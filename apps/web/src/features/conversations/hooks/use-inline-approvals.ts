@@ -276,6 +276,7 @@ export function useInlineApprovals({
         if (reviewErrorKey === key) void review(approval, key)
         else void submit(decisions, key)
       },
+      ...(approval.vendor_confirmation ? { vendorConfirmation: approval.vendor_confirmation } : {}),
       retained: retained[key],
       onRetain: (value) => {
         setRetained({ ...retained, [key]: value })

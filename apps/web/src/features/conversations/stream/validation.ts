@@ -1,5 +1,6 @@
 // apps/web/src/features/conversations/stream/validation.ts
 
+import type { VendorConfirmation } from "@/components/tool-ui/approval-types"
 import type {
   AgentRunStatus,
   Conversation,
@@ -198,6 +199,7 @@ export function parseStreamEvent(eventName: StreamEventName, value: unknown): St
         "derived_from_untrusted"
       )
       const taintSources = optionalTaintSources(eventName, data)
+      const vendorConfirmation = optionalVendorConfirmation(eventName, data)
       return {
         event: "tool.approval_required",
         data: {
@@ -228,6 +230,7 @@ export function parseStreamEvent(eventName: StreamEventName, value: unknown): St
             ? {}
             : { derived_from_untrusted: derivedFromUntrusted }),
           ...(taintSources === undefined ? {} : { taint_sources: taintSources }),
+          ...(vendorConfirmation === undefined ? {} : { vendor_confirmation: vendorConfirmation }),
         },
       }
     }
@@ -325,6 +328,35 @@ function optionalTaintSources(eventName: StreamEventName, data: Record<string, u
       ),
     }
   })
+}
+
+function optionalVendorConfirmation(
+  eventName: StreamEventName,
+  data: Record<string, unknown>
+): VendorConfirmation | undefined {
+  const value = data["vendor_confirmation"]
+  if (value === undefined || value === null) return undefined
+  const field = "data.vendor_confirmation"
+  if (!isRecord(value)) invalidField(eventName, field, "must be an object")
+  const choices = value["choices"]
+  if (!Array.isArray(choices) || choices.length === 0) {
+    invalidField(eventName, `${field}.choices`, "must be a non-empty array")
+  }
+  return {
+    provider_key: requiredNonEmptyString(eventName, `${field}.provider_key`, value["provider_key"]),
+    title: requiredNonEmptyString(eventName, `${field}.title`, value["title"]),
+    message: requiredString(eventName, `${field}.message`, value["message"]),
+    choices: choices.map((choice, index) => {
+      const path = `${field}.choices[${String(index)}]`
+      if (!isRecord(choice)) invalidField(eventName, path, "must be an object")
+      return {
+        value: requiredNonEmptyString(eventName, `${path}.value`, choice["value"]),
+        label: requiredNonEmptyString(eventName, `${path}.label`, choice["label"]),
+        declines: optionalNullableBoolean(eventName, choice, "declines") === true,
+        saves_approval: optionalNullableBoolean(eventName, choice, "saves_approval") === true,
+      }
+    }),
+  }
 }
 
 function parseEnvelope(eventName: StreamEventName, data: Record<string, unknown>): StreamEnvelope {

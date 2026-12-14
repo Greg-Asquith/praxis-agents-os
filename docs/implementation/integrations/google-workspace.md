@@ -6,7 +6,9 @@ No Google Workspace provider is built yet. Drive, Calendar, Sheets, Docs,
 and Slides are planned as one provider package each, calling Google's hosted MCP
 servers (plans 318 to 322). This page holds the live qualification record
 that those plans depend on. Plan 318 slice B adds the setup guide and
-connection health reasons here.
+connection health reasons here. The shared MCP client already shows Google's
+confirmation forms in the tool row and answers them on resume
+([agent runtime](../../architecture/agent-runtime.md#vendor-confirmations)).
 
 ## Google Cloud project
 

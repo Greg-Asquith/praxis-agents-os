@@ -10,8 +10,23 @@ import type {
 
 export type ApprovalDecision =
   | { decision: "pending"; edits: EditedValues; message: "" }
-  | { decision: "approved"; edits: EditedValues; message: "" }
+  | { decision: "approved"; edits: EditedValues; message: ""; vendorChoice?: string }
   | { decision: "denied"; edits: EditedValues; message: string }
+
+export type VendorConfirmationChoice = {
+  value: string
+  label: string
+  declines: boolean
+  saves_approval: boolean
+}
+
+// A provider's own confirmation form, such as Google's, shown in place of Approve and Decline.
+export type VendorConfirmation = {
+  provider_key: string
+  title: string
+  message: string
+  choices: VendorConfirmationChoice[]
+}
 
 export type ToolApprovalDecisionControls = {
   formKey?: string
@@ -26,6 +41,7 @@ export type ToolApprovalDecisionControls = {
   onRetain?: (value: unknown) => void
   pendingCount: number
   submitting: boolean
+  vendorConfirmation?: VendorConfirmation
 }
 
 export type ApprovalField = {

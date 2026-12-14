@@ -1,5 +1,6 @@
 // apps/web/src/features/conversations/stream/protocol.ts
 
+import type { VendorConfirmation } from "@/components/tool-ui/approval-types"
 import type {
   AgentRunStatus,
   Conversation,
@@ -119,6 +120,7 @@ export type StreamEvent =
         delegation?: PendingDelegatedApproval | null
         derived_from_untrusted?: boolean
         taint_sources?: TaintSource[]
+        vendor_confirmation?: VendorConfirmation
       }
     }
   | {

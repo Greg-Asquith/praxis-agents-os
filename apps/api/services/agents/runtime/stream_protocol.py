@@ -11,8 +11,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from services.agent_runs.domain import RunStatus
-from services.agent_runs.schemas import PendingDelegatedApprovalRead
+from services.agent_runs.schemas import PendingDelegatedApprovalRead, VendorConfirmationRead
 from services.agents.runtime.progress_review.verdict import REASON_MAX_CHARS, Verdict
+from services.agents.vendor_confirmation import VendorConfirmationChoice
 from services.conversation_read_contract import ConversationRead, ConversationSource
 
 STREAM_PROTOCOL_VERSION = "1"
@@ -133,6 +134,7 @@ class ToolApprovalRequiredEvent(StreamEventPayload):
     delegation: PendingDelegatedApprovalRead | None = None
     derived_from_untrusted: bool | None = None
     taint_sources: list[TaintSource] | None = None
+    vendor_confirmation: VendorConfirmationRead | None = None
 
 
 class WorkflowStateEvent(StreamEventPayload):
@@ -324,6 +326,15 @@ def stream_protocol_samples() -> list[dict[str, Any]]:
             ),
             derived_from_untrusted=True,
             taint_sources=[TaintSource(source_kind="web", source_ref="https://example.com")],
+            vendor_confirmation=VendorConfirmationRead(
+                provider_key="google_drive",
+                title="Allow Praxis to use trash_file?",
+                message="You're about to move **Sample** to the trash.",
+                choices=[
+                    VendorConfirmationChoice(value="ALLOW_ONCE", label="Allow once"),
+                    VendorConfirmationChoice(value="DENY_ONCE", label="Don't allow", declines=True),
+                ],
+            ),
         ),
         WorkflowStateEvent(
             tool_call_id="workflow-call",

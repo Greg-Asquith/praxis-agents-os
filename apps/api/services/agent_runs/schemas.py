@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from models.agent_run import AgentRun
 from services.agent_runs.domain import RunOutcome
+from services.agents.vendor_confirmation import VendorConfirmationChoice
 from utils.validation import normalize_optional_text
 
 ResumeDecision = Literal["approved", "denied"]
@@ -21,6 +22,8 @@ class AgentRunResumeDecision(BaseModel):
     decision: ResumeDecision
     message: str | None = Field(default=None, max_length=1000)
     override_args: dict[str, Any] | None = None
+    # The allowing choice the person picked on a vendor's confirmation form.
+    vendor_choice: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("tool_call_id")
     @classmethod
@@ -39,6 +42,10 @@ class AgentRunResumeDecision(BaseModel):
     def validate_override_args(self) -> "AgentRunResumeDecision":
         if self.decision == "denied" and self.override_args is not None:
             raise ValueError("override_args can only be provided for approved decisions")
+        if self.vendor_choice is not None and (
+            self.decision == "denied" or self.override_args is not None
+        ):
+            raise ValueError("vendor_choice can only be an approval without override_args")
         return self
 
 
@@ -65,6 +72,15 @@ class PendingDelegatedApprovalRead(BaseModel):
     pending_approval_count: int = Field(ge=0)
 
 
+class VendorConfirmationRead(BaseModel):
+    """A vendor's confirmation form, with its message reduced to plain Markdown."""
+
+    provider_key: str
+    title: str
+    message: str
+    choices: list[VendorConfirmationChoice]
+
+
 class PendingToolApprovalRead(BaseModel):
     approval_id: UUID
     owner_run_id: UUID
@@ -77,6 +93,9 @@ class PendingToolApprovalRead(BaseModel):
     delegation: PendingDelegatedApprovalRead | None = None
     derived_from_untrusted: bool = False
     taint_sources: list[dict[str, str]] = Field(default_factory=list)
+    vendor_confirmation: VendorConfirmationRead | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class NestedTraceEntryRead(BaseModel):

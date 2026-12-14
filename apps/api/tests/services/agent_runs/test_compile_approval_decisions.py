@@ -10,7 +10,8 @@ import pytest
 from pydantic_ai import DeferredToolRequests
 from pydantic_ai.messages import ToolCallPart
 
-from core.exceptions.general import ConflictError
+from core.exceptions.auth import AuthorizationError
+from core.exceptions.general import AppValidationError, ConflictError
 from models.agent_run import AgentRun
 from models.conversation import Conversation
 from models.user import User
@@ -22,6 +23,11 @@ from services.agents.runtime.approval_state import build_suspended_run_metadata
 from services.agents.runtime.code_mode.approval import build_code_mode_approval_metadata
 from services.agents.runtime.code_mode.state import build_code_mode_state_metadata
 from services.agents.runtime.dispatch import digest_args
+from services.agents.vendor_confirmation import (
+    VENDOR_CONFIRMATION_ANSWER_KEY,
+    VendorConfirmationChoice,
+    VendorConfirmationState,
+)
 from tests.support.approvals import UNUSED_HISTORY_SPAN, ScenarioDecision, approval_submission
 
 
@@ -204,3 +210,65 @@ async def test_aggregate_result_bound_rejects_expanded_workflow_metadata(canonic
     with pytest.raises(ConflictError, match="size limit"):
         await compile_for(root, {root.id: root}, payload)
     assert root.status == "awaiting_approval"
+
+
+def vendor_run(answerer_user_id=None):
+    run = saved_run()
+    state = VendorConfirmationState(
+        provider_key="example",
+        vendor_name="trash_file",
+        title="Allow Praxis to use trash_file?",
+        message="Move the file to the trash.",
+        input_key="approval_choice",
+        field_name="approval_choice",
+        choices=(
+            VendorConfirmationChoice(value="ALLOW_ONCE", label="Allow once"),
+            VendorConfirmationChoice(value="DENY_ONCE", label="Don't allow", declines=True),
+        ),
+        request_state="opaque-state",
+        arguments={"fileId": "f"},
+        answerer_user_id=answerer_user_id or run.user_id,
+    )
+    suspend(
+        run,
+        [ToolCallPart("example_trash_file", {"file_id": "f"}, "same")],
+        {
+            "same": {
+                "kind": "vendor_confirmation",
+                "vendor_confirmation": state.model_dump(mode="json"),
+            }
+        },
+    )
+    return run
+
+
+@pytest.mark.asyncio
+async def test_vendor_answer_carries_the_saved_form_without_argument_review(canonicalizer):
+    root = vendor_run()
+    graph = build_approval_graph(root, {root.id: root})
+    payload = approval_submission(
+        graph,
+        [ScenarioDecision(tool_call_id="same", decision="approved", vendor_choice="ALLOW_ONCE")],
+    )
+    result = await compile_for(root, {root.id: root}, payload)
+    answer = result.metadata["same"][VENDOR_CONFIRMATION_ANSWER_KEY]
+    assert answer["choice"] == "ALLOW_ONCE"
+    assert answer["state"]["request_state"] == "opaque-state"
+    assert result.approvals["same"].override_args is None
+    canonicalizer.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fault", "error"),
+    [("another_person", AuthorizationError), ("declining_choice", AppValidationError)],
+)
+async def test_vendor_answer_is_refused(fault, error, canonicalizer):
+    root = vendor_run(answerer_user_id=uuid4() if fault == "another_person" else None)
+    graph = build_approval_graph(root, {root.id: root})
+    choice = "DENY_ONCE" if fault == "declining_choice" else "ALLOW_ONCE"
+    payload = approval_submission(
+        graph, [ScenarioDecision(tool_call_id="same", decision="approved", vendor_choice=choice)]
+    )
+    with pytest.raises(error):
+        await compile_for(root, {root.id: root}, payload)

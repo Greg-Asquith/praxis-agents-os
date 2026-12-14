@@ -72,6 +72,17 @@ export function buildResumeDecisions(
       continue
     }
 
+    if (effectiveDecision.vendorChoice !== undefined) {
+      // A provider's confirmation is bound to the arguments it showed, so it is never edited.
+      payload.push({
+        decision: "approved",
+        vendor_choice: effectiveDecision.vendorChoice,
+        tool_call_id: approval.tool_call_id,
+        approval_id: approval.approval_id,
+      })
+      continue
+    }
+
     const mergedArgs = buildMergedArgs(
       approval.args,
       approval.replay_args ?? approval.args,

@@ -166,7 +166,23 @@
           "source_ref": "https://example.com"
         }
       ],
-      "tool_call_id": "nested-call"
+      "tool_call_id": "nested-call",
+      "vendor_confirmation": {
+        "choices": [
+          {
+            "label": "Allow once",
+            "value": "ALLOW_ONCE"
+          },
+          {
+            "declines": true,
+            "label": "Don't allow",
+            "value": "DENY_ONCE"
+          }
+        ],
+        "message": "You're about to move **Sample** to the trash.",
+        "provider_key": "google_drive",
+        "title": "Allow Praxis to use trash_file?"
+      }
     },
     "event": "tool.approval_required"
   },

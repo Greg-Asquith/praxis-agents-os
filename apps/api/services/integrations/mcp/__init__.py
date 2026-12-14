@@ -3,6 +3,13 @@
 """Published seam for provider packages that call vendor-hosted MCP servers."""
 
 from .client import DEFAULT_MAX_RESPONSE_BYTES, AccessTokenFn, McpClient
+from .confirmations import (
+    VendorConfirmationForm,
+    VendorConfirmationRequiredError,
+    vendor_confirmation_answer,
+    vendor_confirmation_audit_fields,
+    with_vendor_confirmation,
+)
 from .errors import McpRpcError, McpServerRequestRefusedError
 from .pins import McpToolPin, drifted_pins, schema_hash
 from .results import McpToolPayload, frame_vendor_prose, tool_result_payload, vendor_error_text
@@ -19,9 +26,14 @@ __all__ = [
     "McpTool",
     "McpToolPayload",
     "McpToolPin",
+    "VendorConfirmationForm",
+    "VendorConfirmationRequiredError",
     "drifted_pins",
     "frame_vendor_prose",
     "schema_hash",
     "tool_result_payload",
+    "vendor_confirmation_answer",
+    "vendor_confirmation_audit_fields",
     "vendor_error_text",
+    "with_vendor_confirmation",
 ]

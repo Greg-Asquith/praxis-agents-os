@@ -36,6 +36,31 @@ const approvals: PendingToolApproval[] = [
 ]
 
 describe("approval decision helpers", () => {
+  it("sends a provider confirmation choice without editing its arguments", () => {
+    const approval: PendingToolApproval = {
+      ...approvalIdentity("vendor"),
+      tool_call_id: "vendor",
+      name: "google_drive_trash_file",
+      args: { file_id: "file-1" },
+    }
+    const decisions: ApprovalDecisionMap = {
+      vendor: {
+        decision: "approved",
+        edits: { file_id: "file-2" },
+        message: "",
+        vendorChoice: "ALLOW_ONCE",
+      },
+    }
+    expect(buildResumeDecisions([approval], decisions)).toEqual([
+      {
+        approval_id: "vendor",
+        tool_call_id: "vendor",
+        decision: "approved",
+        vendor_choice: "ALLOW_ONCE",
+      },
+    ])
+  })
+
   it.each([true])("serialises boolean edits from %s with replay arguments", (original) => {
     const approval: PendingToolApproval = {
       ...approvalIdentity("scalar"),

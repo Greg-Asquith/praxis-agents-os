@@ -26,12 +26,14 @@ from core.exceptions.integration import (
     IntegrationValidationError,
 )
 from core.settings import settings
+from services.agents.vendor_confirmation import VendorConfirmationAnswer
 from services.integrations.http import (
     IntegrationRequestPolicy,
     consume_stream_with_retries,
     resolve_before_dispatch,
 )
 
+from .confirmations import VendorConfirmationRequiredError, parse_confirmation_form
 from .errors import McpRpcError, McpServerRequestRefusedError
 from .pins import McpToolPin, drifted_pins
 from .results import vendor_error_text
@@ -53,6 +55,7 @@ DEFAULT_MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 DRIFT_CHECK_INTERVAL_SECONDS = 3_600.0
 _MAX_TOOL_LIST_PAGES = 20
 _MAX_CACHED_SESSIONS = 512
+_FORM_ELICITATION = {"elicitation": {"form": {}}}
 
 
 @dataclass(frozen=True)
@@ -106,6 +109,8 @@ class McpClient:
         self._access_token = access_token
         self._provider_key = provider_key
         self._session_key = (connection_key, base_url)
+        if protocol is McpProtocol.SESSION and any(pin.accepts_confirmation for pin in pins):
+            raise ValueError("Vendor confirmations need the stateless MCP protocol")
         self._pins = {pin.vendor_name: pin for pin in pins}
         self._protocol = protocol
         self._client_info = {"name": client_name, "version": settings.APP_VERSION}
@@ -157,36 +162,80 @@ class McpClient:
         arguments: dict[str, Any],
         *,
         operation: str | None = None,
+        answer: VendorConfirmationAnswer | None = None,
     ) -> McpCallResult:
-        """Calls one pinned tool once the pin still matches the server's live tool."""
+        """Calls one pinned tool once the pin still matches the server's live tool.
+
+        With `answer`, repeats the confirmed call: the saved arguments, the vendor's
+        `requestState`, and the person's choice. The passed arguments are ignored then,
+        because the vendor bound the answer to the arguments its form showed.
+        """
         operation = operation or vendor_name
         pin = self._pins.get(vendor_name)
         if pin is None:
             raise self._unavailable(operation, "not_pinned", "This provider tool isn't pinned.")
+        if answer is not None and (
+            not pin.accepts_confirmation or answer.state.vendor_name != vendor_name
+        ):
+            raise self._unavailable(
+                operation, "not_pinned", "This provider tool doesn't take confirmations."
+            )
         if vendor_name in await self._disabled_tools():
             raise self._unavailable(
                 operation,
                 "provider_changed_tool",
                 "The provider changed this tool, so Praxis switched it off until it is reviewed.",
             )
+        params: dict[str, Any] = {"name": vendor_name, "arguments": arguments}
+        policy = pin.policy
+        if answer is not None:
+            state = answer.state
+            params = {
+                "name": vendor_name,
+                "arguments": state.arguments,
+                "requestState": state.request_state,
+                "inputResponses": {
+                    state.input_key: {
+                        "action": "accept",
+                        "content": {state.field_name: answer.choice},
+                    }
+                },
+            }
+            # The confirming call is the one that runs the tool, and its state is single-use.
+            policy = IntegrationRequestPolicy.MUTATION
         result = await self._rpc(
             "tools/call",
-            {"name": vendor_name, "arguments": arguments},
+            params,
             operation=operation,
-            policy=pin.policy,
+            policy=policy,
             tool_name=vendor_name,
+            capabilities=_FORM_ELICITATION if pin.accepts_confirmation else {},
         )
         try:
             call_result = McpCallResult.model_validate(result)
         except ValueError:
-            raise self._invalid_reply(operation, pin.policy) from None
+            raise self._invalid_reply(operation, policy) from None
         if call_result.result_type == "input_required":
-            raise McpServerRequestRefusedError(
-                "The provider asked for a confirmation this tool doesn't accept.",
-                request_kind="input_required",
+            if not pin.accepts_confirmation:
+                raise McpServerRequestRefusedError(
+                    "The provider asked for a confirmation this tool doesn't accept.",
+                    request_kind="input_required",
+                    provider_key=self._provider_key,
+                    operation=operation,
+                    failure_disposition=IntegrationFailureDisposition.REJECTED,
+                )
+            # A fresh form, even in reply to an answer, means nothing ran: ask the person again.
+            raise VendorConfirmationRequiredError(
+                parse_confirmation_form(
+                    call_result,
+                    vendor_name=vendor_name,
+                    provider_key=self._provider_key,
+                    operation=operation,
+                ),
+                vendor_name=vendor_name,
+                arguments=params["arguments"],
                 provider_key=self._provider_key,
                 operation=operation,
-                failure_disposition=IntegrationFailureDisposition.REJECTED,
             )
         return call_result
 
@@ -207,12 +256,13 @@ class McpClient:
         operation: str,
         policy: IntegrationRequestPolicy,
         tool_name: str | None = None,
+        capabilities: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if self._protocol is McpProtocol.STATELESS:
             meta = {
                 META_PROTOCOL_VERSION: STATELESS_PROTOCOL,
                 META_CLIENT_INFO: self._client_info,
-                META_CLIENT_CAPABILITIES: {},
+                META_CLIENT_CAPABILITIES: capabilities or {},
             }
             headers = {"MCP-Protocol-Version": STATELESS_PROTOCOL, "Mcp-Method": method}
             if tool_name is not None:

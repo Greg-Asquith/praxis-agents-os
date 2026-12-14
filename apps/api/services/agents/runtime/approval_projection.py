@@ -20,6 +20,7 @@ from services.agent_runs.schemas import (
     PendingToolApprovalRead,
     PendingWorkflowStateRead,
     PendingWorkflowToolApprovalRead,
+    VendorConfirmationRead,
 )
 from services.agents.delegation_approval import DELEGATED_APPROVAL_KIND
 from services.agents.runtime.approval_identity import (
@@ -43,6 +44,7 @@ from services.agents.runtime.staged_tool_content import (
     tool_replay_args_for_editing,
 )
 from services.agents.runtime.subagents.constants import RUN_SUBAGENT_TOOL_NAME
+from services.agents.vendor_confirmation import saved_vendor_confirmation
 
 
 @dataclass(frozen=True)
@@ -141,6 +143,10 @@ def _calls(state: SuspendedRunState) -> list[tuple[ToolCallPart, Mapping[str, An
             raise invalid_approval_state("Saved script approval metadata is missing or invalid")
         if "child_run_id" in metadata and metadata.get("kind") != DELEGATED_APPROVAL_KIND:
             raise invalid_approval_state("Saved delegated approval metadata is invalid")
+        try:
+            saved_vendor_confirmation(metadata)
+        except ValueError as exc:
+            raise invalid_approval_state("Saved vendor confirmation is invalid") from exc
         result.append((call, metadata))
     return result
 
@@ -309,6 +315,7 @@ def _project_leaf(
         "delegation": delegation,
         "derived_from_untrusted": leaf.metadata.get("derived_from_untrusted") is True,
         "taint_sources": _taint_sources(leaf.metadata),
+        "vendor_confirmation": _vendor_confirmation(leaf.metadata),
     }
     pending = (
         PendingWorkflowToolApprovalRead(**fields, parent_tool_call_id=parent_id)
@@ -349,8 +356,29 @@ def _project_leaf(
         "workflow_digest": proposal_digest(node.state.code)
         if isinstance(node, WorkflowApprovalNode)
         else None,
+        **(
+            {
+                "vendor_confirmation_digest": proposal_digest(
+                    pending.vendor_confirmation.model_dump(mode="json")
+                )
+            }
+            if pending.vendor_confirmation is not None
+            else {}
+        ),
     }
     return pending, workflow, fingerprint
+
+
+def _vendor_confirmation(metadata: Mapping[str, Any]) -> VendorConfirmationRead | None:
+    state = saved_vendor_confirmation(metadata)
+    if state is None:
+        return None
+    return VendorConfirmationRead(
+        provider_key=state.provider_key,
+        title=state.title,
+        message=state.message,
+        choices=list(state.choices),
+    )
 
 
 def _workflow(

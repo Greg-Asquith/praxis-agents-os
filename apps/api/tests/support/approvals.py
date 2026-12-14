@@ -31,6 +31,7 @@ class ScenarioDecision:
     approval_id: UUID | None = None
     message: str | None = None
     override_args: dict[str, Any] | None = None
+    vendor_choice: str | None = None
 
 
 async def compile_scenario_decisions(db, *, actor, workspace, membership, run, decisions):
@@ -72,6 +73,7 @@ def approval_submission(graph, decisions: Sequence[ScenarioDecision]):
                 decision=decision.decision,
                 message=decision.message,
                 override_args=decision.override_args,
+                vendor_choice=decision.vendor_choice,
             )
         )
     return AgentRunResumeRequest(

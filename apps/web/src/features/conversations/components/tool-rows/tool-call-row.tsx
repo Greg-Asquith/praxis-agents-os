@@ -22,6 +22,7 @@ import {
   type ToolCallRowRenderProps,
 } from "@/features/conversations/components/tool-rows/tool-call-row-renderer"
 import { ToolUiIcon } from "@/features/conversations/components/tool-rows/tool-ui-icon"
+import { VendorConfirmationBlock } from "@/features/conversations/components/tool-rows/vendor-confirmation-block"
 import {
   ToolActivityRowHeader,
   ToolActivityRowShell,
@@ -81,16 +82,20 @@ function VisibleToolCallRow({
     defaultOpen ||
     approvalDecision !== undefined ||
     (live && (activity.status === "failed" || activity.status === "denied"))
-  const customRow = renderCustomToolCallRow({
-    activity,
-    ...(approvalDecision ? { approvalDecision } : {}),
-    compact,
-    defaultOpen: shouldOpen,
-    live,
-    label: title,
-    providerKey,
-    ui,
-  })
+  const vendorConfirmation = approvalDecision?.vendorConfirmation
+  // A provider's own confirmation form replaces any presenter's approval card.
+  const customRow = vendorConfirmation
+    ? null
+    : renderCustomToolCallRow({
+        activity,
+        ...(approvalDecision ? { approvalDecision } : {}),
+        compact,
+        defaultOpen: shouldOpen,
+        live,
+        label: title,
+        providerKey,
+        ui,
+      })
   const supportLabel = entry ? null : supportIdentifier(activity.name)
 
   const hasArgs = activity.args !== undefined && activity.args !== null
@@ -121,7 +126,17 @@ function VisibleToolCallRow({
     : fallbackApprovalPrompt(title)
 
   let defaultRow: ReactNode
-  if (approvalDecision) {
+  if (approvalDecision && vendorConfirmation) {
+    defaultRow = (
+      <VendorConfirmationBlock
+        confirmation={vendorConfirmation}
+        controls={approvalDecision}
+        fields={ui?.arg_fields.length ? [...argFields, ...approvalOtherFields] : argFields}
+        iconToken={ui?.icon ?? null}
+        title={normalizeOptionalText(ui?.approval_title) ?? title}
+      />
+    )
+  } else if (approvalDecision) {
     defaultRow = (
       <ApprovalDecisionBlock
         activity={activity}

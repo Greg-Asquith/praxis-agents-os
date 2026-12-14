@@ -969,6 +969,73 @@
           ],
           "title": "TaintSource",
           "type": "object"
+        },
+        "VendorConfirmationChoice": {
+          "additionalProperties": false,
+          "description": "One answer the vendor's form offers, such as Google's `ALLOW_ONCE`.",
+          "properties": {
+            "declines": {
+              "default": false,
+              "title": "Declines",
+              "type": "boolean"
+            },
+            "label": {
+              "maxLength": 120,
+              "minLength": 1,
+              "title": "Label",
+              "type": "string"
+            },
+            "saves_approval": {
+              "default": false,
+              "title": "Saves Approval",
+              "type": "boolean"
+            },
+            "value": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "value",
+            "label"
+          ],
+          "title": "VendorConfirmationChoice",
+          "type": "object"
+        },
+        "VendorConfirmationRead": {
+          "description": "A vendor's confirmation form, with its message reduced to plain Markdown.",
+          "properties": {
+            "choices": {
+              "items": {
+                "$ref": "#/$defs/VendorConfirmationChoice"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "message": {
+              "title": "Message",
+              "type": "string"
+            },
+            "provider_key": {
+              "title": "Provider Key",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider_key",
+            "title",
+            "message",
+            "choices"
+          ],
+          "title": "VendorConfirmationRead",
+          "type": "object"
         }
       },
       "additionalProperties": false,
@@ -1072,6 +1139,17 @@
           "minLength": 1,
           "title": "Tool Call Id",
           "type": "string"
+        },
+        "vendor_confirmation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VendorConfirmationRead"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

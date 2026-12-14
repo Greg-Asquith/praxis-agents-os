@@ -12,7 +12,8 @@ from pydantic_ai import DeferredToolResults, ToolApproved, ToolDenied
 from pydantic_core import to_jsonable_python
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.exceptions.general import ConflictError
+from core.exceptions.auth import AuthorizationError
+from core.exceptions.general import AppValidationError, ConflictError
 from models.agent_run import AgentRun
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
@@ -38,6 +39,11 @@ from services.agents.runtime.approver_changes import (
     describe_approver_changes,
 )
 from services.agents.runtime.code_mode.approval import build_code_mode_decision_metadata
+from services.agents.vendor_confirmation import (
+    VENDOR_CONFIRMATION_ANSWER_KEY,
+    VendorConfirmationAnswer,
+    saved_vendor_confirmation,
+)
 
 
 async def compile_approval_decisions(
@@ -85,6 +91,9 @@ async def compile_approval_decisions(
         owner = runs[leaf.owner_run_id]
         result = results_by_run.setdefault(owner.id, DeferredToolResults())
         decision = decisions[_identity(node)]
+        if decision.vendor_choice is not None or saved_vendor_confirmation(leaf.metadata):
+            _add_vendor_confirmation_result(result, node, decision, actor)
+            continue
         canonical = None
         if decision.decision == "approved":
             canonical = await validate_and_canonicalize_override_args(
@@ -195,6 +204,43 @@ def _add_leaf_result(
             denial_message_for_model(decision.message)
         )
         results.metadata[leaf.call.tool_call_id] = {"reason": decision.message}
+
+
+def _add_vendor_confirmation_result(
+    results: DeferredToolResults,
+    node: ApprovalLeaf,
+    decision: AgentRunResumeDecision,
+    actor: User,
+) -> None:
+    from services.agents.runtime.approval_projection import WorkflowApprovalNode
+
+    state = (
+        None if isinstance(node, WorkflowApprovalNode) else saved_vendor_confirmation(node.metadata)
+    )
+    if state is None:
+        raise AppValidationError(
+            "This request isn't a provider confirmation.", field="vendor_choice"
+        )
+    call_id = node.call.tool_call_id
+    if decision.decision == "denied":
+        # Refusing needs no provider call: the provider ran nothing and its request expires.
+        _add_leaf_result(results, node, decision, None)
+        return
+    if decision.vendor_choice is None:
+        raise AppValidationError("Choose one of the provider's answers.", field="vendor_choice")
+    # The provider acts with this person's account, so only they can answer for it.
+    if actor.id != state.answerer_user_id:
+        raise AuthorizationError(
+            "Only the person whose account this uses can answer the provider's confirmation."
+        )
+    try:
+        answer = VendorConfirmationAnswer(state=state, choice=decision.vendor_choice)
+    except ValueError as exc:
+        raise AppValidationError(
+            "Choose one of the provider's answers.", field="vendor_choice"
+        ) from exc
+    results.approvals[call_id] = ToolApproved()
+    results.metadata[call_id] = {VENDOR_CONFIRMATION_ANSWER_KEY: answer.model_dump(mode="json")}
 
 
 def _refresh_required() -> ConflictError:

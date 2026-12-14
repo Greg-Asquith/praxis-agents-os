@@ -418,8 +418,14 @@ bodies and a per-attempt context for pacing. Every request is checked against
 the pins: a tool without a pin, or one whose live schema, description, or
 read-only hint changed, fails before the call with
 `IntegrationToolUnavailableError`. The client declares no client capabilities
-and fails closed on any request from the server. Providers keep their
-manifests, scopes, pins, and wrappers. Wrapped tools stay
+and fails closed on any request from the server, except on a pin that sets
+`accepts_confirmation` in stateless mode. Those calls declare form
+elicitation, and a vendor's `input_required` form becomes a
+`VendorConfirmationRequiredError`. The wrapper calls through
+`with_vendor_confirmation`, which suspends the run like an approval and, on
+resume, sends the saved arguments with the vendor's state and the person's
+choice (see [agent runtime](agent-runtime.md#vendor-confirmations)).
+Providers keep their manifests, scopes, pins, and wrappers. Wrapped tools stay
 `code_eligible=False`.
 
 ### 4.7 Integration operation runtime
