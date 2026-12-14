@@ -39,6 +39,8 @@ from .utils import (
     google_drive_available,
 )
 
+# Drive's text of a Sheet can leave out rows; the Sheets tools read every cell.
+SPREADSHEET_TYPE = "application/vnd.google-apps.spreadsheet"
 # The types Google's read_file_content lists; anything else fails before a request.
 _READABLE_TYPES = frozenset(
     {
@@ -82,6 +84,12 @@ async def google_drive_read_file(
             "Google Drive can't return this type of file as text. Choose a document, "
             "spreadsheet, presentation, PDF, image, or text file, or save this one with "
             "google_drive_save_to_files."
+        )
+
+    if file.mime_type == SPREADSHEET_TYPE:
+        raise ModelRetry(
+            "This is a Google Sheet. Read it with google_drive_get_spreadsheet, then "
+            f"google_drive_read_spreadsheet_range, passing {file.file_id} as the spreadsheet."
         )
 
     # Google's text for an image is its own reading of it; the agent gets the picture too.
@@ -148,13 +156,14 @@ DEFINITION = RuntimeToolDefinition(
     name="google_drive_read_file",
     function=google_drive_read_file,
     description=(
-        "Reads a Google Doc, Sheet, Slides deck, PDF, Office file, image, or text file from "
+        "Reads a Google Doc, Slides deck, PDF, Office file, image, or text file from "
         "Google Drive as plain text written by Google, with a link to the file. For a PNG or "
         "JPEG image, the text is Google's reading of it, and the image itself is attached "
         "when it's under 5 MiB (image is set). Returns at most 64 KiB of text; truncated is "
         "true when the file had more. Google may leave out part of a very large file, and "
         "its text format can change, so quote it but don't rely on its layout. Set "
-        "include_comments to read the comment threads too."
+        "include_comments to read the comment threads too. Read a Google Sheet with "
+        "google_drive_get_spreadsheet and google_drive_read_spreadsheet_range instead."
     ),
     provider="google_drive",
     label="Read Google Drive File",

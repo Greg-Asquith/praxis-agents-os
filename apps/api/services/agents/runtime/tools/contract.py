@@ -171,6 +171,7 @@ VALID_TOOL_ICONS = frozenset(
         "outlook_calendar",
         "sharepoint",
         "google_drive",
+        "google_sheets",
         "chart",
         "code",
         "workflow",

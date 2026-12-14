@@ -55,7 +55,17 @@ export function integrationToolRowPresenters(providerKey: string | null): ToolRo
 }
 
 export function integrationIcon(token: string): ComponentType<SVGProps<SVGSVGElement>> | null {
-  return loadedModules.get(token)?.Logo ?? null
+  const own = loadedModules.get(token)?.Logo
+  if (own) {
+    return own
+  }
+  for (const module of loadedModules.values()) {
+    const icon = module.toolIcons?.[token]
+    if (icon) {
+      return icon
+    }
+  }
+  return null
 }
 
 export function useIntegrationUiModule(providerKey: string | null) {

@@ -164,6 +164,16 @@ async def test_unreadable_type_fails_before_any_request(monkeypatch):
     assert server.methods == []
 
 
+async def test_a_google_sheet_is_sent_to_the_sheets_tools(monkeypatch):
+    server = FakeDrive({})
+    serve(monkeypatch, server)
+    sheet = FILE.model_copy(update={"mime_type": "application/vnd.google-apps.spreadsheet"})
+
+    with pytest.raises(ModelRetry, match="google_drive_read_spreadsheet_range, passing doc1"):
+        await google_drive_read_file(context("google_drive_read_file", entry()), sheet)
+    assert server.methods == []
+
+
 async def test_list_folder_defaults_to_my_drive_and_refuses_a_file(monkeypatch):
     server = FakeDrive(
         {

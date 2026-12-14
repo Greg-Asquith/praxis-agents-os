@@ -41,15 +41,8 @@ def drive_mcp_client(
     )
 
 
-def drive_client_for_principal(
-    db,
-    *,
-    actor,
-    workspace,
-    entry: ResolvedContextEntry,
-    max_response_bytes: int = MAX_REPLY_BYTES,
-) -> McpClient:
-    """Creates a Drive client whose token is checked against the actor on every request."""
+def connection_access_token(db, *, actor, workspace, entry: ResolvedContextEntry) -> AccessTokenFn:
+    """Returns the connection's token, checked against the actor on every request."""
 
     async def access_token(force: bool) -> str:
         usable = await get_usable_connection_credential(
@@ -68,8 +61,20 @@ def drive_client_for_principal(
             )
         return credential.access_token
 
+    return access_token
+
+
+def drive_client_for_principal(
+    db,
+    *,
+    actor,
+    workspace,
+    entry: ResolvedContextEntry,
+    max_response_bytes: int = MAX_REPLY_BYTES,
+) -> McpClient:
+    """Creates a Drive client whose token is checked against the actor on every request."""
     return drive_mcp_client(
-        access_token,
+        connection_access_token(db, actor=actor, workspace=workspace, entry=entry),
         connection_key=str(entry.connection_id),
         max_response_bytes=max_response_bytes,
     )

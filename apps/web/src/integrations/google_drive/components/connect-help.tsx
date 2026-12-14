@@ -9,7 +9,7 @@ export function GoogleDriveConnectHelp() {
     <ConnectHelpCards
       items={[
         {
-          body: "Agents can find and read your files, save copies in your workspace Files, and create new files and copies in your Drive. They can't change, share, or delete files you already have.",
+          body: "Agents can find and read your files and spreadsheets, save copies in your workspace Files, and create new files and copies in your Drive. They can't change, share, or delete files you already have.",
           icon: FilePlusIcon,
           title: "Read, create, and copy",
         },
@@ -19,7 +19,7 @@ export function GoogleDriveConnectHelp() {
           title: "Your own Google account",
         },
         {
-          body: "Your administrator turns on Google Drive for agents in Google Cloud once. If connecting fails, ask them to finish that setup.",
+          body: "Your administrator turns on Google Drive and Google Sheets for agents in Google Cloud once. If connecting fails, ask them to finish that setup.",
           icon: ShieldCheckIcon,
           title: "Your administrator sets it up once",
         },

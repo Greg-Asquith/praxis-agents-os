@@ -40,5 +40,7 @@ export type IntegrationUiModule = {
   /** Provider mark; also resolves the tool-UI icon token equal to the provider key. */
   Logo: ComponentType<SVGProps<SVGSVGElement>>
   providerKey: string
+  /** Marks for tool-UI icon tokens other than the provider key, such as one product of a suite. */
+  toolIcons?: Record<string, ComponentType<SVGProps<SVGSVGElement>>>
   toolRowPresenters?: ToolRowPresenter[]
 }

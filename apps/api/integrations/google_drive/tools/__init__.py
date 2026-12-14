@@ -2,6 +2,7 @@
 
 """Google Drive tool definitions."""
 
+from ..sheets.tools import TOOL_DEFINITIONS as SHEETS_TOOL_DEFINITIONS
 from .copy_file import DEFINITION as COPY_FILE
 from .create_file import DEFINITION as CREATE_FILE
 from .get_file import DEFINITION as GET_FILE
@@ -20,4 +21,5 @@ TOOL_DEFINITIONS = (
     SAVE_TO_FILES,
     CREATE_FILE,
     COPY_FILE,
+    *SHEETS_TOOL_DEFINITIONS,
 )

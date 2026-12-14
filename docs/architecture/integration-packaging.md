@@ -592,6 +592,7 @@ export type IntegrationUiModule = {
   ConnectHelp?: ComponentType<{ provider: IntegrationProvider }>;
   Logo: ComponentType<SVGProps<SVGSVGElement>>; // also the tool-ui icon token equal to the provider key
   providerKey: string;
+  toolIcons?: Record<string, ComponentType<SVGProps<SVGSVGElement>>>; // other icon tokens, such as one product of a suite
   toolRowPresenters?: ToolRowPresenter[]; // custom rows, first-match-wins
 };
 ```

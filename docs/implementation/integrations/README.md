@@ -15,8 +15,9 @@ Use these focused references for provider behaviour:
 - [Google Analytics](google-analytics.md): property discovery and reporting.
 - [Google Search Console](google-search-console.md): site routing and indexing writes.
 - [Google Workspace](google-workspace.md): Google Cloud setup, the shared
-  Google MCP layer and its connection health reasons, Google Drive reads, and
-  the live qualification record. Calendar, Sheets, Docs, and Slides are pending.
+  Google MCP layer and its connection health reasons, Google Drive and its
+  Google Sheets reads, and the live qualification record. Calendar, Sheets
+  edits, Docs, and Slides are pending.
 - [iCloud Mail](icloud-mail.md): personal app-specific passwords,
   read-only IMAP folder, search, and read tools, approved SMTP sends and
   replies, and drafts.

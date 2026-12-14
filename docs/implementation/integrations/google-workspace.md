@@ -3,10 +3,13 @@
 # Google Workspace
 
 Google Drive is built as a provider on Google's hosted Drive MCP server that
-reads files and creates new ones. Calendar, Sheets, Docs, and Slides are
-planned as one provider package each on the same servers and are pending. This page covers the Google Cloud
-setup, the shared Google layer, the Drive provider, connection health reasons,
-and the live qualification record those providers depend on. The shared MCP
+reads files and creates new ones. It is the one integration for Google's file
+products: its Google Sheets tools read spreadsheets through Google's Sheets
+MCP server on the same connection, and Docs and Slides tools will join it the
+same way (pending). Calendar is planned as its own provider and is pending.
+This page covers the Google Cloud setup, the shared Google layer, the Drive
+provider and its Sheets tools, connection health reasons, and the live
+qualification record they depend on. The shared MCP
 client shows Google's confirmation forms in the tool row and answers them on
 resume ([agent runtime](../../architecture/agent-runtime.md#vendor-confirmations)).
 
@@ -58,8 +61,10 @@ To let people connect Google Drive, complete these steps once per deployment:
 4. Add `google_drive` to `INTEGRATIONS_ENABLED_PROVIDERS` and restart the API
    and worker.
 
-Each person then connects their own Drive from the integrations page. Drive
-asks for `openid`, `email`, `drive.readonly`, and `drive.file`. A connection
+Enable both the Drive and Sheets MCP services (step 1): the Sheets tools run
+on the Drive connection, and fail with `mcp_service_disabled` until
+`sheetsmcp.googleapis.com` is on. Each person then connects their own Drive
+from the integrations page. Drive asks for `openid`, `email`, `drive.readonly`, and `drive.file`. A connection
 made before Drive asked for `drive.file` stays read-only until the person
 reconnects.
 
@@ -231,6 +236,57 @@ sharing as a badge, and a sharing table. Each person connects their own Drive;
 the connect help says agents can read files, save copies in Files, and create
 files and copies in Drive, but can't change, share, or delete files the person
 already has.
+
+## Google Sheets tools
+
+`integrations/google_drive/sheets/` adds two `auto` reads to the Drive
+provider. They use the Drive connection, account, and token, and call
+Google's Sheets MCP server (`sheetsmcp.googleapis.com`), which accepts
+`drive.readonly` for every read. Connection health stays Drive's.
+
+| Praxis tool | Google MCP tool | Returns |
+| --- | --- | --- |
+| `google_drive_get_spreadsheet` | `get_spreadsheet` | Title, locale, time zone, up to 200 sheets with their sizes, hidden and frozen rows, and up to 100 named ranges in A1 notation |
+| `google_drive_read_spreadsheet_range` | `get_values` | Up to 5,000 cells of one range as Google shows them, as rows keyed by column letter with their sheet row number |
+
+Both take a spreadsheet link or ID and an optional account, which is needed
+only when several are selected. A link must be HTTPS on `docs.google.com`
+with a `/spreadsheets/d/ID` path; any other host fails before a request. A
+link's `gid` marks the sheet it pointed at as `linked` in
+`google_drive_get_spreadsheet`. That call sends a field mask, so a large
+spreadsheet's reply holds only properties.
+
+`google_drive_read_spreadsheet_range` parses A1 ranges, including
+column-only, row-only, and quoted sheet names. A bounded range larger than
+5,000 cells is cut to whole rows before the request, so Google never sends
+the rest. Any other range, such as a sheet name, a named range, or R1C1
+notation, is cut after the reply at the last whole row within the cap. A cut
+result says `truncated` and names the range it covers and `next_range`, the
+range to read next. Empty cells are left out of each row. The Sheets client
+accepts replies up to 8 MiB, and a larger one asks the agent for a smaller
+range. Once a result passes `AGENT_STRUCTURED_RESULT_MAX_CHARS`, the agent
+gets a preview of 50 rows and the whole range is saved as a File
+([tool dispatch](../tool-dispatch.md#retained-results-and-artifacts)). Like
+every vendor MCP tool, both stay out of Code Mode.
+
+Agents find a spreadsheet with `google_drive_search_files`, since Sheets has
+no search. Drive's text of a Google Sheet can leave out rows, so
+`google_drive_read_file` refuses a native Google Sheet and names the two
+Sheets tools and the file ID to pass. An uploaded Excel file still reads
+through Drive.
+
+Spreadsheet titles, sheet names, named ranges, range strings, and cell text are
+untrusted-content nodes with `google_sheets_spreadsheet` provenance. Numbers
+and cell text without letters, such as `£1,204.50` or `14/12/2026`, stay
+plain, since text with no letters can't carry an instruction. The range
+string is always framed, because it holds the sheet name.
+
+The Drive web module shows a spreadsheet's sheets and named ranges in tables
+under the title and an **Open in Google Sheets** link (the sheet a link
+pointed at carries a **From the link** badge, and named ranges show their
+cells in monospace), and a range as a table with a **Row** column and one
+column per letter. A cut range says where the rest starts. Both rows show the
+Google Sheets mark, which the module supplies through `toolIcons`.
 
 ## Live qualification record
 
