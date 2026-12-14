@@ -21,7 +21,7 @@ from services.documents.precheck import PackageLimits, PackageRejectedError
 from services.documents.reading import DocumentRequestError, OcrRequiredError
 
 FRAME_PREFIX = struct.Struct(">IQ")
-_MEMORY_EXIT_CODE = 70
+MEMORY_EXIT_CODE = 70
 
 
 def read_frame(stream: BinaryIO) -> tuple[dict[str, Any], bytes] | None:
@@ -90,7 +90,7 @@ def _handle(
         return {"ok": False, "error": "ocr_required"}, b""
     except MemoryError:
         # Heap state is unreliable after a failed allocation, so the worker exits.
-        os._exit(_MEMORY_EXIT_CODE)
+        os._exit(MEMORY_EXIT_CODE)
     except Exception:
         return {"ok": False, "error": "unreadable"}, b""
     return {"ok": True, "result": result}, data or b""

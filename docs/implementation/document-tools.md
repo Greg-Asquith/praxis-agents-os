@@ -514,9 +514,11 @@ fails as busy; once it has a worker, the same limit applies to processing.
 
 Each worker process:
 
-- starts with a minimal environment (`LC_ALL` and `OPENPYXL_DEFUSEDXML`
-  only), so it has no application settings, secrets, or credentials. It
-  never imports `core.settings`;
+- starts with a minimal environment (`LC_ALL`, `OPENPYXL_DEFUSEDXML`, and
+  `PYDANTIC_DISABLE_PLUGINS` only), so it has no application settings,
+  secrets, or credentials. It never imports `core.settings`. Pydantic plugins
+  stay off because Logfire's needs a home directory, which a container user
+  with no account in the image doesn't have;
 - sets `RLIMIT_AS` to `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES` and a per-call
   `RLIMIT_CPU` budget before any Office library loads;
 - takes bytes and JSON in and returns bytes and JSON out, as
@@ -527,7 +529,9 @@ The pool kills a worker when a call passes `DOCUMENT_TOOLS_TIMEOUT_SECONDS`,
 when the caller is cancelled, or when the worker dies. A worker that hits
 its memory limit exits. The call fails with `DocumentWorkerLimitError`, or its
 subclass `DocumentWorkerTimeoutError` for the time limit, and the
-next call gets a fresh worker. A PDF with no text layer fails with
+next call gets a fresh worker. A worker that exits for any other reason, such
+as failing to start, fails the call with a plain `DocumentWorkerError`, and
+its traceback goes to the parent's standard error. A PDF with no text layer fails with
 `DocumentOcrRequiredError`. Markdown conversion reports both through
 `DocumentConversionError.code` and keeps the worker's reason in the message.
 The code is `too_large` for the memory limit, `timeout` for the time limit,

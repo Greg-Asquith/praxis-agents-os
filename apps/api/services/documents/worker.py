@@ -21,13 +21,20 @@ from typing import Any
 from core.exceptions.general import AppValidationError
 from core.settings import settings
 from services.documents.precheck import OFFICE_FORMATS, PackageLimits
-from services.documents.worker_process import FRAME_PREFIX
+from services.documents.worker_process import FRAME_PREFIX, MEMORY_EXIT_CODE
 
 _API_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_HANDLERS = "services.documents.handlers"
-_WORKER_ENV = {"LC_ALL": "C.UTF-8", "OPENPYXL_DEFUSEDXML": "True"}
+# Plugins such as Logfire's look up the home directory, which a container user may not have.
+_WORKER_ENV = {
+    "LC_ALL": "C.UTF-8",
+    "OPENPYXL_DEFUSEDXML": "True",
+    "PYDANTIC_DISABLE_PLUGINS": "__all__",
+}
 _MAX_RESULT_HEADER_BYTES = 16 * 1024 * 1024
 _MAX_REJECTION_MESSAGE_CHARS = 300
+_EXIT_STATUS_WAIT_SECONDS = 1.0
+_LIMIT_MESSAGE = "Processing the document stopped because it passed the time or memory limit."
 # Plain-text formats that only the table read accepts.
 TABLE_FORMATS = frozenset({"csv", "tsv", "json"})
 # Markdown conversions accept any supported source; the handler resolves its format.
@@ -186,18 +193,17 @@ class DocumentWorkerPool:
             async with asyncio.timeout(self._timeout_seconds):
                 worker = await self._checkout()
                 response = await worker.call(header, data, self._max_source_bytes)
-        except BaseException as exc:
+        except TimeoutError:
             if worker is not None:
                 self._discard(worker)
-            if isinstance(exc, TimeoutError | asyncio.IncompleteReadError | ConnectionError):
-                limit_error = (
-                    DocumentWorkerTimeoutError
-                    if isinstance(exc, TimeoutError)
-                    else DocumentWorkerLimitError
-                )
-                raise limit_error(
-                    "Processing the document stopped because it passed the time or memory limit."
-                ) from None
+            raise DocumentWorkerTimeoutError(_LIMIT_MESSAGE) from None
+        except (asyncio.IncompleteReadError, ConnectionError):
+            if worker is None:
+                raise
+            raise await self._stopped_error(worker) from None
+        except BaseException:
+            if worker is not None:
+                self._discard(worker)
             raise
         if self._closed:
             self._discard(worker)
@@ -233,6 +239,20 @@ class DocumentWorkerPool:
             raise _shutting_down()
         self._live.add(worker)
         return worker
+
+    async def _stopped_error(self, worker: _WorkerProcess) -> DocumentWorkerError:
+        # The pipe closes just before the exit status arrives, so wait briefly for it.
+        try:
+            async with asyncio.timeout(_EXIT_STATUS_WAIT_SECONDS):
+                returncode = await worker.process.wait()
+        except TimeoutError:
+            returncode = None
+        finally:
+            self._discard(worker)
+        # A signal is the CPU limit or a kill; MEMORY_EXIT_CODE is the address-space limit.
+        if returncode is None or returncode < 0 or returncode == MEMORY_EXIT_CODE:
+            return DocumentWorkerLimitError(_LIMIT_MESSAGE)
+        return DocumentWorkerError("The document worker stopped unexpectedly.")
 
     def _discard(self, worker: _WorkerProcess) -> None:
         worker.kill()

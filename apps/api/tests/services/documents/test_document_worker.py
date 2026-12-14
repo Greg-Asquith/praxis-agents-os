@@ -12,6 +12,7 @@ import pytest
 from services.documents.worker import (
     DocumentRejectedError,
     DocumentWorkerError,
+    DocumentWorkerLimitError,
     DocumentWorkerPool,
 )
 from tests.support.office_documents import (
@@ -80,6 +81,26 @@ async def test_memory_limit_kills_worker_and_next_call_gets_a_fresh_one(
         await pool.run("allocate", document_format="docx", data=b"", args={"bytes": 1024 * _MIB})
     assert await _pid(pool) != first_pid
     assert not _is_running(first_pid)
+
+
+async def test_worker_runs_for_a_user_with_no_home_directory(
+    make_pool: Callable[..., DocumentWorkerPool],
+) -> None:
+    pool = make_pool(handlers="tests.support.document_worker_without_home")
+
+    result = await pool.run("describe", document_format="xlsx", data=office_file("xlsx"))
+
+    assert MARKER in result.value["text"]
+
+
+async def test_worker_that_fails_to_start_is_not_reported_as_a_limit(
+    make_pool: Callable[..., DocumentWorkerPool],
+) -> None:
+    pool = make_pool(handlers="tests.support.missing_document_handlers")
+
+    with pytest.raises(DocumentWorkerError, match="stopped unexpectedly") as raised:
+        await pool.run("describe", document_format="xlsx", data=office_file("xlsx"))
+    assert not isinstance(raised.value, DocumentWorkerLimitError)
 
 
 async def test_cancelled_calls_leave_other_workers_and_next_call_gets_a_fresh_one(

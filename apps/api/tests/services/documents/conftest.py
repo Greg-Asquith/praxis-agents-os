@@ -19,7 +19,10 @@ async def make_pool() -> AsyncIterator[_PoolFactory]:
     pools: list[DocumentWorkerPool] = []
 
     def build(
-        *, timeout_seconds: float = 60.0, memory_bytes: int = 1024 * _MIB
+        *,
+        timeout_seconds: float = 60.0,
+        memory_bytes: int = 1024 * _MIB,
+        handlers: str = "tests.support.document_worker_probes",
     ) -> DocumentWorkerPool:
         pool = DocumentWorkerPool(
             workers=1,
@@ -29,7 +32,7 @@ async def make_pool() -> AsyncIterator[_PoolFactory]:
             limits=PackageLimits(
                 max_entries=5_000, max_uncompressed_bytes=200 * _MIB, max_compression_ratio=100
             ),
-            handlers="tests.support.document_worker_probes",
+            handlers=handlers,
         )
         pools.append(pool)
         return pool
