@@ -265,6 +265,30 @@ def test_reading_and_rewriting_every_modelled_section_gives_the_same_spec():
     assert write_targeting(read, read.draft, modelled) == spec
 
 
+def test_a_city_as_meta_returns_it_reads_as_editable_locations():
+    spec = {
+        "geo_locations": {
+            "cities": [
+                {
+                    "country": "GB",
+                    "key": "805498",
+                    "name": "Chesham",
+                    "region": "England",
+                    "region_id": "4079",
+                }
+            ],
+            # Meta adds frequently_in to an ad set created with home and recent.
+            "location_types": ["frequently_in", "home", "recent"],
+        }
+    }
+
+    read = read_targeting(spec, account_id="123")
+
+    assert "locations" not in read.unmodelled
+    assert read.draft.location_types == "home_or_recent"
+    assert [place.key for place in read.draft.locations] == ["805498"]
+
+
 @pytest.mark.parametrize(
     ("changes", "special_category", "problem"),
     [

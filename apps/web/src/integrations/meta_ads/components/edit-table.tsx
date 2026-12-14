@@ -58,10 +58,10 @@ export function EditTable({
       { key: "name", kind: "text", label: noun, width: 200 },
       { key: "summary", kind: "text", label: "What Changes", width: "auto" },
       ...(extraLabel
-        ? [{ key: "extra", kind: "text", label: extraLabel, width: 180 } as const]
+        ? [{ key: "extra", kind: "text", label: extraLabel, width: 160 } as const]
         : []),
-      { key: "check", kind: "text", label: "Check", width: 144 },
-      { key: "actions", kind: "text", label: "Settings", width: 176 },
+      { key: "check", kind: "text", label: "Check", width: 120 },
+      { key: "actions", kind: "text", label: "Settings", width: 128 },
     ],
     [extraLabel, noun]
   )
@@ -113,7 +113,11 @@ export function EditTable({
             const id = String(row["key"])
             const included = row["included"] === "yes"
             if (column.key === "name")
-              return <span className="font-medium wrap-anywhere">{String(row["name"])}</span>
+              return (
+                <span className="block font-medium wrap-anywhere whitespace-normal">
+                  {String(row["name"])}
+                </span>
+              )
             if (column.key === "summary")
               return (
                 <span

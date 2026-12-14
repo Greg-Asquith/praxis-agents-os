@@ -660,8 +660,9 @@ export function afterEstimate(edit: TargetingEdit): string | null {
 export function entryProblem(edit: TargetingEdit): string | null {
   if (!hasChange(edit.raw)) return "Keep at least one change, or switch this ad set off."
   const after = targetingAfter(edit.check?.before ?? {}, edit.raw)
-  if (edit.check?.before && targetingItems(after["locations"]).length === 0)
-    return "Keep at least one place."
+  // Locations Praxis can't read are left as they are, so they never count as none.
+  const readable = edit.check?.before && !("locations" in edit.check.unmodelled)
+  if (readable && targetingItems(after["locations"]).length === 0) return "Keep at least one place."
   const placements = placementsOf(after)
   if (placements.mode === "manual" && placements.positions.length === 0)
     return "Choose at least one placement."

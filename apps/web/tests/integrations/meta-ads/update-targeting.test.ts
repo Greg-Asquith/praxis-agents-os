@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import { ALL_POSITIONS } from "@/integrations/meta_ads/lib/create-ad-set"
 import {
   currentProblems,
+  entryProblem,
   listState,
   parseTargetingEditArgs,
   targetingAfter,
@@ -115,6 +116,27 @@ describe("Meta Ads targeting edits", () => {
     if (!ukAgain || !added) throw new Error("expected the removal and the addition")
     const restored = withoutItem(withItem(edited, "locations", ukAgain.item), "locations", added)
     expect(currentProblems(first(parse(restored)))).toEqual(["Too narrow."])
+  })
+
+  it("doesn't ask for a place when Praxis can't read the ad set's places", () => {
+    const placements = { placements: { mode: "manual", positions: ["instagram:story"] } }
+    const parsed = parseTargetingEditArgs({
+      changes: [{ ad_set: adSet, ...placements }],
+      _checks: {
+        "8": {
+          unavailable: false,
+          before: { ...before, locations: [] },
+          unmodelled: { locations: "places Praxis can't change" },
+          requested: placements,
+          problems: [],
+          warnings: [],
+          notes: [],
+        },
+      },
+    })
+    if (!parsed) throw new Error("expected targeting edit args")
+
+    expect(entryProblem(first(parsed))).toBeNull()
   })
 })
 

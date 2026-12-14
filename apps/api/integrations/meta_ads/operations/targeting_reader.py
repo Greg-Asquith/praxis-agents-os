@@ -88,7 +88,12 @@ _PLACE_KEYS = frozenset(
     {"key", "name", "country", "country_name", "region", "region_id", "radius", "distance_unit"}
     | {"primary_city_id", "type"}
 )
-_LOCATION_TYPES = {("home", "recent"): "home_or_recent", ("home",): "home"}
+# Meta adds frequently_in to home and recent on its own, so it reads as home_or_recent.
+_LOCATION_TYPES = {
+    ("home", "recent"): "home_or_recent",
+    ("frequently_in", "home", "recent"): "home_or_recent",
+    ("home",): "home",
+}
 _DETAILED_KINDS = {"interests": "interest", "behaviors": "behavior"}
 # Detailed targeting outside flexible_spec, which Meta treats as one more required group.
 _LOOSE_DETAILED = frozenset({*_DETAILED_KINDS, *DEMOGRAPHIC_CATEGORIES})
