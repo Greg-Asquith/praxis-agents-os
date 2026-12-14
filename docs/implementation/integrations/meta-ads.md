@@ -2067,6 +2067,301 @@ any write, and the agent proposes the launch again for a fresh review. `for_agen
 agent not to call again until the user says a refusal is fixed.
 
 The card (`presenters/launch-campaign.tsx`, `components/launch-summary.tsx`,
+`launch-ad-set.tsx`, `launch-ad-set-table.tsx`, and `lib/launch-model.ts`)
+opens with one sentence counting what it builds, all paused, and the Files
+it uploads, then a spend line. The spend line shows the campaign's daily
+budget, or the sum of the ad sets' daily budgets, with Meta's 75% daily and
+7-times weekly flexibility; a lifetime budget shows its total and end date.
+Every problem that blocks approval is listed on top, each ad set or ad
+problem with **Fix**, which opens its settings, and **Show Only Problems**
+filters both tables to the rows that need fixing. **Shared by Every Ad Set**
+holds the campaign, URL tags, and automatic changes as one-line rows; the
+campaign row starts open when it has a problem. The ad set table shows who
+each ad set reaches, its budget, its ad count, and its check. Clicking a row
+filters the ads table below to that ad set, and **Edit** opens its settings
+in a modal over the list. Clicking an ad opens its editor in a modal too.
+The modals reuse the ad set and Create Ads cards, so every setting is
+editable and edits are written back in the shape the tool takes as they're
+made. Each ad picks its ad sets from the launch's own. The campaign row
+offers only the objectives a launch can build, and each ad set only the
+launch goals for that objective. The ad sets read the campaign's budget from
+the parsed campaign, so a budget without a mode counts as the daily campaign
+budget. The approve label reads **Approve & Build**. Approval is blocked by
+the step-tool cards' own checks, and by an ad set without ads, an ad set
+whose goal no longer suits the campaign's objective, two ad sets with one
+name, or an ad naming an ad set the launch doesn't have.
+
+The card's Page, pixel, app, targeting, and media pickers look up through
+`meta_ads_launch_campaign` (`lib/lookups.ts`), whose `ad_sets` field declares
+those kinds and whose `ads` field declares media and Files. An agent with
+only Launch can therefore choose them; the lookup route still refuses a tool
+the agent doesn't have. The step cards keep looking up through their own
+tools.
+
+#### Preparation and execution
+
+After approval, the tool requires the approved account, then checks the
+edited request as it stands:
+
+1. Re-reads the account. A disabled or closed account is refused, as is a
+   daily budget under `min_daily_budget`, a lifetime budget under the
+   minimum for each day, and a spending limit under
+   `min_campaign_group_spend_cap`.
+2. Refuses a name already used by an undeleted campaign in the account, so
+   a lost reply's candidates can be looked up by name.
+3. Builds the body with `status` (`PAUSED` unless active) and asks Meta to
+   check it with `validate_only`; a rejection creates nothing.
+4. Records pending evidence: objective, budget mode, money in minor units,
+   currency, bid strategy, category keys and countries, and schedule.
+5. Sends `POST /act_{id}/campaigns` once. A lost or unclear reply is
+   unverified, with candidates from one lookup for the name across the
+   account, created since the attempt.
+6. Reads the campaign back through the account's edge and compares the
+   objective, bid strategy, budget and spending limit with the body sent
+   (`settings_differences` in `operations/object_run.py`). A difference leaves
+   the campaign created but `verified=false`, names each one in the message,
+   records `settings_differ` in its ledger effect, and audits it unverified.
+
+The result has the campaign's outcome (`created`, `failed`, or
+`unverified`), `verified`, its ID, effective status, and the
+read-back campaign reference, ready for `meta_ads_create_ad_set`.
+`advantage_state_info` isn't read back, because a new campaign has no ad
+sets to qualify it.
+
+### Creating ad sets
+
+`meta_ads_create_ad_set` creates one ad set in an existing campaign in one
+approval, paused unless `status` is `active`. It's approval-only, supports Code Mode, has a
+120-second timeout, and is listed in `test_spend_policy.py`. Ads can then be
+created in it with `meta_ads_create_ads`, and nothing runs until it's turned
+on with `meta_ads_update_status` unless it was created active. The campaign is
+the one thing the card can't change.
+
+#### Goals
+
+`goal` is a plain key from the goal table in `goals.py`. Each key maps to one
+objective, optimisation goal, destination, promoted asset, and minimum-budget
+kind. The table holds only the combinations Meta's mapping table confirms:
+
+| Goal | Campaign objective | Meta settings | Needs |
+| --- | --- | --- | --- |
+| `reach`, `impressions`, `ad_recall_lift` | Awareness | `REACH`, `IMPRESSIONS`, `AD_RECALL_LIFT` | `page` |
+| `link_clicks`, `landing_page_views` | Traffic | `LINK_CLICKS`, `LANDING_PAGE_VIEWS` to a website | nothing |
+| `post_engagement` | Engagement | `POST_ENGAGEMENT`, `ON_POST` | nothing |
+| `page_likes` | Engagement | `PAGE_LIKES`, `ON_PAGE` | `page` |
+| `app_installs` | App promotion | `APP_INSTALLS` | `app` and `app_store` |
+| `website_conversions` | Sales | `OFFSITE_CONVERSIONS`, `WEBSITE` | `pixel` with `conversion_event` or `custom_conversion_id` |
+
+Messenger and WhatsApp traffic, lead, and conversation goals are left out,
+because ad creation can't fill those ad sets. Other combinations stay out
+until a live dry run confirms them. Every ad set bills on
+impressions, except `link_clicks` with `pay_per_click`, which bills on link
+clicks. `apps/web/src/integrations/meta_ads/lib/goals.ts` holds the card's copy,
+keyed identically. Ad set references carry `goal` when an ad set's settings
+match a row.
+
+#### Arguments and checks before approval
+
+Besides `campaign`, `name` (up to 400 characters), `goal`, and `targeting`
+(the [targeting draft](#the-targeting-draft)), the tool takes:
+
+- The promoted asset the goal needs, and no other: `page`, `pixel` with
+  `conversion_event` (such as `PURCHASE`) or `custom_conversion_id`, or
+  `app` with `app_store` (`google_play` or `app_store`).
+- `placements`: automatic by default (no placement fields sent), or manual
+  with positions from a closed list and `devices`. Automatic placements run
+  on every device, so a device limit needs manual placements; the card
+  resets devices when the operator switches to automatic. The list leaves out
+  Facebook video feeds, Instagram Explore, and Messenger Stories.
+- `budget` (`daily` or `lifetime` with an amount) only when the campaign has
+  no budget of its own. A lifetime budget needs `end_date`, and a campaign
+  whose ad sets share budgets needs a daily one. Under a campaign daily
+  budget, `min_daily_spend` and `max_daily_spend` are optional.
+- Bids follow the campaign's strategy. `bid_strategy` is accepted only when
+  the campaign sets none; it's then sent on the ad set, defaulting to
+  `highest_volume`. `bid_cap` and `cost_per_result_goal` need `bid_amount`;
+  `roas_goal` needs `min_roas`, sent as `bid_constraints.roas_average_floor`
+  (the ratio times 10,000, unverified live); `highest_volume` takes neither.
+- `start_date` and `end_date` as `YYYY-MM-DD` in the account's time zone.
+  `tools/utils/schedule.py` turns them into the start of the first day and
+  the last second of the last day. A start today or earlier isn't sent, so
+  the ad set starts when it's turned on.
+- `eu_payer` and `eu_beneficiary`, up to 512 characters each.
+
+The validator checks the request against the campaign reference: the goal
+against the campaign's objective, budget ownership, bids, the targeting rules
+for special ad categories (from the campaign's `special_ad_categories`), and
+the dates. Places other than countries and postcodes must keep the
+`country_code` search returned.
+
+Campaign references carry `bid_strategy`, `special_ad_categories`, and
+`share_between_ad_sets` (`is_adset_budget_sharing_enabled`), and ad set
+references carry their campaign's categories.
+
+#### Approval display
+
+The card hydrates the campaign, Page, pixel, and app, and reads the account's
+currency, time zone, the goal's daily minimum, and its default EU names. It
+states the ad set as sentences: the goal, the budget or the campaign's, any
+bid, the schedule, who it reaches (`lib/targeting-sentence.ts`), where, and,
+for EU places, who pays and benefits. The name, status, and campaign are always shown;
+goal, budget and schedule, locations, age and gender, interests, placements,
+and EU transparency are one-line rows that open one at a time. The goal row
+also holds the bid, ROAS goal, and pay per click. When the
+campaign holds the budget, the budget row edits the ad set's daily spend
+limits instead. A custom conversion is shown by its name. Approval is blocked
+when the name is empty, an amount is malformed, the most daily spend is below
+the least, an EU ad set has no names and no account defaults, a daily budget
+is under the goal's minimum, or the custom conversion counts events from a
+pixel other than the one chosen. The minimum applies only while the goal is
+the one it was read for.
+Everything but the campaign is editable: `status`, `goal`, `page`, `pixel`,
+`app`, `conversion_event`, `custom_conversion_id`, `app_store`, `placements`,
+`bid_strategy`, and the whole `targeting` value. `targeting` is a `structured`
+field that declares the `meta_ads_audience`, `meta_ads_targeting_location`,
+and `meta_ads_targeting_interest` entity kinds, so the card can add places
+and interests as well as remove them. The two targeting kinds search Meta's
+`adgeolocation` and `adinterest` options through
+`entity_resolvers/targeting.py`; a lookup value carries the `kind`, `key`,
+`name`, and `country_code` a location takes, or the `kind`, `key`, and `name`
+an interest takes, and the card copies those fields into the list. Hydration
+confirms a reference by searching its name and matching the key.
+
+#### Preparation and execution
+
+After approval, the tool:
+
+1. Requires the approved account and the proposed campaign.
+2. Re-reads the campaign through the account's edge, and the Page, pixel,
+   app, custom conversion, and audiences through the account. A Page, pixel,
+   or app the account can't use is refused, as is an app without a page in
+   the chosen store, and a custom conversion that counts another pixel's
+   events. Rules such as no lookalikes for special ad categories
+   use Meta's own audience subtypes.
+3. Re-checks every campaign rule against the live campaign, including the
+   goal's fit with the objective, so an edited goal is refused when it doesn't
+   fit. Places and interests nest inside `targeting` and aren't re-resolved on
+   resume; Meta's `validate_only` check in step 8 is what refuses an unknown
+   key.
+4. Reads the account's time zone and EU defaults, and the goal's minimum
+   from `minimum_budgets` (`min_daily_budget_imp`, `_high_freq`, or
+   `_low_freq`, unverified live), falling back to the account's
+   `min_daily_budget`. A lifetime budget must cover the minimum for each day.
+5. Decides EU transparency. A country, region, city, or postcode in the EU or
+   an associated territory needs both names, given or from the account's
+   defaults; otherwise the call fails before anything is sent, naming what to
+   ask the operator for. Meta takes the names as a pair, so when either is
+   given both are sent as `dsa_payor` and `dsa_beneficiary`, the missing
+   one from the account's default (`sent`). With neither given, nothing is
+   sent and Meta applies both defaults (`account_defaults`).
+6. Refuses a name already used by an ad set in the campaign, so a lost
+   reply's candidates can be looked up by name.
+7. Builds the body: `status` (`PAUSED` unless active), the goal's settings,
+   the targeting spec with placements, the promoted object, budgets and bids
+   in minor units, and the schedule. `attribution_spec` isn't sent.
+8. Asks Meta to check it with `validate_only`; a rejection creates nothing.
+9. Records pending evidence: the goal, campaign, promoted object, money in
+   minor units, schedule, placements mode, EU transparency, location keys,
+   and counts of detailed items and excluded locations. Names of places,
+   interests, and audiences aren't recorded.
+10. Sends `POST /act_{id}/adsets` once. A lost or unclear reply is
+    unverified, with candidates from one lookup for the name under the
+    campaign, created since the attempt.
+11. Reads the ad set back through the account's edge and compares the goal,
+    bid strategy, own budget, bid and spend controls with the body sent, as
+    campaigns are compared.
+
+The result has the ad set's outcome (`created`, `failed`, or `unverified`),
+`verified`, its ID, effective status, how EU transparency was
+given, and the read-back ad set reference, ready for `meta_ads_create_ads`.
+
+### Launching a campaign
+
+`meta_ads_launch_campaign` builds a new campaign, 1 to 10 ad sets, and 1 to
+50 ads in one approval, every object `PAUSED`. It never turns anything on,
+even when the operator asks to launch: the agent tells the operator to review
+the paused build, then proposes `meta_ads_update_status` with `ACTIVE` as its
+own approval. It's approval-only, supports Code Mode, has a 300-second
+timeout, and is listed in `test_spend_policy.py`. It composes the three create
+tools: the step tools remain for fixing or extending a build.
+
+#### Arguments and checks before approval
+
+`tools/schemas/launch.py` holds `MetaAdsLaunchCampaignRequest`:
+
+- `campaign`: `meta_ads_create_campaign`'s arguments. `status` must stay
+  `paused`. A launch can't build a `leads` campaign, because no launch goal
+  has that objective.
+- `ad_sets`: `meta_ads_create_ad_set`'s arguments without `campaign` and
+  `status`, each with a `key` such as `uk_prospecting`. Keys and names must
+  differ, so a lost create's candidates can be looked up by name. The
+  `page_likes` goal is pending in a launch until a Page likes ad has a
+  qualified creative format; `meta_ads_create_ad_set` still takes it.
+- `ads`: `meta_ads_create_ads` designs with `ad_set_keys` in place of
+  `ad_sets` and no `status`. Every key must name an ad set, and every ad set
+  needs an ad.
+- The shared ad settings from `meta_ads_create_ads`: `page`,
+  `instagram_account`, `link`, `call_to_action`, `url_tags`, and
+  `automatic_changes`, with the same limits (50 ads counting each ad set an ad
+  goes in, 20 workspace image Files, and one ad account for every asset).
+
+There is no switch to go live. The request model and the tool's own argument
+schema both forbid unknown fields, so a call, an edited approval, or a resumed
+approval that still carries `go_live` fails validation before anything is sent.
+
+The validator also checks each ad set against the campaign the launch
+creates, and each ad against its new ad sets (`launch_problems` in
+`operations/launch_campaign.py`), the dates in the account's time zone, that
+videos are ready, and that each workspace File is an image the workspace can
+use. It then reads Meta once to refuse a shared or ad set Page the account
+can't advertise as, an Instagram account that isn't connected, or a pixel the
+account can't use, so the agent chooses again. Only a complete list proves an
+asset is missing. A refusal, a list Meta cut short, or a read-only account
+isn't returned to the agent: the call reaches the card, which explains it.
+
+#### Approval display
+
+The approval display reads the account's currency, time zone, campaign minimums, and,
+per ad set key in `_ad_set_accounts`, the goal's daily minimum and EU
+defaults. It shows the campaign with its defaults filled in, such as a budget
+without a mode as `campaign_daily`, so the card reviews and edits what the
+build sends. It hydrates each ad set's Page, pixel, and app, the shared Page and
+Instagram account, library media, and posts, and pins each File's revision,
+as `meta_ads_create_ads` does.
+
+The display never fails on an access problem. `access.py` explains the first
+one it finds as `_access_problem`, and the card keeps every other value and
+edit. The order is the account (`account_access_problem`, from discovery's
+status, grants and tasks), then the shared Page and Instagram account, then
+the ad sets' Pages and pixels (`asset_access_problem`), then any hydration
+that fails. Each problem carries a category, a message, who can fix it, the
+check, the asset's kind, ID and label, Meta's code, subcode and trace, and
+whether the cause is confirmed or only likely:
+
+| Category | Meaning | Who can fix it |
+| --- | --- | --- |
+| `account` | The account isn't active, or the system user can't advertise in it | Business administrator |
+| `grant` | Discovery proved the token lacks `ads_management` | Connection owner |
+| `connection` | Meta refused the token, its app proof or the app itself | Connection owner |
+| `denied` | Meta refused, or couldn't find or show, one asset | Business administrator |
+| `missing` | A complete list didn't include the asset | Operator |
+| `incomplete` | The list ended early, or the last discovery didn't finish | Operator or connection owner |
+| `unavailable` | Meta was throttled or didn't answer | Operator |
+
+The card shows the problem above the draft with **Check Access Again** and
+the technical details behind **Show Details**. It blocks approval until a
+check clears the problem. The tool declares `page` as its review field, so
+**Check Access Again** uses the shared approval review route to rebuild the
+display from the current draft without approving it. A changed Page needs
+that check before approval. A recheck of a still read-only account returns
+the shared write refusal. After approval, a stored `_access_problem` stops
+the tool before any request with `ACCESS_NOT_CONFIRMED`. Preparation also
+compares the account's currency and time zone, and each EU default an ad set
+relies on, with the values the card showed; a change stops the tool before
+any write, and the agent proposes the launch again for a fresh review. `for_agent` tells the
+agent not to call again until the user says a refusal is fixed.
+
+The card (`presenters/launch-campaign.tsx`, `components/launch-summary.tsx`,
 `launch-ad-set.tsx`, and `lib/launch-model.ts`) opens with the account, a
 spend line, and a line saying the build is paused and won't appear or spend
 until it's turned on in a separate approval. The spend line shows the
@@ -2139,10 +2434,29 @@ its `key`, and each ad with its `ad_set_key`, as the step tools report them,
 each with `status`, the switch Meta read back, or null when it wasn't created
 or read. Ledger effects keep that switch as `observed_status`, apart from the
 requested `status`. Created campaigns and ad sets come back as references, so
-the step tools can finish a partial build. The card's result shows a banner
-from `state` and `message`, a line counting what was built, then one row per
-object with its outcome, its status in Meta (**Not Confirmed** when unread),
-Meta's review, and links; an object the build never sent shows as skipped.
+the step tools can finish a partial build.
+
+The card's result (`components/launch-outcome.tsx`, `lib/launch-result.ts`)
+shows a banner from `state` and `message`, then a line counting what was
+built, uploaded, and waiting for Meta's review. An `unknown` result lists
+what Meta confirmed paused and what isn't confirmed. Anything that wasn't
+built is listed next with why. One next step is offered only when the
+evidence makes it safe, and each sends the person's own instruction to the
+agent rather than writing anything itself:
+
+| Button | Offered when | What the agent is asked |
+| --- | --- | --- |
+| **Refresh Status** | Anything is unconfirmed, or Meta shows a switch on | Read the campaign, ad sets, and ads again with `meta_ads_list_objects`, and only read |
+| **Fix N Failed Ads…** | The build is `partial`, nothing is unconfirmed, and the ads failed in ad sets that exist | Create only those ads, into those ad sets, with `meta_ads_create_ads` and its own approval |
+| **Review Activation…** | Everything was built, reads back paused, and no ad is rejected | Read the campaign again, then propose `meta_ads_update_status` for its own approval |
+
+**Open in Ads Manager** is offered whenever the campaign exists. Below, the
+ad set table shows each ad set's built ads (short counts first), its switch
+in Meta, and Meta's review. Clicking a row narrows **Everything Built**, the
+folded table with one row per object, its outcome, its status in Meta
+(**Not Confirmed** when unread), Meta's review, and links, to that ad set.
+An object the build never sent shows as skipped. Uploaded images are folded
+too.
 
 ## Custom conversions and custom events
 

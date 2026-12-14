@@ -12,6 +12,7 @@ import {
   spendLine,
   type LaunchArgs,
 } from "@/integrations/meta_ads/lib/launch-model"
+import { launchNext, parseLaunchResult } from "@/integrations/meta_ads/lib/launch-result"
 import { metaAdsLaunchCampaignPresenter } from "@/integrations/meta_ads/presenters/launch-campaign"
 import { APPROVE_DISABLED, props, render } from "./presenter-harness"
 
@@ -108,6 +109,62 @@ function launchedObject(extra: Record<string, unknown>) {
   return { verified: true, error_code: null, message: null, ...extra }
 }
 
+function launchData(overrides: Record<string, unknown> = {}) {
+  return {
+    account_id: "123",
+    currency: "GBP",
+    state: "partial",
+    message: "Partly built.",
+    campaign: launchedObject({
+      name: "Spring Sale",
+      objective: "traffic",
+      outcome: "created",
+      campaign_id: "9",
+      effective_status: "PAUSED",
+      status: "PAUSED",
+      campaign: null,
+    }),
+    ad_sets: [
+      launchedObject({
+        key: "uk",
+        name: "UK prospecting",
+        campaign_id: "9",
+        goal: "link_clicks",
+        outcome: "failed",
+        adset_id: null,
+        effective_status: null,
+        ad_set: null,
+        status: null,
+        message: "Budget too low.",
+      }),
+    ],
+    ads: [
+      launchedObject({
+        ad_set_key: "uk",
+        adset_id: null,
+        design_index: 0,
+        name: "Spring",
+        adset_name: "UK prospecting",
+        format: "image",
+        requested_status: "paused",
+        status: null,
+        outcome: "failed",
+        ad_id: null,
+        creative_id: null,
+        effective_status: null,
+        review: "unknown",
+        review_reasons: [],
+        unexpected_changes: [],
+        preview_url: null,
+      }),
+    ],
+    uploads: [],
+    automatic_changes: [],
+    created_off_for_ai: false,
+    ...overrides,
+  }
+}
+
 describe("Meta Ads launch model", () => {
   it("adds up ad set budgets, and uses the campaign's own budget when it has one", () => {
     expect(spendLine(parsed())).toMatch(/120.*a day in total.*75%.*7 times/)
@@ -177,58 +234,7 @@ describe("Meta Ads launch model", () => {
   })
 
   it("shows what was built and what failed when the launch is partial", () => {
-    const data = {
-      account_id: "123",
-      currency: "GBP",
-      state: "partial",
-      message: "Partly built.",
-      campaign: launchedObject({
-        name: "Spring Sale",
-        objective: "traffic",
-        outcome: "created",
-        campaign_id: "9",
-        effective_status: "PAUSED",
-        status: "PAUSED",
-        campaign: null,
-      }),
-      ad_sets: [
-        launchedObject({
-          key: "uk",
-          name: "UK prospecting",
-          campaign_id: "9",
-          goal: "link_clicks",
-          outcome: "failed",
-          adset_id: null,
-          effective_status: null,
-          ad_set: null,
-          status: null,
-          message: "Budget too low.",
-        }),
-      ],
-      ads: [
-        launchedObject({
-          ad_set_key: "uk",
-          adset_id: null,
-          design_index: 0,
-          name: "Spring",
-          adset_name: "UK prospecting",
-          format: "image",
-          requested_status: "paused",
-          status: null,
-          outcome: "failed",
-          ad_id: null,
-          creative_id: null,
-          effective_status: null,
-          review: "unknown",
-          review_reasons: [],
-          unexpected_changes: [],
-          preview_url: null,
-        }),
-      ],
-      uploads: [],
-      automatic_changes: [],
-      created_off_for_ai: false,
-    }
+    const data = launchData()
     const entry = {
       provider_key: "meta_ads",
       external_id: "123",
@@ -246,5 +252,59 @@ describe("Meta Ads launch model", () => {
     )
     expect(html).toContain("Budget too low.")
     expect(html).toContain('href="https://adsmanager.facebook.com/adsmanager/manage/campaigns')
+  })
+
+  it("offers a fix, a refresh, or a start only when the build's evidence makes it safe", () => {
+    const builtAdSet = launchedObject({
+      key: "uk",
+      name: "UK prospecting",
+      campaign_id: "9",
+      goal: "link_clicks",
+      outcome: "created",
+      adset_id: "50",
+      effective_status: "PAUSED",
+      ad_set: null,
+      status: "PAUSED",
+    })
+    const failedAd = launchData().ads[0]
+    const builtAd = {
+      ...failedAd,
+      adset_id: "50",
+      outcome: "created",
+      ad_id: "70",
+      status: "PAUSED",
+      review: "in_review",
+    }
+    const read = (overrides: Record<string, unknown>) => {
+      const result = parseLaunchResult(launchData(overrides))
+      if (!result) throw new Error("fixture didn't parse")
+      return launchNext(result)
+    }
+
+    // One ad failed in an ad set that exists: only that ad is offered, never the whole launch.
+    const partial = read({ ad_sets: [builtAdSet], ads: [{ ...failedAd, adset_id: "50" }, builtAd] })
+    expect(partial.fixAds.map((ad) => ad.adSetId)).toEqual(["50"])
+    expect(partial.activate).toBe(false)
+
+    // Anything unconfirmed holds every write back; reading again is the only step offered.
+    const lost = read({
+      state: "unknown",
+      ad_sets: [{ ...builtAdSet, outcome: "unverified", status: null }],
+      ads: [{ ...failedAd, adset_id: "50" }],
+    })
+    expect(lost).toEqual({ refresh: true, fixAds: [], activate: false })
+
+    const paused = read({ state: "paused", ad_sets: [builtAdSet], ads: [builtAd] })
+    expect(paused).toEqual({ refresh: false, fixAds: [], activate: true })
+    // A rejected ad, or Meta showing a switch on, keeps the start unavailable.
+    expect(
+      read({ state: "paused", ad_sets: [builtAdSet], ads: [{ ...builtAd, review: "rejected" }] })
+        .activate
+    ).toBe(false)
+    expect(read({ state: "on", ad_sets: [builtAdSet], ads: [builtAd] })).toEqual({
+      refresh: true,
+      fixAds: [],
+      activate: false,
+    })
   })
 })

@@ -17,6 +17,7 @@ import {
   targetingItems,
   WIDEN_AUDIENCE,
 } from "@/integrations/meta_ads/lib/targeting-edit"
+import { useMetaLookups } from "@/integrations/meta_ads/lib/lookups"
 import { TARGETING_KIND_LABELS } from "@/integrations/meta_ads/lib/targeting"
 
 type TargetingProps = {
@@ -25,7 +26,6 @@ type TargetingProps = {
   onTargeting: (targeting: Record<string, unknown>) => void
 }
 
-const TOOL = "meta_ads_create_ad_set"
 function chipItems(
   items: Record<string, unknown>[],
   disabled: boolean,
@@ -47,6 +47,7 @@ function chipItems(
 
 export function AdSetLocations({ args, disabled, onTargeting }: TargetingProps) {
   const { targeting } = args
+  const lookup = useMetaLookups().adSet("targeting")
   return (
     <>
       <div className="flex min-w-0 flex-wrap gap-2">
@@ -72,7 +73,6 @@ export function AdSetLocations({ args, disabled, onTargeting }: TargetingProps) 
       <EntitySearch
         disabled={disabled}
         entityKind="meta_ads_targeting_location"
-        fieldKey="targeting"
         isTaken={({ value }) => addLocation(targeting, "locations", value) === targeting}
         label="Add a Location"
         onChoose={({ value }) => {
@@ -80,7 +80,7 @@ export function AdSetLocations({ args, disabled, onTargeting }: TargetingProps) 
         }}
         placeholder="Search for a country, region, or city"
         searchRequired
-        toolName={TOOL}
+        {...lookup}
       />
     </>
   )
@@ -137,6 +137,7 @@ export function AdSetInterests({ args, disabled, onTargeting }: TargetingProps) 
   const groups = detailedGroups(targeting)
   const audiences = targetingItems(targeting["audiences"])
   const excluded = targetingItems(targeting["excluded_audiences"])
+  const lookup = useMetaLookups().adSet("targeting")
   return (
     <>
       {groups.map((group, groupIndex) => (
@@ -157,7 +158,6 @@ export function AdSetInterests({ args, disabled, onTargeting }: TargetingProps) 
       <EntitySearch
         disabled={disabled}
         entityKind="meta_ads_targeting_interest"
-        fieldKey="targeting"
         isTaken={({ value }) => addInterest(targeting, value) === targeting}
         label="Add an Interest"
         onChoose={({ value }) => {
@@ -165,7 +165,7 @@ export function AdSetInterests({ args, disabled, onTargeting }: TargetingProps) 
         }}
         placeholder="Search interests"
         searchRequired
-        toolName={TOOL}
+        {...lookup}
       />
       {audiences.length > 0 ? (
         <div className="flex min-w-0 flex-wrap gap-2">
@@ -177,14 +177,13 @@ export function AdSetInterests({ args, disabled, onTargeting }: TargetingProps) 
       <EntitySearch
         disabled={disabled}
         entityKind="meta_ads_audience"
-        fieldKey="targeting"
         isTaken={({ value }) => addAudience(targeting, "audiences", value) === targeting}
         label="Add an Audience"
         onChoose={({ value }) => {
           onTargeting(addAudience(targeting, "audiences", value))
         }}
         placeholder="Search your saved audiences"
-        toolName={TOOL}
+        {...lookup}
       />
       {excluded.length > 0 ? (
         <div className="grid min-w-0 gap-1.5">

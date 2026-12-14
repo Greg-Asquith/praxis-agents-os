@@ -722,7 +722,11 @@ minor release. Patch releases contain backward-compatible fixes only.
   so the step tools can finish a partial build. Turning on is refused when a
   budget, bid, or the ad sets and ads it would start changed since you
   reviewed it. A launch doesn't start while the ad account has used 75% or
-  more of Meta's hourly request allowance.
+  more of Meta's hourly request allowance. The card lists every problem on
+  top, shows the ad sets in a table that filters the ads below, and opens ad
+  set and ad settings in a window over the list. Its result leads with what
+  was built and what wasn't, and offers to refresh, fix the failed ads, or
+  review turning it on only when that's safe.
 - Meta Ads campaign edits: `meta_ads_update_campaigns` renames up to 50
   campaigns, sets or removes their spending limits, moves them between
   highest volume, bid cap, and cost per result goal with a bid for every ad

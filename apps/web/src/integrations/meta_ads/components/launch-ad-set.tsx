@@ -1,15 +1,24 @@
 // apps/web/src/integrations/meta_ads/components/launch-ad-set.tsx
 
+import type { ReactNode } from "react"
+
 import type { EditedValue } from "@/components/tool-ui/edited-values"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { AdEditor } from "@/integrations/meta_ads/components/ad-editor"
 import { CreateAdSetApproval } from "@/integrations/meta_ads/components/ad-set-summary"
-import { SettingRow } from "@/integrations/ads/components/setting-rows"
-import { AdsList } from "@/integrations/meta_ads/components/ads-list"
 import {
   adSetBlockSummary,
   adSetEdit,
-  adSetProblem,
   adsEdit,
   launchSettingEdit,
   type LaunchArgs,
@@ -21,73 +30,87 @@ import {
   type SharedKey,
 } from "@/integrations/meta_ads/lib/create-ads-edits"
 
-export type SelectedAd = { key: string; index: number }
-
-/** One ad set's settings, then the ads that go in it. */
-export function LaunchAdSetBlock({
-  args,
-  disabled,
-  keyOf,
-  onEdit,
-  onSelect,
-  rowKey,
-  rows,
-  selected,
-}: {
+type EditProps = {
   args: LaunchArgs
   disabled: boolean
-  keyOf: string
-  rowKey: string
+  onClose: () => void
   onEdit: (edits: Record<string, EditedValue>) => void
-  onSelect: (selected: SelectedAd) => void
-  rows: readonly AdRow[]
-  selected: SelectedAd | null
-}) {
-  const adSet = args.adSets.find((item) => item.key === keyOf)
-  if (!adSet) return null
-  const blockRows = rows.filter((row) => row.ad.adSetIds.includes(keyOf))
-  const open =
-    selected?.key === keyOf ? blockRows.find((row) => row.ad.index === selected.index) : null
-  const problem =
-    adSetProblem(args, keyOf) ?? blockRows.find((row) => row.check === "error")?.checks[0]?.message
+}
+
+/** One ad set's settings in a modal over the list; edits apply to the draft as they're made. */
+export function LaunchAdSetDialog({
+  adSetKey,
+  args,
+  disabled,
+  onClose,
+  onEdit,
+  onShowAds,
+}: EditProps & { adSetKey: string | null; onShowAds: (key: string) => void }) {
+  const adSet = args.adSets.find((item) => item.key === adSetKey)
+  return (
+    <LaunchDialog
+      description={adSet ? `Ad set · ${adSetBlockSummary(args, adSet.key)}` : ""}
+      footer={
+        adSet ? (
+          <Button
+            onClick={() => {
+              onShowAds(adSet.key)
+            }}
+            type="button"
+            variant="outline"
+          >
+            See Its Ads
+          </Button>
+        ) : null
+      }
+      onClose={onClose}
+      open={adSet !== undefined}
+      title={adSet ? adSet.args.name || "Unnamed ad set" : ""}
+    >
+      {adSet ? (
+        <CreateAdSetApproval
+          args={adSet.args}
+          disabled={disabled}
+          embedded
+          onEdit={(edits) => {
+            onEdit(adSetEdit(args, adSet.key, edits))
+          }}
+        />
+      ) : null}
+    </LaunchDialog>
+  )
+}
+
+/** One ad's text, picture, link, and ad sets in a modal over the ads table. */
+export function LaunchAdDialog({
+  args,
+  disabled,
+  onClose,
+  onEdit,
+  row,
+}: EditProps & { row: AdRow | null }) {
   const editAds = (ads: EditedAds) => {
     onEdit(adsEdit(ads))
   }
   return (
-    <SettingRow
-      rowKey={rowKey}
-      summary={problem ?? adSetBlockSummary(args, keyOf)}
-      title={adSet.args.name || "Unnamed ad set"}
-      tone={problem ? "error" : "neutral"}
+    <LaunchDialog
+      description="Praxis preview, not Meta's. Meta reviews each ad after it's built."
+      onClose={onClose}
+      open={row !== null}
+      title={row ? row.ad.name || "Unnamed ad" : ""}
     >
-      <CreateAdSetApproval
-        args={adSet.args}
-        disabled={disabled}
-        embedded
-        onEdit={(edits) => {
-          onEdit(adSetEdit(args, keyOf, edits))
-        }}
-      />
-      <AdsList
-        args={args.ads}
-        onSelect={(index) => {
-          onSelect({ key: keyOf, index })
-        }}
-        rows={[...blockRows]}
-        selected={open?.ad.index ?? -1}
-      />
-      {open ? (
+      {row ? (
         <AdEditor
-          key={open.ad.index}
+          key={row.ad.index}
           args={args.ads}
           count={1}
           disabled={disabled}
           onEdit={editAds}
           onEditSetting={(key: SharedKey, value) => {
-            onEdit(launchSettingEdit(args, open.ad.index, key, value))
+            onEdit(launchSettingEdit(args, row.ad.index, key, value))
           }}
           onSelect={() => undefined}
-          renderAdSets={(row, id) => (
+          renderAdSets={(current, id) => (
             <LaunchAdSetPicker
               adSets={args.adSets.map((item) => ({ key: item.key, name: item.args.name }))}
               disabled={disabled}
@@ -96,18 +119,55 @@ export function LaunchAdSetBlock({
                 editAds(
                   setAdSets(
                     args.ads,
-                    row.ad.index,
+                    current.ad.index,
                     keys.map((key) => ({ adset_id: key }))
                   )
                 )
               }}
-              selected={row.ad.adSetIds}
+              selected={current.ad.adSetIds}
             />
           )}
-          row={open}
+          row={row}
         />
       ) : null}
-    </SettingRow>
+    </LaunchDialog>
+  )
+}
+
+function LaunchDialog({
+  children,
+  description,
+  footer = null,
+  onClose,
+  open,
+  title,
+}: {
+  children: ReactNode
+  description: string
+  footer?: ReactNode
+  onClose: () => void
+  open: boolean
+  title: string
+}) {
+  return (
+    <Dialog
+      onOpenChange={(next) => {
+        if (!next) onClose()
+      }}
+      open={open}
+    >
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <div className="min-w-0">{children}</div>
+        <DialogFooter>
+          {footer}
+          <DialogClose render={<Button type="button" />}>Done</DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

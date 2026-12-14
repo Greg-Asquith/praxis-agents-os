@@ -28,14 +28,22 @@ const PAGE_SIZE = 10
 const FILTER_THRESHOLD = 6
 const ALL_AD_SETS = "all"
 
+// A null ad set shows the ads in every ad set.
+export type AdsFilter = { adSet: string | null; flaggedOnly: boolean }
+
 /** Every ad in the request; choosing one opens it in the editor below. */
 export function AdsList({
   args,
+  filter,
+  onFilter,
   rows,
   selected,
   onSelect,
 }: {
   args: CreateAdsArgs
+  // Set by a card that filters from elsewhere, such as a launch's ad set table.
+  filter?: AdsFilter
+  onFilter?: (filter: AdsFilter) => void
   rows: AdRow[]
   selected: number
   onSelect: (index: number) => void
@@ -49,8 +57,15 @@ export function AdsList({
         ) / PAGE_SIZE
       ) * PAGE_SIZE
   )
-  const [adSetFilter, setAdSetFilter] = useState(ALL_AD_SETS)
-  const [flaggedOnly, setFlaggedOnly] = useState(false)
+  const [ownFilter, setOwnFilter] = useState<AdsFilter>({ adSet: null, flaggedOnly: false })
+  const current = filter ?? ownFilter
+  const adSetFilter = current.adSet ?? ALL_AD_SETS
+  const { flaggedOnly } = current
+  const changeFilter = (next: AdsFilter) => {
+    setOwnFilter(next)
+    onFilter?.(next)
+    setOffset(0)
+  }
   const visible = rows.filter(
     (row) =>
       (!flaggedOnly || row.check !== "ready") &&
@@ -73,8 +88,10 @@ export function AdsList({
             {usedAdSets.length > 1 ? (
               <Select<string>
                 onValueChange={(value) => {
-                  setAdSetFilter(value ?? ALL_AD_SETS)
-                  setOffset(0)
+                  changeFilter({
+                    ...current,
+                    adSet: value && value !== ALL_AD_SETS ? value : null,
+                  })
                 }}
                 value={adSetFilter}
               >
@@ -99,8 +116,7 @@ export function AdsList({
               <Button
                 aria-pressed={flaggedOnly}
                 onClick={() => {
-                  setFlaggedOnly((value) => !value)
-                  setOffset(0)
+                  changeFilter({ ...current, flaggedOnly: !flaggedOnly })
                 }}
                 type="button"
                 variant={flaggedOnly ? "secondary" : "outline"}

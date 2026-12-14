@@ -636,10 +636,14 @@ DEFINITION = RuntimeToolDefinition(
                 label="Ad Sets",
                 editable=True,
                 format="structured",
+                # The card's goal and targeting pickers look up through Launch, not the step tools.
                 entity_kinds=(
                     "meta_ads_audience",
                     "meta_ads_targeting_location",
                     "meta_ads_targeting_interest",
+                    "meta_ads_page",
+                    "meta_ads_pixel",
+                    "meta_ads_application",
                 ),
             ),
             ToolFieldPresentation(

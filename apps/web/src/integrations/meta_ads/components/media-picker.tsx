@@ -27,6 +27,7 @@ import {
   previewMedia,
   type PreviewMedia,
 } from "@/integrations/meta_ads/lib/create-ads-args"
+import { useMetaLookups } from "@/integrations/meta_ads/lib/lookups"
 import { getErrorMessage } from "@/lib/api/errors"
 import { uploadWorkspaceFile } from "@/lib/api/workspace-file-upload"
 import { cn } from "@/lib/utils"
@@ -34,8 +35,6 @@ import { cn } from "@/lib/utils"
 type MediaType = "image" | "video"
 type Source = "library" | "files"
 
-// The create-ads tool declares both kinds on its ads field, so the card can look them up.
-const LOOKUP = { toolName: "meta_ads_create_ads", fieldKey: "ads", dependentArgs: {} } as const
 const KINDS: Record<Source, string> = { library: "meta_ads_media", files: "file" }
 const SEARCH_DEBOUNCE_MS = 300
 // Meta takes JPEG and PNG images from Files; videos go through its own upload first.
@@ -135,12 +134,14 @@ function ChoiceGrid({
   source: Source
 }) {
   const conversationId = use(ToolConversationContext)
+  const lookups = useMetaLookups()
   const id = useId()
   const [searchInput, setSearchInput] = useState("")
   const search = useDebouncedValue(searchInput.trim(), SEARCH_DEBOUNCE_MS)
   const results = useInfiniteQuery({
     ...entityReferenceSearchQueryOptions({
-      ...LOOKUP,
+      ...lookups.ads,
+      dependentArgs: {},
       conversationId: conversationId ?? "",
       entityKind: KINDS[source],
       pageSize: 24,

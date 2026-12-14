@@ -3,31 +3,39 @@
 import { useId, useState } from "react"
 
 import type { EditedValue } from "@/components/tool-ui/edited-values"
+import { Button } from "@/components/ui/button"
 import { AccessCheck } from "@/integrations/meta_ads/components/access-problem"
+import { AdsList, type AdsFilter } from "@/integrations/meta_ads/components/ads-list"
 import { AutomaticChanges } from "@/integrations/meta_ads/components/automatic-changes"
 import { CreateCampaignApproval } from "@/integrations/meta_ads/components/campaign-summary"
-import { LaunchAdSetBlock, type SelectedAd } from "@/integrations/meta_ads/components/launch-ad-set"
+import { LaunchAdDialog, LaunchAdSetDialog } from "@/integrations/meta_ads/components/launch-ad-set"
+import { LaunchAdSetTable } from "@/integrations/meta_ads/components/launch-ad-set-table"
 import { SettingRow, SettingRows } from "@/integrations/ads/components/setting-rows"
 import { UrlTagsRow } from "@/integrations/meta_ads/components/url-tags-row"
+import type { AccessProblem } from "@/integrations/meta_ads/lib/access-problem"
 import { adRows } from "@/integrations/meta_ads/lib/create-ads-checks"
 import {
   campaignSummaries,
   createCampaignProblem,
 } from "@/integrations/meta_ads/lib/create-campaign"
-import type { AccessProblem } from "@/integrations/meta_ads/lib/access-problem"
 import {
-  adSetProblem,
   adsEdit,
+  buildSentence,
   campaignEdit,
+  launchProblems,
   launchSettingEdit,
   spendLine,
   type LaunchArgs,
+  type LaunchProblem,
 } from "@/integrations/meta_ads/lib/launch-model"
+import { LAUNCH_LOOKUPS, MetaLookupContext } from "@/integrations/meta_ads/lib/lookups"
 import { MediaAccountContext } from "@/integrations/meta_ads/lib/meta-pictures"
+import { pluralize } from "@/lib/format"
 
-const adSetRowKey = (key: string) => `ad-set:${key}`
+// More problems than this collapse into a count; the filters find the rest.
+const LISTED_PROBLEMS = 4
 
-/** The whole launch on one card: spend, the campaign, and each ad set with its ads, all paused. */
+/** The whole launch on one card: what it builds, its problems, shared settings, ad sets, ads. */
 export function LaunchApproval({
   access,
   args,
@@ -43,91 +51,221 @@ export function LaunchApproval({
 }) {
   const id = useId()
   const rows = adRows(args.ads)
+  const problems = launchProblems(args, rows)
   const spend = spendLine(args)
-  // Opens the first ad that needs attention, so a problem is on screen before approving.
-  const [selected, setSelected] = useState<SelectedAd | null>(() => {
-    const flagged = rows.find((row) => row.check === "error")
-    const key = flagged?.ad.adSetIds[0]
-    return flagged && key ? { key, index: flagged.ad.index } : null
-  })
+  const [filter, setFilter] = useState<AdsFilter>({ adSet: null, flaggedOnly: false })
+  const [editingAdSet, setEditingAdSet] = useState<string | null>(null)
+  const [editingAd, setEditingAd] = useState<number | null>(null)
   const campaignProblem = createCampaignProblem(args.campaign)
-  // Opens the first row that needs attention, or none.
-  const firstProblem = campaignProblem
-    ? "campaign"
-    : (args.adSets.map((item) => item.key).find((key) => adSetProblem(args, key)) ?? null)
-  const row = rows.find((item) => item.ad.index === selected?.index) ?? rows[0]
+  const openAd = rows.find((row) => row.ad.index === editingAd) ?? null
+  // Link and URL tags are shared unless an ad sets its own; the open ad, else the first, decides.
+  const urlRow = openAd ?? rows[0]
+  const filteredName = args.adSets.find((item) => item.key === filter.adSet)?.args.name
+  const fix = (problem: LaunchProblem) => {
+    if (problem.adIndex !== null) setEditingAd(problem.adIndex)
+    else if (problem.adSetKey !== null) setEditingAdSet(problem.adSetKey)
+  }
   return (
-    <MediaAccountContext value={args.ads.accountId}>
-      <div className="grid min-w-0 gap-4">
-        {access ? (
-          <AccessCheck disabled={disabled} onCheck={onCheck} problem={access.problem} />
-        ) : null}
-        <div className="grid min-w-0 gap-1">
-          {args.accountName ? (
-            <p className="truncate text-sm font-medium">{args.accountName}</p>
+    <MetaLookupContext value={LAUNCH_LOOKUPS}>
+      <MediaAccountContext value={args.ads.accountId}>
+        <div className="grid min-w-0 gap-4">
+          <div className="grid min-w-0 gap-1">
+            <p className="text-sm">{buildSentence(args)}</p>
+            <p className="text-foreground/80 text-sm" role="note">
+              {spend ?? "Set a budget to see the most this can spend."}
+            </p>
+          </div>
+          {access ? (
+            <AccessCheck disabled={disabled} onCheck={onCheck} problem={access.problem} />
           ) : null}
-          <p className="text-foreground/80 text-sm" role="note">
-            {spend ?? "Set a budget to see the most this can spend."}
-          </p>
-          <p className="text-muted-foreground text-sm">
-            Builds paused. Will not appear or spend until you turn it on in a separate approval.
-          </p>
-        </div>
-        <SettingRows
-          ariaLabel="Launch settings"
-          defaultOpen={campaignProblem ? "campaign" : firstProblem && adSetRowKey(firstProblem)}
-        >
-          <SettingRow
-            rowKey="campaign"
-            summary={campaignProblem ?? campaignSummaries(args.campaign).budget}
-            title={args.campaign.name || "Unnamed campaign"}
-            tone={campaignProblem ? "error" : "neutral"}
-          >
-            <CreateCampaignApproval
-              args={args.campaign}
-              disabled={disabled}
-              embedded
-              onEdit={(edits) => {
-                onEdit(campaignEdit(args, edits))
+          {problems.length > 0 ? (
+            <LaunchProblems
+              onFix={fix}
+              onlyProblems={filter.flaggedOnly}
+              onToggle={() => {
+                setFilter({ ...filter, flaggedOnly: !filter.flaggedOnly })
               }}
+              problems={problems}
             />
-          </SettingRow>
-          {args.adSets.map((adSet) => (
-            <LaunchAdSetBlock
-              key={adSet.key}
+          ) : null}
+          <section aria-labelledby={`${id}-shared`} className="grid min-w-0 gap-2">
+            <h3 className="text-sm font-medium" id={`${id}-shared`}>
+              Shared by Every Ad Set
+            </h3>
+            <SettingRows
+              ariaLabel="Shared settings"
+              defaultOpen={campaignProblem ? "campaign" : null}
+            >
+              <SettingRow
+                rowKey="campaign"
+                summary={campaignProblem ?? campaignSummaries(args.campaign).budget}
+                title={args.campaign.name || "Unnamed campaign"}
+                tone={campaignProblem ? "error" : "neutral"}
+              >
+                <CreateCampaignApproval
+                  args={args.campaign}
+                  disabled={disabled}
+                  embedded
+                  onEdit={(edits) => {
+                    onEdit(campaignEdit(args, edits))
+                  }}
+                />
+              </SettingRow>
+              {urlRow && !urlRow.ad.post ? (
+                <UrlTagsRow
+                  args={args.ads}
+                  disabled={disabled}
+                  id={id}
+                  onEdit={(ads) => {
+                    onEdit(adsEdit(ads))
+                  }}
+                  onEditSetting={(key, value) => {
+                    onEdit(launchSettingEdit(args, urlRow.ad.index, key, value))
+                  }}
+                  row={urlRow}
+                />
+              ) : null}
+              <AutomaticChanges
+                args={args.ads}
+                disabled={disabled}
+                onChange={(value) => {
+                  onEdit({ automatic_changes: value })
+                }}
+              />
+            </SettingRows>
+          </section>
+          <section aria-labelledby={`${id}-ad-sets`} className="grid min-w-0 gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <h3 className="text-sm font-medium" id={`${id}-ad-sets`}>
+                Ad Sets
+              </h3>
+              <span className="text-muted-foreground text-sm">Click one to see its ads</span>
+            </div>
+            <LaunchAdSetTable
               args={args}
-              disabled={disabled}
-              keyOf={adSet.key}
-              onEdit={onEdit}
-              onSelect={setSelected}
-              rowKey={adSetRowKey(adSet.key)}
+              onEdit={setEditingAdSet}
+              onSelect={(adSet) => {
+                setFilter({ ...filter, adSet })
+              }}
+              onlyProblems={filter.flaggedOnly}
               rows={rows}
-              selected={selected}
+              selected={filter.adSet}
             />
-          ))}
-          {row && !row.ad.post ? (
-            <UrlTagsRow
+          </section>
+          <section aria-labelledby={`${id}-ads`} className="grid min-w-0 gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <h3 className="text-sm font-medium" id={`${id}-ads`}>
+                {filteredName ? `Ads in ${filteredName}` : "Ads"}
+              </h3>
+              {filter.adSet ? (
+                <Button
+                  className="h-auto p-0"
+                  onClick={() => {
+                    setFilter({ ...filter, adSet: null })
+                  }}
+                  type="button"
+                  variant="link"
+                >
+                  All Ad Sets
+                </Button>
+              ) : null}
+            </div>
+            <AdsList
               args={args.ads}
-              disabled={disabled}
-              id={id}
-              onEdit={(ads) => {
-                onEdit(adsEdit(ads))
-              }}
-              onEditSetting={(key, value) => {
-                onEdit(launchSettingEdit(args, row.ad.index, key, value))
-              }}
-              row={row}
+              filter={filter}
+              onFilter={setFilter}
+              onSelect={setEditingAd}
+              rows={rows}
+              selected={editingAd ?? -1}
             />
-          ) : null}
-          <AutomaticChanges
-            args={args.ads}
+          </section>
+          <LaunchAdSetDialog
+            adSetKey={editingAdSet}
+            args={args}
             disabled={disabled}
-            onChange={(value) => {
-              onEdit({ automatic_changes: value })
+            onClose={() => {
+              setEditingAdSet(null)
+            }}
+            onEdit={onEdit}
+            onShowAds={(key) => {
+              setFilter({ ...filter, adSet: key })
+              setEditingAdSet(null)
             }}
           />
-        </SettingRows>
+          <LaunchAdDialog
+            args={args}
+            disabled={disabled}
+            onClose={() => {
+              setEditingAd(null)
+            }}
+            onEdit={onEdit}
+            row={openAd}
+          />
+        </div>
+      </MediaAccountContext>
+    </MetaLookupContext>
+  )
+}
+
+/** Every blocker on top, each with a way to its fix, and a filter to show only those rows. */
+function LaunchProblems({
+  onFix,
+  onlyProblems,
+  onToggle,
+  problems,
+}: {
+  onFix: (problem: LaunchProblem) => void
+  onlyProblems: boolean
+  onToggle: () => void
+  problems: readonly LaunchProblem[]
+}) {
+  const listed = problems.slice(0, LISTED_PROBLEMS)
+  const more = problems.length - listed.length
+  return (
+    <section
+      aria-label="Problems to fix"
+      className="border-warning/40 bg-warning/10 grid min-w-0 gap-2 rounded-lg border px-3 py-2.5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-warning-text text-sm font-medium" role="status">
+          {String(problems.length)} {pluralize(problems.length, "problem")} to fix before you can
+          approve
+        </p>
+        <Button
+          aria-pressed={onlyProblems}
+          onClick={onToggle}
+          size="sm"
+          type="button"
+          variant={onlyProblems ? "secondary" : "outline"}
+        >
+          Show Only Problems
+        </Button>
       </div>
-    </MediaAccountContext>
+      <ul className="grid gap-1 text-sm">
+        {listed.map((problem) => (
+          <li
+            key={`${problem.adSetKey ?? ""}:${String(problem.adIndex)}:${problem.message}`}
+            className="flex min-w-0 flex-wrap items-baseline gap-x-2"
+          >
+            <span className="min-w-0 wrap-anywhere">{problem.message}</span>
+            {problem.adIndex !== null || problem.adSetKey !== null ? (
+              <Button
+                className="h-auto p-0"
+                onClick={() => {
+                  onFix(problem)
+                }}
+                type="button"
+                variant="link"
+              >
+                Fix
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted-foreground text-sm">
+        {more > 0 ? `And ${String(more)} more. ` : ""}Your draft is saved while you fix these.
+      </p>
+    </section>
   )
 }

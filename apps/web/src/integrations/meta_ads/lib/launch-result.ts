@@ -119,6 +119,55 @@ function parseAd(value: unknown): LaunchAdResult | null {
   }
 }
 
+// Codes for an object the build never sent, because its parent wasn't created or the build stopped.
+export const NOT_SENT = new Set(["CAMPAIGN_NOT_CREATED", "AD_SET_NOT_CREATED", "NOT_DISPATCHED"])
+
+type LaunchNext = {
+  // A read is the only safe step while anything is unconfirmed or Meta shows a switch on.
+  refresh: boolean
+  // Ads that can go into their already-built ad set, once nothing is unconfirmed.
+  fixAds: LaunchAdResult[]
+  // Every object built and read back paused with no ad rejected, so a start can be reviewed.
+  activate: boolean
+}
+
+/** Which follow-up the card offers; each only when the evidence makes it safe. */
+export function launchNext(result: LaunchResult): LaunchNext {
+  const objects = [result.campaign, ...result.adSets, ...result.ads]
+  const unconfirmed =
+    result.state === "unknown" || objects.some((item) => item.outcome === "unverified")
+  const fixAds =
+    !unconfirmed && result.state === "partial" && result.campaign.outcome === "created"
+      ? result.ads.filter((ad) => ad.outcome === "failed" && ad.adSetCreated)
+      : []
+  return {
+    refresh: unconfirmed || result.state === "on",
+    fixAds,
+    activate:
+      result.state === "paused" &&
+      objects.every((item) => item.outcome === "created" && item.status === "PAUSED") &&
+      result.ads.every((ad) => ad.review !== "rejected"),
+  }
+}
+
+/** Asks the agent for a read-only check of what the launch built. */
+export function refreshInstruction(result: LaunchResult): string {
+  const { campaign } = result
+  const which = campaign.id ? `${campaign.name} (campaign ${campaign.id})` : campaign.name
+  return `Read ${which} again in Meta Ads account ${result.accountId} with meta_ads_list_objects, with its ad sets and ads, and tell me what exists and what is on. Only read: don't create, retry, or turn on anything.`
+}
+
+/** Asks the agent to create only the failed ads, into the ad sets the launch already built. */
+export function fixAdsInstruction(result: LaunchResult, ads: readonly LaunchAdResult[]): string {
+  const items = ads.map((ad) => `"${ad.name}" in ad set ${ad.adSetId}`).join(", ")
+  return `In ${result.campaign.name}, create only the ads that weren't built: ${items}. Use meta_ads_create_ads into those existing ad sets, paused, with the launch's design for each ad and a fix for why it failed, for my approval. Don't launch the campaign again.`
+}
+
+/** Asks the agent for the separate approval that turns the paused build on. */
+export function activateInstruction(result: LaunchResult): string {
+  return `Read ${result.campaign.name} (campaign ${result.campaign.id ?? ""}) again, then propose turning it on with its ad sets and ads using meta_ads_update_status, for my separate approval.`
+}
+
 /** What to say first, from the state the build ended in. */
 export function bannerTone(state: LaunchState): "neutral" | "warning" {
   return state === "paused" ? "neutral" : "warning"

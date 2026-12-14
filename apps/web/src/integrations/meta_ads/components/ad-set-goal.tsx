@@ -22,6 +22,7 @@ import {
   STORE_OPTIONS,
   type Goal,
 } from "@/integrations/meta_ads/lib/goals"
+import { ASSET_KINDS, useMetaLookups } from "@/integrations/meta_ads/lib/lookups"
 import { stringValue } from "@/lib/guards"
 
 const EVENT_OPTIONS = Object.entries(CONVERSION_EVENT_LABELS).map(([value, label]) => ({
@@ -46,6 +47,7 @@ export function AdSetGoal({
   const { objective } = args.campaign
   const goals = launch && objective ? launchGoals(objective) : goalsForCampaign(args.campaign)
   const { asset, clicksBilling } = GOALS[args.goal]
+  const lookups = useMetaLookups()
   const strategy = effectiveBid(args)
   const custom = args.customConversion
   const events = custom
@@ -70,12 +72,12 @@ export function AdSetGoal({
         <EntityPicker
           currentLabel={stringValue(args.references[asset]?.["label"])}
           disabled={disabled}
-          fieldKey={asset}
+          entityKind={ASSET_KINDS[asset]}
           label={ASSET_LABELS[asset]}
           onChoose={(value) => {
             onEdit({ [asset]: value })
           }}
-          toolName="meta_ads_create_ad_set"
+          {...lookups.adSet(asset)}
         />
       ) : null}
       {asset === "pixel" ? (

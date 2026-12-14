@@ -10,7 +10,7 @@ import {
   type CreateAdSetArgs,
 } from "@/integrations/meta_ads/lib/create-ad-set"
 import { parseCreateAdsArgs, type CreateAdsArgs } from "@/integrations/meta_ads/lib/create-ads-args"
-import { createAdsProblem } from "@/integrations/meta_ads/lib/create-ads-checks"
+import { createAdsProblem, type AdRow } from "@/integrations/meta_ads/lib/create-ads-checks"
 import {
   editSetting,
   type EditedAds,
@@ -253,6 +253,56 @@ export function adSetProblem(args: LaunchArgs, key: string): string | null {
   if (!launchGoals(args.campaign.objective).includes(goal))
     return `Choose a goal for a ${OBJECTIVES[args.campaign.objective].label} campaign.`
   return createAdSetProblem(item.args)
+}
+
+/** What the build makes, in one sentence, so a launch of 50 ads reads before any table. */
+export function buildSentence(args: LaunchArgs): string {
+  const sets = args.adSets.length
+  const ads = args.ads.ads.reduce((total, ad) => total + ad.adSetIds.length, 0)
+  const files = new Set(
+    args.ads.ads.flatMap((ad) =>
+      [ad.media, ad.verticalMedia, ...ad.cards.map((card) => card.media)].flatMap((media) =>
+        media?.fileId ? [media.fileId] : []
+      )
+    )
+  ).size
+  const where = args.accountName ? ` in ${args.accountName}` : ""
+  const uploads =
+    files > 0 ? `, and uploads ${String(files)} ${pluralize(files, "file")} from Files` : ""
+  return `Builds 1 campaign, ${String(sets)} ${pluralize(sets, "ad set")} and ${String(ads)} ${pluralize(ads, "ad")}${where}, all paused${uploads}. Nothing appears or spends until you turn it on in a separate approval.`
+}
+
+// Where a problem is fixed: the campaign row, an ad set's settings, or one ad.
+export type LaunchProblem = {
+  message: string
+  adSetKey: string | null
+  adIndex: number | null
+}
+
+/** Every problem that blocks approval, each with where to fix it, campaign first. */
+export function launchProblems(args: LaunchArgs, rows: readonly AdRow[]): LaunchProblem[] {
+  const problems: LaunchProblem[] = []
+  const campaign = createCampaignProblem(args.campaign)
+  if (campaign) problems.push({ message: campaign, adSetKey: null, adIndex: null })
+  for (const { key, args: adSet } of args.adSets) {
+    const problem = adSetProblem(args, key)
+    if (problem)
+      problems.push({
+        message: `${adSet.name || "An ad set"}: ${problem}`,
+        adSetKey: key,
+        adIndex: null,
+      })
+  }
+  for (const row of rows) {
+    const check = row.checks.find((item) => item.level === "error")
+    if (check)
+      problems.push({
+        message: `${row.ad.name || "An ad"}: ${check.message}`,
+        adSetKey: null,
+        adIndex: row.ad.index,
+      })
+  }
+  return problems
 }
 
 /** Blocks approval for what Meta would refuse, using the same checks as the step cards. */
