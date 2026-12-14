@@ -3,7 +3,7 @@
 """Vendor MCP client: pins, drift, server requests, sessions, and failure dispositions."""
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -219,6 +219,21 @@ async def test_server_elicitation_fails_closed_and_is_refused_once() -> None:
     assert server.methods().count("tools/call") == 1
     [refusal] = [message for message, _request in server.requests if "error" in message]
     assert refusal["id"] == "server-1"
+
+
+async def test_event_stream_reply_split_inside_a_line_ending_is_read() -> None:
+    def stream(message: dict[str, Any], _request: httpx2.Request) -> httpx2.Response:
+        reply = {"jsonrpc": "2.0", "id": message["id"], "result": {"content": []}}
+
+        async def chunks() -> AsyncIterator[bytes]:
+            yield f"data: {json.dumps(reply)}\r\n\r".encode()
+            yield b"\n"
+
+        return httpx2.Response(200, content=chunks(), headers={"Content-Type": "text/event-stream"})
+
+    result = await FakeServer(stream).client().call_tool("list_files", {"q": "x"})
+
+    assert result.content == []
 
 
 async def test_stateless_requests_carry_meta_and_headers_and_refuse_input_required() -> None:

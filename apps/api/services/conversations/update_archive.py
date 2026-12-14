@@ -7,7 +7,11 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.general import AppValidationError
-from models.conversation import CONVERSATION_SOURCE_DELEGATED
+from models.conversation import (
+    CONVERSATION_SOURCE_DELEGATED,
+    CONVERSATION_STATUS_ACTIVE,
+    CONVERSATION_STATUS_ARCHIVED,
+)
 from models.user import User
 from models.workspace import Workspace
 from services.conversations.utils import get_conversation_for_actor
@@ -26,5 +30,5 @@ async def update_conversation_archive(
     )
     if conversation.source == CONVERSATION_SOURCE_DELEGATED:
         raise AppValidationError("Archive the parent conversation instead.", field="archived")
-    conversation.status = "archived" if archived else "active"
+    conversation.status = CONVERSATION_STATUS_ARCHIVED if archived else CONVERSATION_STATUS_ACTIVE
     await db.flush()

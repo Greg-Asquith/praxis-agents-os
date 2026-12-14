@@ -9,7 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.agent import Agent
 from models.agent_run import AgentRun
-from models.conversation import CONVERSATION_SOURCE_DELEGATED, Conversation, ConversationPin
+from models.conversation import (
+    CONVERSATION_SOURCE_DELEGATED,
+    CONVERSATION_STATUS_ACTIVE,
+    CONVERSATION_STATUS_ARCHIVED,
+    Conversation,
+    ConversationPin,
+)
 from models.user import User
 from models.workspace import Workspace
 from services.agent_runs.domain import (
@@ -54,7 +60,10 @@ async def list_conversations(
         # Archiving only changes the owner's lists.
         or_(
             Conversation.user_id != actor.id,
-            Conversation.status == ("archived" if scope == "archived" else "active"),
+            Conversation.status
+            == (
+                CONVERSATION_STATUS_ARCHIVED if scope == "archived" else CONVERSATION_STATUS_ACTIVE
+            ),
         ),
         Conversation.deleted == False,  # noqa: E712
         Conversation.source != CONVERSATION_SOURCE_DELEGATED,

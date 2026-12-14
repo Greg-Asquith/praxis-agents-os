@@ -10,6 +10,8 @@ import nh3
 from markdown_it import MarkdownIt
 
 RENDERED_ARTIFACT_TYPES = frozenset({"markdown", "csv"})
+# Parsing Markdown costs about a second per megabyte, so longer documents open as source text.
+_MAX_RENDERED_MARKDOWN_BYTES = 1024 * 1024
 
 _STYLE = """
 :root { color-scheme: light dark; }
@@ -35,6 +37,7 @@ _ATTRIBUTES = {tag: set(values) for tag, values in nh3.ALLOWED_ATTRIBUTES.items(
     "th": {"align", "colspan", "rowspan", "style"},
     "td": {"align", "colspan", "rowspan", "style"},
 }
+_MARKDOWN = MarkdownIt("commonmark").enable("table").enable("strikethrough")
 
 
 def _page(*, title: str, body: str, wide: bool = False) -> bytes:
@@ -49,10 +52,11 @@ def _page(*, title: str, body: str, wide: bool = False) -> bytes:
 
 def _markdown_body(text: str) -> str:
     # Raw HTML is kept, as in the in-app preview, then cleaned; the CSP blocks scripts anyway.
-    html = MarkdownIt("commonmark").enable("table").enable("strikethrough").render(text)
     return nh3.clean(
-        html,
+        _MARKDOWN.render(text),
         attributes=_ATTRIBUTES,
+        # Table cells keep their alignment and no other inline style.
+        filter_style_properties={"text-align"},
         link_rel="noopener noreferrer nofollow",
         strip_comments=True,
     )
@@ -76,4 +80,6 @@ def render_artifact_document(*, artifact_type: str, title: str, content: bytes) 
     text = content.decode("utf-8", errors="replace")
     if artifact_type == "csv":
         return _page(title=title, body=_csv_body(text), wide=True)
+    if len(content) > _MAX_RENDERED_MARKDOWN_BYTES:
+        return _page(title=title, body=f"<pre>{escape(text)}</pre>")
     return _page(title=title, body=_markdown_body(text))

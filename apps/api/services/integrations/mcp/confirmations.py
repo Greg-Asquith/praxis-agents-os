@@ -30,6 +30,7 @@ from services.agents.vendor_confirmation import (
 from .errors import McpServerRequestRefusedError
 from .wire import McpCallResult
 
+_MAX_FORM_KEY_LENGTH = 128
 _FORM_FIELD_TYPES = frozenset({"string", "number", "integer", "boolean"})
 # The spec forbids asking for secrets in form mode, so a field that looks like one fails the call.
 _SECRET_FIELD = re.compile(
@@ -90,6 +91,9 @@ def parse_confirmation_form(
     if len(result.request_state) > MAX_VENDOR_REQUEST_STATE_LENGTH:
         raise _unshowable(provider_key, operation, "input_required")
     ((input_key, request),) = requests.items()
+    # The key and field name go back to the vendor unchanged, so a long one is refused, not cut.
+    if not isinstance(input_key, str) or not 1 <= len(input_key) <= _MAX_FORM_KEY_LENGTH:
+        raise _unshowable(provider_key, operation, "input_required")
     if not isinstance(request, Mapping) or request.get("method") != "elicitation/create":
         raise _unshowable(provider_key, operation, "input_required")
     params = request.get("params")
@@ -113,7 +117,7 @@ def parse_confirmation_form(
         message=_humanise_tool_name(plain_vendor_markdown(message), vendor_name)
         if isinstance(message, str)
         else "",
-        input_key=str(input_key)[:128],
+        input_key=input_key,
         field_name=field_name,
         choices=choices,
         request_state=result.request_state,
@@ -126,6 +130,8 @@ def plain_vendor_markdown(message: str) -> str:
     text = _MARKDOWN_LINK.sub(r"\1", text)
     text = _MARKDOWN_REFERENCE.sub("", text)
     text = _HTML_TAG.sub("", text)
+    # Nested or escaped brackets get past the patterns above, so break any link left.
+    text = text.replace("](", "]\\(")
     return text.strip()[:MAX_VENDOR_CONFIRMATION_MESSAGE_LENGTH]
 
 
@@ -201,9 +207,13 @@ def _single_choice_field(
     if len(properties) != 1:
         raise _unshowable(provider_key, operation, "elicitation_form")
     ((name, field),) = properties.items()
-    if field.get("type") != "string":
+    if (
+        field.get("type") != "string"
+        or not isinstance(name, str)
+        or not 1 <= len(name) <= _MAX_FORM_KEY_LENGTH
+    ):
         raise _unshowable(provider_key, operation, "elicitation_form")
-    return str(name)[:128], field
+    return name, field
 
 
 def _asks_for_secret(name: str, field: Mapping[str, Any]) -> bool:

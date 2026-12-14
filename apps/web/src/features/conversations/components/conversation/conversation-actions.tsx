@@ -160,8 +160,11 @@ export function ConversationMenuContent({
           description="You and anyone you shared this chat with will lose access. Praxis keeps the stored data."
           isPending={remove.isPending}
           onConfirm={() => {
-            setConfirm(false)
-            remove.mutate()
+            remove.mutate(undefined, {
+              onSettled: () => {
+                setConfirm(false)
+              },
+            })
           }}
           onOpenChange={setConfirm}
           open

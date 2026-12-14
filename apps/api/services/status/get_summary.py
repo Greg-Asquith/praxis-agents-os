@@ -7,7 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.agent import AgentSchedule
 from models.agent_run import AgentRun
-from models.conversation import CONVERSATION_SOURCE_DELEGATED, Conversation
+from models.conversation import (
+    CONVERSATION_SOURCE_DELEGATED,
+    CONVERSATION_STATUS_ACTIVE,
+    Conversation,
+)
 from models.user import User
 from models.workspace import Workspace
 from services.agent_runs.domain import (
@@ -50,7 +54,7 @@ async def get_status_summary(
             Conversation.workspace_id == workspace.id,
             Conversation.user_id == actor.id,
             Conversation.deleted == False,  # noqa: E712
-            Conversation.status == "active",
+            Conversation.status == CONVERSATION_STATUS_ACTIVE,
             Conversation.source != CONVERSATION_SOURCE_DELEGATED,
             Conversation.unread.is_(True),
             ~active_approval_exists,

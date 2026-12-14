@@ -803,7 +803,7 @@ wheels = [
 
 [[package]]
 name = "fastmcp-slim"
-version = "3.4.14"
+version = "3.4.15"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "platformdirs" },
@@ -815,9 +815,9 @@ dependencies = [
     { name = "typing-extensions", version = "4.15.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
     { name = "typing-extensions", version = "4.16.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6f/05/aa110be350b4dac2f22c086267160b3041fc167fa0e8788c8991695a2a15/fastmcp_slim-3.4.14.tar.gz", hash = "sha256:5b566d30cb2c8deb8b21bb13173fb540d421ed7f6568673dd05ee58e829e0e7d", size = 614216, upload-time = "2026-12-12T00:17:43.762Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/11/5e/7af2cb58ad08b7a24fc45662808c88202555ba2cb1d9571b14669374a318/fastmcp_slim-3.4.15.tar.gz", hash = "sha256:a2d81bf97b6aa06d49c5f4de5c75fa6331dd121e6b8b872f7bdc1c12e24ad331", size = 614439, upload-time = "2026-12-12T23:18:00.284Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/88/a1/84a8f771cdfda1b93e8256ac3766caf0fdbe7448ef0eadd3940c4b580186/fastmcp_slim-3.4.14-py3-none-any.whl", hash = "sha256:35a0faef9d27e7196ac08f48813a8db5e146026cb80898e940989a8f6e623371", size = 789629, upload-time = "2026-12-12T00:17:41.423Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/48/124a71269d35ba936857c46b1aae9b9163c058b6906553d5b4c0f3907edb/fastmcp_slim-3.4.15-py3-none-any.whl", hash = "sha256:a68488db71b5ef777212053c9feb22fd6fae3114669bb66916b063ec015d57e3", size = 789860, upload-time = "2026-12-12T23:17:58.756Z" },
 ]
 
 [package.optional-dependencies]

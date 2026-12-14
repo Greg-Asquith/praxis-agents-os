@@ -1069,6 +1069,10 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- Reading, editing, and converting Office documents no longer fails with a
+  time or memory limit message when the API container runs as a user with no
+  home directory. A document worker that stops for another reason now says
+  so instead of reporting a limit.
 - Email previews now show their remote images in production, as decided in
   July; the app's security policy had been blocking them. Previews also grow
   to fit the email instead of scrolling in a fixed box.
@@ -1203,9 +1207,17 @@ minor release. Patch releases contain backward-compatible fixes only.
   network, check that machine.
 - FastAPI 0.163.2 fixes slow handling of requests with many parameters, which
   could block other requests (GHSA-f56c-v883-vx8r).
-- MDXEditor 4.6.3 and fastmcp-slim 3.4.14 fix a script injection in the
-  Markdown editor and several MCP server flaws. Praxis didn't use the
+- MDXEditor 4.6.3 and fastmcp-slim 3.4.15 fix a script injection in the
+  Markdown editor and several MCP server flaws, including a proxy that
+  forwarded the caller's token (GHSA-97m6-p7v2-w9h7). Praxis didn't use the
   affected features.
+- pnpm 10.34.10 replaces 10.12.2, which had known flaws in how it handles
+  untrusted lock files and packages. Praxis installs only from its own lock
+  file. pnpm 10 downloads the pinned version on its own.
+- Opening a large Markdown or CSV Artifact no longer holds up other requests
+  while the page is built. Markdown over 1 MB opens as source text.
+- A Markdown Artifact's table cells keep their text alignment and no other
+  inline style.
 - Deleting a user revokes their personal connections, such as Gmail,
   Outlook, Notion, and iCloud, and removes the keys and passwords they
   stored. These used to stay in place after the user was deleted.

@@ -639,7 +639,8 @@ async def test_markdown_artifact_opens_as_script_free_page_and_downloads_raw(
 ) -> None:
     source = (
         "# Report\n\n<script>alert(1)</script><img src=x onerror=alert(1)>\n\n"
-        "[go](javascript:alert(1)) <a href='javascript:alert(1)'>x</a>"
+        "[go](javascript:alert(1)) <a href='javascript:alert(1)'>x</a>\n\n"
+        "<table><tr><td style='position:fixed;text-align:right'>1</td></tr></table>"
     )
     _headers, artifact, version_id, _token = await _seed(
         db_session,
@@ -656,7 +657,8 @@ async def test_markdown_artifact_opens_as_script_free_page_and_downloads_raw(
         frame_ancestors=artifact_frame_ancestors()
     )
     assert "<h1>Report</h1>" in opened.text
-    for unsafe in ("<script", "onerror", 'href="javascript:'):
+    assert "text-align:right" in opened.text
+    for unsafe in ("<script", "onerror", 'href="javascript:', "position:fixed"):
         assert unsafe not in opened.text
 
     downloaded = await db_async_client.get(_relative_url(capability.url) + "&download=1")

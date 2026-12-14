@@ -23,6 +23,8 @@ CONVERSATION_SOURCE_DIRECT = "direct"
 CONVERSATION_SOURCE_SCHEDULED = "scheduled"
 CONVERSATION_SOURCE_DELEGATED = "delegated"
 CONVERSATION_SOURCE_EVENT = "event"
+CONVERSATION_STATUS_ACTIVE = "active"
+CONVERSATION_STATUS_ARCHIVED = "archived"
 
 
 class ConversationPin(Base):
@@ -54,7 +56,12 @@ class Conversation(BaseModel):
 
     title = Column(String(255), nullable=True)
     description = Column(Text, nullable=True)
-    status = Column(String(32), nullable=False, default="active", server_default=text("'active'"))
+    status = Column(
+        String(32),
+        nullable=False,
+        default=CONVERSATION_STATUS_ACTIVE,
+        server_default=text(f"'{CONVERSATION_STATUS_ACTIVE}'"),
+    )
     metadata_json = Column("metadata", JSONB, nullable=True)
     unread = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     source = Column(

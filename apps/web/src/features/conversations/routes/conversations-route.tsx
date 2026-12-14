@@ -16,7 +16,9 @@ import { ConversationList } from "@/features/conversations/components/conversati
 
 export function ConversationsRoute() {
   const { workspace } = useActiveWorkspace()
-  const [view, setView] = useState<"mine" | "archived" | "shared">("mine")
+  const [selectedView, setSelectedView] = useState<"mine" | "archived" | "shared">("mine")
+  // A personal workspace has no shared list, so a switch into one falls back to the owner's.
+  const view = selectedView === "shared" && workspace.is_personal ? "mine" : selectedView
 
   return (
     <div className="flex flex-col gap-6">
@@ -34,7 +36,7 @@ export function ConversationsRoute() {
         ariaLabel="Which conversations to show"
         className="self-start"
         label="Showing"
-        onChange={setView}
+        onChange={setSelectedView}
         options={[
           { value: "mine", label: "My Conversations" },
           ...(!workspace.is_personal

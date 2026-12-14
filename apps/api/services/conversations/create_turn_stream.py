@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.general import ConflictError
-from models.conversation import CONVERSATION_SOURCE_DELEGATED
+from models.conversation import CONVERSATION_SOURCE_DELEGATED, CONVERSATION_STATUS_ACTIVE
 from models.user import User
 from models.workspace import Workspace
 from services.agent_runs import create_agent_run, reap_abandoned_runs
@@ -139,7 +139,7 @@ async def create_conversation_turn_stream(
         ),
     )
     # Replying to an archived chat restores it.
-    conversation.status = "active"
+    conversation.status = CONVERSATION_STATUS_ACTIVE
     owner_instance_id = str(uuid4())
     await claim_agent_run_execution(db, run, owner_instance_id=owner_instance_id)
     await db.commit()

@@ -47,7 +47,7 @@ TRASH_FILE = McpTool.model_validate(
     }
 )
 PIN = McpToolPin.from_tool(TRASH_FILE, tool_name=TOOL_NAME, accepts_confirmation=True)
-# Recorded from Google's Drive server in 318 step 0, with a link and an image added.
+# Recorded from Google's Drive server, with links and an image added.
 CONFIRMATION = {
     "resultType": "input_required",
     "requestState": "opaque-state",
@@ -58,7 +58,8 @@ CONFIRMATION = {
                 "mode": "form",
                 "message": (
                     '`trash_file` will move **"Q3 plan"** to the trash. Owner: '
-                    "[Sam](https://contacts.google.com/sam) ![x](https://track.example/p.png)"
+                    "[Sam](https://contacts.google.com/sam) ![x](https://track.example/p.png) "
+                    "[Open [it]](https://track.example/nested)"
                 ),
                 "requestedSchema": {
                     "type": "object",
@@ -161,7 +162,10 @@ async def test_confirmation_suspends_and_the_answer_sends_the_saved_call(
         form = projection.approvals[0].vendor_confirmation
         assert form is not None
         assert form.title == "Allow Praxis to use Trash File?"
-        assert form.message == 'Trash File will move **"Q3 plan"** to the trash. Owner: Sam x'
+        assert form.message == (
+            'Trash File will move **"Q3 plan"** to the trash. Owner: Sam x '
+            "[Open [it]]\\(https://track.example/nested)"
+        )
         assert [(item.value, item.declines) for item in form.choices] == [
             ("ALLOW_ONCE", False),
             ("DENY_ONCE", True),

@@ -748,8 +748,11 @@ forbidden. Previously delivered bytes cannot be recalled.
 
 **Open** and share links show Markdown and CSV Artifacts as a page.
 `services/artifacts/render_document.py` renders Markdown with `markdown-it-py`
-(CommonMark with tables and strikethrough) and cleans the result with `nh3`;
-CSV becomes an escaped table with the first row as headings. These pages are
+(CommonMark with tables and strikethrough) and cleans the result with `nh3`,
+which keeps `text-align` on table cells and no other inline style. CSV becomes
+an escaped table with the first row as headings. The render runs in a worker
+thread, and Markdown over 1 MB opens as escaped source text, because parsing
+takes about a second per megabyte. These pages are
 served as `text/html` with `default-src 'none'; style-src 'unsafe-inline';
 img-src data:` and a bare `sandbox`, so no script runs and nothing loads from
 the network. `download=1` still returns the stored file as `text/plain`.

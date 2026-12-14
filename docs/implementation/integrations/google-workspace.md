@@ -4,9 +4,9 @@
 
 No Google Workspace provider is built yet. Drive, Calendar, Sheets, Docs,
 and Slides are planned as one provider package each, calling Google's hosted MCP
-servers (plans 318 to 322). This page holds the live qualification record
-that those plans depend on. Plan 318 slice B adds the setup guide and
-connection health reasons here. The shared MCP client already shows Google's
+servers. This page holds the live qualification record that those providers
+depend on. The setup guide and connection health reasons are pending and will
+be added here. The shared MCP client already shows Google's
 confirmation forms in the tool row and answers them on resume
 ([agent runtime](../../architecture/agent-runtime.md#vendor-confirmations)).
 
@@ -44,12 +44,12 @@ the same page as the redirect URIs. The Praxis integration callback
 
 ## Live qualification record
 
-Plan 318 step 0. Run on 2026-12-13 against a Google Workspace account in
+Run on 2026-12-13 against a Google Workspace account in
 the operator's own tenant, with the probe sending the same authorisation
 parameters as the Praxis OAuth engine (`access_type=offline`,
 `prompt=consent`, `include_granted_scopes=false`, PKCE S256). The probe
 calls only the MCP servers, Google's token endpoint, and OpenID userinfo,
-never a Workspace REST API (plan 318 decision 9).
+never a Workspace REST API.
 
 ### 1. Status and terms
 
@@ -58,7 +58,7 @@ Chat, Tasks, and People as generally available. Only Classroom and
 Universal Search (`workspacemcp`) remain in the Developer Preview Program.
 Calendar's setup page no longer carries a Developer Preview banner. Setup
 asks you to accept the Google API Services User Data Policy; no separate
-MCP terms apply. No server that plans 319 to 322 need is preview-only.
+MCP terms apply. No server the planned providers need is preview-only.
 
 ### 2. Project setup
 

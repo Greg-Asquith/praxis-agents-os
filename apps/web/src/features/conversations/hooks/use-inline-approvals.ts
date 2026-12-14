@@ -52,7 +52,7 @@ export function useInlineApprovals({
       new Map(
         approvals.map((approval) => [
           approvalDecisionKey(approval),
-          JSON.stringify([approval.args, approval.replay_args]),
+          JSON.stringify([approval.args, approval.replay_args, approval.vendor_confirmation]),
         ])
       ),
     [approvals]

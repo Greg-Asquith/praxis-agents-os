@@ -449,8 +449,8 @@ The client submits review only from an explicit action, then reloads the
 approval and transcript before accepting a decision. A review changes the
 run's revision, but only the reviewed card redraws and clears its edits, since
 the retained arguments now hold them. `useInlineApprovals` keeps each card's
-unsaved edits and decision until that approval's own proposal (`args` and
-`replay_args`) changes, so **Check Changes** on one card leaves the others as
+unsaved edits and decision until that approval's own proposal (`args`,
+`replay_args`, and any vendor confirmation) changes, so **Check Changes** on one card leaves the others as
 they were. A new run clears every card. A card keeps anything else it needs
 through `retained` and `onRetain` on its approval controls, such as cancelled
 items. Shared transcripts have

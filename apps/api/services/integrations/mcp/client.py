@@ -36,7 +36,7 @@ from services.integrations.http import (
 from .confirmations import VendorConfirmationRequiredError, parse_confirmation_form
 from .errors import McpRpcError, McpServerRequestRefusedError
 from .pins import McpToolPin, drifted_pins
-from .results import vendor_error_text
+from .results import MAX_VENDOR_ERROR_LENGTH, vendor_error_text
 from .wire import (
     LATEST_SESSION_PROTOCOL,
     META_CLIENT_CAPABILITIES,
@@ -467,7 +467,8 @@ class McpClient:
             received += len(chunk)
             if received > self._max_response_bytes:
                 raise self._too_large(operation, policy)
-            buffer += chunk.replace(b"\r\n", b"\n")
+            # Normalised after joining: a chunk can end between the CR and the LF.
+            buffer = (buffer + chunk).replace(b"\r\n", b"\n")
             while b"\n\n" in buffer:
                 event, buffer = buffer.split(b"\n\n", 1)
                 data = b"\n".join(
@@ -568,7 +569,9 @@ class McpClient:
     def _rpc_error(self, error: dict[str, Any], *, operation: str) -> McpRpcError:
         code = error.get("code")
         message = error.get("message")
-        text = " ".join(message.split())[:1_000] if isinstance(message, str) else ""
+        text = (
+            " ".join(message.split())[:MAX_VENDOR_ERROR_LENGTH] if isinstance(message, str) else ""
+        )
         return McpRpcError(
             text or "The MCP server returned an error.",
             rpc_code=code if isinstance(code, int) else None,

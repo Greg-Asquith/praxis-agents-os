@@ -2,6 +2,7 @@
 
 """Render one artifact version without depending on its credential type."""
 
+import asyncio
 from uuid import UUID
 
 from fastapi import Response
@@ -46,8 +47,11 @@ async def serve_artifact_version(
     # Opening shows Markdown and CSV as a page; a download keeps the raw file.
     rendered = not download and artifact.artifact_type in RENDERED_ARTIFACT_TYPES
     if rendered:
-        content = render_artifact_document(
-            artifact_type=artifact.artifact_type, title=artifact.title, content=content
+        content = await asyncio.to_thread(
+            render_artifact_document,
+            artifact_type=artifact.artifact_type,
+            title=artifact.title,
+            content=content,
         )
         content_type = "text/html; charset=utf-8"
     headers = serving_headers(

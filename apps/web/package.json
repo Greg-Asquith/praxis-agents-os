@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "packageManager": "pnpm@10.12.2",
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -81,7 +81,6 @@
   "pnpm": {
     "overrides": {
       "dompurify": "3.5.1",
-      "hono": "4.13.20",
       "js-yaml": "4.3.2",
       "katex": "0.18.2",
       "minimatch@>=10 <11": "11.0.10"
