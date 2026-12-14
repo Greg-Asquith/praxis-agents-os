@@ -149,6 +149,7 @@ export function FilesTable({
   onOpenFolder,
   onPageChange,
   onSortChange,
+  platformManagement = false,
   selectionScope,
   sortBy,
   sortDirection,
@@ -169,6 +170,7 @@ export function FilesTable({
   onOpenFolder?: (folderId: string) => void
   onPageChange: (offset: number) => void
   onSortChange: (sortBy: FileSortField, direction: FileSortDirection) => void
+  platformManagement?: boolean
   selectionScope: string
   sortBy: FileSortField
   sortDirection: FileSortDirection
@@ -229,7 +231,7 @@ export function FilesTable({
   async function confirmDelete() {
     try {
       for (const file of filesToDelete) {
-        await deleteMutation.mutateAsync({ fileId: file.id })
+        await deleteMutation.mutateAsync({ fileId: file.id, scope: file.scope })
       }
       setSelection([])
     } catch (deleteError) {
@@ -294,7 +296,7 @@ export function FilesTable({
                 setFilesToDelete([])
               }
             }}
-            open={canEdit && filesToDelete.length > 0}
+            open={filesToDelete.length > 0}
             title={filesToDelete.length > 1 ? "Delete files?" : "Delete file?"}
           />
           <RenameFileDialog
@@ -380,6 +382,7 @@ export function FilesTable({
                   onOpen={handleOpen}
                   onOpenFile={onOpenFile}
                   onMove={openMove}
+                  platformManagement={platformManagement}
                   selected={selection.selectedIds.has(entry.file.id)}
                   onSelectedChange={(selected) => {
                     setFileSelected(entry.file.id, selected)
@@ -432,6 +435,7 @@ export function FilesTable({
                       onOpenFile={onOpenFile}
                       onMove={openMove}
                       onRename={setFileToRename}
+                      platformManagement={platformManagement}
                       selected={selection.selectedIds.has(entry.file.id)}
                       onSelectedChange={(selected) => {
                         setFileSelected(entry.file.id, selected)
@@ -495,6 +499,11 @@ type FileActionProps = {
   onDelete: (files: WorkspaceFile[]) => void
   onOpen: (file: WorkspaceFile, forceDownload: boolean) => Promise<void>
   onMove: (fileIds: string[]) => void
+  platformManagement: boolean
+}
+
+function canDeleteFile(file: WorkspaceFile, canEdit: boolean, platformManagement: boolean) {
+  return file.scope === "platform" ? platformManagement : canEdit
 }
 
 function FileBodyCell({
@@ -505,6 +514,7 @@ function FileBodyCell({
   onOpen,
   onRename,
   onMove,
+  platformManagement,
   selected,
   onSelectedChange,
 }: FileActionProps & {
@@ -547,6 +557,7 @@ function FileBodyCell({
             onOpen={onOpen}
             onRename={onRename}
             onMove={onMove}
+            platformManagement={platformManagement}
           />
         </TableCell>
       )
@@ -625,6 +636,7 @@ function FileRow({
   onOpenFile,
   onMove,
   onRename,
+  platformManagement,
   selected,
   onSelectedChange,
 }: FileActionProps & {
@@ -663,6 +675,7 @@ function FileRow({
               onOpen={onOpen}
               onRename={onRename}
               onMove={onMove}
+              platformManagement={platformManagement}
               selected={selected}
               onSelectedChange={onSelectedChange}
             />
@@ -750,6 +763,7 @@ function FileMobileRow({
   onOpen,
   onOpenFile,
   onMove,
+  platformManagement,
   selected,
   onSelectedChange,
 }: FileActionProps & {
@@ -829,7 +843,7 @@ function FileMobileRow({
               </Button>
             </>
           ) : null}
-          {canEdit && file.scope === "workspace" ? (
+          {canDeleteFile(file, canEdit, platformManagement) ? (
             <Button
               disabled={isDeleting}
               onClick={() => {
@@ -871,11 +885,15 @@ function FileActions({
   onOpen,
   onRename,
   onMove,
+  platformManagement,
 }: FileActionProps & {
   file: WorkspaceFile
   onRename: (file: WorkspaceFile) => void
 }) {
-  if (file.scope === "platform" && !file.is_published) return null
+  const canOpen = file.scope === "workspace" || file.is_published
+  const canOrganise = canEdit && file.scope === "workspace"
+  const canDelete = canDeleteFile(file, canEdit, platformManagement)
+  if (!canOpen && !canDelete) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -884,23 +902,27 @@ function FileActions({
         <MoreHorizontalIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem
-          onClick={() => {
-            void onOpen(file, false)
-          }}
-        >
-          <ExternalLinkIcon data-icon="inline-start" />
-          Open
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            void onOpen(file, true)
-          }}
-        >
-          <DownloadIcon data-icon="inline-start" />
-          Download
-        </DropdownMenuItem>
-        {canEdit && file.scope === "workspace" ? (
+        {canOpen ? (
+          <>
+            <DropdownMenuItem
+              onClick={() => {
+                void onOpen(file, false)
+              }}
+            >
+              <ExternalLinkIcon data-icon="inline-start" />
+              Open
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                void onOpen(file, true)
+              }}
+            >
+              <DownloadIcon data-icon="inline-start" />
+              Download
+            </DropdownMenuItem>
+          </>
+        ) : null}
+        {canOrganise ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -919,7 +941,11 @@ function FileActions({
               <FolderInputIcon data-icon="inline-start" />
               Move to Folder…
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        {canDelete ? (
+          <>
+            {canOpen ? <DropdownMenuSeparator /> : null}
             <DropdownMenuItem
               disabled={isDeleting}
               onClick={() => {

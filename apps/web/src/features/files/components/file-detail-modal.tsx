@@ -99,6 +99,7 @@ function PlatformFileDetailQuery({
   onOpenChange: (open: boolean) => void
 }) {
   const query = useQuery(platformFileQueryOptions(fileId))
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   if (query.error)
     return (
       <FileDetailErrorDialog
@@ -118,6 +119,7 @@ function PlatformFileDetailQuery({
         folders={folders}
         initialFile={file}
         onOpenChange={onOpenChange}
+        platformManagement
       />
     )
   }
@@ -132,6 +134,16 @@ function PlatformFileDetailQuery({
           </DialogDescription>
         </DialogHeader>
         <PlatformFileReview key={file.current_revision_id} file={file} />
+        {deleteError ? <p className="text-destructive text-sm">{deleteError}</p> : null}
+        <DialogFooter>
+          <DeleteFileButton
+            file={file}
+            onDeleted={() => {
+              onOpenChange(false)
+            }}
+            onError={setDeleteError}
+          />
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -142,11 +154,13 @@ function FileDetailQuery({
   folders,
   initialFile,
   onOpenChange,
+  platformManagement = false,
 }: {
   fileId: string
   folders: FileFolder[]
   initialFile: WorkspaceFile | null
   onOpenChange: (open: boolean) => void
+  platformManagement?: boolean
 }) {
   const [copiedFile, setCopiedFile] = useState<WorkspaceFile | null>(null)
   const initialData = copiedFile ?? initialFile
@@ -182,6 +196,7 @@ function FileDetailQuery({
       folders={folders}
       onOpenChange={onOpenChange}
       onCopied={setCopiedFile}
+      platformManagement={platformManagement}
     />
   )
 }
@@ -191,19 +206,20 @@ function FileDetailDialog({
   file,
   folders,
   onOpenChange,
+  platformManagement,
 }: {
   onCopied: (file: WorkspaceFile) => void
   file: WorkspaceFile
   folders: FileFolder[]
   onOpenChange: (open: boolean) => void
+  platformManagement: boolean
 }) {
   const { workspace } = useActiveWorkspace()
   const canEdit = canEditWorkspace(workspace.current_user_role)
   const isPlatform = file.scope === "platform"
   const canManage = canEdit && !isPlatform
-  const deleteMutation = useDeleteFileMutation()
+  const canDelete = isPlatform ? platformManagement : canEdit
   const [error, setError] = useState<string | null>(null)
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [moveDialogOpen, setMoveDialogOpen] = useState(false)
 
@@ -213,19 +229,6 @@ function FileDetailDialog({
       await openWorkspaceFile({ fileId: file.id, name: file.name }, { forceDownload })
     } catch (downloadError) {
       setError(getErrorMessage(downloadError))
-    }
-  }
-
-  async function handleDelete() {
-    setError(null)
-
-    try {
-      await deleteMutation.mutateAsync({ fileId: file.id })
-      setDeleteDialogOpen(false)
-      onOpenChange(false)
-    } catch (deleteError) {
-      setError(getErrorMessage(deleteError))
-      setDeleteDialogOpen(false)
     }
   }
 
@@ -323,29 +326,25 @@ function FileDetailDialog({
               />
             ) : null}
             {canManage ? (
-              <>
-                <Button
-                  onClick={() => {
-                    setMoveDialogOpen(true)
-                  }}
-                  type="button"
-                  variant="outline"
-                >
-                  <FolderInputIcon data-icon="inline-start" />
-                  Move to…
-                </Button>
-                <Button
-                  disabled={deleteMutation.isPending}
-                  onClick={() => {
-                    setDeleteDialogOpen(true)
-                  }}
-                  type="button"
-                  variant="destructive"
-                >
-                  <Trash2Icon data-icon="inline-start" />
-                  {deleteMutation.isPending ? "Deleting" : "Delete"}
-                </Button>
-              </>
+              <Button
+                onClick={() => {
+                  setMoveDialogOpen(true)
+                }}
+                type="button"
+                variant="outline"
+              >
+                <FolderInputIcon data-icon="inline-start" />
+                Move to…
+              </Button>
+            ) : null}
+            {canDelete ? (
+              <DeleteFileButton
+                file={file}
+                onDeleted={() => {
+                  onOpenChange(false)
+                }}
+                onError={setError}
+              />
             ) : null}
             <Button
               onClick={() => {
@@ -380,15 +379,60 @@ function FileDetailDialog({
         open={canManage && moveDialogOpen}
         onOpenChange={setMoveDialogOpen}
       />
+    </>
+  )
+}
+
+function DeleteFileButton({
+  file,
+  onDeleted,
+  onError,
+}: {
+  file: WorkspaceFile
+  onDeleted: () => void
+  onError: (message: string | null) => void
+}) {
+  const deleteMutation = useDeleteFileMutation()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  async function handleDelete() {
+    onError(null)
+    try {
+      await deleteMutation.mutateAsync({ fileId: file.id, scope: file.scope })
+      setConfirmOpen(false)
+      onDeleted()
+    } catch (deleteError) {
+      onError(getErrorMessage(deleteError))
+      setConfirmOpen(false)
+    }
+  }
+
+  return (
+    <>
+      <Button
+        disabled={deleteMutation.isPending}
+        onClick={() => {
+          setConfirmOpen(true)
+        }}
+        type="button"
+        variant="destructive"
+      >
+        <Trash2Icon data-icon="inline-start" />
+        {deleteMutation.isPending ? "Deleting" : "Delete"}
+      </Button>
       <ConfirmDialog
         confirmIcon={<Trash2Icon data-icon="inline-start" />}
         confirmLabel="Delete File"
         confirmPendingLabel="Deleting"
-        description={`This deletes ${file.name}.`}
+        description={
+          file.scope === "platform"
+            ? `This deletes ${file.name} from every workspace.`
+            : `This deletes ${file.name}.`
+        }
         isPending={deleteMutation.isPending}
         onConfirm={handleDelete}
-        onOpenChange={setDeleteDialogOpen}
-        open={canManage && deleteDialogOpen}
+        onOpenChange={setConfirmOpen}
+        open={confirmOpen}
         title="Delete file?"
       />
     </>

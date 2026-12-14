@@ -503,8 +503,9 @@ header checkbox selects every workspace file on the page. Dropping files
 anywhere on the page uploads them to the open folder or the root. **Shared**
 badges identify platform material. Published shared details offer **View**,
 **Download**, and **Make a workspace copy** for workspace editors. Copies open
-as independent local Files. Shared Files have no rename, delete, restore, or
-move action in the ordinary detail or table.
+as independent local Files. Shared Files have no rename, restore, or move
+action in the ordinary detail or table. Only super admins in the **Shared** tab
+can delete them, from the row menu or the details, including failed uploads.
 
 For supported documents and images, **Add to chat** opens a new conversation with
 the File ready in the composer. Choose an agent and enter a message before
@@ -519,8 +520,8 @@ Confirmation opts into durable automatic publication. It does not require a
 separate review or Publish action. Super admins see pending and failed files
 through the paginated management list, with the same supported sort fields as
 the tenant list. Other members see published files only. Admin details show
-processing status and authenticated previews until publication, then expose the
-ordinary viewing, attachment, and workspace-copy actions.
+processing status, authenticated previews, and **Delete** until publication, then
+expose the ordinary viewing, attachment, workspace-copy, and delete actions.
 
 Workspace read-only membership does not remove super-admin upload authority.
 Read-only members can browse workspace folders and files, but have no upload,

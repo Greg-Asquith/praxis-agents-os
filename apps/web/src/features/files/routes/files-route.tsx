@@ -243,6 +243,7 @@ export function FilesRoute() {
         }}
         onPageChange={updatePage}
         onSortChange={updateSort}
+        platformManagement={platformManagement}
         selectionScope={[
           scope,
           search.folder ?? "root",
