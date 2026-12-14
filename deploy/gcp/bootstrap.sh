@@ -261,6 +261,12 @@ apis=(
   iamcredentials.googleapis.com iam.googleapis.com sts.googleapis.com
   logging.googleapis.com monitoring.googleapis.com storage.googleapis.com
   containerscanning.googleapis.com
+  # Google's Workspace MCP servers need both the product API and its MCP service.
+  drive.googleapis.com drivemcp.googleapis.com
+  sheets.googleapis.com sheetsmcp.googleapis.com
+  docs.googleapis.com docsmcp.googleapis.com
+  slides.googleapis.com slidesmcp.googleapis.com
+  calendar-json.googleapis.com calendarmcp.googleapis.com
 )
 if [[ "$GOOGLE_VERTEX_AI" == "true" || "$ANTHROPIC_VERTEX_AI" == "true" \
   || "$VERTEX_PARTNER_MODELS_ENABLED" == "true" ]]; then

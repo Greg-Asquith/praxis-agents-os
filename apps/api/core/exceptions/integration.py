@@ -186,3 +186,10 @@ class IntegrationPermissionError(IntegrationError):
 
     _status_override = 403
     _title_override = "Integration Permission Error"
+
+
+class IntegrationToolUnavailableError(IntegrationError):
+    """Raised when a provider tool is switched off, such as after a vendor changed it."""
+
+    _status_override = 503
+    _title_override = "Integration Tool Unavailable"

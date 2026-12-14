@@ -115,6 +115,10 @@ REGION=europe-west4              # = GCP_REGION
       `platform/media-staging/` objects after one day), Secret
       Manager resources, service accounts and custom roles, the Scheduler
       trigger, and log/audit config.
+      It enables the Drive, Sheets, Docs, Slides, and Calendar APIs and each
+      one's MCP service (`drivemcp`, `sheetsmcp`, `docsmcp`, `slidesmcp`,
+      `calendarmcp`), which Google's hosted Workspace MCP servers need in
+      the project that owns the OAuth client.
       It generates and stores the database credentials, database URLs,
       `SECRET_KEY`, and `METRICS_TOKEN`; generated values are redacted from
       previews and never written to disk. Provider and application key-ring

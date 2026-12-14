@@ -408,6 +408,20 @@ pagination and downloads, and connection credential resolution. It imports no
 provider package. Outlook and SharePoint packages remain responsible for their
 manifests, settings, discovery, operations, and tools.
 
+The vendor MCP seam (`services/integrations/mcp/`) owns the JSON-RPC client
+for vendor-hosted Model Context Protocol servers. It runs on the shared HTTP
+seam's retries and request policy, in session mode (`2025-11-25`) or the
+stateless `2026-07-28` mode. It owns tool pins, the drift check, and result
+parsing. A provider passes a fixed HTTPS URL, its token function, a connection
+key, and its pins. It can add a response error mapper for the vendor's failure
+bodies and a per-attempt context for pacing. Every request is checked against
+the pins: a tool without a pin, or one whose live schema, description, or
+read-only hint changed, fails before the call with
+`IntegrationToolUnavailableError`. The client declares no client capabilities
+and fails closed on any request from the server. Providers keep their
+manifests, scopes, pins, and wrappers. Wrapped tools stay
+`code_eligible=False`.
+
 ### 4.7 Integration operation runtime
 
 Provider tools contribute typed operations and safe evidence; the integration

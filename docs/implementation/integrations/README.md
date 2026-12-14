@@ -14,6 +14,8 @@ Use these focused references for provider behaviour:
 - [BigQuery](bigquery.md): discovery, schema cache, query bounds, and row scopes.
 - [Google Analytics](google-analytics.md): property discovery and reporting.
 - [Google Search Console](google-search-console.md): site routing and indexing writes.
+- [Google Workspace](google-workspace.md): pending providers; project setup
+  and the live qualification record for Google's hosted MCP servers.
 - [iCloud Mail](icloud-mail.md): personal app-specific passwords,
   read-only IMAP folder, search, and read tools, approved SMTP sends and
   replies, and drafts.
