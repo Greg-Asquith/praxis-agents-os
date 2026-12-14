@@ -120,18 +120,18 @@ async def update_status(
     fields = {"requested_status": status}
     parents: dict[str, MetaAdsMutationParent] = {}
     after: dict[str, MetaAdsObject] = {}
-    batches = _batches(targets, status)
-    for position, batch in enumerate(batches):
-        accepted: list[MetaAdsStatusTarget] = []
-        later = [item for rest in batches[position + 1 :] for item in rest]
-        for index, target in enumerate(batch):
-            if target.before.status == status:
-                parents[target.object_id] = skipped_parent(target.object_id)
-                continue
-            if status == "ACTIVE" and _has_unconfirmed_child(target, targets, parents):
-                parents[target.object_id] = _held_parent(target.object_id, fields)
-                continue
-            try:
+    accepted: list[MetaAdsStatusTarget] = []
+    sending: MetaAdsStatusTarget | None = None
+    try:
+        for batch in _batches(targets, status):
+            for target in batch:
+                if target.before.status == status:
+                    parents[target.object_id] = skipped_parent(target.object_id)
+                    continue
+                if status == "ACTIVE" and _has_unconfirmed_child(target, targets, parents):
+                    parents[target.object_id] = _held_parent(target.object_id, fields)
+                    continue
+                sending = target
                 effect = await send_change(
                     client,
                     account_id=account_id,
@@ -140,20 +140,11 @@ async def update_status(
                     fields=fields,
                     operation=_OPERATION,
                 )
-            except asyncio.CancelledError as exc:
-                parents[target.object_id] = submitted_parent(
-                    target.object_id, MetaAdsMutationEffect.from_error(fields, exc)
-                )
-                for pending in (*batch[index + 1 :], *later):
-                    parents[pending.object_id] = not_dispatched_parent(pending.object_id, fields)
-                _settle(parents, accepted, after, exc, status)
-                exc.ledger = _ledger(targets, parents)
-                raise
-            if effect is None:
-                accepted.append(target)
-            else:
-                parents[target.object_id] = submitted_parent(target.object_id, effect)
-        try:
+                sending = None
+                if effect is None:
+                    accepted.append(target)
+                else:
+                    parents[target.object_id] = submitted_parent(target.object_id, effect)
             readback_error = await read_back(
                 client,
                 account_id=account_id,
@@ -161,16 +152,9 @@ async def update_status(
                 object_ids=_ids_by_type(accepted),
                 after=after,
             )
-        except asyncio.CancelledError as exc:
-            for pending in later:
-                parents[pending.object_id] = not_dispatched_parent(pending.object_id, fields)
-            _settle(parents, accepted, after, exc, status)
-            exc.ledger = _ledger(targets, parents)
-            raise
-        _settle(parents, accepted, after, readback_error, status)
-
-    stale = _skipped_below_changes(targets, parents)
-    try:
+            _settle(parents, accepted, after, readback_error, status)
+            accepted = []
+        stale = _skipped_below_changes(targets, parents)
         await read_back(
             client,
             account_id=account_id,
@@ -179,6 +163,15 @@ async def update_status(
             after=after,
         )
     except asyncio.CancelledError as exc:
+        if sending is not None:
+            parents[sending.object_id] = submitted_parent(
+                sending.object_id, MetaAdsMutationEffect.from_error(fields, exc)
+            )
+        _settle(parents, accepted, after, exc, status)
+        # Whatever has no record by now was never sent.
+        for target in targets:
+            if target.object_id not in parents:
+                parents[target.object_id] = not_dispatched_parent(target.object_id, fields)
         exc.ledger = _ledger(targets, parents)
         raise
     return _ledger(targets, parents), {

@@ -210,10 +210,7 @@ async def _ensure_unchanged(
     budget or an extra active child needs a fresh review. A check the card couldn't
     complete refuses too.
     """
-    object_ids: dict[MetaAdsObjectType, list[str]] = defaultdict(list)
-    for target in targets:
-        object_ids[target.object_type].append(target.object_id)
-    fresh = await _account_delivery(client, entry.external_id, _currency(entry), object_ids)
+    fresh = await _account_delivery(client, entry.external_id, _currency(entry), targets)
     shown = reviewed if isinstance(reviewed, Mapping) else {}
     for object_id, now in fresh.items():
         then = shown.get(object_id)
@@ -359,9 +356,11 @@ async def _delivery_preview(
             client = await meta_ads_client_for_principal(
                 deps.db, actor=deps.user, workspace=deps.workspace, entry=entry
             )
-            preview.update(
-                await _account_delivery(client, account_id, _currency(entry), object_ids)
+            currency = _currency(entry)
+            targets, _missing = await read_status_targets(
+                client, account_id=account_id, currency=currency, object_ids=dict(object_ids)
             )
+            preview.update(await _account_delivery(client, account_id, currency, targets))
         except (IntegrationError, LookupError):
             preview.update(
                 {item: {"unavailable": True} for ids in object_ids.values() for item in ids}
@@ -373,13 +372,10 @@ async def _account_delivery(
     client: MetaAdsClient,
     account_id: str,
     currency: str,
-    object_ids: Mapping[MetaAdsObjectType, Sequence[str]],
+    targets: Sequence[MetaAdsStatusTarget],
 ) -> dict[str, dict[str, Any]]:
     """Projects the whole selection turned on, then reports each object's delivery change."""
-    targets, _missing = await read_status_targets(
-        client, account_id=account_id, currency=currency, object_ids=dict(object_ids)
-    )
-    turning_on = {item for ids in object_ids.values() for item in ids}
+    turning_on = {target.object_id for target in targets}
     preview: dict[str, dict[str, Any]] = {}
     starting: list[MetaAdsStatusTarget] = []
     for target in targets:
@@ -477,6 +473,11 @@ def _fingerprint(objects: Sequence[MetaAdsObject]) -> str:
                 (item.budget.kind, item.budget.amount, item.budget.period) if item.budget else None,
                 item.bid_strategy,
                 item.bid_amount,
+                item.spend_limit,
+                item.min_daily_spend,
+                item.max_daily_spend,
+                item.min_lifetime_spend,
+                item.max_lifetime_spend,
             )
             for item in objects
         ),

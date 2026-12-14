@@ -9,6 +9,7 @@ import {
   type DataRow,
   type DataTableTab,
 } from "@/components/ui/data-table"
+import { SELECTED_ROW_CLASS } from "@/integrations/ads/lib/selected-row"
 
 // Below this many parents the table's search and tabs only add noise.
 const TOOLS_FROM = 10
@@ -122,9 +123,7 @@ export function ParentTable({
         rowClassName={(row) => {
           const parent = byKey.get(String(row["key"]))
           if (parent?.cancelled) return "opacity-60"
-          return parent?.key === selected
-            ? "bg-muted/70 shadow-[inset_3px_0_0_var(--primary)]"
-            : undefined
+          return parent?.key === selected ? SELECTED_ROW_CLASS : undefined
         }}
         rowDetails={false}
         rowNoun={rowNoun}

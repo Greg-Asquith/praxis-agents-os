@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from time import monotonic
 
-from core.exceptions.integration import IntegrationError, IntegrationRateLimitError
+from core.exceptions.integration import IntegrationError
 from services.audit_events import IntegrationOperationIntent, IntegrationOperationIntentGroup
 
 from ..client import MetaAdsClient
@@ -31,6 +31,7 @@ from .creatives import (
 from .media_source import MediaSource
 from .mutations import (
     NOT_DISPATCHED_CODE,
+    THROTTLED_CODE,
     MetaAdsMutationLedger,
     MetaAdsMutationParent,
 )
@@ -44,9 +45,8 @@ READ_FIELDS = (
     "id,name,status,effective_status,ad_review_feedback,issues_info,preview_shareable_link,"
     "creative{id,degrees_of_freedom_spec,contextual_multi_ads,asset_feed_spec,object_story_spec}"
 )
-_MEDIA_NOT_UPLOADED = "This ad's image didn't upload, so the ad wasn't sent to Meta."
+MEDIA_NOT_UPLOADED = "This ad's image didn't upload, so the ad wasn't sent to Meta."
 _STOPPED_BY_DRY_RUN = "Meta rejected another ad in this request, so no ads were created."
-_THROTTLED = IntegrationRateLimitError.__name__
 _HALTED_UNCONFIRMED = "Meta didn't confirm another ad in this request, so this ad wasn't sent."
 _HALTED_THROTTLED = "Meta Ads reached its request limit, so this ad wasn't sent."
 _OUT_OF_TIME = "The request ran out of time, so this ad wasn't sent to Meta."
@@ -213,7 +213,7 @@ async def create_ads(
         for ad_run in run.ads:
             ad = ad_run.ad
             if any(media_key(item) not in resolved for item in design_media(ad.design)):
-                ad_run.skip_code, ad_run.skip_message = "MEDIA_NOT_UPLOADED", _MEDIA_NOT_UPLOADED
+                ad_run.skip_code, ad_run.skip_message = "MEDIA_NOT_UPLOADED", MEDIA_NOT_UPLOADED
                 continue
             bodies[ad.index] = ad_body(
                 ad,
@@ -328,7 +328,7 @@ async def send_ads(
             )
             if ad_run.outcome.status == "unverified":
                 halted = _HALTED_UNCONFIRMED
-            elif ad_run.outcome.error_code == _THROTTLED:
+            elif ad_run.outcome.error_code == THROTTLED_CODE:
                 halted = ad_run.outcome.message or _HALTED_THROTTLED
 
     async with asyncio.TaskGroup() as group:

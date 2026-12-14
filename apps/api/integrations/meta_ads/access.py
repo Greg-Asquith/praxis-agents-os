@@ -3,8 +3,10 @@
 """Explains why Praxis can't build in a Meta ad account or use an asset, and who can fix it."""
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
+
+from pydantic_ai import ModelRetry
 
 from core.exceptions.integration import (
     IntegrationAuthError,
@@ -52,6 +54,8 @@ class MetaAdsAccessProblem:
     code: int | None = None
     subcode: int | None = None
     trace: str | None = None
+    # The failed read behind the problem, for callers with no card to explain it on.
+    cause: IntegrationError | None = field(default=None, compare=False, repr=False)
 
     def as_display(self) -> dict[str, Any]:
         return {
@@ -78,6 +82,17 @@ class MetaAdsAccessProblem:
             f"{self.message} Tell the user who can fix this, and don't call again until they "
             "say it's fixed."
         )
+
+
+def access_refusal(problem: MetaAdsAccessProblem) -> Exception:
+    """Returns what to raise where no card can explain the problem and check again.
+
+    A throttle, timeout, or rejected token keeps its own error and wait time; the rest
+    goes back to the agent in words.
+    """
+    if problem.cause is not None and problem.category in ("connection", "unavailable"):
+        return problem.cause
+    return ModelRetry(problem.for_agent())
 
 
 def account_access_problem(entry: ResolvedContextEntry) -> MetaAdsAccessProblem | None:
@@ -151,6 +166,7 @@ def error_access_problem(
         "asset_kind": kind,
         "asset_id": asset_id,
         "asset_label": label,
+        "cause": error,
         **(
             {"code": facts.code, "subcode": facts.subcode, "trace": facts.trace}
             if facts is not None

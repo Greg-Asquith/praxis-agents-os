@@ -41,6 +41,7 @@ import {
   parseParametersText,
 } from "@/integrations/google_ads/lib/setting-changes"
 import { cn } from "@/lib/utils"
+import { SELECTED_ROW_CLASS } from "@/integrations/ads/lib/selected-row"
 
 const COLUMNS: DataColumn[] = [
   { key: "name", kind: "text", label: "Asset Group", width: 220 },
@@ -182,9 +183,7 @@ export function AssetGroupsEditor({
           return null
         }}
         rowClassName={(row) =>
-          Number(row["key"]) === openRow?.index
-            ? "bg-muted/70 shadow-[inset_3px_0_0_var(--primary)]"
-            : undefined
+          Number(row["key"]) === openRow?.index ? SELECTED_ROW_CLASS : undefined
         }
         rowDetails={false}
         rowNoun={["asset group", "asset groups"]}

@@ -17,7 +17,7 @@ import {
 import { AdEditor } from "@/integrations/meta_ads/components/ad-editor"
 import { CreateAdSetApproval } from "@/integrations/meta_ads/components/ad-set-summary"
 import {
-  adSetBlockSummary,
+  adSetLine,
   adSetEdit,
   adsEdit,
   launchSettingEdit,
@@ -39,44 +39,38 @@ type EditProps = {
 
 /** One ad set's settings in a modal over the list; edits apply to the draft as they're made. */
 export function LaunchAdSetDialog({
-  adSetKey,
+  adSet,
   args,
   disabled,
   onClose,
   onEdit,
   onShowAds,
-}: EditProps & { adSetKey: string | null; onShowAds: (key: string) => void }) {
-  const adSet = args.adSets.find((item) => item.key === adSetKey)
+}: EditProps & { adSet: LaunchArgs["adSets"][number]; onShowAds: (key: string) => void }) {
   return (
     <LaunchDialog
-      description={adSet ? `Ad set · ${adSetBlockSummary(args, adSet.key)}` : ""}
+      description={`Ad set · ${adSetLine(args, adSet.key)}`}
       footer={
-        adSet ? (
-          <Button
-            onClick={() => {
-              onShowAds(adSet.key)
-            }}
-            type="button"
-            variant="outline"
-          >
-            See Its Ads
-          </Button>
-        ) : null
+        <Button
+          onClick={() => {
+            onShowAds(adSet.key)
+          }}
+          type="button"
+          variant="outline"
+        >
+          See Its Ads
+        </Button>
       }
       onClose={onClose}
-      open={adSet !== undefined}
-      title={adSet ? adSet.args.name || "Unnamed ad set" : ""}
+      title={adSet.args.name || "Unnamed ad set"}
     >
-      {adSet ? (
-        <CreateAdSetApproval
-          args={adSet.args}
-          disabled={disabled}
-          embedded
-          onEdit={(edits) => {
-            onEdit(adSetEdit(args, adSet.key, edits))
-          }}
-        />
-      ) : null}
+      <CreateAdSetApproval
+        args={adSet.args}
+        disabled={disabled}
+        embedded
+        onEdit={(edits) => {
+          onEdit(adSetEdit(args, adSet.key, edits))
+        }}
+      />
     </LaunchDialog>
   )
 }
@@ -88,7 +82,7 @@ export function LaunchAdDialog({
   onClose,
   onEdit,
   row,
-}: EditProps & { row: AdRow | null }) {
+}: EditProps & { row: AdRow }) {
   const editAds = (ads: EditedAds) => {
     onEdit(adsEdit(ads))
   }
@@ -96,40 +90,37 @@ export function LaunchAdDialog({
     <LaunchDialog
       description="Praxis preview, not Meta's. Meta reviews each ad after it's built."
       onClose={onClose}
-      open={row !== null}
-      title={row ? row.ad.name || "Unnamed ad" : ""}
+      title={row.ad.name || "Unnamed ad"}
     >
-      {row ? (
-        <AdEditor
-          key={row.ad.index}
-          args={args.ads}
-          count={1}
-          disabled={disabled}
-          onEdit={editAds}
-          onEditSetting={(key: SharedKey, value) => {
-            onEdit(launchSettingEdit(args, row.ad.index, key, value))
-          }}
-          onSelect={() => undefined}
-          renderAdSets={(current, id) => (
-            <LaunchAdSetPicker
-              adSets={args.adSets.map((item) => ({ key: item.key, name: item.args.name }))}
-              disabled={disabled}
-              id={id}
-              onChange={(keys) => {
-                editAds(
-                  setAdSets(
-                    args.ads,
-                    current.ad.index,
-                    keys.map((key) => ({ adset_id: key }))
-                  )
+      <AdEditor
+        key={row.ad.index}
+        args={args.ads}
+        count={1}
+        disabled={disabled}
+        onEdit={editAds}
+        onEditSetting={(key: SharedKey, value) => {
+          onEdit(launchSettingEdit(args, row.ad.index, key, value))
+        }}
+        onSelect={() => undefined}
+        renderAdSets={(current, id) => (
+          <LaunchAdSetPicker
+            adSets={args.adSets.map((item) => ({ key: item.key, name: item.args.name }))}
+            disabled={disabled}
+            id={id}
+            onChange={(keys) => {
+              editAds(
+                setAdSets(
+                  args.ads,
+                  current.ad.index,
+                  keys.map((key) => ({ adset_id: key }))
                 )
-              }}
-              selected={current.ad.adSetIds}
-            />
-          )}
-          row={row}
-        />
-      ) : null}
+              )
+            }}
+            selected={current.ad.adSetIds}
+          />
+        )}
+        row={row}
+      />
     </LaunchDialog>
   )
 }
@@ -139,22 +130,21 @@ function LaunchDialog({
   description,
   footer = null,
   onClose,
-  open,
   title,
 }: {
   children: ReactNode
   description: string
   footer?: ReactNode
   onClose: () => void
-  open: boolean
   title: string
 }) {
+  // Mounted only while open, so the content never outlives what it edits.
   return (
     <Dialog
       onOpenChange={(next) => {
         if (!next) onClose()
       }}
-      open={open}
+      open
     >
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>

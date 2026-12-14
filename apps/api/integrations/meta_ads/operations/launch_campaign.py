@@ -30,8 +30,9 @@ from ..client import MetaAdsClient
 from ..creative_features import has_ai_generated
 from ..tools.schemas.ads import MediaKey, design_media, media_key
 from ..tools.schemas.launch import MetaAdsLaunchCampaignRequest
-from .ad_rows import AdRun, ad_effect
+from .ad_rows import AdRun, ad_effect, unexpected_changes
 from .create_ad_set import (
+    AD_SET_GROUP,
     AdSetPlan,
     AdSetRun,
     AdSetTerms,
@@ -41,6 +42,7 @@ from .create_ad_set import (
     planned_ad_set,
 )
 from .create_ads import (
+    MEDIA_NOT_UPLOADED,
     ad_body,
     keyed_uploads,
     read_back_ads,
@@ -56,6 +58,7 @@ from .media_source import MediaSource
 from .mutations import (
     NOT_DISPATCHED_CODE,
     NOT_DISPATCHED_MESSAGE,
+    THROTTLED_CODE,
     MetaAdsMutationEffect,
     MetaAdsMutationLedger,
     MetaAdsMutationParent,
@@ -66,9 +69,7 @@ from .plan_ads import PlannedAd, design_problem, intent_fields, place_ads
 from .upload_media import MediaUpload, upload_media
 
 OPERATION = "launch_campaign"
-_AD_SET_GROUP = "adsets:create"
 _CONCURRENCY = 4
-_THROTTLED = IntegrationRateLimitError.__name__
 _CAMPAIGN_NOT_CREATED = "The campaign wasn't created, so this wasn't sent to Meta."
 _AD_SET_NOT_CREATED = "This ad's ad set wasn't created, so the ad wasn't sent to Meta."
 _OUT_OF_TIME = "The build ran out of time, so the rest wasn't sent to Meta."
@@ -99,8 +100,6 @@ _MESSAGES = {
 }
 
 type LaunchStop = Literal["unverified", "throttled", "deadline"]
-# Paused: all built, every switch off. Partial: something failed, and what was built is off.
-# Unknown: a create or read wasn't confirmed. On: Meta shows a switch on.
 type LaunchState = Literal["paused", "partial", "unknown", "on"]
 
 
@@ -200,13 +199,13 @@ def launch_intent_groups(plan: LaunchPlan) -> list[IntegrationOperationIntentGro
     """Records every object the launch may create, keyed as its ledger is."""
     groups = [
         IntegrationOperationIntentGroup(
-            key="campaigns:create",
+            key=CAMPAIGN_GROUP,
             action="create_campaign",
             entity_type="meta_ads_campaign",
             items=[IntegrationOperationIntent(fields=plan.campaign.intent_fields)],
         ),
         IntegrationOperationIntentGroup(
-            key="adsets:create",
+            key=AD_SET_GROUP,
             action="create_ad_set",
             entity_type="meta_ads_ad_set",
             items=[
@@ -262,7 +261,10 @@ class LaunchRun:
         if "ACTIVE" in switches:
             return "on"
         unsettled = any(ad_effect(item).outcome == "unverified" for item in self.objects())
-        changed = any(item.differences for item in (self.campaign, *self.ad_sets))
+        # A setting or automatic change Meta shows differently needs a fresh look before a start.
+        changed = any(item.differences for item in (self.campaign, *self.ad_sets)) or any(
+            unexpected_changes(ad) for ad in self.ads
+        )
         if (
             self.stopped == "unverified"
             or unsettled
@@ -279,7 +281,9 @@ class LaunchRun:
         state = self.state
         if state in ("partial", "unknown") and self.stop_message:
             return f"{self.stop_message} {_MESSAGES[state]}"[:1000]
-        if state == "unknown" and self.stopped is None and _only_changed(self):
+        # Everything created and confirmed off, so only differing settings made it unknown.
+        confirmed_off = {switch(item) for item in self.objects()} == {"PAUSED"}
+        if state == "unknown" and self.stopped is None and _all_created(self) and confirmed_off:
             return _MESSAGES["changed"]
         return _MESSAGES[state]
 
@@ -433,7 +437,7 @@ async def _create_ad_set(
     if created_id is not None:
         await checkpoint_integration_operation(
             IntegrationOperationCheckpoint(
-                group_key=_AD_SET_GROUP,
+                group_key=AD_SET_GROUP,
                 intent_index=index,
                 references={"adset_id": created_id, "campaign_id": campaign_id},
             )
@@ -470,7 +474,7 @@ async def _upload(client: MetaAdsClient, account_id: str, scope_label: str, run:
     if any(effect.outcome == "unverified" for effect in effects):
         run.stop("unverified")
         return False
-    if throttled := next((e for e in effects if e.error_code == _THROTTLED), None):
+    if throttled := next((e for e in effects if e.error_code == THROTTLED_CODE), None):
         run.stop("throttled", throttled.message or "")
         return False
     return True
@@ -496,8 +500,7 @@ async def _create_ads(
     bodies: dict[int, dict[str, str]] = {}
     for ad_run in runs:
         if any(media_key(media_item) not in media for media_item in design_media(ad_run.ad.design)):
-            ad_run.skip_code = "MEDIA_NOT_UPLOADED"
-            ad_run.skip_message = "This ad's image didn't upload, so the ad wasn't sent to Meta."
+            ad_run.skip_code, ad_run.skip_message = "MEDIA_NOT_UPLOADED", MEDIA_NOT_UPLOADED
             continue
         bodies[ad_run.ad.index] = ad_body(
             ad_run.ad,
@@ -565,7 +568,7 @@ def _settled(run: LaunchRun, outcome: MetaCreateResult) -> bool:
     if outcome.status == "unverified":
         run.stop("unverified")
         return False
-    if outcome.status == "failed" and outcome.error_code == _THROTTLED:
+    if outcome.status == "failed" and outcome.error_code == THROTTLED_CODE:
         run.stop("throttled", outcome.message or "")
         return False
     return True
@@ -617,12 +620,6 @@ def _all_created(run: LaunchRun) -> bool:
     """Checks whether every object was created and every File uploaded."""
     uploads_ok = all(upload.outcome == "uploaded" for upload in run.uploads)
     return uploads_ok and all(ad_effect(item).outcome == "applied" for item in run.objects())
-
-
-def _only_changed(run: LaunchRun) -> bool:
-    """Whether every object is created, confirmed off, and only some settings differ."""
-    switches = {switch(item) for item in run.objects()}
-    return _all_created(run) and switches == {"PAUSED"}
 
 
 def _create_parent(run: CampaignRun | AdSetRun | AdRun) -> MetaAdsMutationParent:

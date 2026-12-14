@@ -42,17 +42,20 @@ const build = defineIntegrationWriteVariant<LaunchArgs, LaunchResult>(metaAdsPro
         : launchProblem(args)
     },
     renderInvalidDraft: true,
-    renderSummary: (value, fallback, _onFieldEdit, disabled, controls) => (
-      <LaunchApproval
-        access={accessCheck(parseLaunchArgs(value), fallback)}
-        args={parseLaunchArgs(value) ?? fallback}
-        disabled={disabled}
-        onCheck={controls.onReview}
-        onEdit={(edits) => {
-          editApprovalFields(controls, disabled, edits)
-        }}
-      />
-    ),
+    renderSummary: (value, fallback, _onFieldEdit, disabled, controls) => {
+      const args = parseLaunchArgs(value)
+      return (
+        <LaunchApproval
+          access={accessCheck(args, fallback)}
+          args={args ?? fallback}
+          disabled={disabled}
+          onCheck={controls.onReview}
+          onEdit={(edits) => {
+            editApprovalFields(controls, disabled, edits)
+          }}
+        />
+      )
+    },
   },
   details: (args) => (args ? [{ label: "Campaign", value: args.campaign.name }] : []),
   parseResult: parseLaunchResult,

@@ -45,6 +45,7 @@ import {
   type DraftKeyword,
 } from "@/integrations/google_ads/lib/create-ad-groups"
 import { assetSummary, isAssetProblem } from "@/integrations/google_ads/lib/new-assets"
+import { SELECTED_ROW_CLASS } from "@/integrations/ads/lib/selected-row"
 
 // Below this many rows the table's search only adds noise.
 const SEARCH_FROM = 10
@@ -181,9 +182,7 @@ export function NewAdGroups({
             return null
           }}
           rowClassName={(row) =>
-            Number(row["key"]) === openRow?.index
-              ? "bg-muted/70 shadow-[inset_3px_0_0_var(--primary)]"
-              : undefined
+            Number(row["key"]) === openRow?.index ? SELECTED_ROW_CLASS : undefined
           }
           rowNoun={["ad group", "ad groups"]}
           rows={tableRows}

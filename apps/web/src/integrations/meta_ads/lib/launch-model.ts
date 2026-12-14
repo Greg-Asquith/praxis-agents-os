@@ -9,8 +9,12 @@ import {
   adSetSummaries,
   type CreateAdSetArgs,
 } from "@/integrations/meta_ads/lib/create-ad-set"
-import { parseCreateAdsArgs, type CreateAdsArgs } from "@/integrations/meta_ads/lib/create-ads-args"
-import { createAdsProblem, type AdRow } from "@/integrations/meta_ads/lib/create-ads-checks"
+import {
+  adCount,
+  parseCreateAdsArgs,
+  type CreateAdsArgs,
+} from "@/integrations/meta_ads/lib/create-ads-args"
+import { adRows, createAdsProblem, type AdRow } from "@/integrations/meta_ads/lib/create-ads-checks"
 import {
   editSetting,
   type EditedAds,
@@ -234,8 +238,8 @@ export function spendLine(args: LaunchArgs): string | null {
   return `Up to ${parts.join(" plus ")}.${flexible}`
 }
 
-/** One line for an ad set block while it is closed. */
-export function adSetBlockSummary(args: LaunchArgs, key: string): string {
+/** One line for an ad set: its budget and how many ads it holds. */
+export function adSetLine(args: LaunchArgs, key: string): string {
   const item = args.adSets.find((candidate) => candidate.key === key)
   const count = adsIn(args, key).length
   const summaries = item ? adSetSummaries(item.args) : null
@@ -244,7 +248,7 @@ export function adSetBlockSummary(args: LaunchArgs, key: string): string {
     .join(" · ")
 }
 
-/** The first thing that stops this ad set's block from being approved, for its header. */
+/** The first thing that stops this ad set from being approved. */
 export function adSetProblem(args: LaunchArgs, key: string): string | null {
   const item = args.adSets.find((candidate) => candidate.key === key)
   if (!item) return null
@@ -258,7 +262,7 @@ export function adSetProblem(args: LaunchArgs, key: string): string | null {
 /** What the build makes, in one sentence, so a launch of 50 ads reads before any table. */
 export function buildSentence(args: LaunchArgs): string {
   const sets = args.adSets.length
-  const ads = args.ads.ads.reduce((total, ad) => total + ad.adSetIds.length, 0)
+  const ads = adCount(args.ads)
   const files = new Set(
     args.ads.ads.flatMap((ad) =>
       [ad.media, ad.verticalMedia, ...ad.cards.map((card) => card.media)].flatMap((media) =>
@@ -284,8 +288,12 @@ export function launchProblems(args: LaunchArgs, rows: readonly AdRow[]): Launch
   const problems: LaunchProblem[] = []
   const campaign = createCampaignProblem(args.campaign)
   if (campaign) problems.push({ message: campaign, adSetKey: null, adIndex: null })
+  const names = new Set<string>()
   for (const { key, args: adSet } of args.adSets) {
-    const problem = adSetProblem(args, key)
+    const name = adSet.name.trim().toLocaleLowerCase()
+    const problem =
+      adSetProblem(args, key) ?? (names.has(name) ? "Give each ad set a different name." : null)
+    names.add(name)
     if (problem)
       problems.push({
         message: `${adSet.name || "An ad set"}: ${problem}`,
@@ -293,38 +301,30 @@ export function launchProblems(args: LaunchArgs, rows: readonly AdRow[]): Launch
         adIndex: null,
       })
   }
+  const keys = new Set(args.adSets.map((item) => item.key))
   for (const row of rows) {
-    const check = row.checks.find((item) => item.level === "error")
-    if (check)
+    const message = row.ad.adSetIds.some((key) => !keys.has(key))
+      ? "Choose an ad set that is part of this launch."
+      : row.checks.find((item) => item.level === "error")?.message
+    if (message)
       problems.push({
-        message: `${row.ad.name || "An ad"}: ${check.message}`,
+        message: `${row.ad.name || "An ad"}: ${message}`,
         adSetKey: null,
         adIndex: row.ad.index,
       })
   }
+  // With every row passing, what is left is a limit on the ads as a whole.
+  const shared = rows.every((row) => row.check !== "error") ? createAdsProblem(args.ads) : null
+  if (shared) problems.push({ message: shared, adSetKey: null, adIndex: null })
   return problems
 }
 
-/** Blocks approval for what Meta would refuse, using the same checks as the step cards. */
+/** Blocks approval on the first problem the card lists, so the two never disagree. */
 export function launchProblem(args: LaunchArgs | null): string | null {
-  if (!args) return null
-  const campaign = createCampaignProblem(args.campaign)
-  if (campaign) return campaign
-  const names = new Set<string>()
-  for (const { key, args: adSet } of args.adSets) {
-    const problem = adSetProblem(args, key)
-    if (problem) return `${adSet.name || "An ad set"}: ${problem}`
-    const name = adSet.name.trim().toLocaleLowerCase()
-    if (names.has(name)) return "Give each ad set a different name."
-    names.add(name)
-  }
-  const keys = new Set(args.adSets.map((item) => item.key))
-  if (args.ads.ads.some((ad) => ad.adSetIds.some((key) => !keys.has(key))))
-    return "An ad is placed in an ad set that isn't part of this launch."
-  return createAdsProblem(args.ads)
+  return args ? (launchProblems(args, adRows(args.ads))[0]?.message ?? null) : null
 }
 
-/** What has to be checked again before approval: a found problem, or a Page changed since. */
+/** What has to be checked again before approval: a found problem, or the shared Page changed. */
 export function accessCheck(
   args: LaunchArgs | null,
   retained: LaunchArgs
@@ -334,7 +334,7 @@ export function accessCheck(
 }
 
 export function launchPrompt(args: LaunchArgs): string {
-  const ads = args.ads.ads.reduce((total, ad) => total + ad.adSetIds.length, 0)
+  const ads = adCount(args.ads)
   const sets = args.adSets.length
   return `Build, paused, ${args.campaign.name} with ${String(sets)} ${pluralize(sets, "ad set")} and ${String(ads)} ${pluralize(ads, "ad")}${args.accountName ? ` in ${args.accountName}` : ""}.`
 }

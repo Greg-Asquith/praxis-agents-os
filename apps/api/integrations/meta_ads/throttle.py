@@ -57,11 +57,11 @@ def record_usage(account_id: str, headers: Mapping[str, str]) -> None:
             _accounts.pop(oldest)
         state = _Usage()
         _accounts[account_id] = state
-    for source, (utilisation, wait) in observations.items():
+    for source, (utilisation, source_wait) in observations.items():
         if utilisation < 100:
             state.deadlines.pop(source, None)
-        elif wait is not None and wait > 0:
-            state.deadlines[source] = max(state.deadlines.get(source, 0), now + wait)
+        elif source_wait is not None and source_wait > 0:
+            state.deadlines[source] = max(state.deadlines.get(source, 0), now + source_wait)
     if management is not None:
         state.management = management
         state.management_regain_at = now + wait if wait else 0

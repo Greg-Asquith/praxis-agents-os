@@ -69,6 +69,7 @@ import {
 } from "@/integrations/google_ads/lib/update-asset-groups"
 import { isRecord } from "@/lib/guards"
 import { cn } from "@/lib/utils"
+import { SELECTED_ROW_CLASS } from "@/integrations/ads/lib/selected-row"
 
 const TOOL = "google_ads_update_asset_groups"
 const FIELD = "entries"
@@ -391,9 +392,7 @@ function Summary({
         if (column.key === "status") return <LimitBadge item={item} />
         return null
       }}
-      rowClassName={(row) =>
-        row["key"] === kind ? "bg-muted/70 shadow-[inset_3px_0_0_var(--primary)]" : undefined
-      }
+      rowClassName={(row) => (row["key"] === kind ? SELECTED_ROW_CLASS : undefined)}
       rowDetails={false}
       rowNoun={["asset type", "asset types"]}
       rows={rows}

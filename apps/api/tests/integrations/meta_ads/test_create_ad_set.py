@@ -10,6 +10,8 @@ import httpx2
 import pytest
 from pydantic_ai import ModelRetry
 
+from core.exceptions.integration import IntegrationError, IntegrationRateLimitError
+from integrations.meta_ads.access import access_refusal, error_access_problem
 from integrations.meta_ads.operations.create_ad_set import EuNames, campaign_problems, plan_ad_set
 from integrations.meta_ads.references import MetaAdsCampaignReference
 from integrations.meta_ads.tools import create_ad_set as tool_module
@@ -347,3 +349,16 @@ def test_each_goal_family_builds_its_meta_settings(overrides, objective, expecte
 
     assert {key: plan.body[key] for key in expected} == expected
     assert plan.body["bid_strategy"] == "LOWEST_COST_WITHOUT_CAP"
+
+
+def test_a_throttled_asset_check_keeps_metas_error_where_no_card_can_check_again():
+    throttled = IntegrationRateLimitError("Try again in 5 minutes.", provider_key="meta_ads")
+    refused = IntegrationError("No.", error_code="meta_ads_object_unavailable")
+
+    problems = [
+        error_access_problem(error, operation="check_page", kind="page")
+        for error in (throttled, refused)
+    ]
+
+    assert access_refusal(problems[0]) is throttled
+    assert isinstance(access_refusal(problems[1]), ModelRetry)

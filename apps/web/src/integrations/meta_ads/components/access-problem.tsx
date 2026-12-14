@@ -25,7 +25,7 @@ export function AccessCheck({
       <ChangeBanner
         aside={check}
         detail="Praxis checks the new Page can be used with this ad account before you approve."
-        title="Check The New Page"
+        title="Check the New Page"
       />
     )
   }

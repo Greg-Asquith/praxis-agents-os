@@ -39,7 +39,7 @@ from ..client import MetaAdsClient
 from ..creative_features import offered_catalogue
 from ..operations.ad_rows import ad_row
 from ..operations.create_ad_set import AdSetAccount, AdSetTerms, reaches_eu, read_ad_set_account
-from ..operations.create_campaign import CampaignAccount, read_campaign_account
+from ..operations.create_campaign import read_campaign_account
 from ..operations.launch_campaign import (
     OPERATION,
     LaunchPlan,
@@ -457,7 +457,16 @@ async def _approval_display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dic
         **display,
         "_account": account_pin(entry),
         "_account_name": entry.display_name[:500],
-        **(_campaign_account_display(campaign_account) if campaign_account else {}),
+        **(
+            {
+                "_currency": campaign_account.currency,
+                "_timezone": campaign_account.timezone_name,
+                "_minimum": campaign_account.minimum,
+                "_minimum_spend_limit": campaign_account.minimum_spend_limit,
+            }
+            if campaign_account
+            else {}
+        ),
         # Per ad set key: the goal's daily minimum, and whether Meta needs EU names.
         "_ad_set_accounts": {
             ad_set.key: {
@@ -476,15 +485,6 @@ async def _approval_display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dic
         "_automatic_change_catalogue": offered_catalogue(),
         "_buttons": {"website": list(WEBSITE_BUTTONS), "app": list(APP_BUTTONS)},
         "_access_problem": checks.problem.as_display() if checks.problem else None,
-    }
-
-
-def _campaign_account_display(account: CampaignAccount) -> dict[str, Any]:
-    return {
-        "_currency": account.currency,
-        "_timezone": account.timezone_name,
-        "_minimum": account.minimum,
-        "_minimum_spend_limit": account.minimum_spend_limit,
     }
 
 

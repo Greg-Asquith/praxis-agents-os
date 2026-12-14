@@ -93,7 +93,7 @@ export const GOALS: Record<
   },
 }
 
-// A launch can't build Page likes ads yet, as apps/api/integrations/meta_ads/tools/schemas/launch.py says.
+// A launch can't build Page likes ads yet; the server's launch goals leave them out too.
 const LAUNCH_EXCLUDED: ReadonlySet<Goal> = new Set(["page_likes"])
 
 /** The goals a launch can build for the objective. */

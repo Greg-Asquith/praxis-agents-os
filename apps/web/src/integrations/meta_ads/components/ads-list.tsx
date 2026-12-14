@@ -31,7 +31,7 @@ const ALL_AD_SETS = "all"
 // A null ad set shows the ads in every ad set.
 export type AdsFilter = { adSet: string | null; flaggedOnly: boolean }
 
-/** Every ad in the request; choosing one opens it in the editor below. */
+/** Every ad in the request; choosing one opens its editor. */
 export function AdsList({
   args,
   filter,
@@ -62,8 +62,8 @@ export function AdsList({
   const adSetFilter = current.adSet ?? ALL_AD_SETS
   const { flaggedOnly } = current
   const changeFilter = (next: AdsFilter) => {
-    setOwnFilter(next)
-    onFilter?.(next)
+    if (onFilter) onFilter(next)
+    else setOwnFilter(next)
     setOffset(0)
   }
   const visible = rows.filter(

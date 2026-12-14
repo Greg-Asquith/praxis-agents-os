@@ -103,9 +103,7 @@ class MetaAdsLaunchCampaignRequest(MetaAdsStrictModel):
         return self.instagram_account.instagram_user_id if self.instagram_account else None
 
 
-# Paused: everything built and Meta shows every switch off. Partial: something wasn't built,
-# and Meta shows everything built off. Unknown: a create or read wasn't confirmed, so what
-# exists or is on isn't known. On: Meta shows a switch on, though everything was sent paused.
+# Unknown: a create, read or setting wasn't confirmed. On: Meta shows a switch on.
 type MetaAdsLaunchState = Literal["paused", "partial", "unknown", "on"]
 # The switch Meta shows, such as PAUSED; None when the object wasn't created or read back.
 type MetaAdsSwitch = MetaAdsText | None

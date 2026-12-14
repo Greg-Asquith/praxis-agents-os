@@ -55,6 +55,7 @@ import {
   type CreateAdsRetained,
   type DraftAd,
 } from "@/integrations/google_ads/lib/create-ads"
+import { SELECTED_ROW_CLASS } from "@/integrations/ads/lib/selected-row"
 
 const TOOL = "google_ads_create_ads"
 // Below this many ads the table's search only adds noise.
@@ -348,9 +349,7 @@ export function CreateAdsApproval({
             return null
           }}
           rowClassName={(row) =>
-            Number(row["key"]) === openRow?.index
-              ? "bg-muted/70 shadow-[inset_3px_0_0_var(--primary)]"
-              : undefined
+            Number(row["key"]) === openRow?.index ? SELECTED_ROW_CLASS : undefined
           }
           onRowClick={(row) => {
             setOpenAd(Number(row["key"]))

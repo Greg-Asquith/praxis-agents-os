@@ -86,10 +86,14 @@ def settings_differences(
     body: Mapping[str, str], created: MetaAdsObject, currency: str
 ) -> tuple[str, ...]:
     """Names each setting the create sent that Meta reads back differently, in plain words."""
+    # Meta may leave the bid strategy off a campaign whose ad sets hold the budgets.
+    own_budget = "daily_budget" in body or "lifetime_budget" in body
     differences = [
-        f"{label} {getattr(created, attribute) or 'none'}, not {body[key]}"
+        f"{label} {shown or 'none'}, not {body[key]}"
         for key, attribute, label in _TEXT_FIELDS
-        if key in body and getattr(created, attribute) != body[key]
+        if key in body
+        and (shown := getattr(created, attribute)) != body[key]
+        and (shown is not None or key != "bid_strategy" or own_budget)
     ]
     if budget := _budget_difference(body, created, currency):
         differences.append(budget)
@@ -121,11 +125,11 @@ def _budget_difference(
     )
     if shown == approved:
         return None
-    return f"budget {_budget_label(shown, currency)}, not {_budget_label(approved, currency)}"
-
-
-def _budget_label(budget: tuple[str, Decimal] | None, currency: str) -> str:
-    return f"{_money(budget[1], currency)} {budget[0]}" if budget else "none"
+    labels = [
+        f"{_money(budget[1], currency)} {budget[0]}" if budget else "none"
+        for budget in (shown, approved)
+    ]
+    return f"budget {labels[0]}, not {labels[1]}"
 
 
 def _money(amount: str | Decimal | None, currency: str) -> str:

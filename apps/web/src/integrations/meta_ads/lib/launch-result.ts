@@ -10,7 +10,7 @@ import { isNonEmptyString, isOneOf, isRecord, stringValue } from "@/lib/guards"
 
 // Unknown: a create or read wasn't confirmed. On: Meta shows a switch on that was sent paused.
 type LaunchState = "paused" | "partial" | "unknown" | "on"
-type BuildOutcome = "created" | "failed" | "unverified"
+export type BuildOutcome = "created" | "failed" | "unverified"
 
 const STATES: ReadonlySet<LaunchState> = new Set(["paused", "partial", "unknown", "on"])
 const OUTCOMES: ReadonlySet<BuildOutcome> = new Set(["created", "failed", "unverified"])
@@ -23,6 +23,8 @@ type LaunchObject = {
   errorCode: string | null
   // The switch Meta shows, such as PAUSED; null when it wasn't created or read back.
   status: string | null
+  // False when it couldn't be read back, or Meta shows other settings than approved.
+  verified: boolean
 }
 
 type LaunchAdSetResult = LaunchObject & { key: string }
@@ -96,6 +98,7 @@ function parseObject(value: unknown, idKey: string): LaunchObject | null {
     message: stringValue(value["message"]),
     errorCode: stringValue(value["error_code"]),
     status: stringValue(value["status"]),
+    verified: value["verified"] === true,
   }
 }
 
@@ -119,10 +122,7 @@ function parseAd(value: unknown): LaunchAdResult | null {
   }
 }
 
-// Codes for an object the build never sent, because its parent wasn't created or the build stopped.
-export const NOT_SENT = new Set(["CAMPAIGN_NOT_CREATED", "AD_SET_NOT_CREATED", "NOT_DISPATCHED"])
-
-type LaunchNext = {
+export type LaunchNext = {
   // A read is the only safe step while anything is unconfirmed or Meta shows a switch on.
   refresh: boolean
   // Ads that can go into their already-built ad set, once nothing is unconfirmed.
@@ -166,9 +166,4 @@ export function fixAdsInstruction(result: LaunchResult, ads: readonly LaunchAdRe
 /** Asks the agent for the separate approval that turns the paused build on. */
 export function activateInstruction(result: LaunchResult): string {
   return `Read ${result.campaign.name} (campaign ${result.campaign.id ?? ""}) again, then propose turning it on with its ad sets and ads using meta_ads_update_status, for my separate approval.`
-}
-
-/** What to say first, from the state the build ended in. */
-export function bannerTone(state: LaunchState): "neutral" | "warning" {
-  return state === "paused" ? "neutral" : "warning"
 }

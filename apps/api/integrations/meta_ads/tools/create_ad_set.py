@@ -27,7 +27,7 @@ from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.report_results import ReportResultBudget
 from utils.metadata import metadata_str
 
-from ..access import MetaAdsAccessProblem, asset_access_problem
+from ..access import MetaAdsAccessProblem, access_refusal, asset_access_problem
 from ..client import MetaAdsClient
 from ..entity_resolvers.ad_set import ad_set_reference
 from ..entity_resolvers.utils import asset_read_args
@@ -306,7 +306,7 @@ async def check_ad_set_assets(
     Reads each kind of asset once for every ad set, and returns each ad set's app store page.
     """
     if problem := await ad_set_asset_problem(client, entry, ad_sets):
-        raise ModelRetry(problem.for_agent())
+        raise access_refusal(problem)
     await _check_custom_conversions(client, entry, ad_sets)
     read_args = asset_read_args(entry, ReportResultBudget("meta_ads", OPERATION))
     return await _store_urls(client, read_args, ad_sets)

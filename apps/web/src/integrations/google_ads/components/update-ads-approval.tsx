@@ -53,6 +53,7 @@ import {
   withEdits,
 } from "@/integrations/google_ads/lib/update-ads"
 import { cn } from "@/lib/utils"
+import { SELECTED_ROW_CLASS } from "@/integrations/ads/lib/selected-row"
 
 // Below this many ads the summary and the table tools only add noise.
 const TOOLS_FROM = 10
@@ -278,9 +279,7 @@ export function UpdateAdsApproval({
             rowClassName={(dataRow) => {
               const row = byKey.get(String(dataRow["id"]))
               if (row?.cancelled) return "opacity-60"
-              return row?.key === openRow?.key
-                ? "bg-muted/70 shadow-[inset_3px_0_0_var(--primary)]"
-                : undefined
+              return row?.key === openRow?.key ? SELECTED_ROW_CLASS : undefined
             }}
             rowDetails={false}
             rowNoun={["ad", "ads"]}

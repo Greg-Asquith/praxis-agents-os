@@ -187,3 +187,17 @@ def test_a_usage_reading_stops_blocking_once_its_window_resets(monkeypatch, usag
     now = later
     throttle.ensure_account_available("123", operation="launch_campaign")
     throttle.ensure_headroom("123", operation="launch_campaign", limit=75)
+
+
+def test_a_management_reading_keeps_its_own_reset_beside_another_quota(monkeypatch):
+    now = 10.0
+    monkeypatch.setattr(throttle, "monotonic", lambda: now)
+    entries = [
+        {"type": "ads_management", "call_count": 80, "estimated_time_to_regain_access": 50},
+        {"type": "ads_insights", "call_count": 100, "estimated_time_to_regain_access": 1},
+    ]
+    throttle.record_usage("123", {"x-business-use-case-usage": json.dumps({"123": entries})})
+    # The Insights quota is back after a minute; the management reading holds for its own 50.
+    now = 200.0
+    with pytest.raises(IntegrationRateLimitError):
+        throttle.ensure_headroom("123", operation="launch_campaign", limit=75)

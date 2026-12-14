@@ -2,17 +2,20 @@
 
 import { describe, expect, it } from "vitest"
 
+import { adRows } from "@/integrations/meta_ads/lib/create-ads-checks"
 import { setAdSets } from "@/integrations/meta_ads/lib/create-ads-edits"
 import {
   accessCheck,
   adSetEdit,
   adsEdit,
   launchProblem,
+  launchProblems,
   parseLaunchArgs,
   spendLine,
   type LaunchArgs,
 } from "@/integrations/meta_ads/lib/launch-model"
 import { launchNext, parseLaunchResult } from "@/integrations/meta_ads/lib/launch-result"
+import { adSetRows, failedRows, launchRows } from "@/integrations/meta_ads/lib/launch-rows"
 import { metaAdsLaunchCampaignPresenter } from "@/integrations/meta_ads/presenters/launch-campaign"
 import { APPROVE_DISABLED, props, render } from "./presenter-harness"
 
@@ -197,6 +200,20 @@ describe("Meta Ads launch model", () => {
     expect(launchProblem(sales)).toMatch(/goal/)
   })
 
+  it("lists every rule that blocks approval, so the card never blocks without saying why", () => {
+    const budget = { kind: "daily", amount: "45" }
+    const sameName = parsed({
+      ad_sets: [adSet("uk", "Prospecting", budget), adSet("ie", "prospecting ", budget)],
+    })
+    const strayAd = parsed({ ads: [ad("Spring", ["uk", "ie"]), ad("Stray", ["fr"])] })
+    for (const args of [sameName, strayAd]) {
+      const listed = launchProblems(args, adRows(args.ads)).map((problem) => problem.message)
+      expect(listed).toContain(launchProblem(args))
+    }
+    expect(launchProblem(sameName)).toMatch(/different name/)
+    expect(launchProblem(strayAd)).toMatch(/^Stray:/)
+  })
+
   it("edits one ad set, and writes ads back with ad set keys and no status", () => {
     const args = parsed()
     const edited = adSetEdit(args, "ie", { name: "Ireland retargeting" })
@@ -252,6 +269,34 @@ describe("Meta Ads launch model", () => {
     )
     expect(html).toContain("Budget too low.")
     expect(html).toContain('href="https://adsmanager.facebook.com/adsmanager/manage/campaigns')
+  })
+
+  it("never calls an unread object paused, and shows an ad that was never sent as skipped", () => {
+    const failedAdSet = launchData().ad_sets[0]
+    const builtAdSet = {
+      ...failedAdSet,
+      key: "ie",
+      name: "Ireland",
+      outcome: "created",
+      adset_id: "51",
+      status: null,
+      message: null,
+    }
+    const unsentAd = { ...launchData().ads[0], error_code: "AD_SET_NOT_CREATED", message: "x" }
+    const result = parseLaunchResult(
+      launchData({ ad_sets: [builtAdSet, failedAdSet], ads: [unsentAd] })
+    )
+    if (!result) throw new Error("fixture didn't parse")
+
+    // The ad set with ads missing sorts first, though it was built second.
+    expect(adSetRows(result).map((row) => [row["key"], row["switch"]])).toEqual([
+      ["uk", ""],
+      ["ie", "Not Confirmed"],
+    ])
+    const ad = launchRows(result, null).find((row) => row["level"] === "ad")
+    expect(ad?.outcome).toBe("skipped")
+    // Only the failed ad set is listed as not built; its skipped ad follows from it.
+    expect(failedRows(result).map((row) => row["name"])).toEqual(["UK prospecting"])
   })
 
   it("offers a fix, a refresh, or a start only when the build's evidence makes it safe", () => {

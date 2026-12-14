@@ -17,7 +17,7 @@ from services.integrations.entity_references import resolve_runtime_references
 from services.integrations.files import FileReference
 from services.integrations.report_results import ReportResultBudget
 
-from ...access import MetaAdsAccessProblem, asset_access_problem
+from ...access import MetaAdsAccessProblem, access_refusal, asset_access_problem
 from ...client import MetaAdsClient
 from ...creative_features import has_ai_generated
 from ...entity_resolvers.utils import MAX_EXACT_REFERENCES, account_currency, asset_read_args
@@ -272,7 +272,7 @@ async def _check_identities(
     client: MetaAdsClient, entry: ResolvedContextEntry, request: SharedAdSettings
 ) -> None:
     if problem := await identity_problem(client, entry, request):
-        raise ModelRetry(problem.for_agent())
+        raise access_refusal(problem)
 
 
 async def identity_problem(

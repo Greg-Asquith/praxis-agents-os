@@ -10,6 +10,7 @@ import type { AdRow } from "@/integrations/meta_ads/lib/create-ads-checks"
 import { adSetProblem, type LaunchArgs } from "@/integrations/meta_ads/lib/launch-model"
 import { targetingSentences } from "@/integrations/meta_ads/lib/targeting-sentence"
 import { pluralize } from "@/lib/format"
+import { SELECTED_ROW_CLASS } from "@/integrations/ads/lib/selected-row"
 
 // Below this many ad sets the table's search only adds noise.
 const SEARCH_FROM = 10
@@ -89,6 +90,7 @@ export function LaunchAdSetTable({
         if (column.key !== "edit") return null
         return (
           <Button
+            aria-label={`Edit ${String(row["name"])}`}
             onClick={(event) => {
               // The row selects the ad set's ads on click; editing shouldn't.
               event.stopPropagation()
@@ -102,9 +104,7 @@ export function LaunchAdSetTable({
           </Button>
         )
       }}
-      rowClassName={(row) =>
-        row["key"] === selected ? "bg-muted/70 shadow-[inset_3px_0_0_var(--primary)]" : undefined
-      }
+      rowClassName={(row) => (row["key"] === selected ? SELECTED_ROW_CLASS : undefined)}
       rowDetails={false}
       rowNoun={["ad set", "ad sets"]}
       rows={tableRows}

@@ -203,6 +203,9 @@ class LaunchGraph(FakeGraph):
             row["campaign_id"] = form["campaign_id"]
         if edge == "ads":
             creative = json.loads(form["creative"])
+            if self.behaviour.get(form["name"]) == "ai_change":
+                features = creative["degrees_of_freedom_spec"]["creative_features_spec"]
+                features["inline_comment"] = {"enroll_status": "OPT_IN"}
             row.update(
                 adset_id=form["adset_id"],
                 campaign_id=self.objects[form["adset_id"]]["campaign_id"],
@@ -321,6 +324,14 @@ async def test_an_object_meta_shows_switched_on_is_reported_on():
 
     assert [form["status"] for form in graph.created("ads")] == ["PAUSED", "PAUSED"]
     assert run.state == "on"
+
+
+async def test_an_automatic_change_meta_turned_on_keeps_the_build_from_reading_as_ready():
+    graph = LaunchGraph({"Offer": "ai_change"})
+
+    run, _status = await run_launch(graph, launch())
+
+    assert run.state == "unknown"
 
 
 async def test_no_create_starts_after_the_deadline_and_queued_ads_are_held_back(monkeypatch):

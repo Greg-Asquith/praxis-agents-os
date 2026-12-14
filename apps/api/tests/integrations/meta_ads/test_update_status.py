@@ -191,6 +191,16 @@ async def test_read_back_that_disagrees_marks_the_row_and_set_objects_are_skippe
     )
 
 
+async def delivery(graph: FakeGraph, ids: dict) -> dict:
+    """Reads the selection, then projects it turned on, as the card and the tool do."""
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle)) as http:
+        client = MetaAdsClient(static_token, client=http)
+        targets, _missing = await read_status_targets(
+            client, account_id="123", currency="EUR", object_ids=ids
+        )
+        return await _account_delivery(client, "123", "EUR", targets)
+
+
 async def test_turning_on_projects_the_whole_selection():
     graph = FakeGraph(
         [
@@ -207,13 +217,7 @@ async def test_turning_on_projects_the_whole_selection():
             obj("1", "campaign"),
         ]
     )
-    async with httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle)) as http:
-        preview = await _account_delivery(
-            MetaAdsClient(static_token, client=http),
-            "123",
-            "EUR",
-            {"campaign": ["9", "5"], "adset": ["7", "2"], "ad": ["4"]},
-        )
+    preview = await delivery(graph, {"campaign": ["9", "5"], "adset": ["7", "2"], "ad": ["4"]})
 
     assert preview["4"]["blocked_by"] == ["ad_set"]
     assert preview["9"]["starting_children"] == 2
@@ -366,8 +370,7 @@ async def run_status_tool(monkeypatch, graph: FakeGraph, *, reviewed: FakeGraph,
         "adset": [item.adset_id for item in selection.get("ad_sets", ())],
         "ad": [item.ad_id for item in selection.get("ads", ())],
     }
-    async with httpx2.AsyncClient(transport=httpx2.MockTransport(reviewed.handle)) as http:
-        shown = await _account_delivery(MetaAdsClient(static_token, client=http), "123", "EUR", ids)
+    shown = await delivery(reviewed, ids)
     monkeypatch.setattr(status_module, "approved_display_args", lambda _ctx: {"_delivery": shown})
     http = httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle))
 
@@ -432,6 +435,8 @@ PAUSED_BUILD = [
     [
         # The campaign budget became 600 a day after the card was shown.
         obj("9", "campaign") | {"daily_budget": "60000"},
+        # The campaign's spending limit was raised, so it can spend for longer.
+        obj("9", "campaign") | {"daily_budget": "6000", "spend_cap": "900000"},
         # Another ad set in the campaign was switched on, so the start would release it too.
         obj("7", "adset", campaign_id="9", status="ACTIVE"),
     ],
@@ -502,3 +507,15 @@ async def test_search_across_accounts_never_shares_the_session_concurrently(monk
     )
 
     assert not overlapped
+
+
+async def test_a_start_the_card_never_checked_sends_nothing(monkeypatch):
+    graph = FakeGraph(PAUSED_BUILD)
+
+    # The card read an account that listed none of these, so it holds no evidence for them.
+    entry_result, _audit = await run_status_tool(
+        monkeypatch, graph, reviewed=FakeGraph([]), campaigns=[SPRING_CAMPAIGN]
+    )
+
+    assert entry_result["status"] == "error"
+    assert graph.posts == []

@@ -57,9 +57,12 @@ export function LaunchApproval({
   const [editingAdSet, setEditingAdSet] = useState<string | null>(null)
   const [editingAd, setEditingAd] = useState<number | null>(null)
   const campaignProblem = createCampaignProblem(args.campaign)
-  const openAd = rows.find((row) => row.ad.index === editingAd) ?? null
-  // Link and URL tags are shared unless an ad sets its own; the open ad, else the first, decides.
-  const urlRow = openAd ?? rows[0]
+  const openAd = rows.find((row) => row.ad.index === editingAd)
+  const openAdSet = args.adSets.find((item) => item.key === editingAdSet)
+  // Link and URL tags are shared unless an ad sets its own; the first ad decides.
+  const urlRow = rows[0]
+  // The toggle leaves with the last problem, so the filter can't outlive it.
+  const shownFilter = { ...filter, flaggedOnly: filter.flaggedOnly && problems.length > 0 }
   const filteredName = args.adSets.find((item) => item.key === filter.adSet)?.args.name
   const fix = (problem: LaunchProblem) => {
     if (problem.adIndex !== null) setEditingAd(problem.adIndex)
@@ -81,7 +84,7 @@ export function LaunchApproval({
           {problems.length > 0 ? (
             <LaunchProblems
               onFix={fix}
-              onlyProblems={filter.flaggedOnly}
+              onlyProblems={shownFilter.flaggedOnly}
               onToggle={() => {
                 setFilter({ ...filter, flaggedOnly: !filter.flaggedOnly })
               }}
@@ -147,7 +150,7 @@ export function LaunchApproval({
               onSelect={(adSet) => {
                 setFilter({ ...filter, adSet })
               }}
-              onlyProblems={filter.flaggedOnly}
+              onlyProblems={shownFilter.flaggedOnly}
               rows={rows}
               selected={filter.adSet}
             />
@@ -172,35 +175,40 @@ export function LaunchApproval({
             </div>
             <AdsList
               args={args.ads}
-              filter={filter}
+              key={filter.adSet}
+              filter={shownFilter}
               onFilter={setFilter}
               onSelect={setEditingAd}
               rows={rows}
               selected={editingAd ?? -1}
             />
           </section>
-          <LaunchAdSetDialog
-            adSetKey={editingAdSet}
-            args={args}
-            disabled={disabled}
-            onClose={() => {
-              setEditingAdSet(null)
-            }}
-            onEdit={onEdit}
-            onShowAds={(key) => {
-              setFilter({ ...filter, adSet: key })
-              setEditingAdSet(null)
-            }}
-          />
-          <LaunchAdDialog
-            args={args}
-            disabled={disabled}
-            onClose={() => {
-              setEditingAd(null)
-            }}
-            onEdit={onEdit}
-            row={openAd}
-          />
+          {openAdSet ? (
+            <LaunchAdSetDialog
+              adSet={openAdSet}
+              args={args}
+              disabled={disabled}
+              onClose={() => {
+                setEditingAdSet(null)
+              }}
+              onEdit={onEdit}
+              onShowAds={(key) => {
+                setFilter({ ...filter, adSet: key })
+                setEditingAdSet(null)
+              }}
+            />
+          ) : null}
+          {openAd ? (
+            <LaunchAdDialog
+              args={args}
+              disabled={disabled}
+              onClose={() => {
+                setEditingAd(null)
+              }}
+              onEdit={onEdit}
+              row={openAd}
+            />
+          ) : null}
         </div>
       </MediaAccountContext>
     </MetaLookupContext>

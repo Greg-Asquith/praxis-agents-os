@@ -718,10 +718,10 @@ minor release. Patch releases contain backward-compatible fixes only.
   campaign, up to 10 ad sets, and up to 50 ads in one approval. Everything is
   created paused and checked by Meta first, and turning it on is a separate
   approval. The result shows what Meta built, which switches it shows on or
-  off, and any budget, bid or goal Meta shows differently from the approval,
-  so the step tools can finish a partial build. Turning on is refused when a
-  budget, bid, or the ad sets and ads it would start changed since you
-  reviewed it. A launch doesn't start while the ad account has used 75% or
+  off, and any budget, bid, goal or automatic change Meta shows differently
+  from the approval, so the step tools can finish a partial build. Turning on
+  is refused when a budget, bid, spending limit, or the ad sets and ads it
+  would start changed since you reviewed it. A launch doesn't start while the ad account has used 75% or
   more of Meta's hourly request allowance. The card lists every problem on
   top, shows the ad sets in a table that filters the ads below, and opens ad
   set and ad settings in a window over the list. Its result leads with what

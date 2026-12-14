@@ -6,7 +6,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from core.exceptions.integration import IntegrationError, IntegrationFailureDisposition
+from core.exceptions.integration import (
+    IntegrationError,
+    IntegrationFailureDisposition,
+    IntegrationRateLimitError,
+)
 from services.integrations.http import IntegrationRequestPolicy
 
 from ..client import MetaAdsClient
@@ -20,6 +24,8 @@ type FrozenFields = tuple[tuple[str, str], ...]
 
 NOT_DISPATCHED_CODE = "NOT_DISPATCHED"
 NOT_DISPATCHED_MESSAGE = "Meta Ads wasn't asked to make this change."
+# The error code a throttled request carries: failures without their own code use the class name.
+THROTTLED_CODE = IntegrationRateLimitError.__name__
 _UNEXPECTED_REPLY = "Meta Ads didn't confirm this change."
 
 
