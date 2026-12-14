@@ -42,7 +42,6 @@ type LaunchAdSet = {
 export type LaunchArgs = {
   accountName: string | null
   currency: string | null
-  goLive: boolean
   campaign: CreateCampaignArgs
   rawCampaign: Record<string, unknown>
   adSets: LaunchAdSet[]
@@ -80,18 +79,17 @@ export function parseLaunchArgs(value: unknown): LaunchArgs | null {
     if (!args) return null
     adSets.push({ key: item["key"], args, raw: item })
   }
-  const goLive = value["go_live"] === true
   const ads = parseCreateAdsArgs({
     ...value,
     ads: rawAds.map(withAdSetReferences),
-    status: goLive ? "active" : "paused",
+    // A launch builds every ad paused; turning it on is a separate approval.
+    status: "paused",
     _ad_sets: adSetInfo(campaignArgs, adSets),
   })
   if (!ads) return null
   return {
     accountName: campaignArgs.accountName,
     currency: campaignArgs.currency,
-    goLive,
     campaign: campaignArgs,
     rawCampaign: campaign,
     adSets,
@@ -279,5 +277,5 @@ export function launchProblem(args: LaunchArgs | null): string | null {
 export function launchPrompt(args: LaunchArgs): string {
   const ads = args.ads.ads.reduce((total, ad) => total + ad.adSetIds.length, 0)
   const sets = args.adSets.length
-  return `${args.goLive ? "Build and turn on" : "Build, paused,"} ${args.campaign.name} with ${String(sets)} ${pluralize(sets, "ad set")} and ${String(ads)} ${pluralize(ads, "ad")}${args.accountName ? ` in ${args.accountName}` : ""}.`
+  return `Build, paused, ${args.campaign.name} with ${String(sets)} ${pluralize(sets, "ad set")} and ${String(ads)} ${pluralize(ads, "ad")}${args.accountName ? ` in ${args.accountName}` : ""}.`
 }

@@ -3,7 +3,7 @@
 """Turn campaigns, ad sets, and ads on or off, then read each one back."""
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -28,6 +28,11 @@ _OPERATION = "update_status"
 _OBJECT_TYPES: tuple[MetaAdsObjectType, ...] = ("campaign", "adset", "ad")
 _NOT_CONFIRMED = "Meta Ads accepted the change, but the object still shows a different status."
 _READBACK_FAILED = "Meta Ads accepted the change, but the object couldn't be read back."
+CHILD_NOT_CONFIRMED = "CHILD_NOT_CONFIRMED"
+_CHILD_NOT_CONFIRMED = (
+    "Not turned on, because something under it in this change wasn't confirmed on. "
+    "Check it in Ads Manager first."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,10 +103,11 @@ async def update_status(
 ) -> tuple[MetaAdsMutationLedger, dict[str, MetaAdsObject | None]]:
     """Sends one status change per object and verifies each accepted change by reading it back.
 
-    Turning off goes campaigns first, so spending stops sooner. Turning on goes ads
-    first and campaigns last, so spending starts only once their children are on.
-    Objects already at the requested status are skipped. A change Meta accepted is
-    applied only when the read-back shows the requested status.
+    Turning off sends every change, campaigns first, so spending stops sooner, and one
+    failed pause never holds back another. Turning on goes ads, then ad sets, then
+    campaigns, reading each level back before the next, and holds a parent when a child
+    in the same change wasn't confirmed on. Objects already at the requested status are
+    skipped. A change Meta accepted is applied only when the read-back shows the status.
 
     Returns:
         The ledger, and the state read after the change for skipped objects whose
@@ -111,91 +117,163 @@ async def update_status(
         asyncio.CancelledError: With a `ledger` attribute that marks the change in
             flight and any unread accepted change unverified, and later changes as not sent.
     """
-    ordered = sorted(
-        targets,
-        key=lambda target: _OBJECT_TYPES.index(target.object_type),
-        reverse=status == "ACTIVE",
-    )
-    accepted: list[MetaAdsStatusTarget] = []
+    fields = {"requested_status": status}
     parents: dict[str, MetaAdsMutationParent] = {}
-    for index, target in enumerate(ordered):
-        if target.before.status == status:
-            parents[target.object_id] = skipped_parent(target.object_id)
-            continue
-        fields = {"requested_status": status}
+    after: dict[str, MetaAdsObject] = {}
+    batches = _batches(targets, status)
+    for position, batch in enumerate(batches):
+        accepted: list[MetaAdsStatusTarget] = []
+        later = [item for rest in batches[position + 1 :] for item in rest]
+        for index, target in enumerate(batch):
+            if target.before.status == status:
+                parents[target.object_id] = skipped_parent(target.object_id)
+                continue
+            if status == "ACTIVE" and _has_unconfirmed_child(target, targets, parents):
+                parents[target.object_id] = _held_parent(target.object_id, fields)
+                continue
+            try:
+                effect = await send_change(
+                    client,
+                    account_id=account_id,
+                    object_id=target.object_id,
+                    data={"status": status},
+                    fields=fields,
+                    operation=_OPERATION,
+                )
+            except asyncio.CancelledError as exc:
+                parents[target.object_id] = submitted_parent(
+                    target.object_id, MetaAdsMutationEffect.from_error(fields, exc)
+                )
+                for pending in (*batch[index + 1 :], *later):
+                    parents[pending.object_id] = not_dispatched_parent(pending.object_id, fields)
+                _settle(parents, accepted, after, exc, status)
+                exc.ledger = _ledger(targets, parents)
+                raise
+            if effect is None:
+                accepted.append(target)
+            else:
+                parents[target.object_id] = submitted_parent(target.object_id, effect)
         try:
-            effect = await send_change(
+            readback_error = await read_back(
                 client,
                 account_id=account_id,
-                object_id=target.object_id,
-                data={"status": status},
-                fields=fields,
-                operation=_OPERATION,
+                currency=currency,
+                object_ids=_ids_by_type(accepted),
+                after=after,
             )
         except asyncio.CancelledError as exc:
-            parents[target.object_id] = submitted_parent(
-                target.object_id, MetaAdsMutationEffect.from_error(fields, exc)
-            )
-            for pending in ordered[index + 1 :]:
+            for pending in later:
                 parents[pending.object_id] = not_dispatched_parent(pending.object_id, fields)
-            exc.ledger = _ledger(targets, parents, accepted, {}, exc, status)
+            _settle(parents, accepted, after, exc, status)
+            exc.ledger = _ledger(targets, parents)
             raise
-        if effect is None:
-            accepted.append(target)
-        else:
-            parents[target.object_id] = submitted_parent(target.object_id, effect)
+        _settle(parents, accepted, after, readback_error, status)
 
-    stale = _skipped_below_changes(targets, parents, accepted)
-    changed = [*accepted, *stale]
-    after: dict[str, MetaAdsObject] = {}
-    object_ids = {
-        object_type: [target.object_id for target in changed if target.object_type == object_type]
-        for object_type in _OBJECT_TYPES
-    }
+    stale = _skipped_below_changes(targets, parents)
     try:
-        readback_error = await read_back(
-            client, account_id=account_id, currency=currency, object_ids=object_ids, after=after
+        await read_back(
+            client,
+            account_id=account_id,
+            currency=currency,
+            object_ids=_ids_by_type(stale),
+            after=after,
         )
     except asyncio.CancelledError as exc:
-        exc.ledger = _ledger(targets, parents, accepted, after, exc, status)
+        exc.ledger = _ledger(targets, parents)
         raise
-    ledger = _ledger(targets, parents, accepted, after, readback_error, status)
-    return ledger, {target.object_id: after.get(target.object_id) for target in stale}
+    return _ledger(targets, parents), {
+        target.object_id: after.get(target.object_id) for target in stale
+    }
+
+
+def _batches(
+    targets: Sequence[MetaAdsStatusTarget], status: MetaAdsRequestedStatus
+) -> list[list[MetaAdsStatusTarget]]:
+    """Turning off is one batch, campaigns first; turning on is one batch per level, ads first."""
+    if status == "PAUSED":
+        return [sorted(targets, key=lambda target: _OBJECT_TYPES.index(target.object_type))]
+    levels = [
+        [target for target in targets if target.object_type == object_type]
+        for object_type in reversed(_OBJECT_TYPES)
+    ]
+    return [level for level in levels if level]
+
+
+def _has_unconfirmed_child(
+    target: MetaAdsStatusTarget,
+    targets: Sequence[MetaAdsStatusTarget],
+    parents: Mapping[str, MetaAdsMutationParent],
+) -> bool:
+    """Whether a child in this change isn't confirmed on, so turning this on could start it unseen."""
+    children = (
+        item
+        for item in targets
+        if item.object_type != target.object_type
+        and target.object_id in (item.before.campaign_id, item.before.adset_id)
+    )
+    return any(
+        (parent := parents.get(child.object_id)) is None
+        or parent.outcome not in ("applied", "skipped")
+        for child in children
+    )
+
+
+def _held_parent(object_id: str, fields: Mapping[str, str]) -> MetaAdsMutationParent:
+    return submitted_parent(
+        object_id,
+        MetaAdsMutationEffect(
+            fields=freeze_fields(fields),
+            outcome="failed",
+            error_code=CHILD_NOT_CONFIRMED,
+            message=_CHILD_NOT_CONFIRMED,
+        ),
+    )
+
+
+def _ids_by_type(
+    targets: Sequence[MetaAdsStatusTarget],
+) -> dict[MetaAdsObjectType, list[str]]:
+    return {
+        object_type: [target.object_id for target in targets if target.object_type == object_type]
+        for object_type in _OBJECT_TYPES
+    }
 
 
 def _skipped_below_changes(
-    targets: Sequence[MetaAdsStatusTarget],
-    parents: dict[str, MetaAdsMutationParent],
-    accepted: Sequence[MetaAdsStatusTarget],
+    targets: Sequence[MetaAdsStatusTarget], parents: Mapping[str, MetaAdsMutationParent]
 ) -> list[MetaAdsStatusTarget]:
     """Skipped objects whose delivery status may have moved with a parent's change."""
-    sent = {target.object_id for target in accepted} | {
-        object_id for object_id, parent in parents.items() if parent.outcome == "unverified"
+    sent = {
+        object_id
+        for object_id, parent in parents.items()
+        if parent.decision == "submit" and parent.outcome in ("applied", "unverified")
     }
     return [
         target
         for target in targets
-        if target.object_id in parents
-        and parents[target.object_id].decision == "skipped"
+        if parents[target.object_id].decision == "skipped"
         and {target.before.campaign_id, target.before.adset_id} & sent
     ]
 
 
-def _ledger(
-    targets: Sequence[MetaAdsStatusTarget],
+def _settle(
     parents: dict[str, MetaAdsMutationParent],
     accepted: Sequence[MetaAdsStatusTarget],
-    after: dict[str, MetaAdsObject],
+    after: Mapping[str, MetaAdsObject],
     readback_error: BaseException | None,
     status: MetaAdsRequestedStatus,
-) -> MetaAdsMutationLedger:
+) -> None:
     for target in accepted:
         parents[target.object_id] = submitted_parent(
             target.object_id, _verified_effect(after.get(target.object_id), status, readback_error)
         )
+
+
+def _ledger(
+    targets: Sequence[MetaAdsStatusTarget], parents: Mapping[str, MetaAdsMutationParent]
+) -> MetaAdsMutationLedger:
     return MetaAdsMutationLedger(
-        action="update_status",
-        parents=tuple(parents[target.object_id] for target in targets),
+        action=_OPERATION, parents=tuple(parents[target.object_id] for target in targets)
     )
 
 

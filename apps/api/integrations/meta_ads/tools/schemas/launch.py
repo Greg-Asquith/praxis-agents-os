@@ -1,16 +1,16 @@
 # apps/api/integrations/meta_ads/tools/schemas/launch.py
 
-"""Input and result contracts for building a campaign, its ad sets, and their ads in one approval."""
+"""Input and result contracts for building a campaign, its ad sets, and their ads paused."""
 
 from collections import Counter
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import Field, model_validator
 
 from services.integrations.context.results import IntegrationFanOutEntry, IntegrationFanOutOutput
 
 from ...creative_features import OFFERED_CHANGE_KEYS
-from ...models import MetaAdsId, MetaAdsStrictModel
+from ...models import MetaAdsId, MetaAdsStrictModel, MetaAdsText
 from ...references import MetaAdsInstagramAccountReference, MetaAdsPageReference
 from .ad_sets import MetaAdsAdSetSettings, MetaAdsCreatedAdSet
 from .ads import (
@@ -56,8 +56,6 @@ class MetaAdsLaunchCampaignRequest(MetaAdsStrictModel):
     automatic_changes: list[MetaAdsAutomaticChangeKey] | None = Field(
         default=None, max_length=len(OFFERED_CHANGE_KEYS)
     )
-    # Turns the ad sets and then the campaign on once everything is built and confirmed.
-    go_live: StrictBool = False
 
     @model_validator(mode="after")
     def _check_launch(self) -> Self:
@@ -74,9 +72,9 @@ class MetaAdsLaunchCampaignRequest(MetaAdsStrictModel):
         if empty := [ad_set.name for ad_set in self.ad_sets if ad_set.key not in used]:
             raise ValueError(f"The ad set {empty[0]} needs at least one ad.")
         if self.campaign.status != "paused":
-            raise ValueError("Go Live turns the campaign on, so leave its status paused.")
+            raise ValueError("A launch builds everything paused, so leave the status paused.")
         if any(ad.status is not None for ad in self.ads):
-            raise ValueError("Go Live sets every ad's status, so leave status off each ad.")
+            raise ValueError("A launch builds every ad paused, so leave status off each ad.")
         accounts = {account for ad_set in self.ad_sets for account in ad_set.asset_accounts}
         check_ads(self, [ad.ad_set_keys for ad in self.ads], accounts=accounts)
         return self
@@ -90,22 +88,28 @@ class MetaAdsLaunchCampaignRequest(MetaAdsStrictModel):
         return self.instagram_account.instagram_user_id if self.instagram_account else None
 
 
-# Live: on and waiting for Meta's review. Partial: something wasn't built or confirmed, and
-# nothing is on. Stopped: Meta didn't confirm part of the build.
-type MetaAdsLaunchState = Literal["live", "paused", "partial", "stopped"]
-type MetaAdsTurnOnOutcome = Literal["turned_on", "not_turned_on", "unverified"]
+# Paused: everything built and Meta shows every switch off. Partial: something wasn't built,
+# and Meta shows everything built off. Unknown: a create or read wasn't confirmed, so what
+# exists or is on isn't known. On: Meta shows a switch on, though everything was sent paused.
+type MetaAdsLaunchState = Literal["paused", "partial", "unknown", "on"]
+# The switch Meta shows, such as PAUSED; None when the object wasn't created or read back.
+type MetaAdsSwitch = MetaAdsText | None
+
+
+class MetaAdsLaunchedCampaign(MetaAdsCreatedCampaign):
+    status: MetaAdsSwitch
 
 
 class MetaAdsLaunchedAdSet(MetaAdsCreatedAdSet):
     key: MetaAdsAdSetKey
-    # None unless the launch was asked to go live.
-    turned_on: MetaAdsTurnOnOutcome | None
+    status: MetaAdsSwitch
 
 
 class MetaAdsLaunchedAd(MetaAdsCreatedAd):
     ad_set_key: MetaAdsAdSetKey
     # None while the ad's ad set wasn't created.
     adset_id: MetaAdsId | None
+    status: MetaAdsSwitch
 
 
 class MetaAdsLaunchData(MetaAdsStrictModel):
@@ -114,9 +118,7 @@ class MetaAdsLaunchData(MetaAdsStrictModel):
     state: MetaAdsLaunchState
     # What happened and what to do next, for the banner.
     message: str = Field(max_length=1000)
-    go_live: bool
-    campaign: MetaAdsCreatedCampaign
-    campaign_turned_on: MetaAdsTurnOnOutcome | None
+    campaign: MetaAdsLaunchedCampaign
     ad_sets: list[MetaAdsLaunchedAdSet] = Field(max_length=MAX_AD_SETS)
     ads: list[MetaAdsLaunchedAd] = Field(max_length=MAX_ADS)
     uploads: list[MetaAdsMediaUpload] = Field(max_length=MAX_FILES)

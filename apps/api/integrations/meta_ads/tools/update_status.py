@@ -455,8 +455,11 @@ DEFINITION = RuntimeToolDefinition(
         "Turn named Meta campaigns, ad sets, or ads on (ACTIVE) or off (PAUSED), up to 50 "
         "per call across campaigns, ad_sets, and ads. Turning on an object whose campaign "
         "or ad set is off doesn't start delivery. Turning on a campaign or ad set starts "
-        "delivery for its children that are already on, and starts spending. Archiving and "
-        "deleting aren't supported. Each result reports the status Meta shows after the change."
+        "delivery for its children that are already on, and starts spending. Turning on goes "
+        "ads, then ad sets, then campaigns, and holds a campaign or ad set off when anything "
+        "under it in the same change wasn't confirmed on. Archiving and deleting aren't "
+        "supported. Each result reports the switch and delivery status Meta shows after the "
+        "change; an ad that is on can still be in review, so it may not be delivering yet."
     ),
     provider="meta_ads",
     label="Update Meta Ads Status",

@@ -119,6 +119,9 @@ def _observed_fields(run: CreateRun) -> dict[str, str]:
         observed["creative_id"] = creative_id[:128]
     if isinstance(row.get("effective_status"), str) and row["effective_status"]:
         observed["effective_status"] = row["effective_status"][:64]
+    # The switch Meta shows, kept apart from the requested `status` in the intent.
+    if isinstance(row.get("status"), str) and row["status"]:
+        observed["observed_status"] = row["status"][:64]
     if unexpected := unexpected_changes(run):
         observed["unexpected_changes"] = ",".join(sorted(unexpected))
     return observed

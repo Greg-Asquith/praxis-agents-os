@@ -100,8 +100,12 @@ async def run_create_tool[P, R: _Run](
     run: Callable[[MetaAdsClient, ResolvedContextEntry, P], Awaitable[R]],
     result: Callable[[R, ResolvedContextEntry, P], dict[str, Any]],
     check_edits: Callable[[Mapping[str, Any]], None] | None = None,
+    unverified: Callable[[R], bool] | None = None,
 ) -> dict[str, Any]:
-    """Pins the approved account, refuses edits `check_edits` rejects, dry-runs, runs, and audits."""
+    """Pins the approved account, refuses edits `check_edits` rejects, dry-runs, runs, and audits.
+
+    `unverified` marks a run unverified that its ledger alone would audit as settled.
+    """
     reviewed = approved_display_args(ctx)
 
     async def scoped(selected: ResolvedContextEntry) -> Any:
@@ -135,6 +139,8 @@ async def run_create_tool[P, R: _Run](
             detail = terminal_operation_detail(pending, ledger, identity_key="key")
             output = result(finished, selected, prepared)
             status = audit_status(detail)
+            if unverified is not None and unverified(finished):
+                status = AuditStatus.UNVERIFIED
             return IntegrationAuditOutcome(
                 output,
                 status=status,

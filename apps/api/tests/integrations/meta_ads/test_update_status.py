@@ -103,6 +103,29 @@ async def test_turning_on_sends_children_before_their_campaign():
     assert graph.posts == ["7", "8", "9"]
 
 
+async def test_a_child_that_didnt_turn_on_holds_its_parents_but_not_independent_ones():
+    graph = FakeGraph(
+        [
+            obj("9", "campaign"),
+            obj("8", "adset", campaign_id="9"),
+            obj("7", "ad", campaign_id="9", adset_id="8"),
+            obj("5", "campaign"),
+            obj("4", "adset", campaign_id="5"),
+        ],
+        post={"7": "timeout"},
+    )
+
+    parents, _refreshed = await run(
+        graph, {"campaign": ["9", "5"], "adset": ["8", "4"], "ad": ["7"]}
+    )
+
+    # The ad's reply was lost, so its ad set and campaign stay off; the other branch starts.
+    assert graph.posts == ["7", "4", "5"]
+    assert parents["7"].outcome == "unverified"
+    assert [parents[key].effects[0].error_code for key in ("8", "9")] == ["CHILD_NOT_CONFIRMED"] * 2
+    assert (parents["4"].outcome, parents["5"].outcome) == ("applied", "applied")
+
+
 async def test_cancellation_keeps_sent_change_unverified_and_later_changes_unsent():
     graph = FakeGraph(
         [obj("1", "campaign", status="ACTIVE"), obj("2", "campaign", status="ACTIVE")]

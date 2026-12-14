@@ -1,11 +1,12 @@
 # apps/api/integrations/meta_ads/operations/launch_campaign.py
 
-"""Build a campaign, its ad sets, and their ads in one go, then turn it on when asked.
+"""Build a campaign, its ad sets, and their ads in one go, every object paused.
 
-Everything is created paused but the ads, and the campaign is turned on last, so nothing
-delivers until the whole build is created and confirmed. A confirmed rejection fails that
-object and skips what depends on it; an unclear create, a throttle, or the deadline stops
-the build. Nothing is deleted after a failure.
+A launch never turns anything on: starting delivery is a separate approval of
+meta_ads_update_status. A confirmed rejection fails that object and skips what depends
+on it; an unclear create, a throttle, or the deadline stops the build. Nothing is
+deleted after a failure. Every created object is read back, so the result says what
+Meta shows switched on or off and what isn't known.
 """
 
 import asyncio
@@ -22,7 +23,7 @@ from ..client import MetaAdsClient
 from ..creative_features import has_ai_generated
 from ..tools.schemas.ads import MediaKey, design_media, media_key
 from ..tools.schemas.launch import MetaAdsLaunchCampaignRequest
-from .ad_rows import AdRun, ad_effect, unexpected_changes
+from .ad_rows import AdRun, ad_effect
 from .create_ad_set import (
     AdSetPlan,
     AdSetRun,
@@ -54,36 +55,39 @@ from .mutations import (
     freeze_fields,
 )
 from .plan_ads import PlannedAd, design_problem, intent_fields, place_ads
-from .update_status import MetaAdsStatusTarget, update_status
 from .upload_media import MediaUpload, upload_media
 
 OPERATION = "launch_campaign"
-TURN_ON_CAMPAIGN_KEY = "turn_on:campaign"
 _CONCURRENCY = 4
 _THROTTLED = IntegrationRateLimitError.__name__
-_TURN_ON_FIELDS = {"requested_status": "ACTIVE"}
 _CAMPAIGN_NOT_CREATED = "The campaign wasn't created, so this wasn't sent to Meta."
 _AD_SET_NOT_CREATED = "This ad's ad set wasn't created, so the ad wasn't sent to Meta."
-_OUT_OF_TIME = (
-    "The build ran out of time, so the rest wasn't sent to Meta. Ask the agent to finish it "
-    "with the step tools."
-)
-_UNCONFIRMED = "Meta Ads didn't confirm part of the build, so it stopped. Check Ads Manager."
-_HELD_FOR_FAILURES = "Not turned on, because part of the campaign wasn't built or confirmed."
-_HELD_FOR_CHANGES = (
-    "Not turned on, because Meta turned on automatic changes you left off. Check the ads in "
-    "Ads Manager."
-)
-_HELD_FOR_AD_SETS = "Not turned on, because an ad set didn't turn on."
-_HELD_UNFINISHED = "Not turned on, because the build didn't finish."
+_OUT_OF_TIME = "The build ran out of time, so the rest wasn't sent to Meta."
+_MESSAGES = {
+    "paused": (
+        "Built and paused. Meta shows the campaign, every ad set, and every ad off, so "
+        "nothing can spend. Review it in Ads Manager, then ask the agent to turn it on, "
+        "which needs its own approval."
+    ),
+    "partial": (
+        "Partly built. Meta shows everything it created off, so nothing can spend. Don't "
+        "launch it again: ask the agent to add only what's missing with the step tools."
+    ),
+    "unknown": (
+        "Praxis couldn't confirm part of this build with Meta. Everything was sent paused, "
+        "but what Meta created, or whether it's off, isn't confirmed. Check the campaign in "
+        "Ads Manager, or ask the agent to read it again, before building or turning on anything."
+    ),
+    "on": (
+        "Meta shows part of this build switched on, though everything was sent paused. "
+        "Check it in Ads Manager, and ask the agent to pause it if it shouldn't run."
+    ),
+}
 
 type LaunchStop = Literal["unverified", "throttled", "deadline"]
-# Live: on and waiting for Meta's review. Partial: something failed, and nothing is on.
-type LaunchState = Literal["live", "paused", "partial", "stopped"]
-
-
-def turn_on_key(key: str) -> str:
-    return f"turn_on:ad_set:{key}"
+# Paused: all built, every switch off. Partial: something failed, and what was built is off.
+# Unknown: a create or read wasn't confirmed. On: Meta shows a switch on.
+type LaunchState = Literal["paused", "partial", "unknown", "on"]
 
 
 def launch_problems(request: MetaAdsLaunchCampaignRequest) -> list[str]:
@@ -125,7 +129,6 @@ class LaunchPlan:
     media: Mapping[MediaKey, CreativeMedia]
     page_id: str
     instagram_user_id: str | None
-    go_live: bool
     created_off_for_ai: bool
 
 
@@ -160,7 +163,7 @@ def plan_launch(
     )
     names = {ad_set.key: ad_set.name for ad_set in request.ad_sets}
     slots = [[(key, names[key]) for key in ad.ad_set_keys] for ad in request.ads]
-    ads = place_ads(request, slots, status="active" if request.go_live else "paused")
+    ads = place_ads(request, slots, status="paused")
     return LaunchPlan(
         campaign=campaign,
         ad_sets=ad_sets,
@@ -170,7 +173,6 @@ def plan_launch(
         media=dict(media),
         page_id=request.page.page_id,
         instagram_user_id=request.instagram_user_id,
-        go_live=request.go_live,
         created_off_for_ai=has_ai_generated(request.automatic_changes or ()),
     )
 
@@ -181,7 +183,7 @@ def _ad_fields(ad: PlannedAd) -> dict[str, str]:
 
 
 def launch_intent_groups(plan: LaunchPlan) -> list[IntegrationOperationIntentGroup]:
-    """Records every object the launch may create or turn on, keyed as its ledger is."""
+    """Records every object the launch may create, keyed as its ledger is."""
     groups = [
         IntegrationOperationIntentGroup(
             key="campaigns:create",
@@ -213,32 +215,6 @@ def launch_intent_groups(plan: LaunchPlan) -> list[IntegrationOperationIntentGro
             items=[IntegrationOperationIntent(fields=plan.ad_fields[ad.index]) for ad in plan.ads],
         )
     )
-    if plan.go_live:
-        groups.extend(
-            [
-                IntegrationOperationIntentGroup(
-                    key="adsets:turn_on",
-                    action="update_status",
-                    entity_type="meta_ads_ad_set",
-                    items=[
-                        IntegrationOperationIntent(
-                            fields={"key": turn_on_key(item.key), **_TURN_ON_FIELDS}
-                        )
-                        for item in plan.ad_sets
-                    ],
-                ),
-                IntegrationOperationIntentGroup(
-                    key="campaigns:turn_on",
-                    action="update_status",
-                    entity_type="meta_ads_campaign",
-                    items=[
-                        IntegrationOperationIntent(
-                            fields={"key": TURN_ON_CAMPAIGN_KEY, **_TURN_ON_FIELDS}
-                        )
-                    ],
-                ),
-            ]
-        )
     return groups
 
 
@@ -252,9 +228,6 @@ class LaunchRun:
     ads: list[AdRun]
     uploads: list[MediaUpload] = field(default_factory=list)
     upload_parents: list[MetaAdsMutationParent] = field(default_factory=list)
-    # Activation outcomes by ledger key.
-    turned_on: dict[str, MetaAdsMutationParent] = field(default_factory=dict)
-    held: str | None = None
     stopped: LaunchStop | None = None
     stop_message: str | None = None
 
@@ -268,26 +241,35 @@ class LaunchRun:
         )
 
     @property
-    def live(self) -> bool:
-        parent = self.turned_on.get(TURN_ON_CAMPAIGN_KEY)
-        return parent is not None and parent.outcome == "applied"
-
-    @property
     def state(self) -> LaunchState:
-        if self.stopped == "unverified":
-            return "stopped"
-        if self.live:
-            return "live"
-        if self.stopped is None and _all_confirmed(self) and not self.plan.go_live:
+        """Says what might be on before anything reassuring: on, then unknown, then the rest."""
+        created = [item for item in self.objects() if ad_effect(item).outcome == "applied"]
+        switches = [switch(item) for item in created]
+        if "ACTIVE" in switches:
+            return "on"
+        unsettled = any(ad_effect(item).outcome == "unverified" for item in self.objects())
+        if self.stopped == "unverified" or unsettled or any(s != "PAUSED" for s in switches):
+            return "unknown"
+        if self.stopped is None and _all_created(self):
             return "paused"
         return "partial"
 
-    def stop(self, reason: LaunchStop, message: str) -> None:
+    @property
+    def message(self) -> str:
+        state = self.state
+        if state in ("partial", "unknown") and self.stop_message:
+            return f"{self.stop_message} {_MESSAGES[state]}"[:1000]
+        return _MESSAGES[state]
+
+    def stop(self, reason: LaunchStop, message: str | None = None) -> None:
         self.stopped = reason
-        self.stop_message = message[:1000]
+        self.stop_message = message[:500] if message else None
 
     def ads_in(self, key: str) -> list[AdRun]:
         return [run for run in self.ads if run.fields["ad_set_key"] == key]
+
+    def objects(self) -> tuple[CampaignRun | AdSetRun | AdRun, ...]:
+        return (self.campaign, *self.ad_sets, *self.ads)
 
     def ledger(self) -> MetaAdsMutationLedger:
         parents = [
@@ -296,13 +278,13 @@ class LaunchRun:
             *(self.upload_parents or [_unsent_upload(source) for source in self.plan.sources]),
             *(_create_parent(run) for run in self.ads),
         ]
-        if self.plan.go_live:
-            keys = [turn_on_key(item.key) for item in self.plan.ad_sets]
-            parents.extend(
-                self.turned_on.get(key) or _held_parent(key, self.held or _HELD_UNFINISHED)
-                for key in (*keys, TURN_ON_CAMPAIGN_KEY)
-            )
         return MetaAdsMutationLedger(action=OPERATION, parents=tuple(parents))
+
+
+def switch(run: CampaignRun | AdSetRun | AdRun) -> str | None:
+    """The on or off switch Meta showed when the object was read back, or None if unread."""
+    value = (run.read or {}).get("status")
+    return value if isinstance(value, str) and value else None
 
 
 async def launch_campaign(
@@ -314,7 +296,7 @@ async def launch_campaign(
     plan: LaunchPlan,
     deadline: float,
 ) -> LaunchRun:
-    """Creates the campaign, each ad set, the uploads, and the ads, then turns it on if asked.
+    """Creates the campaign, each ad set, the uploads, and the ads, all paused, then reads them.
 
     The campaign was dry-run at preparation; each ad set and ad is dry-run here once its
     parent exists. No new step starts after `deadline`, a `time.monotonic()` value.
@@ -325,27 +307,14 @@ async def launch_campaign(
     """
     run = LaunchRun.start(plan)
     try:
-        await _build(client, account_id, currency, scope_label, run, deadline)
+        await _create_all(client, account_id, scope_label, run, deadline)
+        # A partial build is read back too, so the step tools can finish it; a throttle would refuse.
+        if run.stopped != "throttled":
+            await _read_back(client, account_id, currency, run)
     except (asyncio.CancelledError, Exception) as exc:
         exc.ledger = run.ledger()
         raise
     return run
-
-
-async def _build(
-    client: MetaAdsClient,
-    account_id: str,
-    currency: str,
-    scope_label: str,
-    run: LaunchRun,
-    deadline: float,
-) -> None:
-    await _create_all(client, account_id, scope_label, run, deadline)
-    # A partial build is read back too, so the step tools can finish it; a throttle would refuse.
-    if run.stopped != "throttled":
-        await _read_back(client, account_id, currency, run)
-    if run.plan.go_live and run.stopped is None and not _out_of_time(run, deadline):
-        await _turn_on(client, account_id, currency, run)
 
 
 async def _create_all(
@@ -459,7 +428,7 @@ async def _upload(client: MetaAdsClient, account_id: str, scope_label: str, run:
     run.upload_parents = _with_unsent(run, keyed_uploads(ledger))
     effects = [upload.effect for upload in run.uploads if upload.effect is not None]
     if any(effect.outcome == "unverified" for effect in effects):
-        run.stop("unverified", _UNCONFIRMED)
+        run.stop("unverified")
         return False
     if throttled := next((e for e in effects if e.error_code == _THROTTLED), None):
         run.stop("throttled", throttled.message or "")
@@ -548,7 +517,7 @@ async def _dry_run_ads(
 def _settled(run: LaunchRun, outcome: MetaCreateResult) -> bool:
     """Stops the build on an unclear create or a throttle; other outcomes let it go on."""
     if outcome.status == "unverified":
-        run.stop("unverified", _UNCONFIRMED)
+        run.stop("unverified")
         return False
     if outcome.status == "failed" and outcome.error_code == _THROTTLED:
         run.stop("throttled", outcome.message or "")
@@ -579,74 +548,14 @@ async def _read_back(client: MetaAdsClient, account_id: str, currency: str, run:
         for object_id, item in created.items():
             if read := found.get(object_id):
                 item.created = read
-                item.read = {"effective_status": read.effective_status}
+                item.read = {"status": read.status, "effective_status": read.effective_status}
     await read_back_ads(client, account_id, run.ads)
 
 
-async def _turn_on(client: MetaAdsClient, account_id: str, currency: str, run: LaunchRun) -> None:
-    """Turns on every ad set, then the campaign last, once everything was built and confirmed."""
-    if not _all_confirmed(run):
-        run.held = _HELD_FOR_FAILURES
-        return
-    if any(unexpected_changes(ad_run) for ad_run in run.ads):
-        run.held = _HELD_FOR_CHANGES
-        return
-    keys = {
-        ad_set.created.id: turn_on_key(item.key)
-        for item, ad_set in zip(run.plan.ad_sets, run.ad_sets, strict=True)
-        if ad_set.created is not None
-    }
-    targets = [
-        MetaAdsStatusTarget("adset", before=ad_set.created)
-        for ad_set in run.ad_sets
-        if ad_set.created is not None
-    ]
-    await _change_status(client, account_id, currency, run, targets, keys)
-    if any(run.turned_on[key].outcome != "applied" for key in keys.values()):
-        run.held = _HELD_FOR_AD_SETS
-        return
-    campaign = run.campaign.created
-    if campaign is not None:
-        target = MetaAdsStatusTarget("campaign", before=campaign)
-        await _change_status(
-            client, account_id, currency, run, [target], {campaign.id: TURN_ON_CAMPAIGN_KEY}
-        )
-
-
-async def _change_status(
-    client: MetaAdsClient,
-    account_id: str,
-    currency: str,
-    run: LaunchRun,
-    targets: Sequence[MetaAdsStatusTarget],
-    keys: Mapping[str, str],
-) -> None:
-    """Turns the targets on and records each outcome under its launch key."""
-    try:
-        ledger, _stale = await update_status(
-            client, account_id=account_id, currency=currency, targets=targets, status="ACTIVE"
-        )
-    except asyncio.CancelledError as exc:
-        _record_turned_on(run, getattr(exc, "ledger", None), keys)
-        raise
-    _record_turned_on(run, ledger, keys)
-
-
-def _record_turned_on(
-    run: LaunchRun, ledger: MetaAdsMutationLedger | None, keys: Mapping[str, str]
-) -> None:
-    for parent in ledger.parents if ledger else ():
-        key = keys[dict(parent.identity)["object_id"]]
-        run.turned_on[key] = replace(parent, identity=(("key", key),))
-
-
-def _all_confirmed(run: LaunchRun) -> bool:
-    """Checks whether every object was created and read back, and every File uploaded."""
-    created = (run.campaign, *run.ad_sets, *run.ads)
+def _all_created(run: LaunchRun) -> bool:
+    """Checks whether every object was created and every File uploaded."""
     uploads_ok = all(upload.outcome == "uploaded" for upload in run.uploads)
-    return uploads_ok and all(
-        ad_effect(item).outcome == "applied" and item.read is not None for item in created
-    )
+    return uploads_ok and all(ad_effect(item).outcome == "applied" for item in run.objects())
 
 
 def _create_parent(run: CampaignRun | AdSetRun | AdRun) -> MetaAdsMutationParent:
@@ -656,30 +565,15 @@ def _create_parent(run: CampaignRun | AdSetRun | AdRun) -> MetaAdsMutationParent
 
 
 def _unsent_upload(source: MediaSource) -> MetaAdsMutationParent:
-    return _failed_parent(
-        f"file:{source.file.id}",
-        {"media_type": source.media_type},
-        NOT_DISPATCHED_CODE,
-        NOT_DISPATCHED_MESSAGE,
-    )
-
-
-def _held_parent(key: str, message: str) -> MetaAdsMutationParent:
-    return _failed_parent(key, _TURN_ON_FIELDS, "NOT_TURNED_ON", message)
-
-
-def _failed_parent(
-    key: str, fields: Mapping[str, str], error_code: str, message: str
-) -> MetaAdsMutationParent:
     return MetaAdsMutationParent(
-        identity=(("key", key),),
+        identity=(("key", f"file:{source.file.id}"),),
         decision="submit",
         effects=(
             MetaAdsMutationEffect(
-                fields=freeze_fields(fields),
+                fields=freeze_fields({"media_type": source.media_type}),
                 outcome="failed",
-                error_code=error_code,
-                message=message,
+                error_code=NOT_DISPATCHED_CODE,
+                message=NOT_DISPATCHED_MESSAGE,
             ),
         ),
     )

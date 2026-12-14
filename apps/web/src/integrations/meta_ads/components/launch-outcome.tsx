@@ -1,6 +1,6 @@
 // apps/web/src/integrations/meta_ads/components/launch-outcome.tsx
 
-import { CircleAlertIcon, CircleCheckIcon, CirclePauseIcon } from "lucide-react"
+import { CircleAlertIcon, CirclePauseIcon } from "lucide-react"
 
 import { MediaUploadOutcome } from "@/integrations/meta_ads/components/media-upload"
 import {
@@ -14,23 +14,18 @@ import type { OutcomeToken } from "@/integrations/meta_ads/lib/outcomes"
 import { adsManagerObjectUrl } from "@/integrations/meta_ads/lib/ads-manager-link"
 import { FORMAT_LABELS } from "@/integrations/meta_ads/lib/create-ads-args"
 import { bannerTone, type LaunchResult } from "@/integrations/meta_ads/lib/launch-result"
+import { titleCaseToken } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-const TURNED_ON = {
-  turned_on: "On",
-  not_turned_on: "Not Turned On",
-  unverified: "Couldn't Confirm",
-} as const
 const LOST_REPLY = "Meta's reply was lost, so it was found by its name."
 // Codes for an object the build never sent, because its parent wasn't created or the build stopped.
 const NOT_SENT = new Set(["CAMPAIGN_NOT_CREATED", "AD_SET_NOT_CREATED", "NOT_DISPATCHED"])
 const TONES = {
-  good: { Icon: CircleCheckIcon, className: "" },
   neutral: { Icon: CirclePauseIcon, className: "" },
   warning: { Icon: CircleAlertIcon, className: "text-warning-text" },
 } as const
 
-/** One line for what the launch built and whether it is on, then every object it made. */
+/** One line for what the launch built and what Meta shows on or off, then every object it made. */
 export function LaunchOutcome({ result }: { result: LaunchResult }) {
   const { Icon, className } = TONES[bannerTone(result.state)]
   return (
@@ -39,6 +34,7 @@ export function LaunchOutcome({ result }: { result: LaunchResult }) {
         <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <span className="min-w-0 wrap-anywhere">{result.message}</span>
       </p>
+      <p className="text-muted-foreground text-sm">{buildCounts(result)}</p>
       {result.createdOffForAi ? (
         <p className="text-warning-text flex items-start gap-2 text-sm">
           <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -52,7 +48,7 @@ export function LaunchOutcome({ result }: { result: LaunchResult }) {
         columns={[
           { key: "name", kind: "text", label: "Name" },
           { key: "type", kind: "text", label: "Type" },
-          { key: "delivery", kind: "text", label: "Turned On" },
+          { key: "switch", kind: "text", label: "In Meta" },
           { key: "review", kind: "text", label: "Meta Review" },
           { key: "links", kind: "text", label: "Links" },
         ]}
@@ -98,7 +94,7 @@ function launchRows(result: LaunchResult): MetaAdsOutcomeRow[] {
       name: campaign.name,
       type: "Campaign",
       id: campaign.id,
-      delivery: deliveryLabel(campaign.outcome, campaign.turnedOn),
+      switch: switchLabel(campaign.outcome, campaign.status),
       review: "",
       outcome: shownOutcome(campaign.outcome, campaign.errorCode),
       details: objectDetails(campaign),
@@ -111,7 +107,7 @@ function launchRows(result: LaunchResult): MetaAdsOutcomeRow[] {
       name: adSet.name,
       type: "Ad Set",
       id: adSet.id,
-      delivery: deliveryLabel(adSet.outcome, adSet.turnedOn),
+      switch: switchLabel(adSet.outcome, adSet.status),
       review: "",
       outcome: shownOutcome(adSet.outcome, adSet.errorCode),
       details: objectDetails(adSet),
@@ -125,8 +121,7 @@ function launchRows(result: LaunchResult): MetaAdsOutcomeRow[] {
         name: ad.name,
         type: `${FORMAT_LABELS[ad.format]} Ad`,
         id: ad.adId,
-        delivery:
-          ad.outcome === "created" ? (ad.requestedStatus === "active" ? "On" : "Paused") : "",
+        switch: switchLabel(ad.outcome, ad.status),
         review: ad.outcome === "created" ? REVIEW_LABELS[ad.review] : "",
         outcome: shownOutcome(ad.outcome, ad.errorCode),
         details: [
@@ -148,11 +143,26 @@ function shownOutcome(outcome: OutcomeToken, errorCode: string | null): OutcomeT
   return outcome === "failed" && errorCode && NOT_SENT.has(errorCode) ? "skipped" : outcome
 }
 
-function deliveryLabel(outcome: string, turnedOn: keyof typeof TURNED_ON | null): string {
+/** The switch Meta read back, never the one requested; an unread object isn't called paused. */
+function switchLabel(outcome: string, status: string | null): string {
+  if (outcome === "unverified") return "Not Confirmed"
   if (outcome !== "created") return ""
-  return turnedOn ? TURNED_ON[turnedOn] : "Paused"
+  if (status === "ACTIVE") return "On"
+  return status ? titleCaseToken(status.toLowerCase(), "Not Confirmed") : "Not Confirmed"
 }
 
 function objectDetails(object: { message: string | null; recovered: boolean }): string {
   return [object.message, object.recovered ? LOST_REPLY : null].filter(Boolean).join(" ")
+}
+
+/** What Meta built, as counts, so a launch of 50 ads reads in one line before the table. */
+function buildCounts(result: LaunchResult): string {
+  const created = (items: { outcome: string }[]) =>
+    items.filter((item) => item.outcome === "created").length
+  const parts = [
+    `${String(created([result.campaign]))} of 1 campaign`,
+    `${String(created(result.adSets))} of ${String(result.adSets.length)} ad sets`,
+    `${String(created(result.ads))} of ${String(result.ads.length)} ads built`,
+  ]
+  return parts.join(" · ")
 }

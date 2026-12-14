@@ -7,9 +7,7 @@ import { AutomaticChanges } from "@/integrations/meta_ads/components/automatic-c
 import { CreateCampaignApproval } from "@/integrations/meta_ads/components/campaign-summary"
 import { LaunchAdSetBlock, type SelectedAd } from "@/integrations/meta_ads/components/launch-ad-set"
 import { SettingRow, SettingRows } from "@/integrations/ads/components/setting-rows"
-import { StatusChoice } from "@/integrations/ads/components/status-choice"
 import { UrlTagsRow } from "@/integrations/meta_ads/components/url-tags-row"
-import { hasAiGeneratedChange } from "@/integrations/meta_ads/lib/automatic-changes"
 import { adRows } from "@/integrations/meta_ads/lib/create-ads-checks"
 import {
   campaignSummaries,
@@ -27,7 +25,7 @@ import { MediaAccountContext } from "@/integrations/meta_ads/lib/meta-pictures"
 
 const adSetRowKey = (key: string) => `ad-set:${key}`
 
-/** The whole launch on one card: spend, Go Live, the campaign, and each ad set with its ads. */
+/** The whole launch on one card: spend, the campaign, and each ad set with its ads, all paused. */
 export function LaunchApproval({
   args,
   disabled,
@@ -40,7 +38,6 @@ export function LaunchApproval({
   const id = useId()
   const rows = adRows(args.ads)
   const spend = spendLine(args)
-  const aiOn = hasAiGeneratedChange(args.ads.catalogue, args.ads.enabledChanges)
   // Opens the first ad that needs attention, so a problem is on screen before approving.
   const [selected, setSelected] = useState<SelectedAd | null>(() => {
     const flagged = rows.find((row) => row.check === "error")
@@ -63,21 +60,10 @@ export function LaunchApproval({
           <p className="text-foreground/80 text-sm" role="note">
             {spend ?? "Set a budget to see the most this can spend."}
           </p>
+          <p className="text-muted-foreground text-sm">
+            Builds paused. Will not appear or spend until you turn it on in a separate approval.
+          </p>
         </div>
-        <StatusChoice
-          activeNote={
-            aiOn
-              ? "Active, but ads start paused because an AI-generated setting is on. Check Meta's preview before activating them."
-              : "Active, pending approval. Will go live once approved by Meta."
-          }
-          disabled={disabled}
-          labels={{ paused: "Build Paused", active: "Launch" }}
-          onChange={(choice) => {
-            onEdit({ go_live: choice === "active" })
-          }}
-          pausedNote="Paused. Will not appear or spend until activated."
-          value={args.goLive ? "active" : "paused"}
-        />
         <SettingRows
           ariaLabel="Launch settings"
           defaultOpen={campaignProblem ? "campaign" : firstProblem && adSetRowKey(firstProblem)}

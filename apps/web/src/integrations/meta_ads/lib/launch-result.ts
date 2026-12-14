@@ -8,12 +8,11 @@ import {
 } from "@/integrations/meta_ads/lib/media-upload"
 import { isNonEmptyString, isOneOf, isRecord, stringValue } from "@/lib/guards"
 
-type LaunchState = "live" | "paused" | "partial" | "stopped"
-type TurnOn = "turned_on" | "not_turned_on" | "unverified"
+// Unknown: a create or read wasn't confirmed. On: Meta shows a switch on that was sent paused.
+type LaunchState = "paused" | "partial" | "unknown" | "on"
 type BuildOutcome = "created" | "failed" | "unverified"
 
-const STATES: ReadonlySet<LaunchState> = new Set(["live", "paused", "partial", "stopped"])
-const TURN_ONS: ReadonlySet<TurnOn> = new Set(["turned_on", "not_turned_on", "unverified"])
+const STATES: ReadonlySet<LaunchState> = new Set(["paused", "partial", "unknown", "on"])
 const OUTCOMES: ReadonlySet<BuildOutcome> = new Set(["created", "failed", "unverified"])
 
 type LaunchObject = {
@@ -23,8 +22,8 @@ type LaunchObject = {
   id: string | null
   message: string | null
   errorCode: string | null
-  // Null unless the launch was asked to go live.
-  turnedOn: TurnOn | null
+  // The switch Meta shows, such as PAUSED; null when it wasn't created or read back.
+  status: string | null
 }
 
 type LaunchAdSetResult = LaunchObject & { key: string }
@@ -34,13 +33,13 @@ type LaunchAdResult = AdOutcomeFields & {
   adSetKey: string
   // False when the ad's ad set was never created, so the ad was skipped.
   adSetCreated: boolean
+  status: string | null
 }
 
 export type LaunchResult = {
   accountId: string
   state: LaunchState
   message: string
-  goLive: boolean
   campaign: LaunchObject
   adSets: LaunchAdSetResult[]
   ads: LaunchAdResult[]
@@ -58,7 +57,7 @@ export function parseLaunchResult(value: unknown): LaunchResult | null {
     !Array.isArray(value["ads"])
   )
     return null
-  const campaign = parseObject(value["campaign"], "campaign_id", value["campaign_turned_on"])
+  const campaign = parseObject(value["campaign"], "campaign_id")
   const uploads = parseMediaUploadResult({
     account_id: value["account_id"],
     uploads: value["uploads"],
@@ -66,7 +65,7 @@ export function parseLaunchResult(value: unknown): LaunchResult | null {
   if (!campaign || !uploads) return null
   const adSets: LaunchAdSetResult[] = []
   for (const item of value["ad_sets"]) {
-    const adSet = isRecord(item) ? parseObject(item, "adset_id", item["turned_on"]) : null
+    const adSet = parseObject(item, "adset_id")
     if (!isRecord(item) || !adSet || !isNonEmptyString(item["key"])) return null
     adSets.push({ ...adSet, key: item["key"] })
   }
@@ -80,7 +79,6 @@ export function parseLaunchResult(value: unknown): LaunchResult | null {
     accountId: value["account_id"],
     state: value["state"],
     message: value["message"],
-    goLive: value["go_live"] === true,
     campaign,
     adSets,
     ads,
@@ -89,7 +87,7 @@ export function parseLaunchResult(value: unknown): LaunchResult | null {
   }
 }
 
-function parseObject(value: unknown, idKey: string, turnedOn: unknown): LaunchObject | null {
+function parseObject(value: unknown, idKey: string): LaunchObject | null {
   if (!isRecord(value) || !isNonEmptyString(value["name"]) || !isOneOf(OUTCOMES, value["outcome"]))
     return null
   return {
@@ -99,7 +97,7 @@ function parseObject(value: unknown, idKey: string, turnedOn: unknown): LaunchOb
     id: stringValue(value[idKey]),
     message: stringValue(value["message"]),
     errorCode: stringValue(value["error_code"]),
-    turnedOn: isOneOf(TURN_ONS, turnedOn) ? turnedOn : null,
+    status: stringValue(value["status"]),
   }
 }
 
@@ -113,11 +111,17 @@ function parseAd(value: unknown): LaunchAdResult | null {
   })
   const { format, outcome } = value
   if (!fields || !isOneOf(AD_FORMATS, format) || !isOneOf(OUTCOMES, outcome)) return null
-  return { ...fields, format, outcome, adSetKey: value["ad_set_key"], adSetCreated }
+  return {
+    ...fields,
+    format,
+    outcome,
+    adSetKey: value["ad_set_key"],
+    adSetCreated,
+    status: stringValue(value["status"]),
+  }
 }
 
 /** What to say first, from the state the build ended in. */
-export function bannerTone(state: LaunchState): "good" | "neutral" | "warning" {
-  if (state === "live") return "good"
+export function bannerTone(state: LaunchState): "neutral" | "warning" {
   return state === "paused" ? "neutral" : "warning"
 }

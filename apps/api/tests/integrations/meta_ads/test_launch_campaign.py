@@ -1,6 +1,6 @@
 # apps/api/tests/integrations/meta_ads/test_launch_campaign.py
 
-"""Launching a Meta campaign: build order, where a build stops, and when it turns on."""
+"""Launching a Meta campaign: build order, where a build stops, and what it reports as on."""
 
 import json
 import time
@@ -11,6 +11,7 @@ from uuid import uuid4
 
 import httpx2
 import pytest
+from pydantic import ValidationError
 from pydantic_ai import ModelRetry
 
 from integrations.meta_ads import throttle
@@ -25,7 +26,7 @@ from integrations.meta_ads.operations.launch_campaign import (
     plan_launch,
 )
 from integrations.meta_ads.tools import launch_campaign as tool_module
-from integrations.meta_ads.tools.launch_campaign import meta_ads_launch_campaign
+from integrations.meta_ads.tools.launch_campaign import DEFINITION, meta_ads_launch_campaign
 from integrations.meta_ads.tools.schemas.launch import (
     MetaAdsLaunchCampaignOutput,
     MetaAdsLaunchCampaignRequest,
@@ -128,15 +129,15 @@ ASSETS = {
 
 
 class LaunchGraph(FakeGraph):
-    """Serves the account's assets, dry-runs and creates objects by name, and turns them on."""
+    """Serves the account's assets, dry-runs and creates objects by name, and reads them back."""
 
-    def __init__(self, behaviour=None, turn_on=None):
+    def __init__(self, behaviour=None, fail_reads=()):
         super().__init__(
             [],
             account={"currency": "GBP", "timezone_name": "Europe/London", "min_daily_budget": 100},
         )
         self.behaviour = behaviour or {}
-        self.turn_on = turn_on or {}
+        self.fail_reads = set(fail_reads)
         self.creates: list[tuple[str, dict[str, str]]] = []
         self.next_id = 900
 
@@ -146,6 +147,9 @@ class LaunchGraph(FakeGraph):
             return self.create(request, path[1])
         if len(path) == 2 and path[1] in ASSETS:
             return httpx2.Response(200, json={"data": ASSETS[path[1]]}, request=request)
+        if len(path) == 2 and path[1] in self.fail_reads:
+            error = {"code": 1, "message": "An unknown error occurred", "fbtrace_id": "t"}
+            return httpx2.Response(500, json={"error": error}, request=request)
         return super().handle(request)
 
     def create(self, request: httpx2.Request, edge: str) -> httpx2.Response:
@@ -171,20 +175,19 @@ class LaunchGraph(FakeGraph):
     def add(self, edge: str, form: dict[str, str]) -> str:
         object_id = str(self.next_id)
         self.next_id += 1
+        # Meta can show an object on even though it was sent paused.
+        status = "ACTIVE" if self.behaviour.get(form["name"]) == "switch_on" else form["status"]
         row = obj(
             object_id,
             GRAPH_EDGES[edge],
             name=form["name"],
-            status=form["status"],
+            status=status,
             created_time="2099-01-01T00:00:00+0000",
         )
         if edge == "adsets":
             row["campaign_id"] = form["campaign_id"]
         if edge == "ads":
             creative = json.loads(form["creative"])
-            for feature in self.turn_on.get(form["name"], ()):
-                features = creative["degrees_of_freedom_spec"]["creative_features_spec"]
-                features[feature] = {"enroll_status": "OPT_IN"}
             row.update(
                 adset_id=form["adset_id"],
                 campaign_id=self.objects[form["adset_id"]]["campaign_id"],
@@ -218,39 +221,26 @@ async def run_launch(graph: LaunchGraph, request: MetaAdsLaunchCampaignRequest, 
     return run, audit_status(detail)
 
 
-async def test_a_full_launch_builds_paused_then_turns_on_ad_sets_and_the_campaign_last():
-    graph = LaunchGraph()
-
-    run, status = await run_launch(graph, launch(go_live=True))
-
-    assert [form["status"] for form in graph.created("campaigns")] == ["PAUSED"]
-    assert [form["status"] for form in graph.created("adsets")] == ["PAUSED", "PAUSED"]
-    assert [form["status"] for form in graph.created("ads")] == ["ACTIVE", "ACTIVE"]
-    campaign_id = graph.created("adsets")[0]["campaign_id"]
-    # Status changes go to the ad sets first and the campaign last, so nothing spends early.
-    assert graph.posts[-1] == campaign_id and len(graph.posts) == 3
-    assert (run.state, status) == ("live", AuditStatus.SUCCESS)
-
-
-async def test_without_go_live_everything_is_built_paused_and_nothing_is_turned_on():
+async def test_a_launch_builds_every_level_paused_and_turns_nothing_on():
     graph = LaunchGraph()
 
     run, status = await run_launch(graph, launch())
 
+    assert [form["status"] for form in graph.created("campaigns")] == ["PAUSED"]
+    assert [form["status"] for form in graph.created("adsets")] == ["PAUSED", "PAUSED"]
     assert [form["status"] for form in graph.created("ads")] == ["PAUSED", "PAUSED"]
     assert graph.posts == []
     assert (run.state, status) == ("paused", AuditStatus.SUCCESS)
 
 
-async def test_a_rejected_ad_set_skips_its_ads_while_the_rest_is_built_and_nothing_turns_on():
+async def test_a_rejected_ad_set_skips_its_ads_while_the_rest_is_built():
     graph = LaunchGraph({"Prospecting": "reject_dry_run"})
 
-    run, status = await run_launch(graph, launch(go_live=True))
+    run, status = await run_launch(graph, launch())
 
     assert [form["name"] for form in graph.created("adsets")] == ["Retargeting"]
     assert [form["name"] for form in graph.created("ads")] == ["Offer"]
     assert run.ads[0].skip_code == "AD_SET_NOT_CREATED"
-    assert graph.posts == []
     assert (run.state, status) == ("partial", AuditStatus.PARTIAL)
 
 
@@ -267,42 +257,42 @@ async def test_a_rejected_ad_fails_alone_and_its_siblings_are_still_created():
     assert (run.state, status) == ("partial", AuditStatus.PARTIAL)
 
 
-async def test_an_unsettled_ad_set_create_stops_the_build_as_unverified():
+async def test_an_unsettled_ad_set_create_stops_the_build_and_reports_the_state_unknown():
     graph = LaunchGraph({"Prospecting": "lose_reply_twice"})
 
-    run, status = await run_launch(graph, launch(go_live=True))
+    run, status = await run_launch(graph, launch())
 
     assert [form["name"] for form in graph.created("adsets")] == ["Prospecting"]
-    assert graph.created("ads") == [] and graph.posts == []
-    assert (run.stopped, run.state, status) == ("unverified", "stopped", AuditStatus.UNVERIFIED)
+    assert graph.created("ads") == []
+    # A lost reply never reads as a safe, paused build.
+    assert (run.stopped, run.state, status) == ("unverified", "unknown", AuditStatus.UNVERIFIED)
 
 
 async def test_a_throttled_create_stops_the_build_with_metas_wait_time():
     graph = LaunchGraph({"Prospecting": "throttle"})
 
-    run, status = await run_launch(graph, launch(go_live=True))
+    run, _status = await run_launch(graph, launch())
 
     assert [form["name"] for form in graph.created("adsets")] == ["Prospecting"]
     assert run.stopped == "throttled"
-    assert "Try again in 5 minutes" in (run.stop_message or "")
-    assert (run.state, status) == ("partial", AuditStatus.PARTIAL)
+    assert "Try again in 5 minutes" in run.message
+    # The throttle stops the read-back too, so the created campaign's switch isn't confirmed.
+    assert run.state == "unknown"
 
 
-async def test_an_automatic_change_meta_turned_on_blocks_going_live():
-    graph = LaunchGraph(turn_on={"Hero": ["inline_comment"]})
+async def test_an_object_meta_shows_switched_on_is_reported_on():
+    graph = LaunchGraph({"Offer": "switch_on"})
 
-    run, status = await run_launch(graph, launch(go_live=True))
+    run, _status = await run_launch(graph, launch())
 
-    assert len(graph.created("ads")) == 2
-    assert graph.posts == []
-    assert "automatic changes" in (run.held or "")
-    assert (run.state, status) == ("partial", AuditStatus.PARTIAL)
+    assert [form["status"] for form in graph.created("ads")] == ["PAUSED", "PAUSED"]
+    assert run.state == "on"
 
 
 async def test_no_step_starts_after_the_deadline():
     graph = LaunchGraph()
 
-    run, _status = await run_launch(graph, launch(go_live=True), deadline=time.monotonic())
+    run, _status = await run_launch(graph, launch(), deadline=time.monotonic())
 
     assert len(graph.created("campaigns")) == 1
     assert graph.created("adsets") == []
@@ -340,17 +330,19 @@ async def run_tool(monkeypatch, graph: LaunchGraph, request: MetaAdsLaunchCampai
     return result["results"][0], audit
 
 
-async def test_one_approval_checks_then_builds_and_turns_on_the_whole_campaign(monkeypatch):
+async def test_one_approval_checks_then_builds_the_whole_campaign_paused(monkeypatch):
     graph = LaunchGraph()
 
-    entry, audit = await run_tool(monkeypatch, graph, launch(go_live=True))
+    entry, audit = await run_tool(monkeypatch, graph, launch())
 
     data = entry["data"]
     # The campaign is dry-run at preparation, before the pending event and any create.
     assert graph.creates[0][0] == "campaigns"
     assert audit.await_args_list[0].kwargs["status"] == AuditStatus.PENDING
-    assert (data["state"], data["campaign_turned_on"]) == ("live", "turned_on")
-    assert [row["turned_on"] for row in data["ad_sets"]] == ["turned_on", "turned_on"]
+    assert data["state"] == "paused"
+    # Each row carries the switch Meta shows, not the one requested.
+    rows = [data["campaign"], *data["ad_sets"], *data["ads"]]
+    assert {row["status"] for row in rows} == {"PAUSED"}
     # Created references come back, so the step tools can extend the campaign.
     assert data["campaign"]["campaign"]["campaign_id"] == data["ad_sets"][0]["campaign_id"]
     assert {row["ad_set_key"]: row["adset_id"] for row in data["ads"]} == {
@@ -359,10 +351,32 @@ async def test_one_approval_checks_then_builds_and_turns_on_the_whole_campaign(m
     assert audit.await_args_list[-1].kwargs["status"] == AuditStatus.SUCCESS
 
 
+async def test_a_build_that_cant_be_read_back_is_unknown_on_the_card_and_in_audit(monkeypatch):
+    graph = LaunchGraph(fail_reads={"ads"})
+
+    entry, audit = await run_tool(monkeypatch, graph, launch())
+
+    assert len(graph.created("ads")) == 2
+    assert entry["data"]["state"] == "unknown"
+    assert {row["status"] for row in entry["data"]["ads"]} == {None}
+    assert audit.await_args_list[-1].kwargs["status"] == AuditStatus.UNVERIFIED
+
+
+def test_an_approval_that_asks_to_go_live_is_refused_before_any_write():
+    values = {**launch().model_dump(mode="json"), "go_live": True}
+    tool = DEFINITION.to_pydantic_tool(policy="approval")
+
+    # Fresh calls and resumed approvals pass the tool's arguments; edits pass the input model.
+    with pytest.raises(ValidationError):
+        tool.function_schema.validator.validate_python(values)
+    with pytest.raises(ValidationError):
+        MetaAdsLaunchCampaignRequest.model_validate(values)
+
+
 async def test_a_preparation_rejection_creates_nothing(monkeypatch):
     graph = LaunchGraph({"Spring Sale": "reject_dry_run"})
 
-    entry, audit = await run_tool(monkeypatch, graph, launch(go_live=True))
+    entry, audit = await run_tool(monkeypatch, graph, launch())
 
     assert entry["status"] == "error"
     assert "The link is broken." in entry["error_message"]
@@ -375,7 +389,7 @@ async def test_usage_at_three_quarters_of_the_hourly_allowance_fails_fast(monkey
     usage = {"type": "ads_management", "call_count": 80, "estimated_time_to_regain_access": 12}
     throttle.record_usage("123", {"x-business-use-case-usage": json.dumps({"123": [usage]})})
 
-    entry, _audit = await run_tool(monkeypatch, graph, launch(go_live=True))
+    entry, _audit = await run_tool(monkeypatch, graph, launch())
 
     assert entry["status"] == "error"
     assert "12 minutes" in entry["error_message"]
@@ -444,7 +458,6 @@ async def test_evidence_for_a_launch_at_the_maximum_size_stays_within_the_bound(
             )
             for index in range(50)
         ],
-        go_live=True,
     )
     launch_plan = plan_launch(
         request,
@@ -472,5 +485,5 @@ async def test_evidence_for_a_launch_at_the_maximum_size_stays_within_the_bound(
 
     # Both details validate their own size and item limits when built.
     terminal = terminal_operation_detail(pending, run.ledger(), identity_key="key")
-    assert (run.state, len(graph.created("ads"))) == ("live", 50)
+    assert (run.state, len(graph.created("ads"))) == ("paused", 50)
     assert len(terminal.model_dump_json()) < 1_000_000

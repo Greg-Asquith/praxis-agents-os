@@ -11,8 +11,9 @@ reaches. With approval, agents can upload workspace images and videos to an
 account's media library, create campaigns and ad sets (paused unless asked), create
 image, video, carousel, and existing post ads in existing ad sets, copy ads,
 turn campaigns, ad sets, and ads on or off, and change campaign and ad set
-budget amounts. Building a campaign with its ad sets and ads in one approval,
-Facebook sign-in, and event delivery are pending.
+budget amounts. Agents can also build a campaign with its ad sets and ads,
+all paused, in one approval; turning it on is a separate status approval.
+Facebook sign-in and event delivery are pending.
 
 Backend code lives in `apps/api/integrations/meta_ads/`; the web module lives in
 `apps/web/src/integrations/meta_ads/`. The provider uses the shared API-key
@@ -610,9 +611,14 @@ offered. The tool works as follows:
    sent. Pending evidence records the object, its previous status and
    delivery status, and its parents' statuses.
 4. The tool sends one `POST /{id}` with `status` per object. Turning off
-   goes campaigns first, so spending stops sooner; turning on goes ads first
-   and campaigns last. Objects already at the requested status are skipped
-   as `already_set`.
+   sends every change, campaigns first, so spending stops sooner, and one
+   failed pause never holds back another. Turning on goes one level at a
+   time, ads, then ad sets, then campaigns, and reads each level back before
+   the next. A campaign or ad set is held off, as failed with
+   `CHILD_NOT_CONFIRMED` and nothing sent, when a child in the same change
+   failed, was held, or wasn't confirmed on; objects in other branches still
+   turn on. Objects already at the requested status are skipped as
+   `already_set`.
 5. The tool reads the changed objects again, plus skipped objects whose
    campaign or ad set was sent a change, since their delivery status can move
    with it. The result names the account, and each row reports `updated`,
@@ -1940,17 +1946,19 @@ given, and the read-back ad set reference, ready for `meta_ads_create_ads`.
 ### Launching a campaign
 
 `meta_ads_launch_campaign` builds a new campaign, 1 to 10 ad sets, and 1 to
-50 ads in one approval, and turns them on when the operator asked to launch.
-It's approval-only, supports Code Mode, has a 300-second timeout, and is listed
-in `test_spend_policy.py`. It composes the three create tools: the step tools
-remain for fixing or extending a build.
+50 ads in one approval, every object `PAUSED`. It never turns anything on,
+even when the operator asks to launch: the agent tells the operator to review
+the paused build, then proposes `meta_ads_update_status` with `ACTIVE` as its
+own approval. It's approval-only, supports Code Mode, has a 300-second
+timeout, and is listed in `test_spend_policy.py`. It composes the three create
+tools: the step tools remain for fixing or extending a build.
 
 #### Arguments and checks before approval
 
 `tools/schemas/launch.py` holds `MetaAdsLaunchCampaignRequest`:
 
 - `campaign`: `meta_ads_create_campaign`'s arguments. `status` must stay
-  `paused`, because Go Live turns the campaign on.
+  `paused`.
 - `ad_sets`: `meta_ads_create_ad_set`'s arguments without `campaign` and
   `status`, each with a `key` such as `uk_prospecting`. Keys and names must
   differ, because a lost create is found by name in its campaign.
@@ -1961,7 +1969,10 @@ remain for fixing or extending a build.
   `instagram_account`, `link`, `call_to_action`, `url_tags`, and
   `automatic_changes`, with the same limits (50 ads counting each ad set an ad
   goes in, 20 workspace image Files, and one ad account for every asset).
-- `go_live`: `false` by default; `true` only when the operator asked to launch.
+
+There is no switch to go live. The request model and the tool's own argument
+schema both forbid unknown fields, so a call, an edited approval, or a resumed
+approval that still carries `go_live` fails validation before anything is sent.
 
 The validator also checks each ad set against the campaign the launch
 creates, and each ad against its new ad sets (`launch_problems` in
@@ -1979,22 +1990,19 @@ Instagram account, library media, and posts, and pins each File's revision,
 as `meta_ads_create_ads` does.
 
 The card (`presenters/launch-campaign.tsx`, `components/launch-summary.tsx`,
-`launch-ad-set.tsx`, and `lib/launch-model.ts`) opens with the account and a
-spend line: the campaign's daily budget, or the sum of the ad sets' daily
-budgets, with Meta's 75% daily and 7-times weekly flexibility; a lifetime
-budget shows its total and end date. One set of rows holds the campaign, each
-ad set with its ads, URL tags, and automatic changes, and one opens at a time;
-the first row with a problem starts open. The rows reuse the campaign, ad set,
-and Create Ads cards, so every setting is editable and edits are written back
-in the shape the tool takes. Each ad picks its ad sets from the launch's own.
-Below the spend line, a **Build Paused** | **Launch** choice (the shared
-`StatusChoice`, one plain line whose note reads "Paused. Will not appear or
-spend until activated." or "Active, pending approval. Will go live once
-approved by Meta.") edits `go_live`, which is a `structured` field so only the
-card shows it, and the approve label reads **Approve & Launch** or **Approve
-& Build** to match. Approval is blocked by the step-tool cards' own checks,
-and by an ad set without ads, two ad sets with one name, or an ad naming an
-ad set the launch doesn't have.
+`launch-ad-set.tsx`, and `lib/launch-model.ts`) opens with the account, a
+spend line, and a line saying the build is paused and won't appear or spend
+until it's turned on in a separate approval. The spend line shows the
+campaign's daily budget, or the sum of the ad sets' daily budgets, with Meta's
+75% daily and 7-times weekly flexibility; a lifetime budget shows its total
+and end date. One set of rows holds the campaign, each ad set with its ads,
+URL tags, and automatic changes, and one opens at a time; the first row with
+a problem starts open. The rows reuse the campaign, ad set, and Create Ads
+cards, so every setting is editable and edits are written back in the shape
+the tool takes. Each ad picks its ad sets from the launch's own. The approve
+label reads **Approve & Build**. Approval is blocked by the step-tool cards'
+own checks, and by an ad set without ads, two ad sets with one name, or an ad
+naming an ad set the launch doesn't have.
 
 #### Preparation and execution
 
@@ -2013,30 +2021,39 @@ After approval, the tool requires the approved account, then:
    use, and asks Meta to check the campaign with `validate_only`. Meta checks
    an ad set only against a real campaign, and an ad only against a real ad
    set, so those dry runs happen during the build.
-6. Records pending evidence for every object the launch may create or turn
-   on, keyed `campaign`, `ad_set:{key}`, `file:{id}`, `ad:{index}`,
-   `turn_on:ad_set:{key}`, and `turn_on:campaign`.
+6. Records pending evidence for every object the launch may create, keyed
+   `campaign`, `ad_set:{key}`, `file:{id}`, and `ad:{index}`.
 
-`operations/launch_campaign.py` then creates the campaign paused, dry-runs
-and creates each ad set paused, uploads the Files the remaining ads need,
-and dry-runs every ad in an ad set before creating them four at a time. Ads
-are created `active` with Go Live (paused if an AI-generated automatic change
-is on) and `paused` without it. A rejection fails that object and skips what
-depends on it; an unclear create that its name lookup can't settle, a
-throttle, or the time limit stops the build. Everything created is read back,
-except after a throttle. With Go Live, and only when every object was created
-and confirmed with no automatic change Meta turned on that the operator left
-off, the ad sets are turned on and then the campaign last. Nothing is deleted
-after a failure; a paused, partly built campaign costs nothing.
+`operations/launch_campaign.py` then creates the campaign, dry-runs and
+creates each ad set, uploads the Files the remaining ads need, and dry-runs
+every ad in an ad set before creating them four at a time, each with
+`status=PAUSED`. A rejection fails that object and skips what depends on it;
+an unclear create that its name lookup can't settle, a throttle, or the time
+limit stops the build. Everything created is read back, except after a
+throttle. Nothing is deleted after a failure; a paused, partly built campaign
+costs nothing.
 
-The result has `state` (`live`, `paused`, `partial`, or `stopped`), a
-`message` with the next step, the campaign, each ad set with its `key`, and
-each ad with its `ad_set_key`, as the step tools report them, plus whether
-each ad set and the campaign were turned on. Created campaigns and ad sets
-come back as references, so the step tools can finish a partial build.
-The card's result shows a banner from `state` and `message`, then one row per
-object with its outcome, whether it was turned on, Meta's review, and links;
-an object the build never sent shows as skipped.
+The result's `state` comes from what Meta showed when each object was read
+back, never from what was requested, and the first that applies wins:
+
+| State | When | What the operator is told |
+| --- | --- | --- |
+| `on` | Meta shows a created object switched on | Check it in Ads Manager and pause it if it shouldn't run. |
+| `unknown` | A create or upload wasn't confirmed, or a created object wasn't read back | What Meta created, or whether it's off, isn't confirmed. Check Ads Manager or read the campaign again before building or turning on anything. |
+| `partial` | Something failed, and everything built reads back paused | Nothing can spend. Add only what's missing with the step tools; don't launch again. |
+| `paused` | Everything was built and reads back paused | Nothing can spend. Review it, then turn it on in a separate approval. |
+
+A throttle or time-limit stop puts Meta's wait time or the stop reason before
+that message. `unknown` and `on` are audited as unverified, so the card, the
+tool result, and audit agree. The result has the campaign, each ad set with
+its `key`, and each ad with its `ad_set_key`, as the step tools report them,
+each with `status`, the switch Meta read back, or null when it wasn't created
+or read. Ledger effects keep that switch as `observed_status`, apart from the
+requested `status`. Created campaigns and ad sets come back as references, so
+the step tools can finish a partial build. The card's result shows a banner
+from `state` and `message`, a line counting what was built, then one row per
+object with its outcome, its status in Meta (**Not Confirmed** when unread),
+Meta's review, and links; an object the build never sent shows as skipped.
 
 ## Custom conversions and custom events
 

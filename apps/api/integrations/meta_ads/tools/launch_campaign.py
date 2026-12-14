@@ -1,6 +1,6 @@
 # apps/api/integrations/meta_ads/tools/launch_campaign.py
 
-"""Approval-only tool that builds a campaign, its ad sets, and their ads in one go."""
+"""Approval-only tool that builds a campaign, its ad sets, and their ads, all paused, in one go."""
 
 import time
 from collections.abc import Mapping, Sequence
@@ -33,14 +33,13 @@ from ..operations.create_ad_set import AdSetAccount, AdSetTerms, reaches_eu, rea
 from ..operations.create_campaign import read_campaign_account
 from ..operations.launch_campaign import (
     OPERATION,
-    TURN_ON_CAMPAIGN_KEY,
     LaunchPlan,
     LaunchRun,
     launch_campaign,
     launch_intent_groups,
     launch_problems,
     plan_launch,
-    turn_on_key,
+    switch,
 )
 from ..operations.upload_media import media_upload_row
 from ..references import (
@@ -89,15 +88,9 @@ from .utils.schedule import account_schedule
 
 # A full launch uses about 130 of the roughly 300 calls a new account gets an hour.
 _USAGE_LIMIT = 75.0
-# Leaves a minute of the 300-second timeout to read the build back and turn it on.
+# Leaves a minute of the 300-second timeout to read the build back.
 _BUILD_SECONDS = 240.0
 _MAX_LISTED_PROBLEMS = 5
-_NEXT_STEPS = {
-    "live": "Live: ads start once Meta approves them.",
-    "paused": "Built, paused. Ask the agent to turn on the campaign when you're ready.",
-    "partial": ("Partly built, and nothing is on. Ask the agent to finish it with the step tools."),
-    "stopped": "Meta Ads didn't confirm part of the build, so it stopped. Check Ads Manager.",
-}
 
 
 async def meta_ads_launch_campaign(
@@ -136,10 +129,6 @@ async def meta_ads_launch_campaign(
         list[MetaAdsAutomaticChangeKey] | None,
         Field(description="Meta automatic changes the operator asked to turn on; others stay off."),
     ] = None,
-    go_live: Annotated[
-        bool,
-        Field(description="true only when the operator asked to launch; false builds it paused."),
-    ] = False,
 ) -> dict[str, Any]:
     started = time.monotonic()
     values = {
@@ -152,7 +141,6 @@ async def meta_ads_launch_campaign(
         "call_to_action": call_to_action,
         "url_tags": url_tags,
         "automatic_changes": automatic_changes,
-        "go_live": go_live,
     }
     request = validated(MetaAdsLaunchCampaignRequest, values)
     return await run_create_tool(
@@ -175,6 +163,8 @@ async def meta_ads_launch_campaign(
             deadline=started + _BUILD_SECONDS,
         ),
         result=lambda run, entry, prepared: _result(run, prepared, entry),
+        # A build Meta didn't fully confirm is audited as unverified, as the card shows it.
+        unverified=lambda run: run.state in ("unknown", "on"),
     )
 
 
@@ -261,7 +251,7 @@ def _result(run: LaunchRun, prepared: _Prepared, entry: ResolvedContextEntry) ->
                 currency=currency,
             ),
             "key": item.key,
-            "turned_on": _turned_on(run, turn_on_key(item.key)),
+            "status": switch(ad_set_run),
         }
         for settings, item, ad_set_run in zip(
             request.ad_sets, run.plan.ad_sets, run.ad_sets, strict=True
@@ -271,16 +261,18 @@ def _result(run: LaunchRun, prepared: _Prepared, entry: ResolvedContextEntry) ->
         "account_id": entry.external_id,
         "currency": currency,
         "state": run.state,
-        "message": run.stop_message or run.held or _NEXT_STEPS[run.state],
-        "go_live": request.go_live,
-        "campaign": campaign_row(run.campaign, request.campaign, entry, currency),
-        "campaign_turned_on": _turned_on(run, TURN_ON_CAMPAIGN_KEY),
+        "message": run.message,
+        "campaign": {
+            **campaign_row(run.campaign, request.campaign, entry, currency),
+            "status": switch(run.campaign),
+        },
         "ad_sets": ad_sets,
         "ads": [
             {
                 **ad_row(ad_run),
                 "adset_id": ad_run.fields.get("adset_id"),
                 "ad_set_key": ad_run.fields["ad_set_key"],
+                "status": switch(ad_run),
             }
             for ad_run in run.ads
         ],
@@ -288,15 +280,6 @@ def _result(run: LaunchRun, prepared: _Prepared, entry: ResolvedContextEntry) ->
         "automatic_changes": list(request.automatic_changes or ()),
         "created_off_for_ai": run.plan.created_off_for_ai,
     }
-
-
-def _turned_on(run: LaunchRun, key: str) -> str | None:
-    if not run.plan.go_live:
-        return None
-    parent = run.turned_on.get(key)
-    if parent is None or parent.outcome in ("failed", "skipped"):
-        return "not_turned_on"
-    return "turned_on" if parent.outcome == "applied" else "unverified"
 
 
 async def _validate_args(ctx: RunContext[RuntimeDeps], **values: Any) -> None:
@@ -414,9 +397,10 @@ DEFINITION = RuntimeToolDefinition(
     name="meta_ads_launch_campaign",
     function=meta_ads_launch_campaign,
     description=(
-        "Build a new campaign with up to 10 ad sets and 50 ads in one Meta ad account, in one "
-        "approval. Use this for a new campaign in one go; use meta_ads_create_campaign, "
-        "meta_ads_create_ad_set, and meta_ads_create_ads to fix or extend one. campaign takes "
+        "Build a new campaign with up to 10 ad sets and 50 ads in one Meta ad account, all "
+        "paused, in one approval. Use this for a new campaign in one go; use "
+        "meta_ads_create_campaign, meta_ads_create_ad_set, and meta_ads_create_ads to fix or "
+        "extend one. campaign takes "
         "meta_ads_create_campaign's arguments, each ad set meta_ads_create_ad_set's arguments "
         "without campaign plus a short key such as uk_prospecting, and each ad "
         "meta_ads_create_ads's design with ad_set_keys in place of ad_sets; every ad set needs "
@@ -425,11 +409,14 @@ DEFINITION = RuntimeToolDefinition(
         "meta_ads_search_targeting, upload videos with meta_ads_upload_media and wait until "
         "they're ready, and propose the build in plain words first. Workspace image Files can "
         "be passed as media directly. Leave status off the campaign and every ad. Everything "
-        "is created paused. Set go_live true only when the operator asked to launch: once "
-        "everything is built and confirmed, the ad sets and then the campaign are turned on, "
-        "and the ads run and spend once Meta approves them. If anything fails, nothing is "
-        "turned on and the result says what was built; finish it with the step tools, and "
-        "turn it on with meta_ads_update_status. Every Meta automatic change is sent off; list "
+        "is created paused, and this tool never turns anything on, even when the operator "
+        "asked to launch: once it's built, tell the operator to review the paused campaign "
+        "in Ads Manager, then propose meta_ads_update_status with ACTIVE as its own approval. "
+        "The result says what Meta created and which switches Meta shows on or off. If "
+        "anything failed, add only the missing items with the step tools. If the state is "
+        "unknown, don't build again or turn anything on: read the campaign with "
+        "meta_ads_list_objects first, since a second build can duplicate it. Every Meta "
+        "automatic change is sent off; list "
         "in automatic_changes only those the operator explicitly asked for. Write ad text only "
         "from the operator's brief and approved brand material, never make claims the "
         "operator hasn't confirmed, and for special ad categories don't mention protected "
@@ -454,11 +441,11 @@ DEFINITION = RuntimeToolDefinition(
     approval_input_model=MetaAdsLaunchCampaignRequest,
     presentation=ToolPresentation(
         icon="meta_ads",
-        running_label="Launching Meta Campaign",
-        completed_label="Launched Meta Campaign",
-        failed_label="Couldn't Launch Meta Campaign",
+        running_label="Building Meta Campaign",
+        completed_label="Built Meta Campaign",
+        failed_label="Couldn't Build Meta Campaign",
         approval_title="Launch Meta Campaign",
-        approval_prompt="The agent wants to build this campaign in {_account_name}.",
+        approval_prompt="The agent wants to build this campaign, paused, in {_account_name}.",
         approve_label="Approve & Build",
         arg_fields=(
             ToolFieldPresentation(
@@ -518,10 +505,6 @@ DEFINITION = RuntimeToolDefinition(
                 editable=True,
                 format="structured",
                 secondary=True,
-            ),
-            # Structured, so only the card's own Go Live control edits it.
-            ToolFieldPresentation(
-                key="go_live", label="Go Live", editable=True, secondary=True, format="structured"
             ),
         ),
         result_fields=RESULTS_FIELD,
