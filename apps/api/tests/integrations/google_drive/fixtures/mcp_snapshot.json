@@ -1864,6 +1864,1048 @@
         "type": "object"
       },
       "name": "download_file_content"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Copy file"
+      },
+      "description": "Call this tool to copy an existing File in Google Drive.\nThe tool allows specifying a new title and a parent folder for the copy.\nIf the title is not specified, the copy title will be 'Copy of {original title}'.\nIf the parent folder is not specified, the copy will be created in the same folder as the original file, unless the requesting user does not have write access to that folder, in which case the copy will be created in the user's root folder.\nPregenerated file IDs (`pregeneratedId`, obtained from `generate_ids`) are supported when copying non-Google Workspace files.\nReturns the newly created File object upon successful copying.\n",
+      "inputSchema": {
+        "description": "Request to copy a file.",
+        "properties": {
+          "fileId": {
+            "description": "Required. The ID of the file to copy.",
+            "type": "string"
+          },
+          "parentId": {
+            "description": "The parent id of the newly created file. If empty, the file will be created with the same parent as the original file.",
+            "type": "string"
+          },
+          "pregeneratedId": {
+            "description": "Optional. The pregenerated id of the newly created file, obtained from the `generate_ids` tool. Supported for binary/blob files; not supported for native Google Workspace document types.",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title of the newly created file. If empty, the title will be 'Copy of {original file title}'.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId"
+        ],
+        "type": "object"
+      },
+      "name": "copy_file",
+      "outputSchema": {
+        "$defs": {
+          "AppProperty": {
+            "description": "A custom name/value property attached to a file by an app.",
+            "properties": {
+              "isPublic": {
+                "description": "Optional. Whether the property is public. Public properties are visible to, and editable by, any app with access to the file. Private properties are only visible to, and editable by, the app that created them. When `isPublic` is omitted, the property is private. A public and a private property may share the same name.",
+                "type": "boolean"
+              },
+              "name": {
+                "description": "Required. The name of the property.",
+                "type": "string"
+              },
+              "value": {
+                "description": "Optional. The value of the property.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "CalendarSource": {
+            "description": "Represents a Google Calendar event linked from Drive, such as a Drive Project source.",
+            "properties": {},
+            "type": "object"
+          },
+          "ChatSource": {
+            "description": "Represents a Google Chat space linked from Drive, such as a Drive Project source.",
+            "properties": {},
+            "type": "object"
+          },
+          "DownloadRestriction": {
+            "description": "Restrictions applied to downloading, printing, and copying a file.",
+            "properties": {
+              "restrictedReader": {
+                "description": "Optional. Whether download, print, and copy are restricted for readers (viewers) and commenters.",
+                "type": "boolean"
+              },
+              "restrictedWriter": {
+                "description": "Optional. Whether download, print, and copy are restricted for writers (editors). If true, download, print, and copy are also restricted for readers and commenters.",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "DriveSource": {
+            "description": "Represents a Drive file or folder linked from Drive, such as a Drive Project source.",
+            "properties": {
+              "fileId": {
+                "description": "Output only. The Drive item ID.",
+                "readOnly": true,
+                "type": "string"
+              },
+              "mimeType": {
+                "description": "Output only. The MIME type of the Drive item, if known.",
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "FileCapabilities": {
+            "description": "Capabilities of the file for the requester.",
+            "properties": {
+              "canAddChildren": {
+                "description": "Output only. Whether the requester can add children to this folder. This is always false for non-folder types.",
+                "readOnly": true,
+                "type": "boolean"
+              },
+              "canEdit": {
+                "description": "Output only. Whether the requester can edit this file.",
+                "readOnly": true,
+                "type": "boolean"
+              },
+              "canMoveItemWithinDrive": {
+                "description": "Output only. Whether the requester can move this item within its drive (My Drive or shared drive).",
+                "readOnly": true,
+                "type": "boolean"
+              },
+              "canTrash": {
+                "description": "Output only. Whether the requester can move this file to the trash.",
+                "readOnly": true,
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "FolderProperties": {
+            "description": "Properties specific to folders.",
+            "properties": {
+              "syncFolder": {
+                "description": "Whether the folder is a synced folder from a computer or device.",
+                "type": "boolean"
+              },
+              "syncedComputer": {
+                "description": "Whether the folder is the root folder representing a synced computer or device.",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "FollowUp": {
+            "description": "An open item on a file that needs the requesting user's attention (Drive \"Follow-up\"). Mirrors drive.ActionItem.",
+            "properties": {
+              "commentId": {
+                "description": "Output only. The id of the comment thread that needs attention. Matches CommentThread.commentId.",
+                "readOnly": true,
+                "type": "string"
+              },
+              "type": {
+                "description": "Output only. The kind of follow-up.",
+                "enum": [
+                  "TYPE_UNSPECIFIED",
+                  "ASSIGNMENT",
+                  "SUGGESTION"
+                ],
+                "readOnly": true,
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified type.",
+                  "An open comment thread assigned to the requesting user.",
+                  "An open suggested edit on a file the requesting user owns."
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "GmailSource": {
+            "description": "Represents a Gmail thread linked from Drive, such as a Drive Project source. Only the thread's owner can read it.",
+            "properties": {
+              "threadId": {
+                "description": "Output only. The thread ID in Gmail's server permanent ID format (for example, `thread-f:1570099985108600423`), which Gmail tools accept as is.",
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "ProjectMetadata": {
+            "description": "Metadata of a Drive Project container.",
+            "properties": {
+              "emoji": {
+                "description": "The project emoji.",
+                "type": "string"
+              },
+              "missionStatement": {
+                "deprecated": true,
+                "description": "Deprecated: use purpose.",
+                "type": "string"
+              },
+              "purpose": {
+                "description": "The project purpose.",
+                "type": "string"
+              },
+              "sources": {
+                "description": "Sources attached to the project.",
+                "items": {
+                  "$ref": "#/$defs/Source"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "PublishMetadata": {
+            "description": "Metadata about the published state of a file or revision. Only populated when published to the web.",
+            "properties": {
+              "autoPublishEnabled": {
+                "description": "Output only. Whether subsequent revisions will be automatically republished.",
+                "readOnly": true,
+                "type": "boolean"
+              },
+              "publishedOutsideDomain": {
+                "description": "Output only. Whether the file or revision is published outside the domain.",
+                "readOnly": true,
+                "type": "boolean"
+              },
+              "publishedRevisionId": {
+                "description": "Output only. The ID of the published revision.",
+                "readOnly": true,
+                "type": "string"
+              },
+              "publishedUrl": {
+                "description": "Output only. The web URL to the published revision. Only present when the entire document is published to the web.",
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "ShortcutDetails": {
+            "description": "Details about the target of a shortcut file.",
+            "properties": {
+              "targetFileId": {
+                "description": "The ID of the file or folder that this shortcut points to. The target may no longer exist or be accessible to the requester.",
+                "type": "string"
+              },
+              "targetMimeType": {
+                "description": "The MIME type of the shortcut's target as recorded when the shortcut was created. It is not refreshed if the target later changes, and the target may no longer exist or be accessible to the requester.",
+                "type": "string"
+              },
+              "targetUrl": {
+                "description": "The URL that this shortcut points to, if it points to a URL instead of to a file or folder.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Source": {
+            "description": "A source attached to the project.",
+            "properties": {
+              "calendarSource": {
+                "$ref": "#/$defs/CalendarSource",
+                "description": "Output only. A Google Calendar event. Only one of the following fields should be set: this field, driveSource, gmailSource, urlSource, chatSource.",
+                "readOnly": true
+              },
+              "chatSource": {
+                "$ref": "#/$defs/ChatSource",
+                "description": "Output only. A Google Chat space. Only one of the following fields should be set: this field, driveSource, gmailSource, urlSource, calendarSource.",
+                "readOnly": true
+              },
+              "driveSource": {
+                "$ref": "#/$defs/DriveSource",
+                "description": "Output only. A Drive file or folder. Only one of the following fields should be set: this field, gmailSource, urlSource, chatSource, calendarSource.",
+                "readOnly": true
+              },
+              "gmailSource": {
+                "$ref": "#/$defs/GmailSource",
+                "description": "Output only. A Gmail thread. Only one of the following fields should be set: this field, driveSource, urlSource, chatSource, calendarSource.",
+                "readOnly": true
+              },
+              "sourceId": {
+                "description": "Server-assigned identifier of the source within the project.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Human-readable title of the source, if applicable.",
+                "type": "string"
+              },
+              "urlSource": {
+                "$ref": "#/$defs/UrlSource",
+                "description": "Output only. A web page. Only one of the following fields should be set: this field, driveSource, gmailSource, chatSource, calendarSource.",
+                "readOnly": true
+              }
+            },
+            "type": "object"
+          },
+          "UrlSource": {
+            "description": "Represents a web page linked from Drive, such as a Drive Project source.",
+            "properties": {
+              "url": {
+                "description": "Output only. The URL of the web page.",
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "description": "A file resource.",
+        "properties": {
+          "appProperties": {
+            "description": "Output only. Custom name/value properties attached to the file by apps: the public properties, plus the calling app's private properties. Empty when the file has no such properties.",
+            "items": {
+              "$ref": "#/$defs/AppProperty"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "canAddChildren": {
+            "deprecated": true,
+            "description": "Deprecated: use `capabilities.canAddChildren`.",
+            "type": "boolean"
+          },
+          "capabilities": {
+            "$ref": "#/$defs/FileCapabilities",
+            "description": "Output only. Capabilities of the file for the requester.",
+            "readOnly": true
+          },
+          "contentSnippet": {
+            "description": "Generated snippet about the content of the file.",
+            "type": "string"
+          },
+          "createdTime": {
+            "description": "The time that the file was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "description": "The description of the file.",
+            "type": "string"
+          },
+          "downloadRestriction": {
+            "$ref": "#/$defs/DownloadRestriction",
+            "description": "Optional. Restrictions applied to downloading, printing, and copying the file."
+          },
+          "etag": {
+            "description": "Output only. An opaque version identifier for the file that changes whenever the file is modified.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "externalityState": {
+            "description": "Output only. Whether the file is shared with, owned by, or created by users outside of the requester's organization. See `ExternalityState` for precedence when more than one applies. Only populated when `include_externality_state` is `true` on `GetFile`, `ListFiles`, or `SearchFiles`.",
+            "enum": [
+              "EXTERNALITY_STATE_UNSPECIFIED",
+              "SHARED_EXTERNALLY",
+              "OWNED_EXTERNALLY",
+              "CREATOR_EXTERNAL",
+              "NOT_EXTERNAL",
+              "NOT_APPLICABLE"
+            ],
+            "readOnly": true,
+            "type": "string",
+            "x-google-enum-descriptions": [
+              "The externality state is unknown.",
+              "The file is shared with users outside of the organization. It may also be owned by or created by external users.",
+              "The file is owned by a user outside of the organization, but is not shared externally. It may also be created by an external user.",
+              "The file was created by a user outside of the organization, but is neither shared externally nor owned externally.",
+              "The file is not shared with, owned by, or created by users outside of the organization.",
+              "Externality does not apply to the file, e.g. for consumer accounts."
+            ]
+          },
+          "fileExtension": {
+            "description": "The original file extension of the file, this is only populated for files with content stored in Drive.",
+            "type": "string"
+          },
+          "fileSize": {
+            "description": "The size in bytes of the file.",
+            "format": "int64",
+            "type": "string"
+          },
+          "folderProperties": {
+            "$ref": "#/$defs/FolderProperties",
+            "description": "Populated only for folders with special properties."
+          },
+          "followUps": {
+            "description": "Output only. Open follow-ups on this file for the requesting user. Empty when the user has nothing to act on.",
+            "items": {
+              "$ref": "#/$defs/FollowUp"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "id": {
+            "description": "The id of the file that was fetched.",
+            "type": "string"
+          },
+          "inheritedPermissionsDisabled": {
+            "description": "Whether inherited permissions are disabled on this folder. This is always false for non-folder types.",
+            "type": "boolean"
+          },
+          "lastCommentedTime": {
+            "description": "Output only. The time at which the file was last commented on. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "lastModifyingUserEmail": {
+            "description": "Output only. Email address of the user who last modified the file. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "lastModifyingUserName": {
+            "description": "Output only. Display name of the user who last modified the file. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mimeType": {
+            "description": "The mime type of the file.",
+            "type": "string"
+          },
+          "modifiedTime": {
+            "description": "The most recent time at which the file was modified.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The email address of the owner of the file.",
+            "type": "string"
+          },
+          "ownerName": {
+            "description": "Output only. Display name of the owner of the file. See `owner` for the email address. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "parentId": {
+            "description": "The (optional) id of the parent of the file.",
+            "type": "string"
+          },
+          "projectMetadata": {
+            "$ref": "#/$defs/ProjectMetadata",
+            "description": "Output only. Populated only for Drive Projects (mime_type = \"application/vnd.google-apps.project\") when project details are requested. Top-level File fields describe the project item itself.",
+            "readOnly": true
+          },
+          "publishMetadata": {
+            "$ref": "#/$defs/PublishMetadata",
+            "description": "Output only. Publishing metadata for the file. Only populated when `include_rich_metadata` is `true` on `GetFile`, the file has a published revision, and the caller has permission to read the file's revisions.",
+            "readOnly": true
+          },
+          "readOnly": {
+            "description": "Whether the content of the file is read-only (locked).",
+            "type": "boolean"
+          },
+          "readOnlyReason": {
+            "description": "The reason why the file was put into a read-only (locked) state.",
+            "type": "string"
+          },
+          "resourceUri": {
+            "description": "The resource URI of the file.",
+            "type": "string"
+          },
+          "sharedDriveId": {
+            "description": "The ID of the shared drive the file resides in. Only populated for items in shared drives.",
+            "type": "string"
+          },
+          "sharedWithMeTime": {
+            "description": "The time that the file was shared with the requester.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "shortcutDetails": {
+            "$ref": "#/$defs/ShortcutDetails",
+            "description": "Populated only for shortcut files (mimeType = \"application/vnd.google-apps.shortcut\"). Top-level File fields describe the shortcut item itself."
+          },
+          "starred": {
+            "description": "Whether the file has been starred.",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "The title of the file.",
+            "type": "string"
+          },
+          "trashed": {
+            "description": "Whether the file is in the trash.",
+            "type": "boolean"
+          },
+          "viewUrl": {
+            "description": "The URL to view the file.",
+            "type": "string"
+          },
+          "viewedByMeTime": {
+            "description": "The most recent time at which the file was viewed by requester.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "visibility": {
+            "description": "Output only. Sharing visibility state of the file. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
+            "enum": [
+              "VISIBILITY_UNSPECIFIED",
+              "PUBLIC",
+              "UNLISTED",
+              "PUBLIC_TO_DOMAIN",
+              "UNLISTED_TO_DOMAIN",
+              "PRIVATE"
+            ],
+            "readOnly": true,
+            "type": "string",
+            "x-google-enum-descriptions": [
+              "Visibility is unspecified.",
+              "Anyone on the internet can find and access the item, including anonymous users.",
+              "Anyone with the link can access the item, including anonymous users.",
+              "Anyone in the owner's domain can access the item.",
+              "Anyone in the owner's domain who has the link can access the item.",
+              "The item is not shared with the link, to the domain, or to the public. Note that the item may still be shared with specific users or groups."
+            ]
+          },
+          "writersCanShare": {
+            "description": "Whether users with only writer permission can modify the file's permissions and share the file.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Create file"
+      },
+      "description": "Call this tool to create or upload a File to Google Drive.\n\nIf uploading content, prefer `textContent` for text content. For non-UTF8 contents, use the `base64Content` field and base64 encode the data to set on that field.\n\nReturns a single File object upon successful creation.\n\nThe following Google first-party mime types can be created without providing content:\n\n - `application/vnd.google-apps.document` \n - `application/vnd.google-apps.spreadsheet` \n - `application/vnd.google-apps.presentation` \n - `application/vnd.google-apps.form` (populate it with the Forms MCP `update_form` tool) \n\nFolders can be created by setting the mime type to `application/vnd.google-apps.folder`.\n\nWhen uploading content, the `contentMimeType` field is required and should match the type of the content being uploaded.\n\nBy default, supported content will be converted to Google first-party mime types.\n\nTo disable conversions for first-party mime types, set `disableConversionToGoogleType` to true.\n\nPregenerated file IDs (`pregeneratedId`, obtained from `generate_ids`) are supported for non-Google Workspace files and folders (`application/vnd.google-apps.folder`). When uploading content with `pregeneratedId`, `disableConversionToGoogleType` must be set to true.\n",
+      "inputSchema": {
+        "description": "Request to upload a file.",
+        "properties": {
+          "base64Content": {
+            "description": "Optional. The base64 encoded content to upload. It's an error to set this and `textContent`.",
+            "type": "string"
+          },
+          "content": {
+            "deprecated": true,
+            "description": "Deprecated: Use `base64Content` or `textContent` instead. The content of the file encoded as base64. The content field should always be base64 encoded regardless of the mime type of the file.",
+            "type": "string"
+          },
+          "contentMimeType": {
+            "description": "The mime type of the content being uploaded. Required when any type of content is provided.",
+            "type": "string"
+          },
+          "disableConversionToGoogleType": {
+            "description": "Set to true to retain the passed in content mime type and not convert to a Google type. For example, without this a `text/plain` content mime type will be converted to to `application/vnd.google-apps.document`. Has no effect for types that do not have a Google equivalent.",
+            "type": "boolean"
+          },
+          "inheritedPermissionsDisabled": {
+            "description": "Set to true to disable inherited permissions on the created folder, restricting access to only users with direct permissions on the folder.",
+            "type": "boolean"
+          },
+          "mimeType": {
+            "deprecated": true,
+            "description": "Deprecated: DO NOT USE!! Set `contentMimeType` instead.",
+            "type": "string"
+          },
+          "parentId": {
+            "description": "The parent id of the file.",
+            "type": "string"
+          },
+          "pregeneratedId": {
+            "description": "Optional. The pregenerated id of the file to create, obtained from the `generate_ids` tool. Supported for binary/blob files and folders (`application/vnd.google-apps.folder`); not supported for native Google Workspace document types. When uploading content with a pregenerated id, `disableConversionToGoogleType` must be set to true.",
+            "type": "string"
+          },
+          "textContent": {
+            "description": "Optional. The (UTF-8) text content to upload. It's an error to set this and `base64Content`.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Required. The title of the file.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "create_file",
+      "outputSchema": {
+        "$defs": {
+          "AppProperty": {
+            "description": "A custom name/value property attached to a file by an app.",
+            "properties": {
+              "isPublic": {
+                "description": "Optional. Whether the property is public. Public properties are visible to, and editable by, any app with access to the file. Private properties are only visible to, and editable by, the app that created them. When `isPublic` is omitted, the property is private. A public and a private property may share the same name.",
+                "type": "boolean"
+              },
+              "name": {
+                "description": "Required. The name of the property.",
+                "type": "string"
+              },
+              "value": {
+                "description": "Optional. The value of the property.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "CalendarSource": {
+            "description": "Represents a Google Calendar event linked from Drive, such as a Drive Project source.",
+            "properties": {},
+            "type": "object"
+          },
+          "ChatSource": {
+            "description": "Represents a Google Chat space linked from Drive, such as a Drive Project source.",
+            "properties": {},
+            "type": "object"
+          },
+          "DownloadRestriction": {
+            "description": "Restrictions applied to downloading, printing, and copying a file.",
+            "properties": {
+              "restrictedReader": {
+                "description": "Optional. Whether download, print, and copy are restricted for readers (viewers) and commenters.",
+                "type": "boolean"
+              },
+              "restrictedWriter": {
+                "description": "Optional. Whether download, print, and copy are restricted for writers (editors). If true, download, print, and copy are also restricted for readers and commenters.",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "DriveSource": {
+            "description": "Represents a Drive file or folder linked from Drive, such as a Drive Project source.",
+            "properties": {
+              "fileId": {
+                "description": "Output only. The Drive item ID.",
+                "readOnly": true,
+                "type": "string"
+              },
+              "mimeType": {
+                "description": "Output only. The MIME type of the Drive item, if known.",
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "FileCapabilities": {
+            "description": "Capabilities of the file for the requester.",
+            "properties": {
+              "canAddChildren": {
+                "description": "Output only. Whether the requester can add children to this folder. This is always false for non-folder types.",
+                "readOnly": true,
+                "type": "boolean"
+              },
+              "canEdit": {
+                "description": "Output only. Whether the requester can edit this file.",
+                "readOnly": true,
+                "type": "boolean"
+              },
+              "canMoveItemWithinDrive": {
+                "description": "Output only. Whether the requester can move this item within its drive (My Drive or shared drive).",
+                "readOnly": true,
+                "type": "boolean"
+              },
+              "canTrash": {
+                "description": "Output only. Whether the requester can move this file to the trash.",
+                "readOnly": true,
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "FolderProperties": {
+            "description": "Properties specific to folders.",
+            "properties": {
+              "syncFolder": {
+                "description": "Whether the folder is a synced folder from a computer or device.",
+                "type": "boolean"
+              },
+              "syncedComputer": {
+                "description": "Whether the folder is the root folder representing a synced computer or device.",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "FollowUp": {
+            "description": "An open item on a file that needs the requesting user's attention (Drive \"Follow-up\"). Mirrors drive.ActionItem.",
+            "properties": {
+              "commentId": {
+                "description": "Output only. The id of the comment thread that needs attention. Matches CommentThread.commentId.",
+                "readOnly": true,
+                "type": "string"
+              },
+              "type": {
+                "description": "Output only. The kind of follow-up.",
+                "enum": [
+                  "TYPE_UNSPECIFIED",
+                  "ASSIGNMENT",
+                  "SUGGESTION"
+                ],
+                "readOnly": true,
+                "type": "string",
+                "x-google-enum-descriptions": [
+                  "Unspecified type.",
+                  "An open comment thread assigned to the requesting user.",
+                  "An open suggested edit on a file the requesting user owns."
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "GmailSource": {
+            "description": "Represents a Gmail thread linked from Drive, such as a Drive Project source. Only the thread's owner can read it.",
+            "properties": {
+              "threadId": {
+                "description": "Output only. The thread ID in Gmail's server permanent ID format (for example, `thread-f:1570099985108600423`), which Gmail tools accept as is.",
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "ProjectMetadata": {
+            "description": "Metadata of a Drive Project container.",
+            "properties": {
+              "emoji": {
+                "description": "The project emoji.",
+                "type": "string"
+              },
+              "missionStatement": {
+                "deprecated": true,
+                "description": "Deprecated: use purpose.",
+                "type": "string"
+              },
+              "purpose": {
+                "description": "The project purpose.",
+                "type": "string"
+              },
+              "sources": {
+                "description": "Sources attached to the project.",
+                "items": {
+                  "$ref": "#/$defs/Source"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "PublishMetadata": {
+            "description": "Metadata about the published state of a file or revision. Only populated when published to the web.",
+            "properties": {
+              "autoPublishEnabled": {
+                "description": "Output only. Whether subsequent revisions will be automatically republished.",
+                "readOnly": true,
+                "type": "boolean"
+              },
+              "publishedOutsideDomain": {
+                "description": "Output only. Whether the file or revision is published outside the domain.",
+                "readOnly": true,
+                "type": "boolean"
+              },
+              "publishedRevisionId": {
+                "description": "Output only. The ID of the published revision.",
+                "readOnly": true,
+                "type": "string"
+              },
+              "publishedUrl": {
+                "description": "Output only. The web URL to the published revision. Only present when the entire document is published to the web.",
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "ShortcutDetails": {
+            "description": "Details about the target of a shortcut file.",
+            "properties": {
+              "targetFileId": {
+                "description": "The ID of the file or folder that this shortcut points to. The target may no longer exist or be accessible to the requester.",
+                "type": "string"
+              },
+              "targetMimeType": {
+                "description": "The MIME type of the shortcut's target as recorded when the shortcut was created. It is not refreshed if the target later changes, and the target may no longer exist or be accessible to the requester.",
+                "type": "string"
+              },
+              "targetUrl": {
+                "description": "The URL that this shortcut points to, if it points to a URL instead of to a file or folder.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Source": {
+            "description": "A source attached to the project.",
+            "properties": {
+              "calendarSource": {
+                "$ref": "#/$defs/CalendarSource",
+                "description": "Output only. A Google Calendar event. Only one of the following fields should be set: this field, driveSource, gmailSource, urlSource, chatSource.",
+                "readOnly": true
+              },
+              "chatSource": {
+                "$ref": "#/$defs/ChatSource",
+                "description": "Output only. A Google Chat space. Only one of the following fields should be set: this field, driveSource, gmailSource, urlSource, calendarSource.",
+                "readOnly": true
+              },
+              "driveSource": {
+                "$ref": "#/$defs/DriveSource",
+                "description": "Output only. A Drive file or folder. Only one of the following fields should be set: this field, gmailSource, urlSource, chatSource, calendarSource.",
+                "readOnly": true
+              },
+              "gmailSource": {
+                "$ref": "#/$defs/GmailSource",
+                "description": "Output only. A Gmail thread. Only one of the following fields should be set: this field, driveSource, urlSource, chatSource, calendarSource.",
+                "readOnly": true
+              },
+              "sourceId": {
+                "description": "Server-assigned identifier of the source within the project.",
+                "type": "string"
+              },
+              "title": {
+                "description": "Human-readable title of the source, if applicable.",
+                "type": "string"
+              },
+              "urlSource": {
+                "$ref": "#/$defs/UrlSource",
+                "description": "Output only. A web page. Only one of the following fields should be set: this field, driveSource, gmailSource, chatSource, calendarSource.",
+                "readOnly": true
+              }
+            },
+            "type": "object"
+          },
+          "UrlSource": {
+            "description": "Represents a web page linked from Drive, such as a Drive Project source.",
+            "properties": {
+              "url": {
+                "description": "Output only. The URL of the web page.",
+                "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "description": "A file resource.",
+        "properties": {
+          "appProperties": {
+            "description": "Output only. Custom name/value properties attached to the file by apps: the public properties, plus the calling app's private properties. Empty when the file has no such properties.",
+            "items": {
+              "$ref": "#/$defs/AppProperty"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "canAddChildren": {
+            "deprecated": true,
+            "description": "Deprecated: use `capabilities.canAddChildren`.",
+            "type": "boolean"
+          },
+          "capabilities": {
+            "$ref": "#/$defs/FileCapabilities",
+            "description": "Output only. Capabilities of the file for the requester.",
+            "readOnly": true
+          },
+          "contentSnippet": {
+            "description": "Generated snippet about the content of the file.",
+            "type": "string"
+          },
+          "createdTime": {
+            "description": "The time that the file was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "description": "The description of the file.",
+            "type": "string"
+          },
+          "downloadRestriction": {
+            "$ref": "#/$defs/DownloadRestriction",
+            "description": "Optional. Restrictions applied to downloading, printing, and copying the file."
+          },
+          "etag": {
+            "description": "Output only. An opaque version identifier for the file that changes whenever the file is modified.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "externalityState": {
+            "description": "Output only. Whether the file is shared with, owned by, or created by users outside of the requester's organization. See `ExternalityState` for precedence when more than one applies. Only populated when `include_externality_state` is `true` on `GetFile`, `ListFiles`, or `SearchFiles`.",
+            "enum": [
+              "EXTERNALITY_STATE_UNSPECIFIED",
+              "SHARED_EXTERNALLY",
+              "OWNED_EXTERNALLY",
+              "CREATOR_EXTERNAL",
+              "NOT_EXTERNAL",
+              "NOT_APPLICABLE"
+            ],
+            "readOnly": true,
+            "type": "string",
+            "x-google-enum-descriptions": [
+              "The externality state is unknown.",
+              "The file is shared with users outside of the organization. It may also be owned by or created by external users.",
+              "The file is owned by a user outside of the organization, but is not shared externally. It may also be created by an external user.",
+              "The file was created by a user outside of the organization, but is neither shared externally nor owned externally.",
+              "The file is not shared with, owned by, or created by users outside of the organization.",
+              "Externality does not apply to the file, e.g. for consumer accounts."
+            ]
+          },
+          "fileExtension": {
+            "description": "The original file extension of the file, this is only populated for files with content stored in Drive.",
+            "type": "string"
+          },
+          "fileSize": {
+            "description": "The size in bytes of the file.",
+            "format": "int64",
+            "type": "string"
+          },
+          "folderProperties": {
+            "$ref": "#/$defs/FolderProperties",
+            "description": "Populated only for folders with special properties."
+          },
+          "followUps": {
+            "description": "Output only. Open follow-ups on this file for the requesting user. Empty when the user has nothing to act on.",
+            "items": {
+              "$ref": "#/$defs/FollowUp"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "id": {
+            "description": "The id of the file that was fetched.",
+            "type": "string"
+          },
+          "inheritedPermissionsDisabled": {
+            "description": "Whether inherited permissions are disabled on this folder. This is always false for non-folder types.",
+            "type": "boolean"
+          },
+          "lastCommentedTime": {
+            "description": "Output only. The time at which the file was last commented on. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "lastModifyingUserEmail": {
+            "description": "Output only. Email address of the user who last modified the file. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "lastModifyingUserName": {
+            "description": "Output only. Display name of the user who last modified the file. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mimeType": {
+            "description": "The mime type of the file.",
+            "type": "string"
+          },
+          "modifiedTime": {
+            "description": "The most recent time at which the file was modified.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The email address of the owner of the file.",
+            "type": "string"
+          },
+          "ownerName": {
+            "description": "Output only. Display name of the owner of the file. See `owner` for the email address. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "parentId": {
+            "description": "The (optional) id of the parent of the file.",
+            "type": "string"
+          },
+          "projectMetadata": {
+            "$ref": "#/$defs/ProjectMetadata",
+            "description": "Output only. Populated only for Drive Projects (mime_type = \"application/vnd.google-apps.project\") when project details are requested. Top-level File fields describe the project item itself.",
+            "readOnly": true
+          },
+          "publishMetadata": {
+            "$ref": "#/$defs/PublishMetadata",
+            "description": "Output only. Publishing metadata for the file. Only populated when `include_rich_metadata` is `true` on `GetFile`, the file has a published revision, and the caller has permission to read the file's revisions.",
+            "readOnly": true
+          },
+          "readOnly": {
+            "description": "Whether the content of the file is read-only (locked).",
+            "type": "boolean"
+          },
+          "readOnlyReason": {
+            "description": "The reason why the file was put into a read-only (locked) state.",
+            "type": "string"
+          },
+          "resourceUri": {
+            "description": "The resource URI of the file.",
+            "type": "string"
+          },
+          "sharedDriveId": {
+            "description": "The ID of the shared drive the file resides in. Only populated for items in shared drives.",
+            "type": "string"
+          },
+          "sharedWithMeTime": {
+            "description": "The time that the file was shared with the requester.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "shortcutDetails": {
+            "$ref": "#/$defs/ShortcutDetails",
+            "description": "Populated only for shortcut files (mimeType = \"application/vnd.google-apps.shortcut\"). Top-level File fields describe the shortcut item itself."
+          },
+          "starred": {
+            "description": "Whether the file has been starred.",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "The title of the file.",
+            "type": "string"
+          },
+          "trashed": {
+            "description": "Whether the file is in the trash.",
+            "type": "boolean"
+          },
+          "viewUrl": {
+            "description": "The URL to view the file.",
+            "type": "string"
+          },
+          "viewedByMeTime": {
+            "description": "The most recent time at which the file was viewed by requester.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "visibility": {
+            "description": "Output only. Sharing visibility state of the file. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
+            "enum": [
+              "VISIBILITY_UNSPECIFIED",
+              "PUBLIC",
+              "UNLISTED",
+              "PUBLIC_TO_DOMAIN",
+              "UNLISTED_TO_DOMAIN",
+              "PRIVATE"
+            ],
+            "readOnly": true,
+            "type": "string",
+            "x-google-enum-descriptions": [
+              "Visibility is unspecified.",
+              "Anyone on the internet can find and access the item, including anonymous users.",
+              "Anyone with the link can access the item, including anonymous users.",
+              "Anyone in the owner's domain can access the item.",
+              "Anyone in the owner's domain who has the link can access the item.",
+              "The item is not shared with the link, to the domain, or to the public. Note that the item may still be shared with specific users or groups."
+            ]
+          },
+          "writersCanShare": {
+            "description": "Whether users with only writer permission can modify the file's permissions and share the file.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      }
     }
   ]
 }

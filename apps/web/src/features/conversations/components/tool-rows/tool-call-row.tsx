@@ -16,7 +16,10 @@ import { ApprovalDecisionContext } from "@/features/conversations/approval-decis
 import { ApprovalDecisionBlock } from "@/features/conversations/components/tool-rows/approval-decision-block"
 import { FailedToolCard } from "@/features/conversations/components/tool-rows/failed-tool-card"
 import { ToolField, ToolFieldGrid } from "@/features/conversations/components/tool-rows/tool-field"
-import { renderCustomToolCallRow } from "@/features/conversations/components/tool-rows/tool-call-row-registry"
+import {
+  renderCustomToolCallRow,
+  renderVendorConfirmationSummary,
+} from "@/features/conversations/components/tool-rows/tool-call-row-registry"
 import {
   ToolCallRowRendererContext,
   type ToolCallRowRenderProps,
@@ -129,10 +132,12 @@ function VisibleToolCallRow({
   if (approvalDecision && vendorConfirmation) {
     defaultRow = (
       <VendorConfirmationBlock
+        activityId={approvalActivityIdentity(activity)}
         confirmation={vendorConfirmation}
         controls={approvalDecision}
         fields={ui?.arg_fields.length ? [...argFields, ...approvalOtherFields] : argFields}
         iconToken={ui?.icon ?? null}
+        summary={renderVendorConfirmationSummary(activity, providerKey)}
         title={normalizeOptionalText(ui?.approval_title) ?? title}
       />
     )

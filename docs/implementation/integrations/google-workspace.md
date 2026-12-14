@@ -2,9 +2,9 @@
 
 # Google Workspace
 
-Google Drive is built as a read-only provider on Google's hosted Drive MCP
-server. Calendar, Sheets, Docs, and Slides are planned as one provider package
-each on the same servers and are pending. This page covers the Google Cloud
+Google Drive is built as a provider on Google's hosted Drive MCP server that
+reads files and creates new ones. Calendar, Sheets, Docs, and Slides are
+planned as one provider package each on the same servers and are pending. This page covers the Google Cloud
 setup, the shared Google layer, the Drive provider, connection health reasons,
 and the live qualification record those providers depend on. The shared MCP
 client shows Google's confirmation forms in the tool row and answers them on
@@ -59,14 +59,18 @@ To let people connect Google Drive, complete these steps once per deployment:
    and worker.
 
 Each person then connects their own Drive from the integrations page. Drive
-asks for `openid`, `email`, and `drive.readonly`.
+asks for `openid`, `email`, `drive.readonly`, and `drive.file`. A connection
+made before Drive asked for `drive.file` stays read-only until the person
+reconnects.
 
 Each MCP service allows 5,000 requests a day per project on Google's Standard
 Tier, shared by everyone in the deployment, and failed calls count too
-([Limits](#9-limits)). Every Drive tool call makes one request,
-`google_drive_get_file` and an image read make two, and each server's tool
-list is read at most once an hour per process. To go past the cap, move the project to the Scaled Tier, which needs
-a billing account, and request a quota increase.
+([Limits](#9-limits)). Every Drive tool call makes one request. These make
+two: `google_drive_get_file`, an image read, a save to Files, a create or copy
+whose reply is lost, and a write the person confirms. Each server's tool list
+is read at most once an hour per process. To go past the cap, move the project
+to the Scaled Tier, which needs a billing account, and request a quota
+increase.
 
 ## Shared Google layer
 
@@ -112,9 +116,9 @@ admin-block reply.
 
 `integrations/google_drive/` discovers one `google_drive_account` resource
 per grant, named by the account's email address, and runs the health check.
-The provider pins six of the server's tools and wraps them as five read
-tools and one save into Files. All default to `auto`, take no Google
-confirmation, and stay out of Code Mode:
+The provider pins eight of the server's tools and wraps them as five read
+tools, one save into Files, and two writes. All default to `auto` and stay
+out of Code Mode. Only the writes take Google's confirmations:
 
 | Praxis tool | Google MCP tools | Returns |
 | --- | --- | --- |
@@ -124,6 +128,8 @@ confirmation, and stay out of Code Mode:
 | `google_drive_get_file` | `get_file_metadata`, `get_file_permissions` | Details, link sharing, and up to 100 people or groups with their roles |
 | `google_drive_read_file` | `read_file_content`, and `download_file_content` for images | Up to 64 KiB of Google's text, and optionally up to 50 comment threads. For a PNG or JPEG, the image itself too, up to 5 MiB |
 | `google_drive_save_to_files` | `get_file_metadata`, `download_file_content` | A new workspace File of up to 20 MiB, with the Drive file it came from |
+| `google_drive_create_file` | `create_file`, and `search_files` when the reply is lost | A new Google Doc, Sheet, Slides deck, folder, or uploaded file, with its link |
+| `google_drive_copy_file` | `copy_file`, and `search_files` when the reply is lost | The copy, with its link |
 
 The wrappers fix Google's optional arguments in code: snippets are always
 left out, and search asks for rich metadata so owner names arrive. Search
@@ -174,6 +180,37 @@ goes through `services/integrations/files/create_copy.py` with the agent as
 revision actor, linked to the conversation, and the audit event records the
 source account and file ID.
 
+`google_drive_create_file` and `google_drive_copy_file` need `drive.file`.
+Discovery marks the account writable only when the grant has it, and both
+tools refuse a read-only account before any request, asking the person to
+reconnect. The account is the folder's or the copied file's, or the only
+selected account. Create takes a title, a kind (`document`, `spreadsheet`,
+`presentation`, `folder`, or `upload`), an optional folder, and either text or
+a workspace File. It sends `title`, `parentId`, and `contentMimeType`, plus
+`textContent` or `base64Content`, and never the deprecated `content` or
+`mimeType` fields. A document's text goes as `text/plain` and a spreadsheet's
+as `text/csv`, which Google converts to a Doc and a Sheet. With no text,
+`contentMimeType` is the Google type itself. An upload sends a workspace File
+of up to 20 MiB with its own type, and Google converts Word, Excel, and
+PowerPoint files to its own types. Copy sends the file ID and an optional
+title and folder; a folder can't be copied.
+
+Google's confirmations show in the tool row
+([agent runtime](../../architecture/agent-runtime.md#vendor-confirmations)),
+and the person's answer and choice go in the write's audit intent. Google
+asks before creating in a shared folder. For an upload the saved form keeps
+a SHA-256 digest, not the bytes; on the answer, the tool reads the File
+revision pinned when Google asked and sends it only if it matches the digest.
+Neither write is retried. When Google's reply is lost, the write is recorded
+as unverified, and one `search_files` call lists up to five files the person
+created since the call started with the same title, and the same folder when
+it is known (My Drive for a create without one). The result shows them as
+possible matches to check before trying again.
+
+Under approval, the card shows the title, folder, and text as editable fields,
+and an upload's File revision is pinned, so a File that changed after review
+fails.
+
 The web module (`apps/web/src/integrations/google_drive/`) shows search,
 folder, and recent files in the shared `FileTable` kit. Each Drive file
 carries a stable `kind` (`folder`, `document`, `spreadsheet`, `presentation`,
@@ -183,10 +220,17 @@ hidden column for the CSV. A read shows an image file's picture first, with
 Google's text behind a closed **Text Google Read From the Image** disclosure;
 other files show their text in the shared `FileTextView`. Comments sit behind
 a closed **Comments** disclosure. A save shows the Drive file with its link,
-then the saved File with **Open in Files**. Details show one line of facts, link sharing
-as a badge, and a sharing table. Each person connects their own Drive; the
-connect help says agents can read files and save copies in Files, but can't
-change the Drive.
+then the saved File with **Open in Files**. A create or copy shows the new
+file with its type icon, folder, and an **Open in Google Drive** button, then
+the source for a copy and the person's answer when Google asked first; an
+unverified one shows the possible matches in a **Possible Matches** table.
+When Google asks to confirm, the card shows the request as one row (type,
+title, what it starts with, and folder) with Google's message in an alert
+below it. Details show one line of facts, link
+sharing as a badge, and a sharing table. Each person connects their own Drive;
+the connect help says agents can read files, save copies in Files, and create
+files and copies in Drive, but can't change, share, or delete files the person
+already has.
 
 ## Live qualification record
 
@@ -345,7 +389,11 @@ confirmations. A held-open stream with `elicitation/create` isn't used.
 - Saved approvals ("Always allow ...") were offered but not chosen, so how
   long they last and how to clear them is unverified.
 - Drive `create_file` converts to a Google type by default: `mimeType` is
-  the target type, so `text/plain` makes a Google Doc.
+  the target type, so `text/plain` makes a Google Doc. The probe sent the
+  deprecated `mimeType`, so these Praxis calls are unverified live: an empty
+  Doc, Sheet, Slides deck, or folder from `contentMimeType` alone; a Doc from
+  `text/plain` and a Sheet from `text/csv` text; and a create in, or a copy
+  of, a folder or file the person found through `drive.readonly`.
 
 ### 7. Consumer accounts
 

@@ -56,6 +56,25 @@ DOWNLOAD_FILE_CONTENT = McpToolPin(
     description_sha256="bc6087b23a740856852cd999f834d430fd676a91fd5ab2c0c7fba193748fcd72",
     read_only=True,
 )
+# Writes accept Google's confirmation forms; step 0 saw none for these two under default policy.
+CREATE_FILE = McpToolPin(
+    vendor_name="create_file",
+    tool_name="google_drive_create_file",
+    input_schema_sha256="a960a51b417015e7df9baf3825748c5bfdf1acf815e5d48ea2038c942bc0e67a",
+    output_schema_sha256="463c352148d691f8d2bca217419065a805a6114ca4236fde335b4f0507fb25f4",
+    description_sha256="f93c41b90e64cf0a2d66f280d79e213878cd5edd2fb680cbd007aca06def5a9c",
+    read_only=False,
+    accepts_confirmation=True,
+)
+COPY_FILE = McpToolPin(
+    vendor_name="copy_file",
+    tool_name="google_drive_copy_file",
+    input_schema_sha256="9ca06d0447b56f7547f4d6e71b56c6d2b11918ef431c1782b978f5dc13e583f7",
+    output_schema_sha256="463c352148d691f8d2bca217419065a805a6114ca4236fde335b4f0507fb25f4",
+    description_sha256="86a5de803119da951a8af6f3d7f511c12428d54f2b8b4d1c878f1ac5eebb1f88",
+    read_only=False,
+    accepts_confirmation=True,
+)
 DRIVE_PINS = (
     SEARCH_FILES,
     LIST_RECENT_FILES,
@@ -63,4 +82,6 @@ DRIVE_PINS = (
     GET_FILE_PERMISSIONS,
     READ_FILE_CONTENT,
     DOWNLOAD_FILE_CONTENT,
+    CREATE_FILE,
+    COPY_FILE,
 )

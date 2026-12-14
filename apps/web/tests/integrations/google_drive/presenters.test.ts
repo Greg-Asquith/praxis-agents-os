@@ -100,6 +100,18 @@ describe("Google Drive presenters", () => {
     expect(html).toContain(file.web_url)
   })
 
+  it("links a created file", () => {
+    const html = render("google_drive_create_file", {
+      action: "create",
+      outcome: "applied",
+      file,
+      candidates: [],
+      error_code: null,
+      detail: null,
+    })
+    expect(html).toContain(file.web_url)
+  })
+
   it("renders file text and comments", () => {
     const html = render("google_drive_read_file", {
       name: file.name,

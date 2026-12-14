@@ -29,6 +29,8 @@ export type ToolRowPresenter = {
   key: string
   matches: (activity: ToolActivity) => boolean
   render: (props: ToolRowPresenterProps) => ReactNode
+  /** Draws the request inside a provider's confirmation form, in place of the plain field list. */
+  renderVendorSummary?: (activity: ToolActivity) => ReactNode
 }
 
 export type IntegrationUiModule = {

@@ -9,7 +9,7 @@ from services.integrations.plugin import (
     OAuthProtocol,
 )
 
-from .discover_resources import discover_resources
+from .discover_resources import DRIVE_FILE_SCOPE, discover_resources
 from .entity_resolvers import GOOGLE_DRIVE_FILE_RESOLVER
 from .settings import google_drive_settings
 from .tools import TOOL_DEFINITIONS
@@ -39,8 +39,8 @@ PROVIDER = IntegrationProviderPlugin(
         auth_modes=("oauth",),
         oauth_account_name="Google",
         owner_scope="user",
-        oauth_scopes=("openid", "email", DRIVE_READONLY_SCOPE),
-        capability_flags=frozenset({"read"}),
+        oauth_scopes=("openid", "email", DRIVE_READONLY_SCOPE, DRIVE_FILE_SCOPE),
+        capability_flags=frozenset({"read", "write"}),
         resource_types=("google_drive_account",),
         requires_discovery=True,
         connect_help=(

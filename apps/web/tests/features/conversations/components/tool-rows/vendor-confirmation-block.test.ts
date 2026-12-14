@@ -11,6 +11,7 @@ describe("VendorConfirmationBlock", () => {
   it("offers the provider's choices and shows its links as text", () => {
     const html = renderToStaticMarkup(
       createElement(VendorConfirmationBlock, {
+        activityId: "call-1",
         confirmation: {
           provider_key: "google_calendar",
           title: "Allow Praxis to use Create Event?",

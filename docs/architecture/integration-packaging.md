@@ -596,6 +596,10 @@ export type IntegrationUiModule = {
 };
 ```
 
+A presenter can also set `renderVendorSummary(activity)`. When a vendor asks
+the person to confirm a call, the shared confirmation card draws that summary
+in place of its plain field list.
+
 - `registry.ts` holds a static `Record<string, () => Promise<{default:
 IntegrationUiModule}>>`. Static import literals are required for Vite to
   code-split — one chunk per provider, fetched only when needed.

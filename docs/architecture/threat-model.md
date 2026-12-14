@@ -416,6 +416,20 @@ saving Google's plain text under an Office type. The saved File's name keeps
 `google_drive_file` provenance; its bytes stay out of model context.
 The Drive read tests cover framing, link and address filtering, the text and
 image bounds, and the image result; live-model resistance remains unverified.
+`google_drive_create_file` and `google_drive_copy_file` are external writes
+that need the `drive.file` grant, which reaches only files Praxis creates or
+the person opens with it. Discovery marks a grant without it read-only, and
+the tools refuse such an account before any request. Both default to `auto`
+so the person isn't asked twice when Google shows its own confirmation, and
+an operator can switch either to approval. The wrappers build Google's
+arguments in code: a title, a kind, a folder ID checked against
+`[A-Za-z0-9_-]+`, and text or a workspace File, never the deprecated
+`content` or `mimeType` fields. Google's reply is framed as a
+`google_drive_file` row like a search result. Neither tool retries; when the
+reply is lost, a fixed-shape search for files the person created since the
+call started, by title and folder, gives candidates to check. When Google asks to
+confirm an upload, the saved form keeps a SHA-256 digest, never the File's
+bytes, and the answer sends the pinned revision only if it matches.
 
 Outlook write results frame provider web links as `outlook_message` nodes.
 Send-draft review data remains application-only presentation evidence, with

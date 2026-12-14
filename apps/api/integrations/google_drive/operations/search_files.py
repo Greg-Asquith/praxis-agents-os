@@ -7,7 +7,7 @@ from typing import Literal
 from services.integrations.mcp import McpClient
 
 from ..client import call_drive_tool
-from .utils import GOOGLE_FOLDER_TYPE, files_page
+from .utils import GOOGLE_FOLDER_TYPE, files_page, quoted
 
 type DriveFileType = Literal["any", "document", "spreadsheet", "presentation", "pdf", "folder"]
 
@@ -33,7 +33,7 @@ _TYPE_CLAUSES: dict[str, tuple[str, ...]] = {
 
 def drive_query(text: str, file_type: DriveFileType) -> str:
     """Builds Google's structured query, so the agent's words never become query syntax."""
-    clauses = [f"fullText contains '{_quoted(text)}'", "trashed = false"]
+    clauses = [f"fullText contains '{quoted(text)}'", "trashed = false"]
     if file_type != "any":
         types = " or ".join(f"mimeType = '{mime}'" for mime in _TYPE_CLAUSES[file_type])
         clauses.append(f"({types})")
@@ -55,7 +55,3 @@ async def search_files(
         operation="search_files",
     )
     return files_page(data, account_id=account_id, limit=limit, operation="search_files")
-
-
-def _quoted(text: str) -> str:
-    return " ".join(text.split()).replace("\\", "\\\\").replace("'", "\\'")

@@ -1,9 +1,10 @@
 // apps/web/src/features/conversations/components/tool-rows/vendor-confirmation-block.tsx
 
-import type { ComponentPropsWithoutRef } from "react"
+import { useState, type ComponentPropsWithoutRef, type ReactNode } from "react"
 
 import { MarkdownContent } from "@/components/markdown/markdown-content"
-import { ToolApprovalCard } from "@/components/tool-ui/approval-card"
+import { ApprovalDenialMessageField, ToolApprovalCard } from "@/components/tool-ui/approval-card"
+import { ApprovalStaticField } from "@/components/tool-ui/approval-static-field"
 import type {
   ToolApprovalDecisionControls,
   VendorConfirmation,
@@ -22,28 +23,41 @@ function PlainLink({ children }: ComponentPropsWithoutRef<"a">) {
 }
 
 export function VendorConfirmationBlock({
+  activityId,
   confirmation,
   controls,
   fields,
   iconToken,
+  summary = null,
   title,
 }: {
+  activityId: string
   confirmation: VendorConfirmation
   controls: ToolApprovalDecisionControls
   fields: ResolvedToolField[]
   iconToken: string | null
+  // The provider's own picture of the request; the plain field list stands in without one.
+  summary?: ReactNode
   title: string
 }) {
+  const [declining, setDeclining] = useState<VendorConfirmationChoice | null>(null)
+  const [denialMessage, setDenialMessage] = useState("")
   const provider = titleCaseToken(confirmation.provider_key, "The provider")
-  const disabled = (controls.disabled ?? false) || controls.decision.decision !== "pending"
+  const pending = controls.decision.decision === "pending"
+  const disabled = (controls.disabled ?? false) || !pending
   const saved = confirmation.choices.filter((choice) => choice.saves_approval)
 
   function choose(choice: VendorConfirmationChoice) {
-    controls.onDecisionChange(
-      choice.declines
-        ? { decision: "denied", edits: {}, message: "" }
-        : { decision: "approved", edits: {}, message: "", vendorChoice: choice.value }
-    )
+    if (choice.declines) {
+      setDeclining(choice)
+      return
+    }
+    controls.onDecisionChange({
+      decision: "approved",
+      edits: {},
+      message: "",
+      vendorChoice: choice.value,
+    })
   }
 
   return (
@@ -72,6 +86,35 @@ export function VendorConfirmationBlock({
               >
                 Try Again
               </Button>
+            ) : declining && pending ? (
+              <>
+                <Button
+                  disabled={disabled}
+                  onClick={() => {
+                    setDeclining(null)
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Back
+                </Button>
+                <Button
+                  disabled={disabled}
+                  onClick={() => {
+                    controls.onDecisionChange({
+                      decision: "denied",
+                      edits: {},
+                      message: denialMessage,
+                    })
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="destructive"
+                >
+                  {declining.label}
+                </Button>
+              </>
             ) : (
               confirmation.choices.map((choice, index) => (
                 <Button
@@ -95,15 +138,41 @@ export function VendorConfirmationBlock({
       prompt={`${provider} asks: ${confirmation.title}`}
       title={title}
     >
-      <ToolFieldGrid fields={fields} />
-      {confirmation.message ? (
-        <MarkdownContent content={confirmation.message} linkComponent={PlainLink} />
-      ) : null}
-      {saved.length > 0 ? (
-        <p className="text-muted-foreground text-xs">
-          {saved.map((choice) => `“${choice.label}”`).join(" and ")} tells {provider} to stop
-          asking. The system can’t see or undo that choice.
-        </p>
+      {declining && pending ? (
+        <ApprovalDenialMessageField
+          disabled={disabled}
+          id={`${activityId}-message`}
+          onChange={setDenialMessage}
+          value={denialMessage}
+        />
+      ) : (
+        <>
+          {summary ?? <ToolFieldGrid fields={fields} />}
+          {confirmation.message ? (
+            <Alert className="border-warning/40 bg-warning/5">
+              <AlertTitle>From {provider}</AlertTitle>
+              <AlertDescription>
+                <MarkdownContent content={confirmation.message} linkComponent={PlainLink} />
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {saved.length > 0 ? (
+            <p className="text-muted-foreground text-xs">
+              {saved.map((choice) => `“${choice.label}”`).join(" and ")} tells {provider} to stop
+              asking. The system can’t see or undo that choice.
+            </p>
+          ) : null}
+        </>
+      )}
+      {controls.decision.decision === "denied" && controls.decision.message ? (
+        <ApprovalStaticField
+          field={{
+            key: "denial-message",
+            label: "Message to Agent",
+            value: controls.decision.message,
+            format: "multiline",
+          }}
+        />
       ) : null}
     </ToolApprovalCard>
   )

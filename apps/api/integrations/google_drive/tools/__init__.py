@@ -2,6 +2,8 @@
 
 """Google Drive tool definitions."""
 
+from .copy_file import DEFINITION as COPY_FILE
+from .create_file import DEFINITION as CREATE_FILE
 from .get_file import DEFINITION as GET_FILE
 from .list_folder import DEFINITION as LIST_FOLDER
 from .list_recent_files import DEFINITION as LIST_RECENT_FILES
@@ -16,4 +18,6 @@ TOOL_DEFINITIONS = (
     GET_FILE,
     READ_FILE,
     SAVE_TO_FILES,
+    CREATE_FILE,
+    COPY_FILE,
 )

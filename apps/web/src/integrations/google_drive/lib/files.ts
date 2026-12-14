@@ -5,7 +5,7 @@ import type { FileKind } from "@/components/tool-ui/file-table"
 import { parseSavedFile, type SavedFile } from "@/components/tool-ui/saved-file"
 import { nodeText } from "@/components/tool-ui/untrusted-node"
 import type { DataRow } from "@/components/ui/data-table-model"
-import { isNonNegativeInteger, isRecord } from "@/lib/guards"
+import { isNonNegativeInteger, isNullableString, isOneOf, isRecord } from "@/lib/guards"
 
 const FILE_KINDS = new Set<string>([
   "folder",
@@ -17,7 +17,7 @@ const FILE_KINDS = new Set<string>([
   "file",
 ])
 
-type DriveFile = {
+export type DriveFile = {
   fileType: string
   kind: FileKind
   modifiedAt: string | null
@@ -53,12 +53,25 @@ export type DriveFileText = {
 
 export type DriveSavedFile = SavedFile & { source: DriveFile }
 
+export type DriveWriteResult = {
+  action: "create" | "copy"
+  candidates: DriveFile[]
+  confirmedWith: string | null
+  detail: string | null
+  errorCode: string | null
+  file: DriveFile | null
+  outcome: "applied" | "failed" | "unverified"
+}
+
 type DrivePost = { author: string; id: string | null; text: string }
 
 export type DriveComment = DrivePost & {
   replies: DrivePost[]
   resolved: boolean
 }
+
+const WRITE_ACTIONS = new Set(["create", "copy"] as const)
+const WRITE_OUTCOMES = new Set(["applied", "failed", "unverified"] as const)
 
 const ROLE_LABELS: Record<string, string> = {
   commenter: "Commenter",
@@ -104,21 +117,25 @@ export function parseDriveFiles(value: unknown): { rows: DataRow[]; hasMore: boo
     !isNonNegativeInteger(value["count"])
   )
     return null
-  const rows: DataRow[] = []
-  for (const raw of value["files"]) {
-    const file = driveFile(raw)
-    if (!file) return null
-    rows.push({
-      file_type: file.fileType,
-      kind: file.kind,
-      modified_at: file.modifiedAt,
-      name: file.name,
-      owner: file.owner,
-      web_url: file.webUrl,
-    })
+  const files = driveFiles(value["files"])
+  if (!files || files.length > 50 || files.length !== value["count"]) return null
+  return { rows: files.map(driveFileRow), hasMore: value["has_more"] }
+}
+
+function driveFiles(value: unknown[]): DriveFile[] | null {
+  const files = value.map(driveFile)
+  return files.some((file) => file === null) ? null : files.filter((file) => file !== null)
+}
+
+export function driveFileRow(file: DriveFile): DataRow {
+  return {
+    file_type: file.fileType,
+    kind: file.kind,
+    modified_at: file.modifiedAt,
+    name: file.name,
+    owner: file.owner,
+    web_url: file.webUrl,
   }
-  if (rows.length > 50 || rows.length !== value["count"]) return null
-  return { rows, hasMore: value["has_more"] }
 }
 
 function grantee(value: unknown): DriveGrantee | null {
@@ -221,4 +238,29 @@ export function parseDriveSavedFile(value: unknown): DriveSavedFile | null {
   const saved = parseSavedFile(value)
   const source = isRecord(value) ? driveFile(value["source"]) : null
   return saved && source ? { ...saved, source } : null
+}
+
+export function parseDriveWriteResult(value: unknown): DriveWriteResult | null {
+  if (
+    !isRecord(value) ||
+    !isOneOf(WRITE_ACTIONS, value["action"]) ||
+    !isOneOf(WRITE_OUTCOMES, value["outcome"]) ||
+    !Array.isArray(value["candidates"]) ||
+    !isNullableString(value["error_code"]) ||
+    !isNullableString(value["detail"])
+  )
+    return null
+  const file = value["file"] === null ? null : driveFile(value["file"])
+  const candidates = driveFiles(value["candidates"])
+  if ((value["file"] !== null && file === null) || candidates === null) return null
+  if (value["outcome"] === "applied" && file === null) return null
+  return {
+    action: value["action"],
+    candidates,
+    confirmedWith: typeof value["confirmed_with"] === "string" ? value["confirmed_with"] : null,
+    detail: value["detail"],
+    errorCode: value["error_code"],
+    file,
+    outcome: value["outcome"],
+  }
 }

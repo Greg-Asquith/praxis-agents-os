@@ -826,3 +826,9 @@ revision and rejects later source changes; it never selects a newer revision
 during execution. Platform Files require a workspace copy first. The existing
 document tools supply the editing step; failed SharePoint saves keep
 the edited local revision. See the [document edit procedure](integrations/microsoft-graph.md#workspace-file-sources-and-copies).
+
+`google_drive_create_file` uploads a workspace File of up to 20 MiB to the
+person's Drive through the same seam. It runs without approval by default.
+When an operator switches it to approval, the card pins the File's revision
+and content hash, and execution refuses a File that changed after review.
+

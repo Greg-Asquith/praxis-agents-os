@@ -264,8 +264,9 @@ with nobody watching.
 - The approval projection adds `vendor_confirmation` (title, plain-Markdown
   message, and choices) to the pending approval, on both the stream event and
   reload. The tool row shows one button per choice instead of Approve and
-  Decline. The card keeps the tool's own title and read-only argument fields,
-  and the vendor's title and message follow. The form parser rewrites the
+  Decline. The card keeps the tool's own title and shows the provider presenter's
+  `renderVendorSummary` of the request, or read-only argument fields without
+  one. The vendor's message follows in an alert. The form parser rewrites the
   vendor's tool identifier, such as `trash_file`, as "Trash File".
 - An allowing choice is a resume decision of `approved` with `vendor_choice`
   and no `override_args`. Only the connection's owner can send one. The tool
@@ -273,9 +274,10 @@ with nobody watching.
   rebuilt arguments, because the vendor binds the answer to the arguments
   its form showed. A fresh form in reply suspends the run again.
 - A refusing choice, such as Google's `DENY_ONCE`, is an ordinary `denied`
-  decision. Praxis doesn't call the vendor for it: the vendor ran nothing,
-  its pending request expires, and the call doesn't count against the
-  vendor's quota.
+  decision. Like Decline, it first asks for an optional message, which the
+  agent sees with the refusal. Praxis doesn't call the vendor for it: the
+  vendor ran nothing, its pending request expires, and the call doesn't count
+  against the vendor's quota.
 
 Editable approval formats are `text`, `multiline`, `markdown`, `html`,
 `number`, `list`, `keyvalue`, `records`, `entity`, `entity_list`, `datetime`,

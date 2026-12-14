@@ -12,6 +12,8 @@ from services.integrations.plugin import (
 from .client import PROVIDER_KEY, drive_mcp_client
 from .operations.list_recent_files import list_recent_files
 
+DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+
 
 async def discover_resources(
     access_token: str,
@@ -47,6 +49,10 @@ async def discover_resources(
                 resource_type="google_drive_account",
                 external_id=account_id,
                 display_name=account_id,
+                # Discovery clears this for a grant without `drive.file`, as older grants are.
+                writable=True,
+                required_write_scopes=(DRIVE_FILE_SCOPE,),
+                permissions_metadata={"required_write_scopes": [DRIVE_FILE_SCOPE]},
             ),
         ),
         degraded_reason=reason,

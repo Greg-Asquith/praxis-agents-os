@@ -68,6 +68,11 @@ def untrusted(file_id: str, value: object, limit: int = 500) -> UntrustedNode:
     )
 
 
+def quoted(text: str) -> str:
+    """Escapes text for a single-quoted value in Google's Drive query."""
+    return " ".join(text.split()).replace("\\", "\\\\").replace("'", "\\'")
+
+
 def invalid_reply(operation: str) -> IntegrationValidationError:
     return IntegrationValidationError(
         "Google Drive returned data Praxis couldn't read.",

@@ -15,6 +15,7 @@ from services.integrations.mcp import (
     McpClient,
     McpProtocol,
     McpToolPin,
+    VendorConfirmationAnswer,
     tool_result_payload,
 )
 
@@ -74,14 +75,15 @@ async def call_google_tool(
     product: str,
     operation: str,
     policy: IntegrationRequestPolicy = IntegrationRequestPolicy.READ,
+    answer: VendorConfirmationAnswer | None = None,
 ) -> Any:
     """Calls one pinned tool and returns its structured data.
 
     Failed calls count toward Google's daily cap, so an `isError` result is classified and
-    raised, never retried.
+    raised, never retried. With `answer`, repeats a call Google asked the person to confirm.
     """
     try:
-        result = await client.call_tool(vendor_name, arguments, operation=operation)
+        result = await client.call_tool(vendor_name, arguments, operation=operation, answer=answer)
     except IntegrationRateLimitError as exc:
         if exc.error_code is not None:
             raise

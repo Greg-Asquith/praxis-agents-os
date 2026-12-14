@@ -1,5 +1,7 @@
 // apps/web/src/features/conversations/components/tool-rows/tool-call-row-registry.tsx
 
+import type { ReactNode } from "react"
+
 import { artifactToolPresenter } from "@/features/conversations/components/tools/files/artifact-tool-presenter"
 import { askUrlToolPresenter } from "@/features/conversations/components/tools/web/ask-url-tool-presenter"
 import { checkUrlsToolPresenter } from "@/features/conversations/components/tools/web/check-urls-tool-presenter"
@@ -28,7 +30,7 @@ import {
 } from "@/features/conversations/components/tools/video/video-tool-presenter"
 import { webSearchToolPresenter } from "@/features/conversations/components/tools/web/web-search-tool-presenter"
 import { customToolRowPresenters } from "@/custom"
-import type { ToolRowPresenter, ToolRowPresenterProps } from "@/integrations/contract"
+import type { ToolActivity, ToolRowPresenter, ToolRowPresenterProps } from "@/integrations/contract"
 import { integrationToolRowPresenters } from "@/integrations/registry"
 
 // Tool rows resolve in three layers: a custom presenter registered here wins,
@@ -88,4 +90,14 @@ export function renderCustomToolCallRow(props: ToolRowPresenterProps) {
     }
   }
   return null
+}
+
+export function renderVendorConfirmationSummary(
+  activity: ToolActivity,
+  providerKey: string | null
+): ReactNode {
+  const presenter = integrationToolRowPresenters(providerKey).find(
+    (candidate) => candidate.renderVendorSummary && candidate.matches(activity)
+  )
+  return presenter?.renderVendorSummary?.(activity) ?? null
 }

@@ -390,7 +390,7 @@ function ApprovalFooter({
   )
 }
 
-function ApprovalDenialMessageField({
+export function ApprovalDenialMessageField({
   disabled,
   id,
   onChange,

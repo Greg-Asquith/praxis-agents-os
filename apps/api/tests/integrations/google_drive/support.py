@@ -77,7 +77,7 @@ def fixed_client(_ctx, entry, *, max_response_bytes=drive_client_module.MAX_REPL
     )
 
 
-def entry(account: str = ACCOUNT) -> ResolvedContextEntry:
+def entry(account: str = ACCOUNT, *, write_allowed: bool = False) -> ResolvedContextEntry:
     return ResolvedContextEntry(
         integration_resource_id=uuid4(),
         provider_key="google_drive",
@@ -87,7 +87,7 @@ def entry(account: str = ACCOUNT) -> ResolvedContextEntry:
         connection_id=uuid4(),
         connection_label="Google Drive",
         connection_status="active",
-        write_allowed=False,
+        write_allowed=write_allowed,
     )
 
 
@@ -96,7 +96,7 @@ def context(tool_name: str, *entries: ResolvedContextEntry):
         deps=SimpleNamespace(
             active_context=ResolvedActiveContext(entries=entries),
             db=SimpleNamespace(begin_nested=nullcontext),
-            user=object(),
+            user=SimpleNamespace(id=uuid4()),
             workspace=SimpleNamespace(id=uuid4()),
             agent=SimpleNamespace(id=uuid4(), name="Drive agent"),
             run=SimpleNamespace(id=uuid4(), user_id=uuid4()),
@@ -104,4 +104,6 @@ def context(tool_name: str, *entries: ResolvedContextEntry):
         ),
         tool_name=tool_name,
         tool_call_id="call-1",
+        tool_call_approved=False,
+        tool_call_metadata=None,
     )

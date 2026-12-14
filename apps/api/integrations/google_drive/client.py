@@ -12,7 +12,8 @@ from services.integrations.credentials import (
     get_usable_connection_credential,
 )
 from services.integrations.google_workspace_mcp import call_google_tool, google_mcp_client
-from services.integrations.mcp import AccessTokenFn, McpClient
+from services.integrations.http import IntegrationRequestPolicy
+from services.integrations.mcp import AccessTokenFn, McpClient, VendorConfirmationAnswer
 
 from .pins import DRIVE_MCP_HOST, DRIVE_PINS
 
@@ -75,9 +76,15 @@ def drive_client_for_principal(
 
 
 async def call_drive_tool(
-    client: McpClient, vendor_name: str, arguments: dict[str, Any], *, operation: str
+    client: McpClient,
+    vendor_name: str,
+    arguments: dict[str, Any],
+    *,
+    operation: str,
+    policy: IntegrationRequestPolicy = IntegrationRequestPolicy.READ,
+    answer: VendorConfirmationAnswer | None = None,
 ) -> Any:
-    """Calls one pinned Drive read tool and returns its structured data."""
+    """Calls one pinned Drive tool and returns its structured data."""
     return await call_google_tool(
         client,
         vendor_name,
@@ -85,4 +92,6 @@ async def call_drive_tool(
         provider_key=PROVIDER_KEY,
         product=PRODUCT,
         operation=operation,
+        policy=policy,
+        answer=answer,
     )

@@ -75,12 +75,16 @@ export function FileTable({
   )
 }
 
-function FileName({ kind, name }: { kind: unknown; name: unknown }) {
+export function FileKindIcon({ className, kind }: { className: string; kind: unknown }) {
   const Icon =
     typeof kind === "string" && kind in KIND_ICONS ? KIND_ICONS[kind as FileKind] : FileIcon
+  return <Icon className={className} />
+}
+
+function FileName({ kind, name }: { kind: unknown; name: unknown }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <Icon className="text-muted-foreground size-4 shrink-0" />
+      <FileKindIcon className="text-muted-foreground size-4 shrink-0" kind={kind} />
       <span className="truncate font-medium">{typeof name === "string" ? name : "—"}</span>
     </span>
   )

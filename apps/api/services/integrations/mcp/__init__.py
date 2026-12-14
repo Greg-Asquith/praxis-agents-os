@@ -2,6 +2,8 @@
 
 """Published seam for provider packages that call vendor-hosted MCP servers."""
 
+from services.agents.vendor_confirmation import VendorConfirmationAnswer
+
 from .client import DEFAULT_MAX_RESPONSE_BYTES, AccessTokenFn, McpClient
 from .confirmations import (
     VendorConfirmationForm,
@@ -26,6 +28,7 @@ __all__ = [
     "McpTool",
     "McpToolPayload",
     "McpToolPin",
+    "VendorConfirmationAnswer",
     "VendorConfirmationForm",
     "VendorConfirmationRequiredError",
     "drifted_pins",

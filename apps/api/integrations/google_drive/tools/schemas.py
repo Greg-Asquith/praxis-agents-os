@@ -88,6 +88,18 @@ class DriveSavedFile(_StrictModel):
     source: DriveFile
 
 
+class DriveWriteResult(_StrictModel):
+    action: Literal["create", "copy"]
+    outcome: Literal["applied", "failed", "unverified"]
+    file: DriveFile | None
+    # Files that match a write whose reply was lost, so the person can check before retrying.
+    candidates: list[DriveFile] = Field(max_length=5)
+    error_code: str | None = Field(max_length=64)
+    detail: str | None = Field(max_length=1000)
+    # The answer the person gave when Google asked to confirm, such as "Allow once".
+    confirmed_with: str | None = Field(default=None, max_length=120)
+
+
 class DriveFilesEntry(IntegrationFanOutEntry):
     data: DriveFilesData | None = None
 
@@ -118,3 +130,11 @@ class DriveSavedFileEntry(IntegrationFanOutEntry):
 
 class DriveSavedFileOutput(IntegrationFanOutOutput):
     results: list[DriveSavedFileEntry]
+
+
+class DriveWriteEntry(IntegrationFanOutEntry):
+    data: DriveWriteResult | None = None
+
+
+class DriveWriteOutput(IntegrationFanOutOutput):
+    results: list[DriveWriteEntry]

@@ -1,6 +1,6 @@
 // apps/web/src/integrations/google_drive/components/connect-help.tsx
 
-import { EyeIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react"
+import { FilePlusIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react"
 
 import { ConnectHelpCards } from "@/integrations/connect-help"
 
@@ -9,9 +9,9 @@ export function GoogleDriveConnectHelp() {
     <ConnectHelpCards
       items={[
         {
-          body: "Agents can find and read your files, and save copies in your workspace Files. They can't change, share, or delete anything in your Drive.",
-          icon: EyeIcon,
-          title: "Read-only access",
+          body: "Agents can find and read your files, save copies in your workspace Files, and create new files and copies in your Drive. They can't change, share, or delete files you already have.",
+          icon: FilePlusIcon,
+          title: "Read, create, and copy",
         },
         {
           body: "Sign in with the Google account whose Drive agents should use. Each person connects their own Drive.",
