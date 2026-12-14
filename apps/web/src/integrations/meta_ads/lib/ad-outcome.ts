@@ -11,7 +11,6 @@ export type AdOutcomeFields = {
   adSetId: string
   adSetName: string | null
   requestedStatus: AdStatus
-  recovered: boolean
   adId: string | null
   review: ReviewState
   reviewReasons: string[]
@@ -51,7 +50,6 @@ export function parseAdOutcomeFields(value: Record<string, unknown>): AdOutcomeF
     adSetId: value["adset_id"],
     adSetName: stringValue(value["adset_name"]),
     requestedStatus: value["requested_status"],
-    recovered: value["recovered"] === true,
     adId: stringValue(value["ad_id"]),
     review: value["review"],
     reviewReasons: isStringArray(value["review_reasons"])

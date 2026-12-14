@@ -132,16 +132,6 @@ async def test_a_copy_is_sent_paused_once_and_read_back_with_text_free_evidence(
     assert terminal["status"] == "success"
 
 
-async def test_a_lost_copy_reply_is_settled_by_name_and_never_resent(monkeypatch):
-    graph = CopyGraph([source(), *live_ad_sets("8", "7")], behaviour={("500", "7"): "lose_reply"})
-
-    entry, _audit = await run_tool(monkeypatch, graph, [copy()])
-
-    (row,) = entry["data"]["copies"]
-    assert len(graph.copies) == 1
-    assert (row["outcome"], row["recovered"], row["ad_id"]) == ("copied", True, "900")
-
-
 async def test_a_new_name_is_set_after_the_copys_id_is_checkpointed(monkeypatch):
     graph = CopyGraph([source(), *live_ad_sets("8", "7")])
 

@@ -3,6 +3,8 @@
 """Approval-only tool that turns Meta campaigns, ad sets, or ads on or off."""
 
 import asyncio
+import hashlib
+import json
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, localcontext
@@ -28,6 +30,7 @@ from services.audit_events import (
     IntegrationOperationIntentGroup,
     PendingIntegrationOperationDetail,
 )
+from services.integrations.approved_display_args import approved_display_args
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.context.results import serialize_fan_out_results
 from services.integrations.context.targeted import run_context_targets
@@ -79,6 +82,15 @@ _ID_FIELDS: dict[MetaAdsObjectType, str] = {
     "ad": "ad_id",
 }
 _GROUP_KEYS = {"campaign": "campaigns", "adset": "ad-sets", "ad": "ads"}
+_NOT_CHECKED = (
+    "Praxis couldn't check everything this would start when it was reviewed, so nothing was "
+    "turned on. Turn on fewer objects at once, or ask the user to check access and review again."
+)
+_CHANGED = (
+    "What this would start changed in Meta after it was reviewed, such as a budget, a bid, or "
+    "which ad sets or ads are on, so nothing was turned on. Propose the change again so the "
+    "operator reviews what Meta shows now."
+)
 _ENTITY_TYPES = {"campaign": "meta_ads_campaign", "adset": "meta_ads_ad_set", "ad": "meta_ads_ad"}
 
 type _Reference = MetaAdsCampaignReference | MetaAdsAdSetReference | MetaAdsAdReference
@@ -108,6 +120,8 @@ async def meta_ads_update_status(
         raise ModelRetry("Choose at least one Meta Ads campaign, ad set, or ad.")
     if len(references) > _MAX_OBJECTS:
         raise ModelRetry(f"Choose at most {_MAX_OBJECTS} Meta Ads objects per change.")
+    # A start is checked against what the card showed; a pause never waits on a check.
+    reviewed = approved_display_args(ctx).get("_delivery") if status == "ACTIVE" else None
 
     async def operation(entry: ResolvedContextEntry, selected: Sequence[_Reference]) -> Any:
         client: MetaAdsClient | None = None
@@ -119,6 +133,8 @@ async def meta_ads_update_status(
             ensure_account_available(entry.external_id, operation=_OPERATION)
             client = await meta_ads_client(ctx, entry)
             targets = await _live_targets(client, entry, selected)
+            if status == "ACTIVE":
+                await _ensure_unchanged(client, entry, targets, reviewed)
             pending_detail = _pending_operation_detail(entry, targets, status)
             return pending_detail
 
@@ -180,6 +196,35 @@ async def _live_targets(
             "Archived or deleted Meta Ads objects can't be turned on or off. Remove them."
         )
     return targets
+
+
+async def _ensure_unchanged(
+    client: MetaAdsClient,
+    entry: ResolvedContextEntry,
+    targets: Sequence[MetaAdsStatusTarget],
+    reviewed: Any,
+) -> None:
+    """Reads again what the start would release and refuses it if the card showed otherwise.
+
+    Budgets, bids, switches, and which children are on are all compared, so a changed
+    budget or an extra active child needs a fresh review. A check the card couldn't
+    complete refuses too.
+    """
+    object_ids: dict[MetaAdsObjectType, list[str]] = defaultdict(list)
+    for target in targets:
+        object_ids[target.object_type].append(target.object_id)
+    fresh = await _account_delivery(client, entry.external_id, _currency(entry), object_ids)
+    shown = reviewed if isinstance(reviewed, Mapping) else {}
+    for object_id, now in fresh.items():
+        then = shown.get(object_id)
+        if (
+            not isinstance(then, Mapping)
+            or then.get("unavailable")
+            or now.get("children_truncated")
+        ):
+            raise ModelRetry(_NOT_CHECKED)
+        if dict(then) != now:
+            raise ModelRetry(_CHANGED)
 
 
 def _object_type(reference: _Reference) -> MetaAdsObjectType:
@@ -339,7 +384,10 @@ async def _account_delivery(
     starting: list[MetaAdsStatusTarget] = []
     for target in targets:
         blocked = _blocked_by(target, turning_on)
-        preview[target.object_id] = {"blocked_by": blocked}
+        preview[target.object_id] = {
+            "blocked_by": blocked,
+            "fingerprint": _fingerprint([target.before]),
+        }
         if target.object_type == "ad" or blocked:
             continue
         # A parent that is already on starts nothing new; its children are counted on their own rows.
@@ -410,11 +458,31 @@ async def _starting_children(
         item: dict[str, Any] = {
             "starting_children": len(starting),
             "children_truncated": children.truncated,
+            "children_fingerprint": _fingerprint(starting),
         }
         if parent_type == "campaign":
             item.update(_child_budgets(starting))
         preview[parent_id] = item
     return preview
+
+
+def _fingerprint(objects: Sequence[MetaAdsObject]) -> str:
+    """A short digest of what decides spend, so a later read can show nothing moved."""
+    # The budget's remaining amount moves as an object spends, so it's left out.
+    facts = sorted(
+        (
+            (
+                item.id,
+                item.status,
+                (item.budget.kind, item.budget.amount, item.budget.period) if item.budget else None,
+                item.bid_strategy,
+                item.bid_amount,
+            )
+            for item in objects
+        ),
+        key=lambda fact: fact[0],
+    )
+    return hashlib.sha256(json.dumps(facts, default=str).encode()).hexdigest()[:24]
 
 
 def _child_budgets(adsets: Sequence[MetaAdsObject]) -> dict[str, Any]:
@@ -457,7 +525,9 @@ DEFINITION = RuntimeToolDefinition(
         "or ad set is off doesn't start delivery. Turning on a campaign or ad set starts "
         "delivery for its children that are already on, and starts spending. Turning on goes "
         "ads, then ad sets, then campaigns, and holds a campaign or ad set off when anything "
-        "under it in the same change wasn't confirmed on. Archiving and deleting aren't "
+        "under it in the same change wasn't confirmed on. A start is refused, with nothing "
+        "changed, when a budget, bid, or which children are on differs from what the operator "
+        "reviewed; propose it again then. Archiving and deleting aren't "
         "supported. Each result reports the switch and delivery status Meta shows after the "
         "change; an ad that is on can still be in review, so it may not be delivering yet."
     ),

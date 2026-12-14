@@ -202,6 +202,25 @@ def matches(item, object_type, filters) -> bool:
     return True
 
 
+# Create fields Meta reads back as sent, so a fake's read-back matches the approval.
+_ECHOED = (
+    "objective",
+    "optimization_goal",
+    "bid_strategy",
+    "daily_budget",
+    "lifetime_budget",
+    "spend_cap",
+    "bid_amount",
+    "daily_min_spend_target",
+    "daily_spend_cap",
+)
+
+
+def echoed(form: dict[str, str]) -> dict[str, str]:
+    """The settings a created object reads back with, taken from its create form."""
+    return {key: form[key] for key in _ECHOED if key in form}
+
+
 def obj(object_id, object_type, **fields):
     return {
         "id": object_id,

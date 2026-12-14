@@ -105,7 +105,7 @@ function activity(kind: "approval" | "result", args: Record<string, unknown>, re
 }
 
 function launchedObject(extra: Record<string, unknown>) {
-  return { recovered: false, verified: true, error_code: null, message: null, ...extra }
+  return { verified: true, error_code: null, message: null, ...extra }
 }
 
 describe("Meta Ads launch model", () => {

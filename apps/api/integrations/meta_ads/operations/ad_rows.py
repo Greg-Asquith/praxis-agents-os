@@ -87,8 +87,6 @@ def ad_effect(run: CreateRun) -> MetaAdsMutationEffect:
             outcome.error_code or "CREATE_FAILED",
             outcome.message or NOT_DISPATCHED_MESSAGE,
         )
-    if outcome.recovered:
-        fields["recovered"] = "true"
     if run.read is None:
         fields["verified"] = "false"
     else:
@@ -156,7 +154,6 @@ def ad_row(run: AdRun) -> dict[str, Any]:
         "format": run.ad.design.format,
         "requested_status": run.ad.status,
         "outcome": {"applied": "created"}.get(effect.outcome, effect.outcome),
-        "recovered": observed.get("recovered") == "true",
         "verified": effect.outcome == "applied" and run.read is not None,
         "ad_id": effect.external_ref,
         "creative_id": observed.get("creative_id"),

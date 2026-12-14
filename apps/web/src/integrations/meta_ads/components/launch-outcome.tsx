@@ -17,7 +17,6 @@ import { bannerTone, type LaunchResult } from "@/integrations/meta_ads/lib/launc
 import { titleCaseToken } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-const LOST_REPLY = "Meta's reply was lost, so it was found by its name."
 // Codes for an object the build never sent, because its parent wasn't created or the build stopped.
 const NOT_SENT = new Set(["CAMPAIGN_NOT_CREATED", "AD_SET_NOT_CREATED", "NOT_DISPATCHED"])
 const TONES = {
@@ -97,7 +96,7 @@ function launchRows(result: LaunchResult): MetaAdsOutcomeRow[] {
       switch: switchLabel(campaign.outcome, campaign.status),
       review: "",
       outcome: shownOutcome(campaign.outcome, campaign.errorCode),
-      details: objectDetails(campaign),
+      details: campaign.message ?? "",
       errorCode: campaign.errorCode,
     },
   ]
@@ -110,7 +109,7 @@ function launchRows(result: LaunchResult): MetaAdsOutcomeRow[] {
       switch: switchLabel(adSet.outcome, adSet.status),
       review: "",
       outcome: shownOutcome(adSet.outcome, adSet.errorCode),
-      details: objectDetails(adSet),
+      details: adSet.message ?? "",
       errorCode: adSet.errorCode,
     })
     result.ads.forEach((ad, adIndex) => {
@@ -127,7 +126,6 @@ function launchRows(result: LaunchResult): MetaAdsOutcomeRow[] {
         details: [
           ad.adSetCreated ? null : "Skipped: its ad set wasn't created.",
           ad.message,
-          ad.recovered ? LOST_REPLY : null,
           ad.reviewReasons.length > 0 ? `Review: ${ad.reviewReasons.join(" ")}` : null,
         ]
           .filter(Boolean)
@@ -149,10 +147,6 @@ function switchLabel(outcome: string, status: string | null): string {
   if (outcome !== "created") return ""
   if (status === "ACTIVE") return "On"
   return status ? titleCaseToken(status.toLowerCase(), "Not Confirmed") : "Not Confirmed"
-}
-
-function objectDetails(object: { message: string | null; recovered: boolean }): string {
-  return [object.message, object.recovered ? LOST_REPLY : null].filter(Boolean).join(" ")
 }
 
 /** What Meta built, as counts, so a launch of 50 ads reads in one line before the table. */

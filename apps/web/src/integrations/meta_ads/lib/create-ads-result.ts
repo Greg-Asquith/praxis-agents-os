@@ -44,7 +44,7 @@ export function parseCreateAdsResult(value: unknown): CreateAdsResult | null {
 }
 
 function parseCreatedAd(value: unknown): CreatedAd | null {
-  if (!isRecord(value) || typeof value["recovered"] !== "boolean") return null
+  if (!isRecord(value)) return null
   const fields = parseAdOutcomeFields(value)
   const { format, outcome } = value
   if (!fields || !isOneOf(AD_FORMATS, format) || !isOneOf(OUTCOMES, outcome)) return null

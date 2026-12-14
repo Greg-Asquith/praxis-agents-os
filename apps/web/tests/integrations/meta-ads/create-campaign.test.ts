@@ -81,7 +81,6 @@ describe("Meta Ads create campaign presenter", () => {
                     name: "Spring launch",
                     objective: "sales",
                     outcome: "created",
-                    recovered: false,
                     verified: true,
                     campaign_id: "901",
                     effective_status: "PAUSED",

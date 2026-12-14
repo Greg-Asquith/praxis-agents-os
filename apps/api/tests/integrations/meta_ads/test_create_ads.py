@@ -233,16 +233,6 @@ async def test_later_ads_continue_after_one_fails(monkeypatch):
     assert audit.await_args_list[-1].kwargs["status"] == "partial"
 
 
-async def test_a_lost_reply_is_settled_by_name_and_never_resent(monkeypatch):
-    graph = AdsGraph(live_ad_sets("8"), behaviour={"Spring": "lose_reply"})
-
-    entry, _audit = await run_tool(monkeypatch, graph, request())
-
-    (row,) = entry["data"]["ads"]
-    assert len(graph.creates) == 1
-    assert (row["outcome"], row["recovered"], row["ad_id"]) == ("created", True, "900")
-
-
 async def test_a_change_meta_turned_on_that_was_left_off_marks_the_ad(monkeypatch):
     graph = AdsGraph(live_ad_sets("8"), turn_on={"Spring": ["inline_comment"]})
 

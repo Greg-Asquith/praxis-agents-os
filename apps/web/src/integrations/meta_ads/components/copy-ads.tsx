@@ -230,7 +230,6 @@ export function CopyAdsOutcome({ result }: { result: CopyAdsResult }) {
     outcome: copy.outcome,
     details: [
       copy.message,
-      copy.recovered ? "Meta's reply was lost, so the copy was found by its name." : null,
       copy.pausedForAi ? "Copied paused because an AI enhancement is on." : null,
       copy.reviewReasons.length > 0 ? `Review: ${copy.reviewReasons.join(" ")}` : null,
     ]

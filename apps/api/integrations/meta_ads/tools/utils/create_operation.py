@@ -48,7 +48,7 @@ async def ensure_name_free(
     taken: str,
     campaign_ids: list[str] | None = None,
 ) -> None:
-    """A lost reply is found by name, so the name must be free among undeleted objects."""
+    """Lost replies are checked by name, so the name must be free among undeleted objects."""
     existing = await list_objects(
         client,
         account_id=entry.external_id,

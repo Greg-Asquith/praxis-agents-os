@@ -357,7 +357,6 @@ function createdAd(values: Record<string, unknown>) {
     format: "image",
     requested_status: "paused",
     outcome: "created",
-    recovered: false,
     verified: true,
     ad_id: "900",
     creative_id: "500",

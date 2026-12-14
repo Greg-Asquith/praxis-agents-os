@@ -18,7 +18,6 @@ const OUTCOMES: ReadonlySet<BuildOutcome> = new Set(["created", "failed", "unver
 type LaunchObject = {
   name: string
   outcome: BuildOutcome
-  recovered: boolean
   id: string | null
   message: string | null
   errorCode: string | null
@@ -93,7 +92,6 @@ function parseObject(value: unknown, idKey: string): LaunchObject | null {
   return {
     name: value["name"],
     outcome: value["outcome"],
-    recovered: value["recovered"] === true,
     id: stringValue(value[idKey]),
     message: stringValue(value["message"]),
     errorCode: stringValue(value["error_code"]),

@@ -402,8 +402,6 @@ class MetaAdsCreatedAd(MetaAdsStrictModel):
     format: MetaAdsAdFormat
     requested_status: MetaAdsAdStatusChoice
     outcome: MetaAdsCreatedAdOutcome
-    # True when an unclear reply was settled by finding the new ad by name.
-    recovered: bool
     # False when the ad couldn't be read back after it was created.
     verified: bool
     ad_id: MetaAdsId | None

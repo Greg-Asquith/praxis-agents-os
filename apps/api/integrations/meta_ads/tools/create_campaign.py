@@ -39,7 +39,7 @@ from ..operations.create_campaign import (
     read_campaign_account,
 )
 from ..operations.create_objects import validate_create
-from ..operations.object_run import readback_message
+from ..operations.object_run import readback_message, verified
 from .schemas.budgets import BID_STRATEGIES, MetaAdsBidStrategy, MetaAdsBudgetAmount
 from .schemas.campaigns import (
     OBJECTIVES,
@@ -109,6 +109,8 @@ async def meta_ads_create_campaign(
             "currency": prepared[1],
             "campaign": campaign_row(run, request, entry, prepared[1]),
         },
+        # A campaign Meta shows with other settings than approved needs a fresh review.
+        unverified=lambda run: bool(run.differences),
     )
 
 
@@ -188,8 +190,7 @@ def campaign_row(
         "name": created.name if created is not None and created.name else request.name,
         "objective": request.objective,
         "outcome": {"applied": "created"}.get(effect.outcome, effect.outcome),
-        "recovered": observed.get("recovered") == "true",
-        "verified": effect.outcome == "applied" and created is not None,
+        "verified": verified(run),
         "campaign_id": effect.external_ref,
         "effective_status": observed.get("effective_status"),
         "campaign": reference.model_dump(mode="json") if reference is not None else None,

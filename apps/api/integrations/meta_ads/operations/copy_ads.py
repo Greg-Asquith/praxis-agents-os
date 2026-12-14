@@ -211,7 +211,7 @@ async def copy_ads(
 
 async def _copy_one(client: MetaAdsClient, account_id: str, run: CopyRun) -> None:
     plan = run.plan
-    # NO_RENAME keeps the source's name, so a lost reply is found by that name.
+    # NO_RENAME keeps the source's name, so a lost reply's candidates are looked up by it.
     lookup = MetaCreateLookup(
         name=plan.source.name,
         parent_field="adset.id",
@@ -334,7 +334,6 @@ def copy_row(run: CopyRun) -> dict[str, Any]:
         "requested_status": plan.status,
         "paused_for_ai": plan.paused_for_ai,
         "outcome": {"applied": "copied"}.get(effect.outcome, effect.outcome),
-        "recovered": observed.get("recovered") == "true",
         "verified": effect.outcome == "applied" and run.read is not None,
         "ad_id": effect.external_ref,
         "effective_status": effective_status,

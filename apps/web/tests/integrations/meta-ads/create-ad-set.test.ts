@@ -132,7 +132,6 @@ describe("Meta Ads create ad set presenter", () => {
                     campaign_id: "9",
                     goal: "website_conversions",
                     outcome: "created",
-                    recovered: false,
                     verified: true,
                     adset_id: "801",
                     effective_status: "PAUSED",

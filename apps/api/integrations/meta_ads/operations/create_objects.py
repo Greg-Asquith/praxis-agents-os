@@ -2,8 +2,9 @@
 
 """Creation rules for Meta campaigns, ad sets, and ads, new or copied.
 
-Every create is sent once and settled by a name lookup when Meta's reply is lost; it's
-never sent again. New objects are checked with a dry run first. Creates are read back
+Every create is sent once and never sent again. When Meta's reply is lost, a name lookup
+finds candidates to check by hand: a same-name object could be someone else's, so it never
+counts as created. New objects are checked with a dry run first. Creates are read back
 afterwards, in batches, by the caller.
 """
 
@@ -45,6 +46,11 @@ _DRY_RUN_UNCONFIRMED = "Meta Ads didn't confirm this could be created."
 _UNCONFIRMED = (
     "Meta Ads didn't confirm this was created. Check Ads Manager before creating it again."
 )
+_CANDIDATES = (
+    "Meta Ads didn't confirm this was created. Meta lists {count} with this name made since "
+    "(ID {ids}), but Praxis can't tell whether it made {it}. Check in Ads Manager before "
+    "creating it again or adding anything to it."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,15 +59,13 @@ class MetaCreateResult:
 
     status: MetaCreateStatus
     object_id: str | None = None
-    # True when an unclear reply was settled by finding the object by name.
-    recovered: bool = False
     error_code: str | None = None
     message: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class MetaCreateLookup:
-    """How to find a create whose reply was lost: same name, same parent, made since `since`.
+    """How to find candidates for a lost create: same name, same parent, made since `since`.
 
     A campaign has no parent but the account, so its lookup leaves both parent fields out.
     """
@@ -112,12 +116,11 @@ async def create_object(
     path: str | None = None,
     id_field: str = "id",
 ) -> MetaCreateResult:
-    """Sends one create once; an unclear reply is settled by one bounded lookup.
+    """Sends one create once; a lost or unreadable reply is unverified.
 
     `path` replaces the account's edge as the target, as for `{ad_id}/copies`; the lookup
-    still reads the account's edge. A rejection is a failure. A lost or unreadable reply
-    counts as created only when exactly one object with the name exists under the parent;
-    otherwise it's unverified.
+    still reads the account's edge. A rejection is a failure. An unverified result names
+    up to five same-name objects made since the attempt, for the operator to check.
     """
     try:
         ensure_account_available(account_id, operation=operation)
@@ -138,10 +141,10 @@ async def create_object(
                 error_code=(exc.error_code or exc.__class__.__name__)[:100],
                 message=" ".join(exc.user_message.split())[:1000] or _UNCONFIRMED,
             )
-        return await _reconcile(client, account_id, edge, operation, lookup)
+        return await _lost_reply(client, account_id, edge, operation, lookup)
     object_id = payload.get(id_field)
     if not _digits(object_id):
-        return await _reconcile(client, account_id, edge, operation, lookup)
+        return await _lost_reply(client, account_id, edge, operation, lookup)
     return MetaCreateResult("applied", object_id)
 
 
@@ -203,7 +206,7 @@ async def read_created(
     return found
 
 
-async def _reconcile(
+async def _lost_reply(
     client: MetaAdsClient,
     account_id: str,
     edge: MetaAdsCreateEdge,
@@ -216,9 +219,14 @@ async def _reconcile(
         )
     except IntegrationError:
         matches = []
-    if len(matches) == 1:
-        return MetaCreateResult("applied", matches[0], recovered=True)
-    return MetaCreateResult("unverified", error_code="CREATE_NOT_CONFIRMED", message=_UNCONFIRMED)
+    message = _UNCONFIRMED
+    if matches:
+        message = _CANDIDATES.format(
+            count="one object" if len(matches) == 1 else f"{len(matches)} objects",
+            ids=", ".join(matches),
+            it="it" if len(matches) == 1 else "any of them",
+        )
+    return MetaCreateResult("unverified", error_code="CREATE_NOT_CONFIRMED", message=message)
 
 
 def _digits(value: Any) -> bool:

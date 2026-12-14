@@ -16,6 +16,8 @@ _MAX_KEYS = 256
 _IDLE_TTL_SECONDS = 300.0
 _MAX_HEADER_CHARS = 16_384
 _MAX_WAIT_SECONDS = 86_400.0
+# Meta measures ads management usage over a rolling hour, so a reading without a reset ages out.
+_USAGE_WINDOW_SECONDS = 3_600.0
 _USAGE_HEADERS = TypeAdapter(dict[str, OnErrorOmit[Json[dict[str, Any]]]])
 _USAGE_NUMBERS = TypeAdapter(
     dict[str, OnErrorOmit[Annotated[float, Field(strict=True, ge=0, le=_MAX_WAIT_SECONDS)]]]
@@ -28,6 +30,7 @@ class _Usage:
     # Ads management utilisation last seen, as a percentage, and when Meta said it resets.
     management: float | None = None
     management_regain_at: float = 0
+    management_seen_at: float = 0
     last_used_at: float = 0
 
     @property
@@ -62,6 +65,7 @@ def record_usage(account_id: str, headers: Mapping[str, str]) -> None:
     if management is not None:
         state.management = management
         state.management_regain_at = now + wait if wait else 0
+        state.management_seen_at = now
     state.last_used_at = now
 
 
@@ -83,11 +87,19 @@ def ensure_account_available(account_id: str, *, operation: str) -> None:
 
 
 def ensure_headroom(account_id: str, *, operation: str, limit: float) -> None:
-    """Rejects work that needs many calls once ads management usage reaches `limit` percent."""
+    """Rejects work that needs many calls once ads management usage reaches `limit` percent.
+
+    A reading stops counting once Meta's reset time passes, or an hour after it was seen.
+    """
     state = _accounts.get(account_id)
     if state is None or state.management is None or state.management < limit:
         return
-    wait = state.management_regain_at - monotonic()
+    now = monotonic()
+    expires_at = state.management_regain_at or state.management_seen_at + _USAGE_WINDOW_SECONDS
+    if now >= expires_at:
+        state.management = None
+        return
+    wait = state.management_regain_at - now
     raise IntegrationRateLimitError(
         f"This ad account has used {state.management:.0f}% of Meta's hourly request "
         f"allowance, so this could stop part way. {_wait_hint(wait if wait > 0 else None)}",

@@ -59,7 +59,7 @@ from ..operations.list_assets import (
 )
 from ..operations.list_custom_conversions import list_custom_conversions
 from ..operations.list_objects import read_objects_by_id
-from ..operations.object_run import readback_message
+from ..operations.object_run import readback_message, verified
 from ..operations.targeting import MetaAdsTargeting
 from ..references import (
     MetaAdsApplicationReference,
@@ -196,6 +196,8 @@ async def meta_ads_create_ad_set(
                 currency=prepared[1],
             ),
         },
+        # An ad set Meta shows with other settings than approved needs a fresh review.
+        unverified=lambda run: bool(run.differences),
     )
 
 
@@ -448,8 +450,7 @@ def ad_set_row(
         "campaign_id": campaign_id,
         "goal": goal,
         "outcome": {"applied": "created"}.get(effect.outcome, effect.outcome),
-        "recovered": observed.get("recovered") == "true",
-        "verified": effect.outcome == "applied" and created is not None,
+        "verified": verified(run),
         "adset_id": effect.external_ref,
         "effective_status": observed.get("effective_status"),
         "ad_set": reference.model_dump(mode="json") if reference is not None else None,

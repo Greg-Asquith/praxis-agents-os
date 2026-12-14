@@ -4,9 +4,11 @@
 
 A launch never turns anything on: starting delivery is a separate approval of
 meta_ads_update_status. A confirmed rejection fails that object and skips what depends
-on it; an unclear create, a throttle, or the deadline stops the build. Nothing is
-deleted after a failure. Every created object is read back, so the result says what
-Meta shows switched on or off and what isn't known.
+on it; an unclear create, a throttle, or the deadline stops the build, and no queued
+create starts after it. Each created campaign and ad set ID is checkpointed before
+anything is created in it. Nothing is deleted after a failure. Every created object is
+read back, so the result says what Meta shows switched on or off, which approved
+settings Meta shows differently, and what isn't known.
 """
 
 import asyncio
@@ -17,7 +19,12 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from core.exceptions.integration import IntegrationError, IntegrationRateLimitError
-from services.audit_events import IntegrationOperationIntent, IntegrationOperationIntentGroup
+from services.audit_events import (
+    IntegrationOperationCheckpoint,
+    IntegrationOperationIntent,
+    IntegrationOperationIntentGroup,
+)
+from services.integrations.operations import checkpoint_integration_operation
 
 from ..client import MetaAdsClient
 from ..creative_features import has_ai_generated
@@ -41,7 +48,7 @@ from .create_ads import (
     upload_intent_group,
     uploaded_media,
 )
-from .create_campaign import CampaignPlan, CampaignRun, planned_campaign
+from .create_campaign import CAMPAIGN_GROUP, CampaignPlan, CampaignRun, planned_campaign
 from .create_objects import MetaCreateLookup, MetaCreateResult, create_object, validate_create
 from .creatives import CreativeMedia
 from .list_objects import read_objects_by_id
@@ -54,10 +61,12 @@ from .mutations import (
     MetaAdsMutationParent,
     freeze_fields,
 )
+from .object_run import ObjectRun, object_effect, settings_differences
 from .plan_ads import PlannedAd, design_problem, intent_fields, place_ads
 from .upload_media import MediaUpload, upload_media
 
 OPERATION = "launch_campaign"
+_AD_SET_GROUP = "adsets:create"
 _CONCURRENCY = 4
 _THROTTLED = IntegrationRateLimitError.__name__
 _CAMPAIGN_NOT_CREATED = "The campaign wasn't created, so this wasn't sent to Meta."
@@ -77,6 +86,11 @@ _MESSAGES = {
         "Praxis couldn't confirm part of this build with Meta. Everything was sent paused, "
         "but what Meta created, or whether it's off, isn't confirmed. Check the campaign in "
         "Ads Manager, or ask the agent to read it again, before building or turning on anything."
+    ),
+    "changed": (
+        "Built and paused, but Meta shows some settings differently from the approval, so "
+        "check the marked rows in Ads Manager before turning anything on. Turning it on needs "
+        "its own approval, which shows what Meta has now."
     ),
     "on": (
         "Meta shows part of this build switched on, though everything was sent paused. "
@@ -248,7 +262,13 @@ class LaunchRun:
         if "ACTIVE" in switches:
             return "on"
         unsettled = any(ad_effect(item).outcome == "unverified" for item in self.objects())
-        if self.stopped == "unverified" or unsettled or any(s != "PAUSED" for s in switches):
+        changed = any(item.differences for item in (self.campaign, *self.ad_sets))
+        if (
+            self.stopped == "unverified"
+            or unsettled
+            or changed
+            or any(s != "PAUSED" for s in switches)
+        ):
             return "unknown"
         if self.stopped is None and _all_created(self):
             return "paused"
@@ -259,6 +279,8 @@ class LaunchRun:
         state = self.state
         if state in ("partial", "unknown") and self.stop_message:
             return f"{self.stop_message} {_MESSAGES[state]}"[:1000]
+        if state == "unknown" and self.stopped is None and _only_changed(self):
+            return _MESSAGES["changed"]
         return _MESSAGES[state]
 
     def stop(self, reason: LaunchStop, message: str | None = None) -> None:
@@ -307,6 +329,8 @@ async def launch_campaign(
     """
     run = LaunchRun.start(plan)
     try:
+        if _out_of_time(run, deadline):
+            return run
         await _create_all(client, account_id, scope_label, run, deadline)
         # A partial build is read back too, so the step tools can finish it; a throttle would refuse.
         if run.stopped != "throttled":
@@ -329,7 +353,9 @@ async def _create_all(
     if _out_of_time(run, deadline) or not await _upload(client, account_id, scope_label, run):
         return
     for item in run.plan.ad_sets:
-        if _out_of_time(run, deadline) or not await _create_ads(client, account_id, run, item):
+        if _out_of_time(run, deadline) or not await _create_ads(
+            client, account_id, run, item, deadline
+        ):
             return
 
 
@@ -359,6 +385,12 @@ async def _create_campaign(client: MetaAdsClient, account_id: str, run: LaunchRu
         for item in (*run.ad_sets, *run.ads):
             item.skip_code, item.skip_message = "CAMPAIGN_NOT_CREATED", _CAMPAIGN_NOT_CREATED
         return False
+    # Recovery evidence names the campaign before anything is created in it.
+    await checkpoint_integration_operation(
+        IntegrationOperationCheckpoint(
+            group_key=CAMPAIGN_GROUP, intent_index=0, references={"campaign_id": campaign_id}
+        )
+    )
     for ad_set in run.ad_sets:
         ad_set.fields["campaign_id"] = campaign_id
     return True
@@ -398,6 +430,14 @@ async def _create_ad_set(
     else:
         ad_set.skip_code, ad_set.skip_message = "DRY_RUN_REJECTED", reason
     created_id = ad_set.outcome.object_id if ad_set.outcome else None
+    if created_id is not None:
+        await checkpoint_integration_operation(
+            IntegrationOperationCheckpoint(
+                group_key=_AD_SET_GROUP,
+                intent_index=index,
+                references={"adset_id": created_id, "campaign_id": campaign_id},
+            )
+        )
     for ad_run in run.ads_in(item.key):
         if created_id is None:
             ad_run.skip_code, ad_run.skip_message = "AD_SET_NOT_CREATED", _AD_SET_NOT_CREATED
@@ -448,7 +488,7 @@ def _with_unsent(
 
 
 async def _create_ads(
-    client: MetaAdsClient, account_id: str, run: LaunchRun, item: LaunchAdSet
+    client: MetaAdsClient, account_id: str, run: LaunchRun, item: LaunchAdSet, deadline: float
 ) -> bool:
     """Dry-runs every ad in one ad set, then creates those Meta accepted."""
     media = {**run.plan.media, **uploaded_media(run.uploads)}
@@ -474,9 +514,15 @@ async def _create_ads(
     for ad_run in runs:
         if reason := rejected.get(ad_run.ad.index):
             ad_run.skip_code, ad_run.skip_message = "DRY_RUN_REJECTED", reason
-    await send_ads(client, account_id, runs, bodies)
+    await send_ads(client, account_id, runs, bodies, deadline=deadline)
     outcomes = [ad_run.outcome for ad_run in runs if ad_run.outcome is not None]
-    return all(_settled(run, outcome) for outcome in outcomes)
+    if not all(_settled(run, outcome) for outcome in outcomes):
+        return False
+    # With every sent ad settled, an ad held back means the deadline passed mid-way.
+    if any(ad_run.skip_code == NOT_DISPATCHED_CODE for ad_run in runs):
+        run.stop("deadline", _OUT_OF_TIME)
+        return False
+    return True
 
 
 async def _dry_run(
@@ -526,11 +572,25 @@ def _settled(run: LaunchRun, outcome: MetaCreateResult) -> bool:
 
 
 async def _read_back(client: MetaAdsClient, account_id: str, currency: str, run: LaunchRun) -> None:
-    """Reads every created object, one listing per level; a failed read leaves it unconfirmed."""
-    for object_type, runs in (("campaign", [run.campaign]), ("adset", run.ad_sets)):
+    """Reads every created object, one listing per level; a failed read leaves it unconfirmed.
+
+    Each campaign and ad set is compared with the body it was created from.
+    """
+    ad_sets: list[tuple[ObjectRun, Mapping[str, str]]] = [
+        (ad_set, item.plan.with_campaign(campaign_id).body)
+        for item, ad_set in zip(run.plan.ad_sets, run.ad_sets, strict=True)
+        if (campaign_id := ad_set.fields.get("campaign_id"))
+    ]
+    levels: tuple[
+        tuple[Literal["campaign", "adset"], list[tuple[ObjectRun, Mapping[str, str]]]], ...
+    ] = (
+        ("campaign", [(run.campaign, run.plan.campaign.body)]),
+        ("adset", ad_sets),
+    )
+    for object_type, sent in levels:
         created = {
-            outcome.object_id: item
-            for item in runs
+            outcome.object_id: (item, body)
+            for item, body in sent
             if (outcome := item.outcome) and outcome.status == "applied" and outcome.object_id
         }
         if not created:
@@ -545,10 +605,11 @@ async def _read_back(client: MetaAdsClient, account_id: str, currency: str, run:
             )
         except IntegrationError:
             continue
-        for object_id, item in created.items():
+        for object_id, (item, body) in created.items():
             if read := found.get(object_id):
                 item.created = read
                 item.read = {"status": read.status, "effective_status": read.effective_status}
+                item.differences = settings_differences(body, read, currency)
     await read_back_ads(client, account_id, run.ads)
 
 
@@ -558,9 +619,16 @@ def _all_created(run: LaunchRun) -> bool:
     return uploads_ok and all(ad_effect(item).outcome == "applied" for item in run.objects())
 
 
+def _only_changed(run: LaunchRun) -> bool:
+    """Whether every object is created, confirmed off, and only some settings differ."""
+    switches = {switch(item) for item in run.objects()}
+    return _all_created(run) and switches == {"PAUSED"}
+
+
 def _create_parent(run: CampaignRun | AdSetRun | AdRun) -> MetaAdsMutationParent:
+    effect = ad_effect(run) if isinstance(run, AdRun) else object_effect(run)
     return MetaAdsMutationParent(
-        identity=(("key", run.fields["key"]),), decision="submit", effects=(ad_effect(run),)
+        identity=(("key", run.fields["key"]),), decision="submit", effects=(effect,)
     )
 
 

@@ -67,7 +67,7 @@ class MetaAdsLaunchCampaignRequest(MetaAdsStrictModel):
         keys = [ad_set.key for ad_set in self.ad_sets]
         if len(set(keys)) != len(keys):
             raise ValueError("Give each ad set a different key.")
-        # A lost create is found by name in its campaign, so names must differ.
+        # A lost create's candidates are looked up by name in its campaign, so names must differ.
         names = Counter(ad_set.name.casefold() for ad_set in self.ad_sets)
         if any(count > 1 for count in names.values()):
             raise ValueError("Give each ad set a different name.")

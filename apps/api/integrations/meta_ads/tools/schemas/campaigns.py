@@ -115,9 +115,7 @@ class MetaAdsCreatedCampaign(MetaAdsStrictModel):
     name: MetaAdsText
     objective: MetaAdsObjective
     outcome: MetaAdsCreatedCampaignOutcome
-    # True when an unclear reply was settled by finding the campaign by name.
-    recovered: bool
-    # False when the campaign couldn't be read back after it was made.
+    # False when the campaign couldn't be read back, or Meta shows other settings than approved.
     verified: bool
     campaign_id: MetaAdsId | None
     effective_status: MetaAdsText | None

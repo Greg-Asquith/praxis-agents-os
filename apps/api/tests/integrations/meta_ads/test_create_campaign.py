@@ -19,6 +19,7 @@ from services.audit_events import AuditStatus
 from tests.integrations.meta_ads.support import (
     FakeGraph,
     context_entry,
+    echoed,
     obj,
     runtime_ctx,
     write_tool_context,
@@ -66,9 +67,7 @@ class CampaignGraph(FakeGraph):
                 campaign_id,
                 "campaign",
                 name=form["name"],
-                objective=form["objective"],
-                daily_budget=form.get("daily_budget"),
-                bid_strategy=form["bid_strategy"],
+                **echoed(form),
                 special_ad_categories=[],
                 created_time="2099-01-01T00:00:00+0000",
             )
@@ -149,23 +148,17 @@ async def test_ad_set_budgets_send_the_sharing_choice_and_no_amount(monkeypatch)
     assert "daily_budget" not in sent and "lifetime_budget" not in sent
 
 
-async def test_a_lost_create_reply_is_settled_by_name_and_never_resent(monkeypatch):
+async def test_a_same_name_campaign_after_a_lost_reply_is_only_a_candidate(monkeypatch):
     graph = CampaignGraph(behaviour="lose_reply")
 
-    entry, _audit = await run_tool(monkeypatch, graph, args())
+    entry, audit = await run_tool(monkeypatch, graph, args())
 
     row = entry["data"]["campaign"]
+    # It could be someone else's campaign, so it's named for checking, never adopted or resent.
     assert len(graph.creates) == 1
-    assert (row["outcome"], row["recovered"], row["campaign_id"]) == ("created", True, "901")
-
-
-async def test_a_lost_create_reply_with_two_matches_is_unverified(monkeypatch):
-    graph = CampaignGraph(behaviour="lose_reply_twice")
-
-    entry, _audit = await run_tool(monkeypatch, graph, args())
-
-    assert len(graph.creates) == 1
-    assert entry["data"]["campaign"]["outcome"] == "unverified"
+    assert (row["outcome"], row["campaign_id"]) == ("unverified", None)
+    assert "901" in row["message"]
+    assert audit.await_args_list[-1].kwargs["status"] == AuditStatus.UNVERIFIED
 
 
 async def test_a_dry_run_rejection_creates_nothing_and_records_no_pending_event(monkeypatch):

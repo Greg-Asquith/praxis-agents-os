@@ -150,7 +150,9 @@ The highest ads management utilisation from the last response, from
 `X-Ad-Account-Usage` or an `ads_management` business-use-case entry, is kept
 too. It doesn't block on its own; `meta_ads_launch_campaign` refuses to start
 at 75% or more, because a full launch uses a large share of a new account's
-hourly allowance.
+hourly allowance. The reading stops counting once Meta's reset time passes,
+or an hour after it was seen when Meta gave none, even if the account keeps
+being used without fresh usage headers.
 
 The Marketing API access tier is separate from permission access. In the
 agency's App Dashboard, check the Marketing API access tier. If it is
@@ -632,6 +634,18 @@ offered. The tool works as follows:
    read fails has neither. A read-back that disagrees with the requested
    status leaves the row unverified and keeps the status Meta returned. A
    failed read-back leaves the row unverified without a status.
+
+Turning on is also checked against the card. Each `_delivery` entry carries a
+`fingerprint` of the object's status, budget, bid strategy and bid, and each
+campaign or ad set it starts carries a `children_fingerprint` of the children
+it would release. The budget's remaining amount is left out, since it moves as
+an object spends. After approval, before the pending record, the tool builds
+the same entries again and refuses the start, with nothing sent, when one
+differs from the card: for example a budget that went from 60 to 600, or an
+ad set switched on outside the change. It also refuses when the card couldn't
+check an account or a child list was cut short. The agent proposes the change
+again so the operator reviews what Meta shows now. Pauses are never checked
+this way.
 
 The card shows delivery status beside the configured status wherever Meta's
 delivery status differs, for example `Pending Review`. A reply where every row
@@ -1410,7 +1424,7 @@ Each item in `ads` is one design, created once in each of its 1-10
 `ad_sets`. The call uses at most 10 ad sets and 50 ads in all, counting each
 ad set an ad goes in. One ad set keeps the design's name; several name each
 ad `{name} | {ad set name}`. Names must be unique within the call and within
-each ad set, because a lost create is found again by its name.
+each ad set, so the candidates for a lost create can be looked up by name.
 
 | Format | Takes |
 | --- | --- |
@@ -1632,9 +1646,11 @@ After approval, the tool:
    object has a pixel and the ad has a link. A post ad has no link to take a
    domain from, so the validator refuses a Facebook post, or an Instagram post
    without a link, in an ad set with a pixel instead of guessing one. Four run at a time, and later
-   ads continue after a failure. A create is sent once. A lost or unclear reply is settled by one
-   lookup for the name in the ad set, created since the attempt: one match
-   counts as created with `recovered=true`; otherwise the ad is unverified.
+   ads continue after a failure. A create is sent once. A lost or unclear reply leaves the ad
+   unverified. One lookup for the name in the ad set, created since the attempt, names up to
+   five candidates in the row's message, for the operator to check; a same-name ad could be
+   someone else's, so it never counts as created. After an unverified or throttled create, or
+   once the time limit passes, no queued ad is sent; it fails as `NOT_DISPATCHED`.
 8. Reads every new ad back through the account's ads edge with its delivery
    status, review feedback, preview link, and creative. A failed read keeps
    the ad created with `verified=false`.
@@ -1644,14 +1660,15 @@ country code with a common second level such as `co.uk`. There's no public
 suffix list, so Meta's dry run checks the result.
 
 `operations/create_objects.py` holds the creation rules: `validate_create`
-(dry run), `create_object` (one send with reconciliation), and `read_created`.
+(dry run), `create_object` (one send, with a candidate lookup after a lost
+reply), and `read_created`.
 `create_object` posts to the account's edge, or to another path such as
 `{ad_id}/copies`; the name lookup always reads the account's edge.
 
 #### Results
 
 Each row has the ad, its ad set, format, requested status, `created`,
-`failed`, or `unverified`, `recovered`, `verified`, the ad and creative IDs,
+`failed`, or `unverified`, `verified`, the ad and creative IDs,
 Meta's delivery status, a review state (`in_review`, `approved`,
 `rejected`, `with_issues`, or `unknown` while the ad is paused), up to five
 review reasons, and a preview link kept only when it is `https` on
@@ -1704,7 +1721,8 @@ After approval, the tool:
 3. Keeps each target ad set within Meta's 50 ads, and refuses a copy whose
    source name or new name is already used there, by an existing ad or by
    another copy in the call. A copy keeps the source's name until it is
-   renamed, so both names must be free for a lost reply to be found.
+   renamed, so both names must be free for a lost reply's candidates to be
+   looked up.
 4. Records pending evidence: per copy, the source ad ID, target ad set,
    status, the automatic changes the source has on, and whether it is
    renamed. Ad text isn't recorded.
@@ -1712,8 +1730,8 @@ After approval, the tool:
    `status_option` (`ACTIVE` or `PAUSED`), and
    `rename_options={"rename_strategy":"NO_RENAME"}`, four at a time. Later
    copies continue after a failure. A copy is sent once; a lost or unclear
-   reply is settled by one lookup for the source's name in the target ad
-   set, created since the attempt.
+   reply is unverified, with candidates from one lookup for the source's name
+   in the target ad set, created since the attempt.
 6. For a copy with a new name, records the copied ad ID as an audit
    checkpoint, then sends `POST /{copied_ad_id}` with the name. A checkpoint
    that can't be recorded stops the run before the rename. A rename that
@@ -1725,7 +1743,7 @@ There's no dry run: Meta doesn't document `execution_options` on `/copies`,
 and a dry run Meta ignored would make a real copy. Each result row has the
 copy's name, source, target ad set, requested status, whether an AI
 enhancement forced it paused, `copied`, `failed`, or `unverified`,
-`recovered`, `verified`, the new ad ID, review state, review reasons, the
+`verified`, the new ad ID, review state, review reasons, the
 preview link, and any automatic change Meta shows on the copy that its source
 doesn't have.
 
@@ -1794,18 +1812,23 @@ edited request as it stands:
    daily budget under `min_daily_budget`, a lifetime budget under the
    minimum for each day, and a spending limit under
    `min_campaign_group_spend_cap`.
-2. Refuses a name already used by an undeleted campaign in the account,
-   because a lost reply is found by name.
+2. Refuses a name already used by an undeleted campaign in the account, so
+   a lost reply's candidates can be looked up by name.
 3. Builds the body with `status` (`PAUSED` unless active) and asks Meta to
    check it with `validate_only`; a rejection creates nothing.
 4. Records pending evidence: objective, budget mode, money in minor units,
    currency, bid strategy, category keys and countries, and schedule.
-5. Sends `POST /act_{id}/campaigns` once. A lost or unclear reply is settled
-   by one lookup for the name across the account, created since the attempt.
-6. Reads the campaign back through the account's edge.
+5. Sends `POST /act_{id}/campaigns` once. A lost or unclear reply is
+   unverified, with candidates from one lookup for the name across the
+   account, created since the attempt.
+6. Reads the campaign back through the account's edge and compares the
+   objective, bid strategy, budget and spending limit with the body sent
+   (`settings_differences` in `operations/object_run.py`). A difference leaves
+   the campaign created but `verified=false`, names each one in the message,
+   records `settings_differ` in its ledger effect, and audits it unverified.
 
 The result has the campaign's outcome (`created`, `failed`, or
-`unverified`), `recovered`, `verified`, its ID, effective status, and the
+`unverified`), `verified`, its ID, effective status, and the
 read-back campaign reference, ready for `meta_ads_create_ad_set`.
 `advantage_state_info` isn't read back, because a new campaign has no ad
 sets to qualify it.
@@ -1936,8 +1959,8 @@ After approval, the tool:
    given both are sent as `dsa_payor` and `dsa_beneficiary`, the missing
    one from the account's default (`sent`). With neither given, nothing is
    sent and Meta applies both defaults (`account_defaults`).
-6. Refuses a name already used by an ad set in the campaign, because a lost
-   reply is found by name.
+6. Refuses a name already used by an ad set in the campaign, so a lost
+   reply's candidates can be looked up by name.
 7. Builds the body: `status` (`PAUSED` unless active), the goal's settings,
    the targeting spec with placements, the promoted object, budgets and bids
    in minor units, and the schedule. `attribution_spec` isn't sent.
@@ -1946,12 +1969,15 @@ After approval, the tool:
    minor units, schedule, placements mode, EU transparency, location keys,
    and counts of detailed items and excluded locations. Names of places,
    interests, and audiences aren't recorded.
-10. Sends `POST /act_{id}/adsets` once. A lost or unclear reply is settled by
-    one lookup for the name under the campaign, created since the attempt.
-11. Reads the ad set back through the account's edge.
+10. Sends `POST /act_{id}/adsets` once. A lost or unclear reply is
+    unverified, with candidates from one lookup for the name under the
+    campaign, created since the attempt.
+11. Reads the ad set back through the account's edge and compares the goal,
+    bid strategy, own budget, bid and spend controls with the body sent, as
+    campaigns are compared.
 
 The result has the ad set's outcome (`created`, `failed`, or `unverified`),
-`recovered`, `verified`, its ID, effective status, how EU transparency was
+`verified`, its ID, effective status, how EU transparency was
 given, and the read-back ad set reference, ready for `meta_ads_create_ads`.
 
 ### Launching a campaign
@@ -1973,7 +1999,7 @@ tools: the step tools remain for fixing or extending a build.
   has that objective.
 - `ad_sets`: `meta_ads_create_ad_set`'s arguments without `campaign` and
   `status`, each with a `key` such as `uk_prospecting`. Keys and names must
-  differ, because a lost create is found by name in its campaign. The
+  differ, so a lost create's candidates can be looked up by name. The
   `page_likes` goal is pending in a launch until a Page likes ad has a
   qualified creative format; `meta_ads_create_ad_set` still takes it.
 - `ads`: `meta_ads_create_ads` designs with `ad_set_keys` in place of
@@ -2084,11 +2110,17 @@ open access problem, then:
 `operations/launch_campaign.py` then creates the campaign, dry-runs and
 creates each ad set, uploads the Files the remaining ads need, and dry-runs
 every ad in an ad set before creating them four at a time, each with
-`status=PAUSED`. A rejection fails that object and skips what depends on it;
-an unclear create that its name lookup can't settle, a throttle, or the time
-limit stops the build. Everything created is read back, except after a
-throttle. Nothing is deleted after a failure; a paused, partly built campaign
-costs nothing.
+`status=PAUSED`. The time limit is checked before the campaign too. The
+campaign's ID is recorded as an audit checkpoint before any ad set is created,
+and each ad set's ID before its ads, so recovery evidence names them if the run
+stops. A checkpoint that can't be recorded stops the build. A rejection fails
+that object and skips what depends on it; an unclear create, a throttle, or
+the time limit stops the build, and no queued ad starts after one. A
+same-name object found after a lost reply is only a candidate, so nothing is
+attached to it. Everything created is read back, except after a throttle,
+and each campaign and ad set is compared with the body it was created from,
+as `meta_ads_create_campaign` does. Nothing is deleted after a failure; a
+paused, partly built campaign costs nothing.
 
 The result's `state` comes from what Meta showed when each object was read
 back, never from what was requested, and the first that applies wins:
@@ -2096,7 +2128,7 @@ back, never from what was requested, and the first that applies wins:
 | State | When | What the operator is told |
 | --- | --- | --- |
 | `on` | Meta shows a created object switched on | Check it in Ads Manager and pause it if it shouldn't run. |
-| `unknown` | A create or upload wasn't confirmed, or a created object wasn't read back | What Meta created, or whether it's off, isn't confirmed. Check Ads Manager or read the campaign again before building or turning on anything. |
+| `unknown` | A create or upload wasn't confirmed, a created object wasn't read back, or Meta shows a campaign or ad set with settings other than approved | What Meta created, or whether it's off, isn't confirmed. Check Ads Manager or read the campaign again before building or turning on anything. When everything was built and reads back paused and only settings differ, the message says to check the marked rows, and the rows name each difference. |
 | `partial` | Something failed, and everything built reads back paused | Nothing can spend. Add only what's missing with the step tools; don't launch again. |
 | `paused` | Everything was built and reads back paused | Nothing can spend. Review it, then turn it on in a separate approval. |
 

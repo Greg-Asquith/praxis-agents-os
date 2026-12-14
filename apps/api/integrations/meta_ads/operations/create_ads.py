@@ -7,8 +7,9 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from time import monotonic
 
-from core.exceptions.integration import IntegrationError
+from core.exceptions.integration import IntegrationError, IntegrationRateLimitError
 from services.audit_events import IntegrationOperationIntent, IntegrationOperationIntentGroup
 
 from ..client import MetaAdsClient
@@ -45,6 +46,10 @@ READ_FIELDS = (
 )
 _MEDIA_NOT_UPLOADED = "This ad's image didn't upload, so the ad wasn't sent to Meta."
 _STOPPED_BY_DRY_RUN = "Meta rejected another ad in this request, so no ads were created."
+_THROTTLED = IntegrationRateLimitError.__name__
+_HALTED_UNCONFIRMED = "Meta didn't confirm another ad in this request, so this ad wasn't sent."
+_HALTED_THROTTLED = "Meta Ads reached its request limit, so this ad wasn't sent."
+_OUT_OF_TIME = "The request ran out of time, so this ad wasn't sent to Meta."
 
 type ResolvedMedia = Mapping[MediaKey, CreativeMedia]
 
@@ -286,12 +291,25 @@ async def send_ads(
     account_id: str,
     runs: Sequence[AdRun],
     bodies: Mapping[int, Mapping[str, str]],
+    *,
+    deadline: float | None = None,
 ) -> None:
-    """Sends each ad with a body once, four at a time; skipped ads are left alone."""
+    """Sends each ad with a body once, four at a time; skipped ads are left alone.
+
+    Once a create is unclear or throttled, or `deadline` (a `time.monotonic()` value)
+    passes, no queued ad is sent; creates already in flight keep their outcome.
+    """
     semaphore = asyncio.Semaphore(_CONCURRENCY)
+    halted: str | None = None
 
     async def send(ad_run: AdRun) -> None:
+        nonlocal halted
         async with semaphore:
+            if halted is None and deadline is not None and monotonic() >= deadline:
+                halted = _OUT_OF_TIME
+            if halted is not None:
+                ad_run.skip_code, ad_run.skip_message = NOT_DISPATCHED_CODE, halted
+                return
             ad = ad_run.ad
             lookup = MetaCreateLookup(
                 name=ad.name,
@@ -308,6 +326,10 @@ async def send_ads(
                 operation=_OPERATION,
                 lookup=lookup,
             )
+            if ad_run.outcome.status == "unverified":
+                halted = _HALTED_UNCONFIRMED
+            elif ad_run.outcome.error_code == _THROTTLED:
+                halted = ad_run.outcome.message or _HALTED_THROTTLED
 
     async with asyncio.TaskGroup() as group:
         for ad_run in runs:

@@ -513,7 +513,7 @@ class AdSetRun(ObjectRun):
 async def create_ad_set(
     client: MetaAdsClient, *, account_id: str, currency: str, plan: AdSetPlan
 ) -> AdSetRun:
-    """Sends the create once, settles a lost reply by name, then reads the ad set back.
+    """Sends the create once, then reads the ad set back; a lost reply is unverified.
 
     Raises:
         asyncio.CancelledError: With a `ledger` attribute: unverified once the create was sent.

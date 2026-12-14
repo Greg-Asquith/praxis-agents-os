@@ -21,7 +21,12 @@ from integrations.meta_ads.operations.mutations import (
     MetaAdsMutationParent,
 )
 from integrations.meta_ads.operations.update_status import read_status_targets, update_status
-from integrations.meta_ads.references import MetaAdsAdReference, MetaAdsCampaignReference
+from integrations.meta_ads.references import (
+    MetaAdsAdReference,
+    MetaAdsAdSetReference,
+    MetaAdsCampaignReference,
+)
+from integrations.meta_ads.tools import update_status as status_module
 from integrations.meta_ads.tools.schemas.status import MetaAdsStatusOutput
 from integrations.meta_ads.tools.update_status import (
     _account_delivery,
@@ -213,8 +218,11 @@ async def test_turning_on_projects_the_whole_selection():
     assert preview["4"]["blocked_by"] == ["ad_set"]
     assert preview["9"]["starting_children"] == 2
     assert preview["9"]["daily_budget"] == "40"
-    assert preview["5"] == {"blocked_by": [], "already_on": True}
-    assert preview["2"] == {"blocked_by": ["campaign"]}
+    assert (preview["5"]["blocked_by"], preview["5"]["already_on"]) == ([], True)
+    assert (preview["2"]["blocked_by"], "starting_children" in preview["2"]) == (
+        ["campaign"],
+        False,
+    )
 
 
 def test_object_with_one_applied_effect_is_partial_not_failure():
@@ -338,26 +346,35 @@ async def test_resolver_finds_no_object_the_allowed_account_does_not_list(monkey
     assert paths and all(path.split("/")[2] == "act_123" for path in paths)
 
 
-async def test_tool_records_live_before_state_and_unverified_outcome(monkeypatch):
-    graph = FakeGraph(
-        [
-            obj("1", "ad", campaign_id="9", adset_id="8"),
-            obj("8", "adset", campaign_id="9"),
-            obj("9", "campaign", status="ACTIVE"),
-        ],
-        post={"1": "timeout"},
-    )
-    pending_event_id = uuid4()
-    audit = AsyncMock(return_value=pending_event_id)
+SPRING_AD = MetaAdsAdReference(
+    account_id="123", campaign_id="9", adset_id="8", ad_id="1", label="Spring ad"
+)
+SPRING_AD_SET = MetaAdsAdSetReference(
+    account_id="123", campaign_id="9", adset_id="8", label="Spring ad set"
+)
+SPRING_CAMPAIGN = MetaAdsCampaignReference(account_id="123", campaign_id="9", label="Spring")
+
+
+async def run_status_tool(monkeypatch, graph: FakeGraph, *, reviewed: FakeGraph, **selection):
+    """Turns `selection` on as approved, with the card built from `reviewed`'s objects."""
+    audit = AsyncMock(return_value=uuid4())
     monkeypatch.setattr(
         "services.integrations.operations.record_integration_operation_audit_event", audit
     )
+    ids = {
+        "campaign": [item.campaign_id for item in selection.get("campaigns", ())],
+        "adset": [item.adset_id for item in selection.get("ad_sets", ())],
+        "ad": [item.ad_id for item in selection.get("ads", ())],
+    }
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(reviewed.handle)) as http:
+        shown = await _account_delivery(MetaAdsClient(static_token, client=http), "123", "EUR", ids)
+    monkeypatch.setattr(status_module, "approved_display_args", lambda _ctx: {"_delivery": shown})
     http = httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle))
 
     async def client(_ctx, _entry):
         return MetaAdsClient(static_token, client=http)
 
-    monkeypatch.setattr("integrations.meta_ads.tools.update_status.meta_ads_client", client)
+    monkeypatch.setattr(status_module, "meta_ads_client", client)
     entry = replace(context_entry("123"), write_allowed=True)
     ctx = SimpleNamespace(
         deps=SimpleNamespace(
@@ -369,15 +386,24 @@ async def test_tool_records_live_before_state_and_unverified_outcome(monkeypatch
         tool_name="meta_ads_update_status",
         tool_call_id="call-meta-status",
     )
-    reference = MetaAdsAdReference(
-        account_id="123", campaign_id="9", adset_id="8", ad_id="1", label="Spring ad"
+    async with http:
+        result = await meta_ads_update_status(ctx, status="ACTIVE", **selection)
+    MetaAdsStatusOutput.model_validate(result)
+    return result["results"][0], audit
+
+
+async def test_tool_records_live_before_state_and_unverified_outcome(monkeypatch):
+    tree = [
+        obj("1", "ad", campaign_id="9", adset_id="8"),
+        obj("8", "adset", campaign_id="9"),
+        obj("9", "campaign", status="ACTIVE"),
+    ]
+    graph = FakeGraph(tree, post={"1": "timeout"})
+
+    entry_result, audit = await run_status_tool(
+        monkeypatch, graph, reviewed=FakeGraph(tree), ads=[SPRING_AD]
     )
 
-    async with http:
-        result = await meta_ads_update_status(ctx, status="ACTIVE", ads=[reference])
-
-    MetaAdsStatusOutput.model_validate(result)
-    entry_result = result["results"][0]
     assert entry_result["error_code"] == "unverified_mutation"
     assert entry_result["data"]["objects"][0]["outcome"] == "unverified"
     pending, terminal = (call.kwargs for call in audit.await_args_list)
@@ -390,7 +416,41 @@ async def test_tool_records_live_before_state_and_unverified_outcome(monkeypatch
         "adset_status": "PAUSED",
     }
     assert terminal["status"] == "unverified"
-    assert terminal["related_event_id"] == pending_event_id
+    assert terminal["related_event_id"] == audit.return_value
+
+
+# A paused build, as a launch leaves it, with a 60 a day campaign budget.
+PAUSED_BUILD = [
+    obj("1", "ad", campaign_id="9", adset_id="8"),
+    obj("8", "adset", campaign_id="9"),
+    obj("9", "campaign") | {"daily_budget": "6000"},
+]
+
+
+@pytest.mark.parametrize(
+    "drift",
+    [
+        # The campaign budget became 600 a day after the card was shown.
+        obj("9", "campaign") | {"daily_budget": "60000"},
+        # Another ad set in the campaign was switched on, so the start would release it too.
+        obj("7", "adset", campaign_id="9", status="ACTIVE"),
+    ],
+)
+async def test_a_start_whose_spend_changed_since_review_sends_nothing(monkeypatch, drift):
+    graph = FakeGraph([*PAUSED_BUILD, drift])
+
+    entry_result, audit = await run_status_tool(
+        monkeypatch,
+        graph,
+        reviewed=FakeGraph(PAUSED_BUILD),
+        campaigns=[SPRING_CAMPAIGN],
+        ad_sets=[SPRING_AD_SET],
+        ads=[SPRING_AD],
+    )
+
+    assert entry_result["status"] == "error"
+    assert graph.posts == []
+    assert all(call.kwargs["status"] != AuditStatus.PENDING for call in audit.await_args_list)
 
 
 def test_resume_requires_review_when_status_or_targets_change():

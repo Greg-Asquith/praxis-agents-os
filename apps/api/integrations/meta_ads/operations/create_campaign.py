@@ -215,7 +215,7 @@ class CampaignRun(ObjectRun):
 async def create_campaign(
     client: MetaAdsClient, *, account_id: str, currency: str, plan: CampaignPlan
 ) -> CampaignRun:
-    """Sends the create once, settles a lost reply by name, then reads the campaign back.
+    """Sends the create once, then reads the campaign back; a lost reply is unverified.
 
     Raises:
         asyncio.CancelledError: With a `ledger` attribute: unverified once the create was sent.

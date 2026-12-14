@@ -8,12 +8,10 @@ import { cn } from "@/lib/utils"
 
 const OBJECTS = {
   campaign: {
-    noun: "campaign",
     paused: "Next, ask the agent to create ad sets and ads in it, then turn it on.",
     active: "Next, ask the agent to create ad sets and ads in it. It spends once they are active.",
   },
   adset: {
-    noun: "ad set",
     paused: "Next, ask the agent to create ads in it, then turn it on.",
     active: "Next, ask the agent to create ads in it. It spends once they are approved.",
   },
@@ -27,7 +25,7 @@ export function CreatedObjectOutcome({
   result: CreatedObjectResult
   type: keyof typeof OBJECTS
 }) {
-  const { noun, paused, active } = OBJECTS[type]
+  const { paused, active } = OBJECTS[type]
   const manager = result.id ? adsManagerObjectUrl(type, result.accountId, result.id) : null
   const link = manager ? (
     <a
@@ -53,10 +51,8 @@ export function CreatedObjectOutcome({
         <p className="text-sm">
           {status === ", active" ? active : paused} {link}
         </p>
-        {result.recovered ? (
-          <p className="text-foreground/75 text-sm">
-            Meta&apos;s reply was lost, so the {noun} was found by its name.
-          </p>
+        {result.message ? (
+          <p className="text-foreground/75 text-sm wrap-anywhere">{result.message}</p>
         ) : null}
       </div>
     )

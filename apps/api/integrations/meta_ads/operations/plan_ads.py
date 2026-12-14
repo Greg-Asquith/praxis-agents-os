@@ -245,7 +245,7 @@ def place_ads(
 def duplicate_name(planned: Sequence[PlannedAd], existing: Mapping[str, set[str]]) -> str | None:
     """Returns an ad name used twice in one ad set, by this call or by an ad already there.
 
-    Unique names let a lost create be found again by name.
+    Unique names let a lost create's candidates be looked up by name.
     """
     seen: set[tuple[str, str]] = set()
     for ad in planned:

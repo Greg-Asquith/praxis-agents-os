@@ -171,3 +171,19 @@ def test_overlapping_quota_deadlines_remain_independent(monkeypatch, initial, ot
         throttle.ensure_account_available("123", operation="run_insights")
     now = 310.0
     throttle.ensure_account_available("123", operation="run_insights")
+
+
+@pytest.mark.parametrize(
+    ("usage", "later"), [({"estimated_time_to_regain_access": 1}, 350), ({}, 3_700)]
+)
+def test_a_usage_reading_stops_blocking_once_its_window_resets(monkeypatch, usage, later):
+    now = 10.0
+    monkeypatch.setattr(throttle, "monotonic", lambda: now)
+    entry = {"type": "ads_management", "call_count": 80, **usage}
+    throttle.record_usage("123", {"x-business-use-case-usage": json.dumps({"123": [entry]})})
+    with pytest.raises(IntegrationRateLimitError):
+        throttle.ensure_headroom("123", operation="launch_campaign", limit=75)
+    # The account keeps being used without fresh headers, so only the reading's age frees it.
+    now = later
+    throttle.ensure_account_available("123", operation="launch_campaign")
+    throttle.ensure_headroom("123", operation="launch_campaign", limit=75)

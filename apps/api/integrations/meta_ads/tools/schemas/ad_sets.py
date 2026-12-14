@@ -181,9 +181,7 @@ class MetaAdsCreatedAdSet(MetaAdsStrictModel):
     campaign_id: MetaAdsId | None
     goal: MetaAdsGoal
     outcome: MetaAdsCreatedAdSetOutcome
-    # True when an unclear reply was settled by finding the ad set by name.
-    recovered: bool
-    # False when the ad set couldn't be read back after it was made.
+    # False when the ad set couldn't be read back, or Meta shows other settings than approved.
     verified: bool
     adset_id: MetaAdsId | None
     effective_status: MetaAdsText | None

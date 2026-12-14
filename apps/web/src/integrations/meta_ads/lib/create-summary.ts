@@ -16,7 +16,6 @@ export type CreatedObjectResult = {
   accountId: string
   name: string
   outcome: CreateOutcome
-  recovered: boolean
   id: string | null
   effectiveStatus: string | null
   message: string | null
@@ -47,7 +46,6 @@ export function parseCreatedObject(
     accountId: value["account_id"],
     name: created["name"],
     outcome: created["outcome"],
-    recovered: created["recovered"] === true,
     id: stringValue(created[idKey]),
     effectiveStatus: stringValue(created["effective_status"]),
     message: stringValue(created["message"]),

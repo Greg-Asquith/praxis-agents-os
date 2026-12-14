@@ -189,8 +189,8 @@ async def _check_capacity(
 ) -> None:
     """Keeps each ad set within Meta's 50 ads, and the names a copy has unique in it.
 
-    A copy keeps its source's name until it is renamed, and a lost reply is found by
-    that name, so both names must be free in the target ad set.
+    A copy keeps its source's name until it is renamed, and a lost reply's candidates are
+    looked up by that name, so both names must be free in the target ad set.
     """
     counts, names = await existing_ads(client, entry, sorted({plan.adset_id for plan in planned}))
     for plan in planned:

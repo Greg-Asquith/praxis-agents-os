@@ -78,8 +78,6 @@ class MetaAdsCopiedAd(MetaAdsStrictModel):
     # True when the source has an AI-generated change on, so the copy starts off.
     paused_for_ai: bool
     outcome: MetaAdsCopiedAdOutcome
-    # True when an unclear reply was settled by finding the copy by name.
-    recovered: bool
     # False when the copy couldn't be read back after it was made.
     verified: bool
     ad_id: MetaAdsId | None

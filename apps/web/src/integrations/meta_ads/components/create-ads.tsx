@@ -159,7 +159,6 @@ export function CreateAdsOutcome({ result }: { result: CreateAdsResult }) {
     outcome: ad.outcome,
     details: [
       ad.message,
-      ad.recovered ? "Meta's reply was lost, so the ad was found by its name." : null,
       ad.reviewReasons.length > 0 ? `Review: ${ad.reviewReasons.join(" ")}` : null,
     ]
       .filter(Boolean)

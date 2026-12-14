@@ -22,6 +22,7 @@ from integrations.meta_ads.tools.schemas.ad_sets import (
 from tests.integrations.meta_ads.support import (
     FakeGraph,
     context_entry,
+    echoed,
     obj,
     runtime_ctx,
     write_tool_context,
@@ -102,8 +103,8 @@ class AdSetGraph(FakeGraph):
             "adset",
             campaign_id=form["campaign_id"],
             name=form["name"],
-            optimization_goal=form["optimization_goal"],
             destination_type=form.get("destination_type"),
+            **echoed(form),
             created_time="2099-01-01T00:00:00+0000",
             campaign={"objective": "OUTCOME_SALES"},
         )
@@ -153,16 +154,6 @@ async def test_an_ad_set_is_dry_run_created_paused_once_and_read_back(monkeypatc
     assert (fields["daily_budget"], fields["detailed_items"]) == ("4000", "1")
     # Evidence keeps targeting as keys and counts, never names.
     assert INTEREST not in json.dumps(pending.model_dump(mode="json"))
-
-
-async def test_a_lost_create_reply_is_settled_by_name_and_never_resent(monkeypatch):
-    graph = AdSetGraph([campaign()], behaviour="lose_reply")
-
-    entry, _audit = await run_tool(monkeypatch, graph, args())
-
-    row = entry["data"]["ad_set"]
-    assert len(graph.creates) == 1
-    assert (row["outcome"], row["recovered"], row["adset_id"]) == ("created", True, "801")
 
 
 async def test_an_eu_ad_set_without_names_or_account_defaults_fails_before_the_create(

@@ -5,7 +5,7 @@
 import json
 import time
 from dataclasses import replace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qsl
 from uuid import uuid4
 
@@ -17,6 +17,10 @@ from pydantic_ai import ModelRetry
 from integrations.meta_ads import throttle
 from integrations.meta_ads.access import account_access_problem, asset_access_problem
 from integrations.meta_ads.client import MetaAdsClient
+from integrations.meta_ads.operations import (
+    create_ads as create_ads_module,
+    launch_campaign as launch_module,
+)
 from integrations.meta_ads.operations.create_ad_set import EuNames
 from integrations.meta_ads.operations.create_campaign import plan_campaign
 from integrations.meta_ads.operations.creatives import CreativeImage
@@ -46,6 +50,7 @@ from tests.integrations.meta_ads.support import (
     GRAPH_EDGES,
     FakeGraph,
     context_entry,
+    echoed,
     obj,
     runtime_ctx,
     static_token,
@@ -190,7 +195,10 @@ class LaunchGraph(FakeGraph):
             name=form["name"],
             status=status,
             created_time="2099-01-01T00:00:00+0000",
+            **echoed(form),
         )
+        if self.behaviour.get(form["name"]) == "change_budget":
+            row["daily_budget"] = str(int(form["daily_budget"]) * 10)
         if edge == "adsets":
             row["campaign_id"] = form["campaign_id"]
         if edge == "ads":
@@ -208,17 +216,22 @@ class LaunchGraph(FakeGraph):
         return [form for sent_edge, form in self.creates if sent_edge == edge]
 
 
-async def run_launch(graph: LaunchGraph, request: MetaAdsLaunchCampaignRequest, *, deadline=None):
-    launch_plan = plan(request)
+async def run_launch(
+    graph: LaunchGraph, request: MetaAdsLaunchCampaignRequest, *, deadline=None, launch_plan=None
+):
+    launch_plan = launch_plan or plan(request)
+    # Checkpoints need an audited write; the tool tests below record them for real.
+    checkpoints = patch.object(launch_module, "checkpoint_integration_operation", AsyncMock())
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle)) as http:
-        run = await launch_campaign(
-            MetaAdsClient(static_token, client=http),
-            account_id="123",
-            currency="GBP",
-            scope_label="Account 123",
-            plan=launch_plan,
-            deadline=time.monotonic() + 60 if deadline is None else deadline,
-        )
+        with checkpoints:
+            run = await launch_campaign(
+                MetaAdsClient(static_token, client=http),
+                account_id="123",
+                currency="GBP",
+                scope_label="Account 123",
+                plan=launch_plan,
+                deadline=time.monotonic() + 60 if deadline is None else deadline,
+            )
     pending = PendingIntegrationOperationDetail(
         target=meta_ads_account_target(context_entry("123")),
         intent_groups=launch_intent_groups(launch_plan),
@@ -275,6 +288,20 @@ async def test_an_unsettled_ad_set_create_stops_the_build_and_reports_the_state_
     assert (run.stopped, run.state, status) == ("unverified", "unknown", AuditStatus.UNVERIFIED)
 
 
+async def test_an_unclear_ad_holds_back_the_ads_queued_behind_it(monkeypatch):
+    monkeypatch.setattr(create_ads_module, "_CONCURRENCY", 1)
+    graph = LaunchGraph({"Hero": "lose_reply_twice"})
+    request = launch(
+        ads=[ad("Hero", "prospecting"), ad("Extra", "prospecting"), ad("Offer", "retargeting")]
+    )
+
+    run, status = await run_launch(graph, request)
+
+    assert [form["name"] for form in graph.created("ads")] == ["Hero"]
+    assert run.ads[1].skip_code == "NOT_DISPATCHED"
+    assert (run.stopped, run.state, status) == ("unverified", "unknown", AuditStatus.UNVERIFIED)
+
+
 async def test_a_throttled_create_stops_the_build_with_metas_wait_time():
     graph = LaunchGraph({"Prospecting": "throttle"})
 
@@ -296,15 +323,28 @@ async def test_an_object_meta_shows_switched_on_is_reported_on():
     assert run.state == "on"
 
 
-async def test_no_step_starts_after_the_deadline():
+async def test_no_create_starts_after_the_deadline_and_queued_ads_are_held_back(monkeypatch):
     graph = LaunchGraph()
+    expired = time.monotonic()
 
-    run, _status = await run_launch(graph, launch(), deadline=time.monotonic())
+    run, _status = await run_launch(graph, launch(), deadline=expired)
 
-    assert len(graph.created("campaigns")) == 1
-    assert graph.created("adsets") == []
-    # What was built is read back, so the step tools can finish it.
-    assert (run.stopped, run.campaign.created.id) == ("deadline", "900")
+    assert graph.creates == []
+    assert run.stopped == "deadline"
+
+    # The deadline passes while the first ads are in flight, so no queued ad starts.
+    request = launch(
+        ads=[ad(f"Ad {index}", "prospecting") for index in range(6)] + [ad("Offer", "retargeting")]
+    )
+    graph = LaunchGraph()
+    clock = iter([0.0] * 4 + [float("inf")] * 10)
+    monkeypatch.setattr(create_ads_module, "monotonic", lambda: next(clock))
+
+    run, status = await run_launch(graph, request)
+
+    assert len(graph.created("ads")) == 4
+    assert [item.skip_code for item in run.ads[4:6]] == ["NOT_DISPATCHED"] * 2
+    assert (run.stopped, run.state, status) == ("deadline", "partial", AuditStatus.PARTIAL)
 
 
 def test_ad_sets_are_checked_against_the_campaign_the_launch_creates():
@@ -359,7 +399,29 @@ async def test_one_approval_checks_then_builds_the_whole_campaign_paused(monkeyp
     assert {row["ad_set_key"]: row["adset_id"] for row in data["ads"]} == {
         row["key"]: row["adset_id"] for row in data["ad_sets"]
     }
+    # Each parent's ID is recorded before anything is created in it, for recovery.
+    checkpoints = [
+        checkpoint.references
+        for call in audit.await_args_list[1:-1]
+        for checkpoint in call.kwargs["checkpoints"]
+    ]
+    assert checkpoints[0] == {"campaign_id": data["campaign"]["campaign_id"]}
+    assert [item["adset_id"] for item in checkpoints[1:]] == [
+        row["adset_id"] for row in data["ad_sets"]
+    ]
     assert audit.await_args_list[-1].kwargs["status"] == AuditStatus.SUCCESS
+
+
+async def test_a_budget_meta_shows_differently_from_the_approval_marks_the_build(monkeypatch):
+    graph = LaunchGraph({"Spring Sale": "change_budget"})
+
+    entry, audit = await run_tool(monkeypatch, graph, launch())
+
+    # Approved at 60 a day; Meta shows 600, so the build can't read as safely paused.
+    campaign = entry["data"]["campaign"]
+    assert (entry["data"]["state"], campaign["verified"]) == ("unknown", False)
+    assert "600 GBP daily, not 60 GBP daily" in campaign["message"]
+    assert audit.await_args_list[-1].kwargs["status"] == AuditStatus.UNVERIFIED
 
 
 async def test_a_build_that_cant_be_read_back_is_unknown_on_the_card_and_in_audit(monkeypatch):
@@ -566,21 +628,12 @@ async def test_evidence_for_a_launch_at_the_maximum_size_stays_within_the_bound(
     )
     graph = LaunchGraph()
 
-    async with httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle)) as http:
-        run = await launch_campaign(
-            MetaAdsClient(static_token, client=http),
-            account_id="123",
-            currency="GBP",
-            scope_label="Account 123",
-            plan=launch_plan,
-            deadline=time.monotonic() + 60,
-        )
+    # Both details validate their own size and item limits when built.
+    run, _status = await run_launch(graph, request, launch_plan=launch_plan)
     pending = PendingIntegrationOperationDetail(
         target=meta_ads_account_target(context_entry("123")),
         intent_groups=launch_intent_groups(launch_plan),
     )
-
-    # Both details validate their own size and item limits when built.
     terminal = terminal_operation_detail(pending, run.ledger(), identity_key="key")
     assert (run.state, len(graph.created("ads"))) == ("paused", 50)
     assert len(terminal.model_dump_json()) < 1_000_000

@@ -711,14 +711,18 @@ minor release. Patch releases contain backward-compatible fixes only.
   campaign or ad set from a plain objective or goal, with budget, bidding,
   schedule, special ad categories, targeting, placements, and EU payer and
   beneficiary names. Rules Meta would refuse are checked before approval,
-  Meta checks each object in a dry run, and a lost reply is settled by name.
+  Meta checks each object in a dry run. A lost reply is reported as not
+  confirmed, naming any same-name object Meta lists so you can check it; it's
+  never sent again.
 - Meta Ads one-approval launches: `meta_ads_launch_campaign` builds a new
   campaign, up to 10 ad sets, and up to 50 ads in one approval. Everything is
-  created paused and checked by Meta first; with Go Live, the ad sets and
-  then the campaign are turned on once everything is built and confirmed. A
-  failure leaves the campaign paused, and the result shows what was built so
-  the step tools can finish it. A launch doesn't start while the ad account
-  has used 75% or more of Meta's hourly request allowance.
+  created paused and checked by Meta first, and turning it on is a separate
+  approval. The result shows what Meta built, which switches it shows on or
+  off, and any budget, bid or goal Meta shows differently from the approval,
+  so the step tools can finish a partial build. Turning on is refused when a
+  budget, bid, or the ad sets and ads it would start changed since you
+  reviewed it. A launch doesn't start while the ad account has used 75% or
+  more of Meta's hourly request allowance.
 - Meta Ads campaign edits: `meta_ads_update_campaigns` renames up to 50
   campaigns, sets or removes their spending limits, moves them between
   highest volume, bid cap, and cost per result goal with a bid for every ad

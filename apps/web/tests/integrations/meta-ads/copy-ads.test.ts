@@ -134,7 +134,6 @@ function copiedAd(values: Record<string, unknown>) {
     requested_status: "paused",
     paused_for_ai: false,
     outcome: "copied",
-    recovered: false,
     verified: true,
     ad_id: "900",
     effective_status: "PENDING_REVIEW",
