@@ -9,48 +9,22 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/co
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useStartOAuthMutation } from "@/features/integrations/api/start-oauth"
+import {
+  integrationDetailReturnPath,
+  useReconnect,
+  type ReconnectTarget,
+} from "@/features/integrations/components/use-reconnect"
 import type { IntegrationProvider } from "@/features/integrations/types"
 import { getErrorMessage } from "@/lib/api/errors"
 
-type ConnectOAuthButtonProps = {
-  connectionId: string
-  connectionLabel: string
-  provider: IntegrationProvider
-}
-
-export function ConnectOAuthButton({
-  connectionId,
-  connectionLabel,
-  provider,
-}: ConnectOAuthButtonProps) {
-  return (
-    <OAuthRedirectButton connectionId={connectionId} label={connectionLabel} provider={provider} />
-  )
-}
-
-function OAuthRedirectButton({
-  connectionId,
-  label,
-  provider,
-}: {
-  connectionId: string
-  label: string
-  provider: IntegrationProvider
-}) {
-  const mutation = useStartOAuthMutation()
+export function ConnectOAuthButton(target: ReconnectTarget) {
+  const { isPending, reconnect } = useReconnect(target)
   const [error, setError] = useState<string | null>(null)
 
   async function start() {
     setError(null)
     try {
-      const response = await mutation.mutateAsync({
-        connection_id: connectionId,
-        label,
-        next_path: integrationDetailReturnPath(provider.provider_key),
-        owner_scope: provider.owner_scope,
-        provider_key: provider.provider_key,
-      })
-      window.location.assign(response.authorization_url)
+      await reconnect()
     } catch (mutationError) {
       setError(getErrorMessage(mutationError))
     }
@@ -58,9 +32,9 @@ function OAuthRedirectButton({
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button disabled={mutation.isPending} onClick={() => void start()} size="sm" type="button">
+      <Button disabled={isPending} onClick={() => void start()} size="sm" type="button">
         <ExternalLinkIcon data-icon="inline-start" />
-        {mutation.isPending ? "Opening Provider" : "Sign In Again"}
+        {isPending ? "Opening Provider" : "Reconnect"}
       </Button>
       {error ? <p className="text-destructive text-xs">{error}</p> : null}
     </div>
@@ -154,8 +128,4 @@ export function OAuthConnectionForm({
       </DialogFooter>
     </>
   )
-}
-
-function integrationDetailReturnPath(providerKey: string) {
-  return `/integrations/${encodeURIComponent(providerKey)}?integration_status=connected`
 }

@@ -31,6 +31,7 @@ def create_integration_oauth_state(
     workspace_id: UUID,
     user_id: UUID,
     next_path: str | None,
+    reconnect: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     now = datetime.now(UTC)
     payload: dict[str, Any] = {
@@ -41,6 +42,7 @@ def create_integration_oauth_state(
         "workspace_id": str(workspace_id),
         "user_id": str(user_id),
         "next_path": safe_next_path(next_path),
+        "reconnect": reconnect,
         "jti": secrets.token_urlsafe(24),
         "iat": int(now.timestamp()),
         "exp": int(
@@ -82,6 +84,7 @@ def verify_integration_oauth_state(state: str) -> dict[str, Any]:
     except ValueError as exc:
         raise _invalid_state(exc) from exc
     payload["next_path"] = safe_next_path(payload.get("next_path"))
+    payload["reconnect"] = payload.get("reconnect") is True
     return payload
 
 

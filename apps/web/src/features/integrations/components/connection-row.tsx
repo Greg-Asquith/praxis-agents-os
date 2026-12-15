@@ -7,6 +7,7 @@ import {
   ChevronRightIcon,
   CircleAlertIcon,
   EllipsisIcon,
+  ExternalLinkIcon,
   KeyRoundIcon,
   RefreshCwIcon,
   ShieldAlertIcon,
@@ -40,6 +41,7 @@ import {
   credentialIsReplaceable,
 } from "@/features/integrations/components/connection-status"
 import { CredentialReplacementDialog } from "@/features/integrations/components/credential-replacement-dialog"
+import { useReconnect } from "@/features/integrations/components/use-reconnect"
 import { ResourceSelectionPanel } from "@/features/integrations/components/resource-selection-panel"
 import {
   discoveryFinished,
@@ -57,6 +59,8 @@ import { formatDateTime } from "@/lib/format"
 
 // Signing in again can't clear these; the provider refused the client or an admin policy did.
 const PROVIDER_BLOCKED_REASONS = new Set(["google_admin_blocked", "google_client_rejected"])
+// The server accepts a reconnect of a working sign-in only from these.
+const RECONNECTABLE_STATUSES = new Set(["active", "degraded", "needs_resource_selection"])
 
 export function ConnectionRow({
   canEdit,
@@ -76,6 +80,11 @@ export function ConnectionRow({
   const discoveryMutation = useRetryDiscoveryMutation()
   const removeMutation = useRemoveConnectionMutation()
   const revokeMutation = useRevokeConnectionMutation()
+  const reconnect = useReconnect({
+    connectionId: connection.id,
+    connectionLabel: connection.label,
+    provider,
+  })
   const [expanded, setExpanded] = useState(connection.status === "needs_resource_selection")
   const [confirmRevoke, setConfirmRevoke] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -90,8 +99,9 @@ export function ConnectionRow({
     supportsDiscovery: provider.requires_discovery,
   })
   const canUseLifecycleActions = canEdit && connection.status !== "revoked"
-  const needsSignIn =
-    status.action === "reauthenticate" && canEdit && connection.credential?.auth_mode === "oauth"
+  const isOAuth = connection.credential?.auth_mode === "oauth"
+  const needsSignIn = status.action === "reauthenticate" && canEdit && isOAuth
+  const canReconnectFromMenu = isOAuth && RECONNECTABLE_STATUSES.has(connection.status)
   const canEditResources = connectionResourcesAreEditable(canEdit, connection.status)
   const previousStatus = useRef(connection.status)
   const replacementTriggerRef = useRef<HTMLButtonElement>(null)
@@ -192,7 +202,7 @@ export function ConnectionRow({
                 <CircleAlertIcon className="size-3.5" aria-hidden="true" />
                 {PROVIDER_BLOCKED_REASONS.has(connection.status_reason ?? "")
                   ? `${provider.oauth_account_name} blocked this connection. Ask the person who manages ${appConfig.shortName} to check its ${provider.oauth_account_name} setup.`
-                  : `${provider.oauth_account_name} no longer accepts this account's saved sign-in. Agents can't use it until you sign in again.`}
+                  : `${provider.oauth_account_name} no longer accepts this account's saved sign-in. Agents can't use it until you reconnect.`}
               </p>
             ) : error ? (
               <Alert className="mt-1" variant="destructive">
@@ -295,11 +305,18 @@ export function ConnectionRow({
                   onClick={() => void runAction(() => testMutation.mutateAsync(connection.id))}
                 >
                   <WrenchIcon />
-                  {connection.credential?.auth_mode === "oauth"
-                    ? "Check Connection"
-                    : "Check Stored Credential"}
+                  {isOAuth ? "Check Connection" : "Check Stored Credential"}
                 </DropdownMenuItem>
-                {connection.credential?.auth_mode === "oauth" && !needsSignIn ? (
+                {canReconnectFromMenu ? (
+                  <DropdownMenuItem
+                    disabled={reconnect.isPending}
+                    onClick={() => void runAction(reconnect.reconnect)}
+                  >
+                    <ExternalLinkIcon />
+                    Reconnect
+                  </DropdownMenuItem>
+                ) : null}
+                {isOAuth && !needsSignIn ? (
                   <DropdownMenuItem
                     disabled={refreshMutation.isPending}
                     onClick={() => void runAction(() => refreshMutation.mutateAsync(connection.id))}
@@ -362,7 +379,7 @@ export function ConnectionRow({
         description={
           <>
             Disconnect '{connection.label}'? Agents will lose access to its resources.
-            {connection.credential?.auth_mode === "oauth" && provider.oauth_access_url ? (
+            {isOAuth && provider.oauth_access_url ? (
               <>
                 {" "}
                 {appConfig.shortName} deletes its saved sign-in. To remove {appConfig.shortName}{" "}

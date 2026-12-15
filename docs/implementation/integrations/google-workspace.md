@@ -66,7 +66,8 @@ on the Drive connection, and fail with `mcp_service_disabled` until
 `sheetsmcp.googleapis.com` is on. Each person then connects their own Drive
 from the integrations page. Drive asks for `openid`, `email`, `drive.readonly`, and `drive.file`. A connection
 made before Drive asked for `drive.file` stays read-only until the person
-reconnects.
+chooses **Reconnect** from its menu. The connection keeps working, and keeps
+its chosen account, while they sign in.
 
 Each MCP service allows 5,000 requests a day per project on Google's Standard
 Tier, shared by everyone in the deployment, and failed calls count too

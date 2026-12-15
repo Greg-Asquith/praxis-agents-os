@@ -1,6 +1,6 @@
 # apps/api/services/integrations/connections/complete_oauth_callback.py
 
-"""Consume one OAuth callback and replace its pending credential atomically."""
+"""Consume one OAuth callback and replace the connection's credential atomically."""
 
 import re
 from collections.abc import Mapping
@@ -35,6 +35,7 @@ from services.integrations.domain import (
     CONNECTION_STATUS_ACTIVE,
     CONNECTION_STATUS_AUTH_PENDING,
     CONNECTION_STATUS_DISCOVERY_PENDING,
+    CONNECTION_STATUS_REVOKED,
 )
 from services.integrations.manifest import PROVIDER_MANIFESTS
 from services.integrations.oauth import (
@@ -47,9 +48,17 @@ from services.integrations.oauth.utils import (
     verify_integration_oauth_state,
 )
 from services.integrations.plugin import OAuthProtocol
-from services.integrations.utils import record_integration_audit
+from services.integrations.utils import (
+    principal_fingerprint_matches,
+    record_integration_audit,
+)
 from services.security import SecurityEventType, safe_record_security_event_committed
 from utils.json_safe import is_sensitive_key
+
+DIFFERENT_ACCOUNT_MESSAGE = (
+    "You signed in with a different account. Sign in with the account this connection uses, "
+    "or add a new connection."
+)
 
 
 async def complete_oauth_callback(
@@ -84,13 +93,14 @@ async def complete_oauth_callback(
 
     connection_id = UUID(str(claims["connection_id"]))
     audit_workspace_id = UUID(str(claims["workspace_id"]))
+    reconnect = bool(claims["reconnect"])
     connection = await db.scalar(
         select(IntegrationConnection).where(
             IntegrationConnection.id == connection_id,
             IntegrationConnection.deleted.is_(False),
         )
     )
-    if connection is None or connection.status != CONNECTION_STATUS_AUTH_PENDING:
+    if connection is None or not _awaits_callback(connection, reconnect=reconnect):
         if connection is not None:
             await _record_callback_failure(
                 db,
@@ -113,6 +123,7 @@ async def complete_oauth_callback(
         )
 
     expected_credential_id = connection.credential_id
+    previous_credential = await db.get(ExternalCredential, expected_credential_id)
     manifest = PROVIDER_MANIFESTS.get(connection.provider_key)
     if manifest is None:
         await _mark_callback_failed(
@@ -122,6 +133,7 @@ async def complete_oauth_callback(
             provider_key=connection.provider_key,
             error_code="provider_disabled",
             audit_workspace_id=audit_workspace_id,
+            reconnect=reconnect,
         )
         raise IntegrationConnectionError(
             "Integration provider is no longer enabled",
@@ -152,11 +164,18 @@ async def complete_oauth_callback(
             principal.connection_metadata,
             provider_key=connection.provider_key,
         )
+        if reconnect:
+            _require_same_account(
+                previous_credential,
+                provider_key=connection.provider_key,
+                external_principal_id=principal.external_id,
+            )
         connection = await _lock_pending_connection(
             db,
             connection_id=connection_id,
             expected_credential_id=expected_credential_id,
             provider_key=connection.provider_key,
+            reconnect=reconnect,
         )
     except IntegrationError as exc:
         await _mark_callback_failed(
@@ -164,8 +183,9 @@ async def complete_oauth_callback(
             connection_id=connection_id,
             expected_credential_id=expected_credential_id,
             provider_key=connection.provider_key,
-            error_code=type(exc).__name__,
+            error_code=exc.error_code or type(exc).__name__,
             audit_workspace_id=audit_workspace_id,
+            reconnect=reconnect,
         )
         raise
     except Exception as exc:
@@ -183,6 +203,7 @@ async def complete_oauth_callback(
             provider_key=connection.provider_key,
             error_code=type(exc).__name__,
             audit_workspace_id=audit_workspace_id,
+            reconnect=reconnect,
         )
         raise wrapped from exc
 
@@ -201,7 +222,6 @@ async def complete_oauth_callback(
         owner_user_id=connection.owner_user_id,
         owner_workspace_id=connection.owner_workspace_id,
     )
-    previous_credential = await db.get(ExternalCredential, expected_credential_id)
     connection.credential_id = credential.id
     connection.provider_metadata = {
         **(connection.provider_metadata or {}),
@@ -219,17 +239,30 @@ async def complete_oauth_callback(
         if manifest.requires_discovery
         else CONNECTION_STATUS_ACTIVE
     )
-    await transition_connection_status(
-        db,
-        connection,
-        target,
-        reason="oauth_connected",
-        audit_details={
-            "granted_scopes": granted,
-            "principal_fingerprint": credential.principal_fingerprint,
-        },
-        audit_workspace_id=audit_workspace_id,
-    )
+    audit_details = {
+        "granted_scopes": granted,
+        "principal_fingerprint": credential.principal_fingerprint,
+    }
+    reason = "oauth_reconnected" if reconnect else "oauth_connected"
+    if connection.status == target:
+        # The status machine records nothing for an unchanged status, so record the new sign-in.
+        await record_integration_audit(
+            db,
+            workspace_id=audit_workspace_id,
+            action=AuditAction.UPDATE,
+            resource_type=AuditResourceType.INTEGRATION_CONNECTION,
+            resource_id=connection.id,
+            details={"provider_key": connection.provider_key, "reason": reason, **audit_details},
+        )
+    else:
+        await transition_connection_status(
+            db,
+            connection,
+            target,
+            reason=reason,
+            audit_details=audit_details,
+            audit_workspace_id=audit_workspace_id,
+        )
     if manifest.requires_discovery:
         await enqueue_discovery(db, connection=connection)
     await db.flush()
@@ -271,12 +304,36 @@ def _validated_connection_metadata(
     return validated
 
 
+def _awaits_callback(connection: IntegrationConnection, *, reconnect: bool) -> bool:
+    if reconnect:
+        return connection.status not in {CONNECTION_STATUS_REVOKED, CONNECTION_STATUS_AUTH_PENDING}
+    return connection.status == CONNECTION_STATUS_AUTH_PENDING
+
+
+def _require_same_account(
+    previous_credential: ExternalCredential | None,
+    *,
+    provider_key: str,
+    external_principal_id: str,
+) -> None:
+    if previous_credential is None or not principal_fingerprint_matches(
+        provider_key, external_principal_id, previous_credential.principal_fingerprint
+    ):
+        raise IntegrationAuthError(
+            DIFFERENT_ACCOUNT_MESSAGE,
+            provider_key=provider_key,
+            operation="oauth_reconnect",
+            error_code="different_account",
+        )
+
+
 async def _lock_pending_connection(
     db: AsyncSession,
     *,
     connection_id: UUID,
     expected_credential_id: UUID,
     provider_key: str,
+    reconnect: bool,
 ) -> IntegrationConnection:
     connection = await db.scalar(
         select(IntegrationConnection)
@@ -289,7 +346,7 @@ async def _lock_pending_connection(
     )
     if (
         connection is None
-        or connection.status != CONNECTION_STATUS_AUTH_PENDING
+        or not _awaits_callback(connection, reconnect=reconnect)
         or connection.credential_id != expected_credential_id
     ):
         raise IntegrationConnectionError(
@@ -309,6 +366,7 @@ async def _mark_callback_failed(
     provider_key: str,
     error_code: str,
     audit_workspace_id: UUID,
+    reconnect: bool,
 ) -> None:
     connection = await db.scalar(
         select(IntegrationConnection)
@@ -321,10 +379,11 @@ async def _mark_callback_failed(
     )
     if connection is None:
         return
-    if (
-        connection.status == CONNECTION_STATUS_AUTH_PENDING
+    unchanged = (
+        _awaits_callback(connection, reconnect=reconnect)
         and connection.credential_id == expected_credential_id
-    ):
+    )
+    if unchanged and not reconnect:
         await transition_connection_status(
             db,
             connection,
@@ -335,11 +394,12 @@ async def _mark_callback_failed(
             audit_workspace_id=audit_workspace_id,
         )
         return
+    # A failed reconnect leaves the working credential and its status in place.
     await _record_callback_failure(
         db,
         connection,
         error_code=error_code,
-        superseded=True,
+        superseded=not unchanged,
         audit_workspace_id=audit_workspace_id,
     )
 

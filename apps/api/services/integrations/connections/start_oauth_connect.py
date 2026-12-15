@@ -1,6 +1,6 @@
 # apps/api/services/integrations/connections/start_oauth_connect.py
 
-"""Create or restart a labelled OAuth integration connection."""
+"""Create, restart, or reconnect a labelled OAuth integration connection."""
 
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -23,8 +23,11 @@ from services.integrations.connections.utils import (
     require_connection_mutation_allowed,
 )
 from services.integrations.domain import (
+    CONNECTION_STATUS_ACTIVE,
     CONNECTION_STATUS_AUTH_PENDING,
+    CONNECTION_STATUS_DEGRADED,
     CONNECTION_STATUS_NEEDS_REAUTH,
+    CONNECTION_STATUS_NEEDS_RESOURCE_SELECTION,
 )
 from services.integrations.manifest import PROVIDER_MANIFESTS
 from services.integrations.oauth import build_authorization_url
@@ -36,6 +39,15 @@ from services.integrations.oauth.utils import (
 from services.integrations.providers_view import is_auth_mode_configured
 from services.integrations.utils import record_integration_audit
 from services.workspaces.utils import MANAGER_ROLES
+
+# A reconnect from these keeps the status and credential until the new sign-in is stored.
+_WORKING_STATUSES = frozenset(
+    {
+        CONNECTION_STATUS_ACTIVE,
+        CONNECTION_STATUS_DEGRADED,
+        CONNECTION_STATUS_NEEDS_RESOURCE_SELECTION,
+    }
+)
 
 
 async def start_oauth_connect(
@@ -75,7 +87,7 @@ async def start_oauth_connect(
         )
 
     connection_id = payload.connection_id or uuid4()
-    is_reauthentication = payload.connection_id is not None
+    reconnect = False
     if payload.connection_id is None:
         stub = ExternalCredential(
             id=uuid4(),
@@ -105,28 +117,13 @@ async def start_oauth_connect(
             workspace=workspace,
         )
         require_connection_mutation_allowed(connection, actor=actor, membership=membership)
-        if (
-            connection.provider_key != manifest.provider_key
-            or connection.status != CONNECTION_STATUS_NEEDS_REAUTH
-        ):
-            raise IntegrationConnectionError(
-                "Only a matching connection that needs reauthentication can be restarted",
-                provider_key=manifest.provider_key,
-                connection_id=str(connection.id),
-                operation="start_oauth_connect",
-            )
-        connection.label = label
-        await transition_connection_status(
+        reconnect = await _restart_existing_connection(
             db,
             connection,
-            CONNECTION_STATUS_AUTH_PENDING,
-            reason="reauth_started",
-            audit_action=AuditAction.CREATE,
-            audit_details={
-                "provider_key": manifest.provider_key,
-                "owner_scope": manifest.owner_scope,
-            },
-            audit_workspace_id=workspace.id,
+            manifest_provider_key=manifest.provider_key,
+            owner_scope=manifest.owner_scope,
+            label=label,
+            workspace=workspace,
         )
 
     await db.flush()
@@ -141,6 +138,7 @@ async def start_oauth_connect(
         workspace_id=workspace.id,
         user_id=actor.id,
         next_path=payload.next_path,
+        reconnect=reconnect,
     )
     db.add(
         IntegrationOAuthState(
@@ -151,7 +149,7 @@ async def start_oauth_connect(
         )
     )
     await db.flush()
-    if not is_reauthentication:
+    if payload.connection_id is None:
         await record_integration_audit(
             db,
             workspace_id=workspace.id,
@@ -165,3 +163,52 @@ async def start_oauth_connect(
         state=state,
         connection_id=connection.id,
     )
+
+
+async def _restart_existing_connection(
+    db: AsyncSession,
+    connection: IntegrationConnection,
+    *,
+    manifest_provider_key: str,
+    owner_scope: str,
+    label: str,
+    workspace: Workspace,
+) -> bool:
+    """Return whether this is a reconnect of a working connection."""
+    credential = await db.get(ExternalCredential, connection.credential_id)
+    is_oauth = credential is not None and credential.auth_mode == "oauth"
+    reconnect = connection.status in _WORKING_STATUSES
+    if (
+        connection.provider_key != manifest_provider_key
+        or not is_oauth
+        or not (reconnect or connection.status == CONNECTION_STATUS_NEEDS_REAUTH)
+    ):
+        raise IntegrationConnectionError(
+            "Only a matching OAuth connection that is working or needs reauthentication "
+            "can be reconnected",
+            provider_key=manifest_provider_key,
+            connection_id=str(connection.id),
+            operation="start_oauth_connect",
+        )
+    audit_details = {"provider_key": manifest_provider_key, "owner_scope": owner_scope}
+    if reconnect:
+        await record_integration_audit(
+            db,
+            workspace_id=workspace.id,
+            action=AuditAction.UPDATE,
+            resource_type=AuditResourceType.INTEGRATION_CONNECTION,
+            resource_id=connection.id,
+            details={**audit_details, "reason": "reconnect_started"},
+        )
+        return True
+    connection.label = label
+    await transition_connection_status(
+        db,
+        connection,
+        CONNECTION_STATUS_AUTH_PENDING,
+        reason="reauth_started",
+        audit_action=AuditAction.CREATE,
+        audit_details=audit_details,
+        audit_workspace_id=workspace.id,
+    )
+    return False

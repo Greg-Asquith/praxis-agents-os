@@ -12,6 +12,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- **Reconnect** a working sign-in from its connection's menu, for example so
+  Google Drive can create files. Your agents keep using the current sign-in
+  until the new one is saved, and nothing changes if you cancel. You must
+  sign in with the same account; to use another account, add a new
+  connection. The **Sign In Again** button is now **Reconnect** too.
 - Meta Ads details. The agent can open a campaign, ad set, or ad and read all
   of it: who an ad set targets, including interests, where its ads show, and
   what an ad says. Ads show their image or video picture beside their text.

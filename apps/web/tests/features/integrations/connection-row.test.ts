@@ -75,7 +75,7 @@ describe("ConnectionRow", () => {
     )
 
     expect(html).toContain("Replace Service Account Key")
-    expect(html).not.toContain("Sign in again")
+    expect(html).not.toContain("Reconnect")
     expect(html).not.toContain("Refresh Access")
   })
 

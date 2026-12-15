@@ -246,6 +246,7 @@ async def test_callback_cannot_replace_credential_during_connection_revocation(
             "owner_scope": "workspace",
             "user_id": str(user_id),
             "workspace_id": str(workspace_id),
+            "reconnect": False,
         },
     )
     monkeypatch.setattr(callback_module, "_consume_pending_state", consume_state)

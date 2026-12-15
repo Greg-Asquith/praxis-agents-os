@@ -269,6 +269,24 @@ never both; see
   the run is recorded with `error_code="auth"`. A caller of
   `ensure_fresh_credential` must not hold an uncommitted write or lock on the
   connection row.
+- **Reconnect** signs an OAuth connection in again. It's the button on a
+  connection in `needs_reauth` and a menu item on one in `active`,
+  `degraded`, or `needs_resource_selection`. `POST
+  /integrations/connections/oauth/start` with `connection_id` accepts those
+  four statuses for an OAuth credential. From `needs_reauth` it moves the
+  connection to `auth_pending`, as before. From a working status it changes
+  nothing on the connection, audits `reconnect_started`, and signs
+  `reconnect: true` into the OAuth state. With that claim the callback
+  accepts any status except `revoked` and `auth_pending`, still requires
+  the credential it read at the start, and requires the same account: the
+  new principal must match the stored `principal_fingerprint` under one of
+  the loaded root keys, so a key rotation doesn't refuse it. A different
+  account fails with `error_code="different_account"`. A cancelled,
+  refused, or failed reconnect records a failure audit row and leaves the
+  status and the working credential alone. A successful one stores the new
+  credential, destroys the old one, records `oauth_reconnected`, and queues
+  discovery; chosen resources, context, and agent access stay because the
+  connection keeps its ID.
 - Integration recovery actions derive from the connection credential's
   `auth_mode`, never from the provider's supported-mode list. OAuth may offer
   sign-in/refresh; API-key and service-account connections offer obscured,

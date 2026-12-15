@@ -62,7 +62,7 @@ export function connectionStatusPresentation({
     return authMode === "oauth"
       ? {
           action: "reauthenticate",
-          label: "Sign in again",
+          label: "Needs Reconnecting",
           pending: false,
           variant: "destructive",
         }

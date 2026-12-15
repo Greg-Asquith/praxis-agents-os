@@ -1,11 +1,13 @@
 # apps/api/tests/routes/integrations/test_connection_lifecycle_routes.py
 
-"""Connection read, rename, revoke, and stored-key removal lifecycle tests."""
+"""Connection read, rename, reconnect, revoke, and stored-key removal lifecycle tests."""
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from importlib import import_module
 
 import pytest
+from cryptography.fernet import Fernet
 from httpx2 import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,13 +16,15 @@ from core.database import set_session_tenant_context
 from core.exceptions.integration import IntegrationAuthError, IntegrationCredentialUnavailableError
 from integrations.gmail import PROVIDER as GMAIL_PROVIDER
 from models.audit_event import AuditEvent
-from models.integrations import ExternalCredential, IntegrationConnection
+from models.integrations import ExternalCredential, IntegrationConnection, IntegrationResource
 from models.workspace import WorkspaceRole
+from services.integrations.connections.complete_oauth_callback import DIFFERENT_ACCOUNT_MESSAGE
 from services.integrations.credentials import (
     revoke_credential,
     store_oauth_credential,
     store_secret_reference_credential,
 )
+from services.integrations.oauth import ExternalPrincipal
 from services.integrations.plugin import PROVIDER_PLUGINS, OAuthProtocol
 from services.secrets import resolve_secret
 from services.secrets.domain import SecretReference, workspace_secret_name
@@ -274,6 +278,176 @@ async def test_refresh_auth_failure_and_guarded_reauth_uses_one_connection_audit
     assert persisted.credential_id == old_credential_id
     assert previous_credential is not None
     assert previous_credential.access_token == "access-value"
+
+
+async def _start_reconnect(
+    client: AsyncClient, identity: dict[str, object], connection_id: object
+) -> str:
+    started = await client.post(
+        "/api/v1/integrations/connections/oauth/start",
+        headers=identity["headers"],
+        json={
+            "provider_key": "gmail",
+            "owner_scope": "user",
+            "label": "Ignored on reconnect",
+            "connection_id": str(connection_id),
+        },
+    )
+    assert started.status_code == 200, started.text
+    return started.json()["state"]
+
+
+def _patch_google_sign_in(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    principal_id: str = "principal-lifecycle",
+    on_exchange=None,
+) -> None:
+    module = import_module("services.integrations.connections.complete_oauth_callback")
+
+    async def exchange(**_kwargs):
+        if on_exchange is not None:
+            await on_exchange()
+        return {
+            "access_token": "new-access",
+            "refresh_token": "new-refresh",
+            "expires_in": 3600,
+            "scope": "https://www.googleapis.com/auth/gmail.readonly",
+        }
+
+    async def principal(**_kwargs):
+        return ExternalPrincipal(principal_id, "owner@example.com")
+
+    monkeypatch.setattr(module, "exchange_authorization_code", exchange)
+    monkeypatch.setattr(module, "resolve_external_principal", principal)
+
+
+async def _callback(client: AsyncClient, identity: dict[str, object], state: str, **body: str):
+    return await client.post(
+        "/api/v1/integrations/oauth/callback",
+        headers=identity["headers"],
+        json={"state": state, **body},
+    )
+
+
+async def test_cancelled_reconnect_leaves_a_working_connection_untouched(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+) -> None:
+    connection = await _oauth_connection(db_session, integration_identity)
+    connection_id, credential_id = connection.id, connection.credential_id
+
+    state = await _start_reconnect(db_async_client, integration_identity, connection_id)
+    db_session.expire_all()
+    started = await db_session.get(IntegrationConnection, connection_id)
+    assert (started.status, started.label) == ("active", "Before")
+
+    cancelled = await _callback(db_async_client, integration_identity, state, error="access_denied")
+
+    assert cancelled.status_code == 401
+    db_session.expire_all()
+    persisted = await db_session.get(IntegrationConnection, connection_id)
+    credential = await db_session.get(ExternalCredential, credential_id)
+    assert persisted.status == "active"
+    assert persisted.credential_id == credential_id
+    assert credential.access_token == "access-value"
+
+
+async def test_reconnect_after_key_rotation_swaps_the_credential_and_keeps_resources(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connection = await _oauth_connection(db_session, integration_identity)
+    connection_id, old_credential_id = connection.id, connection.credential_id
+    now = datetime.now(UTC)
+    resource = IntegrationResource(
+        connection_id=connection_id,
+        resource_type="gmail_mailbox",
+        external_id="me",
+        display_name="Inbox",
+        enabled=True,
+        first_seen_at=now,
+        last_seen_at=now,
+    )
+    db_session.add(resource)
+    await db_session.commit()
+    resource_id = resource.id
+    utils_module = import_module("services.integrations.utils")
+    rotated = (Fernet.generate_key().decode(), *utils_module._root_key_strings)
+    monkeypatch.setattr(utils_module, "_root_key_strings", rotated)
+    _patch_google_sign_in(monkeypatch)
+
+    state = await _start_reconnect(db_async_client, integration_identity, connection_id)
+    completed = await _callback(db_async_client, integration_identity, state, code="code")
+
+    assert completed.status_code == 200, completed.text
+    db_session.expire_all()
+    persisted = await db_session.get(IntegrationConnection, connection_id)
+    old_credential = await db_session.get(ExternalCredential, old_credential_id)
+    new_credential = await db_session.get(ExternalCredential, persisted.credential_id)
+    kept = await db_session.get(IntegrationResource, resource_id)
+    assert persisted.status == "discovery_pending"
+    assert persisted.status_reason == "oauth_reconnected"
+    assert new_credential.access_token == "new-access"
+    assert old_credential.deleted and old_credential.access_token_encrypted is None
+    assert kept is not None and kept.enabled
+
+
+async def test_reconnect_with_a_different_account_is_refused(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connection = await _oauth_connection(db_session, integration_identity)
+    connection_id, credential_id = connection.id, connection.credential_id
+    _patch_google_sign_in(monkeypatch, principal_id="someone-else")
+
+    state = await _start_reconnect(db_async_client, integration_identity, connection_id)
+    refused = await _callback(db_async_client, integration_identity, state, code="code")
+
+    assert refused.status_code == 401
+    assert refused.json()["detail"] == DIFFERENT_ACCOUNT_MESSAGE
+    db_session.expire_all()
+    persisted = await db_session.get(IntegrationConnection, connection_id)
+    assert persisted.status == "active"
+    assert persisted.credential_id == credential_id
+    assert (
+        await db_session.scalar(
+            select(func.count())
+            .select_from(ExternalCredential)
+            .where(ExternalCredential.access_token_encrypted.is_not(None))
+        )
+        == 1
+    )
+
+
+async def test_a_connection_disconnected_during_reconnect_stays_disconnected(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connection = await _oauth_connection(db_session, integration_identity)
+    connection_id, credential_id = connection.id, connection.credential_id
+
+    async def disconnect() -> None:
+        row = await db_session.get(IntegrationConnection, connection_id)
+        row.status = "revoked"
+        await db_session.commit()
+
+    _patch_google_sign_in(monkeypatch, on_exchange=disconnect)
+    state = await _start_reconnect(db_async_client, integration_identity, connection_id)
+    completed = await _callback(db_async_client, integration_identity, state, code="code")
+
+    assert completed.status_code == 400
+    db_session.expire_all()
+    persisted = await db_session.get(IntegrationConnection, connection_id)
+    assert persisted.status == "revoked"
+    assert persisted.credential_id == credential_id
 
 
 async def _pasted_key_credential(

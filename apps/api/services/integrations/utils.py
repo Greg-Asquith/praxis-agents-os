@@ -5,6 +5,7 @@
 import asyncio
 import base64
 import hashlib
+import hmac
 import re
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Final, Literal
@@ -106,6 +107,22 @@ def compute_principal_fingerprint(provider_key: str, external_principal_id: str)
     root = _decoded_root(_newest_root_key())
     key = derive_purpose_key(root, FINGERPRINT_PURPOSE).hex()
     return create_hmac_signature(f"{provider_key}:{external_principal_id}", key)
+
+
+def principal_fingerprint_matches(
+    provider_key: str, external_principal_id: str, fingerprint: str
+) -> bool:
+    """Check under every loaded root key, because the stored value may predate a rotation."""
+    message = f"{provider_key}:{external_principal_id}"
+    return any(
+        hmac.compare_digest(
+            create_hmac_signature(
+                message, derive_purpose_key(_decoded_root(root_key), FINGERPRINT_PURPOSE).hex()
+            ),
+            fingerprint,
+        )
+        for root_key in _loaded_root_keys()
+    )
 
 
 def _credential_fernet() -> MultiFernet:
