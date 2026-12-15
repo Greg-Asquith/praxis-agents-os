@@ -240,7 +240,9 @@ export function CreateKeywordsApproval({
                   className="w-32 text-sm"
                   disabled={disabled}
                   onCommit={(bid) => {
-                    if (bid.trim()) setBidForAll(bid.trim())
+                    if (!bid.trim()) return false
+                    setBidForAll(bid.trim())
+                    return undefined
                   }}
                   placeholder="Set for all"
                   value=""

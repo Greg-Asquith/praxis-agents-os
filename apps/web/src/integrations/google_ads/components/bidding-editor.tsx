@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { CommittedInput } from "@/integrations/ads/components/committed-input"
+import { CommittedInput, type CommitOutcome } from "@/integrations/ads/components/committed-input"
 import { FormField } from "@/integrations/ads/components/controls"
 import { EntityPicker } from "@/integrations/ads/components/entity-picker"
 import {
@@ -405,7 +405,9 @@ function TargetCpaField({ context, disabled, invalid, onEdit, value }: TargetFie
       invalid={invalid}
       label={optional(TARGET_LABELS.target_cpa, value)}
       onCommit={(target_cpa) => {
-        if (target_cpa !== null || value.strategy !== TARGETS) onEdit({ target_cpa })
+        if (target_cpa === null && value.strategy === TARGETS) return false
+        onEdit({ target_cpa })
+        return undefined
       }}
       value={value.target_cpa ?? null}
     />
@@ -420,9 +422,10 @@ function TargetRoasField({ disabled, invalid, onEdit, value }: TargetFieldProps)
       label={optional(TARGET_LABELS.target_roas, value)}
       onCommit={(text) => {
         const percent = Number(text)
-        if (!text && value.strategy !== TARGETS) onEdit({ target_roas: null })
-        else if (text && Number.isFinite(percent) && percent > 0)
-          onEdit({ target_roas: percent / 100 })
+        if (!text && value.strategy === TARGETS) return false
+        if (text && !(Number.isFinite(percent) && percent > 0)) return false
+        onEdit({ target_roas: text ? percent / 100 : null })
+        return undefined
       }}
       suffix="%"
       value={value.target_roas != null ? roasPercent(value.target_roas) : ""}
@@ -468,8 +471,9 @@ function ShareField({ disabled, onEdit, value }: TargetFieldProps) {
       label="Share of Searches"
       onCommit={(text) => {
         const percent = Number(text)
-        if (text && Number.isInteger(percent) && percent >= 1 && percent <= 100)
-          onEdit({ share_percent: percent })
+        if (!(text && Number.isInteger(percent) && percent >= 1 && percent <= 100)) return false
+        onEdit({ share_percent: percent })
+        return undefined
       }}
       suffix="%"
       value={value.share_percent != null ? String(value.share_percent) : ""}
@@ -487,14 +491,16 @@ function MaxCpcField({ context, disabled, invalid, onEdit, value }: TargetFieldP
       label={clicks ? `${TARGET_LABELS.max_cpc} (Optional)` : TARGET_LABELS.max_cpc}
       onCommit={(max_cpc) => {
         // Google requires a ceiling for Target Impression Share.
-        if (max_cpc !== null || clicks) onEdit({ max_cpc })
+        if (max_cpc === null && !clicks) return false
+        onEdit({ max_cpc })
+        return undefined
       }}
       value={value.max_cpc ?? null}
     />
   )
 }
 
-/** An amount in the account currency; empty commits null, and text that isn't money is ignored. */
+/** An amount in the account currency; empty commits null, and text that isn't money is refused. */
 function MoneyField({
   context,
   disabled,
@@ -507,7 +513,7 @@ function MoneyField({
   disabled: boolean
   invalid: boolean
   label: string
-  onCommit: (value: string | null) => void
+  onCommit: (value: string | null) => CommitOutcome
   value: string | null
 }) {
   const symbol = context.currency ? currencySymbol(context.currency) : null
@@ -534,8 +540,8 @@ function MoneyField({
             id={id}
             onCommit={(next) => {
               const trimmed = next.trim()
-              if (!trimmed) onCommit(null)
-              else if (parseGoogleAdsMoney(trimmed)) onCommit(canonicalMoney(trimmed))
+              if (trimmed && !parseGoogleAdsMoney(trimmed)) return false
+              return onCommit(trimmed ? canonicalMoney(trimmed) : null)
             }}
             placeholder="None"
             value={value === null ? "" : moneyInput(value)}
@@ -557,7 +563,7 @@ function SuffixField({
   disabled: boolean
   invalid: boolean
   label: string
-  onCommit: (value: string) => void
+  onCommit: (value: string) => CommitOutcome
   suffix: string
   value: string
 }) {
@@ -570,9 +576,7 @@ function SuffixField({
             className={cn("h-8 pr-7 text-sm tabular-nums", invalid && "border-destructive")}
             disabled={disabled}
             id={id}
-            onCommit={(next) => {
-              onCommit(next.trim())
-            }}
+            onCommit={(next) => onCommit(next.trim())}
             placeholder="None"
             value={value}
           />

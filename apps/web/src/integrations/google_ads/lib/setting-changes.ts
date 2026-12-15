@@ -57,6 +57,9 @@ export function parametersText(parameters: readonly UrlParameter[]): string {
   return parameters.map((item) => `${item.key}=${item.value}`).join(", ")
 }
 
+/** Why typed custom parameters can't be read, for the field that refuses them. */
+export const PARAMETERS_TEXT_PROBLEM = "Give each custom parameter a name, as name=value."
+
 /** Reads `key=value, key=value`; null when a pair has no key. */
 export function parseParametersText(value: string): UrlParameter[] | null {
   const pairs = value

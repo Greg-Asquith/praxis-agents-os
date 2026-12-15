@@ -40,6 +40,10 @@ import { CheckChanges } from "@/integrations/google_ads/components/check-changes
 import { ProblemList } from "@/integrations/google_ads/components/new-ad-groups"
 import { characterCount } from "@/integrations/google_ads/lib/create-ads"
 import {
+  PARAMETERS_TEXT_PROBLEM,
+  parseParametersText,
+} from "@/integrations/google_ads/lib/setting-changes"
+import {
   addableUrlOptions,
   addGroupItem,
   addGroupUrlOption,
@@ -648,7 +652,10 @@ function ItemCell({
           ariaLabel={`${GROUP_CHANGE_LABELS[row.kind]}: ${row.label}`}
           disabled={disabled}
           onCommit={(value) => {
+            if (row.kind === "custom_parameters" && !parseParametersText(value))
+              return PARAMETERS_TEXT_PROBLEM
             onEdit(row, value)
+            return undefined
           }}
           placeholder={SETTING_PLACEHOLDERS[row.kind] ?? ""}
           value={row.value}

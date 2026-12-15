@@ -387,7 +387,9 @@ export function UpdateBudgetsApproval({
                       disabled={disabled}
                       onCommit={(next) => {
                         const amount = next.trim()
-                        if (parseGoogleAdsMoney(amount)) setAmounts(selected, () => amount)
+                        if (!parseGoogleAdsMoney(amount)) return false
+                        setAmounts(selected, () => amount)
+                        return undefined
                       }}
                       placeholder="Set amount"
                       value=""
@@ -635,7 +637,9 @@ function AmountCell({
               disabled={disabled}
               onCommit={(next) => {
                 const amount = next.trim()
-                if (parseGoogleAdsMoney(amount)) onAmount(amount)
+                if (!parseGoogleAdsMoney(amount)) return false
+                onAmount(amount)
+                return undefined
               }}
               value={moneyInput(row.amount)}
             />
@@ -778,9 +782,10 @@ function NetworkRow({
             onCommit={(next) => {
               const text = next.trim().replace(/%$/, "")
               const percent = Number(text)
-              if (text === "") onChange(withNetworkCap(priority, name, null))
-              else if (Number.isInteger(percent) && percent >= 0 && percent <= 100)
-                onChange(withNetworkCap(priority, name, percent))
+              if (text !== "" && !(Number.isInteger(percent) && percent >= 0 && percent <= 100))
+                return "A cap is a whole percentage from 0 to 100."
+              onChange(withNetworkCap(priority, name, text === "" ? null : percent))
+              return undefined
             }}
             placeholder="No cap"
             value={cap === null ? "" : String(cap)}

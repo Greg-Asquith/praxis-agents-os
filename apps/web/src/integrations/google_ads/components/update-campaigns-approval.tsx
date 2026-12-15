@@ -31,7 +31,11 @@ import {
   type BiddingContext,
 } from "@/integrations/google_ads/lib/campaign-bidding"
 import { GOALS_RELEARN, type GoalOption } from "@/integrations/google_ads/lib/campaign-goals"
-import { parametersText, parseParametersText } from "@/integrations/google_ads/lib/setting-changes"
+import {
+  PARAMETERS_TEXT_PROBLEM,
+  parametersText,
+  parseParametersText,
+} from "@/integrations/google_ads/lib/setting-changes"
 import {
   addableCampaignSettings,
   addedCampaignChanges,
@@ -548,7 +552,9 @@ function SettingEditor({
         disabled={disabled}
         onCommit={(next) => {
           const parsed = parseParametersText(next)
-          if (parsed) onChange(parsed)
+          if (!parsed) return PARAMETERS_TEXT_PROBLEM
+          onChange(parsed)
+          return undefined
         }}
         placeholder="key=value, key=value"
         value={parametersText(value)}
@@ -563,7 +569,9 @@ function SettingEditor({
           disabled={disabled}
           onCommit={(next) => {
             // An empty end date runs the campaign with no end; a start date is always required.
-            if (next || setting === "end_date") onChange(next || null)
+            if (!next && setting === "start_date") return false
+            onChange(next || null)
+            return undefined
           }}
           type="date"
           value={value ?? ""}
@@ -578,7 +586,9 @@ function SettingEditor({
       disabled={disabled}
       onCommit={(next) => {
         const trimmed = next.trim()
-        if (trimmed || setting !== "name") onChange(trimmed || null)
+        if (!trimmed && setting === "name") return false
+        onChange(trimmed || null)
+        return undefined
       }}
       {...(setting === "name" ? {} : { placeholder: "None" })}
       value={value ?? ""}
@@ -671,8 +681,9 @@ function EveryTarget({
       onCommit={(next) => {
         const trimmed = next.trim()
         const number = Number(trimmed)
-        if (!trimmed || !Number.isFinite(number) || number <= 0) return
+        if (!trimmed || !Number.isFinite(number) || number <= 0) return false
         onChange({ ...first, [key]: roas ? number / 100 : canonicalMoney(trimmed) })
+        return undefined
       }}
       placeholder={roas ? "ROAS %" : "Amount"}
       value={shared == null ? "" : typeof shared === "number" ? roasPercent(shared) : shared}

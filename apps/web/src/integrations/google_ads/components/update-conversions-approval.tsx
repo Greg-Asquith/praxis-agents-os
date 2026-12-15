@@ -358,7 +358,9 @@ function SettingEditor({
           disabled={disabled}
           onCommit={(next) => {
             const days = conversionValue(setting, Number(next.trim()))
-            if (typeof days === "number") onChange(days)
+            if (typeof days !== "number") return false
+            onChange(days)
+            return undefined
           }}
           value={typeof value === "number" ? String(value) : ""}
         />
@@ -378,7 +380,9 @@ function SettingEditor({
           setting,
           setting === "currency" ? trimmed.toUpperCase() : trimmed
         )
-        if (typeof parsed === "string") onChange(parsed)
+        if (typeof parsed !== "string") return false
+        onChange(parsed)
+        return undefined
       }}
       value={typeof value === "string" ? value : ""}
     />

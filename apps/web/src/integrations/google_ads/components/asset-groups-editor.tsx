@@ -36,6 +36,7 @@ import {
   urlOptionsSummary,
 } from "@/integrations/google_ads/lib/performance-max"
 import {
+  PARAMETERS_TEXT_PROBLEM,
   parametersProblem,
   parametersText,
   parseParametersText,
@@ -431,7 +432,9 @@ function AssetGroupFields({
                 id={id}
                 onCommit={(next) => {
                   const customParameters = parseParametersText(next)
-                  if (customParameters) onEdit({ customParameters })
+                  if (!customParameters) return PARAMETERS_TEXT_PROBLEM
+                  onEdit({ customParameters })
+                  return undefined
                 }}
                 placeholder="key=value, key=value"
                 value={parametersText(group.customParameters)}

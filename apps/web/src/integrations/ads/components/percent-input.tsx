@@ -19,7 +19,9 @@ export function PercentInput({
       disabled={disabled}
       onCommit={(next) => {
         const percent = Number(next.trim().replace(/%$/, ""))
-        if (next.trim() && Number.isFinite(percent) && percent > -100) onCommit(percent)
+        if (!next.trim() || !Number.isFinite(percent) || percent <= -100) return false
+        onCommit(percent)
+        return undefined
       }}
       placeholder="Change by %"
       value=""

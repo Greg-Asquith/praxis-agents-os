@@ -28,7 +28,11 @@ import {
   roasPercent,
   scaledMoney,
 } from "@/integrations/google_ads/lib/campaign-bidding"
-import { parametersText, parseParametersText } from "@/integrations/google_ads/lib/setting-changes"
+import {
+  PARAMETERS_TEXT_PROBLEM,
+  parametersText,
+  parseParametersText,
+} from "@/integrations/google_ads/lib/setting-changes"
 import {
   AD_GROUP_SETTING_TITLES,
   AD_GROUP_SETTINGS,
@@ -526,7 +530,9 @@ function SettingEditor({
         disabled={disabled}
         onCommit={(next) => {
           const parsed = parseParametersText(next)
-          if (parsed) onChange(parsed)
+          if (!parsed) return PARAMETERS_TEXT_PROBLEM
+          onChange(parsed)
+          return undefined
         }}
         placeholder="key=value, key=value"
         value={parametersText(value)}
@@ -553,10 +559,10 @@ function SettingEditor({
             const trimmed = next.trim()
             const number = Number(trimmed)
             // An empty target follows the campaign; Google always keeps a default CPC bid.
-            if (!trimmed) {
-              if (setting !== "cpc_bid") onChange(null)
-            } else if (Number.isFinite(number) && number > 0)
-              onChange(roas ? number / 100 : canonicalMoney(trimmed))
+            if (!trimmed && setting === "cpc_bid") return false
+            if (trimmed && !(Number.isFinite(number) && number > 0)) return false
+            onChange(!trimmed ? null : roas ? number / 100 : canonicalMoney(trimmed))
+            return undefined
           }}
           placeholder={setting === "cpc_bid" ? "Amount" : "Campaign's target"}
           value={
@@ -585,7 +591,9 @@ function SettingEditor({
       disabled={disabled}
       onCommit={(next) => {
         const trimmed = next.trim()
-        if (trimmed || setting !== "name") onChange(trimmed || null)
+        if (!trimmed && setting === "name") return false
+        onChange(trimmed || null)
+        return undefined
       }}
       {...(setting === "name" ? {} : { placeholder: "None" })}
       value={typeof value === "string" ? value : ""}

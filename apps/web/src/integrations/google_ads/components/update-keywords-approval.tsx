@@ -30,7 +30,11 @@ import {
 } from "@/integrations/google_ads/lib/campaign-bidding"
 import { parseGoogleAdsMoney } from "@/integrations/google_ads/lib/field-values"
 import { MATCH_TYPE_LABELS, MATCH_TYPES } from "@/integrations/google_ads/lib/negative-keywords"
-import { parametersText, parseParametersText } from "@/integrations/google_ads/lib/setting-changes"
+import {
+  PARAMETERS_TEXT_PROBLEM,
+  parametersText,
+  parseParametersText,
+} from "@/integrations/google_ads/lib/setting-changes"
 import {
   addableSettings,
   addedKeywordChanges,
@@ -584,7 +588,9 @@ function SettingEditor({
         disabled={disabled}
         onCommit={(next) => {
           const parsed = parseParametersText(next)
-          if (parsed) onChange(parsed)
+          if (!parsed) return PARAMETERS_TEXT_PROBLEM
+          onChange(parsed)
+          return undefined
         }}
         placeholder="key=value, key=value"
         value={
@@ -600,7 +606,9 @@ function SettingEditor({
         disabled={disabled}
         onCommit={(next) => {
           const parsed = parseUrls(next)
-          if (parsed) onChange(parsed)
+          if (!parsed) return false
+          onChange(parsed)
+          return undefined
         }}
         placeholder="None, so the ad's URL is used"
         value={Array.isArray(value) ? (value as string[]).join(" ") : ""}
@@ -625,8 +633,9 @@ function SettingEditor({
           onCommit={(next) => {
             const trimmed = next.trim()
             // An empty bid makes the keyword use its ad group's bid.
-            if (!trimmed) onChange(null)
-            else if (parseGoogleAdsMoney(trimmed)) onChange(canonicalMoney(trimmed))
+            if (trimmed && !parseGoogleAdsMoney(trimmed)) return false
+            onChange(trimmed ? canonicalMoney(trimmed) : null)
+            return undefined
           }}
           placeholder="Ad group's bid"
           value={typeof value === "string" ? moneyInput(value) : ""}
