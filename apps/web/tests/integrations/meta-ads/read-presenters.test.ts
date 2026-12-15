@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest"
 import type { ToolActivity, ToolRowPresenter } from "@/integrations/contract"
 import { metaAdsAccountsPresenter } from "@/integrations/meta_ads/presenters/accounts"
 import { metaAdsActivitiesPresenter } from "@/integrations/meta_ads/presenters/activities"
+import { metaAdsCheckDeliveryPresenter } from "@/integrations/meta_ads/presenters/check-delivery"
 import { metaAdsObjectsPresenter } from "@/integrations/meta_ads/presenters/objects"
 import { metaAdsConversionsPresenter } from "@/integrations/meta_ads/presenters/conversions"
 import { metaAdsInsightsPresenter } from "@/integrations/meta_ads/presenters/insights"
@@ -26,6 +27,7 @@ import {
   customEventRow,
   activitiesData,
   activityRow,
+  deliveryData,
   assetsData,
   targetingSearchData,
   audienceEstimateData,
@@ -51,6 +53,11 @@ const cases = [
     presenter: metaAdsActivitiesPresenter,
     data: activitiesData(),
     populated: "Ad set budget updated",
+  },
+  {
+    presenter: metaAdsCheckDeliveryPresenter,
+    data: deliveryData(),
+    populated: "Unsupported claims: Text makes a claim.",
   },
   {
     presenter: metaAdsListAssetsPresenter,

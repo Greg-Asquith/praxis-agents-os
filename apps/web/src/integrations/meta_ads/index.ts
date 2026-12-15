@@ -4,6 +4,7 @@ import type { IntegrationUiModule } from "@/integrations/contract"
 import { MetaAdsConnectHelp } from "@/integrations/meta_ads/components/connect-help"
 import { MetaAdsLogo } from "@/integrations/meta_ads/components/logo"
 import { metaAdsAccountsPresenter } from "@/integrations/meta_ads/presenters/accounts"
+import { metaAdsCheckDeliveryPresenter } from "@/integrations/meta_ads/presenters/check-delivery"
 import { metaAdsCopyAdsPresenter } from "@/integrations/meta_ads/presenters/copy-ads"
 import { metaAdsCreateAdSetPresenter } from "@/integrations/meta_ads/presenters/create-ad-set"
 import { metaAdsCreateAdsPresenter } from "@/integrations/meta_ads/presenters/create-ads"
@@ -27,7 +28,7 @@ import { metaAdsUploadMediaPresenter } from "@/integrations/meta_ads/presenters/
 
 export default {
   catalogDescription:
-    "Report on your Facebook and Instagram ads, and, with your approval, create, launch, and edit campaigns, ad sets, and ads, including budgets, bids, targeting, and status.",
+    "Report on your Facebook and Instagram ads, check what stops them delivering, and, with your approval, create, launch, and edit campaigns, ad sets, and ads, including budgets, bids, targeting, and status.",
   ConnectHelp: MetaAdsConnectHelp,
   credentialLabel: "Access token",
   Logo: MetaAdsLogo,
@@ -38,6 +39,7 @@ export default {
     metaAdsObjectsPresenter,
     metaAdsConversionsPresenter,
     metaAdsActivitiesPresenter,
+    metaAdsCheckDeliveryPresenter,
     metaAdsListAssetsPresenter,
     metaAdsSearchTargetingPresenter,
     metaAdsEstimateAudiencePresenter,

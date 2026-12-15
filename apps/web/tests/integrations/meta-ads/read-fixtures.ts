@@ -117,6 +117,37 @@ export function activitiesData(overrides: Record<string, unknown> = {}) {
   }
 }
 
+export function deliveryData(overrides: Record<string, unknown> = {}) {
+  return {
+    account_problems: [],
+    objects: [
+      {
+        level: "ad",
+        id: "301",
+        name: "Summer ad",
+        status: "ACTIVE",
+        effective_status: "DISAPPROVED",
+        campaign_id: "101",
+        adset_id: "201",
+        problems: [
+          {
+            kind: "rejected",
+            severity: "blocks",
+            explanation: "Meta rejected this ad in review, so it doesn't deliver.",
+            fix: "Change the text, image, or link so the ad meets the policy.",
+            fix_tool: "meta_ads_update_ads",
+            meta_text: ["Unsupported claims: Text makes a claim."],
+          },
+        ],
+      },
+    ],
+    object_count: 1,
+    problem_count: 1,
+    truncated: false,
+    ...overrides,
+  }
+}
+
 export function assetsData(overrides: Record<string, unknown> = {}) {
   const reference = { version: 1, label: "Acme", account_id: "111", scope_label: "Shop account" }
   return {

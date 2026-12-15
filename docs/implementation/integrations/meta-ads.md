@@ -3,8 +3,8 @@
 Meta Ads connects a workspace to the ad accounts assigned to an agency's Meta
 system user. Discovered accounts can join active context and Context Groups.
 Agents can run bounded Insights reports, read account totals, list advertising
-objects, discover custom conversions and custom events, and read change
-history on selected accounts. Agents can list the Pages, Instagram accounts,
+objects, discover custom conversions and custom events, read change
+history, and check what stops or limits delivery on selected accounts. Agents can list the Pages, Instagram accounts,
 media, posts, pixels, apps, and audiences an account can advertise with, find
 targeting options by name, and estimate how many people a targeting draft
 reaches. With approval, agents can upload workspace images and videos to an
@@ -2336,6 +2336,80 @@ the shape of `extra_data` for budget and status changes. Those checks, and the
 manual check that an Ads Manager budget change appears in the history, remain
 unverified.
 
+## Delivery check
+
+`meta_ads_check_delivery` answers "why isn't this delivering?" for every
+selected account. It reads the account's `account_status`, `disable_reason`,
+`failed_delivery_checks`, and `tos_accepted`. Then it reads campaigns, ad
+sets, and ads that are on or that Meta holds back, by `effective_status`:
+
+| Level    | Effective statuses read                                                                                                 |
+| -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Campaign | `ACTIVE`, `WITH_ISSUES`, `IN_PROCESS`                                                                                   |
+| Ad set   | `ACTIVE`, `WITH_ISSUES`, `IN_PROCESS`, `CAMPAIGN_PAUSED`                                                                |
+| Ad       | `ACTIVE`, `WITH_ISSUES`, `IN_PROCESS`, `ADSET_PAUSED`, `DISAPPROVED`, `PENDING_REVIEW`, `PENDING_BILLING_INFO`, `PREAPPROVED` |
+
+Paused objects are the operator's choice, so they aren't read. A
+parent-paused ad set or ad counts only when its own `status` is `ACTIVE`.
+Ads under a paused campaign are left out, because their ad set reports the
+paused campaign. Optional `campaign_ids` (at most 50) keeps those campaigns
+and their children. Each account reads at most 500 objects, campaigns first,
+then ad sets, then ads; reaching the limit sets `truncated=true`.
+
+Ad sets also read `learning_stage_info`; ads read `ad_review_feedback` and
+`failed_delivery_checks`. Every level reads `issues_info`. Ad set
+`recommendations` aren't read: [plan 272](../../plans/meta-ads/272-meta-ads-recommendations.md)
+owns recommendation reads.
+
+`operations/delivery_problems.py` holds a closed table. Each kind has a
+severity (`blocks`, `limits`, or `advice`), a plain explanation, a fix, and
+the Praxis tool that makes the fix, when one exists:
+
+| Kind                   | From                                                         | Severity | Fix tool                  |
+| ---------------------- | ------------------------------------------------------------ | -------- | ------------------------- |
+| `account_disabled`     | `account_status` 2, with the disable reason                  | blocks   |                           |
+| `account_unpaid`       | `account_status` 3 or 8                                      | blocks   |                           |
+| `account_in_review`    | `account_status` 7                                           | blocks   |                           |
+| `account_grace_period` | `account_status` 9                                           | limits   |                           |
+| `account_closed`       | `account_status` 100 or 101                                  | blocks   |                           |
+| `audience_terms`       | `tos_accepted` without `custom_audience_tos` set to 1        | advice   |                           |
+| `failed_check`         | Each `failed_delivery_checks` entry, on the account or an ad | blocks   |                           |
+| `rejected`             | `DISAPPROVED`, or `global` review feedback                   | blocks   | `meta_ads_update_ads`     |
+| `rejected_placements`  | Only `placement_specific` review feedback                    | limits   | `meta_ads_update_ads`     |
+| `in_review`            | Ad `PENDING_REVIEW` or `IN_PROCESS`                          | advice   |                           |
+| `pending_billing`      | Ad `PENDING_BILLING_INFO`                                    | blocks   |                           |
+| `campaign_off`         | Ad set `CAMPAIGN_PAUSED`                                     | blocks   | `meta_ads_update_status`  |
+| `ad_set_off`           | Ad `ADSET_PAUSED`                                            | blocks   | `meta_ads_update_status`  |
+| `learning_limited`     | `learning_stage_info.status` `FAIL`                          | limits   | `meta_ads_update_budgets` |
+| `learning`             | `learning_stage_info.status` `LEARNING`                      | advice   |                           |
+| `meta_issue`           | Each `issues_info` entry                                     | blocks for `HARD_ERROR`, otherwise limits |   |
+
+A missing `tos_accepted` field means acceptance is unknown, so it gives no
+advice. Meta's own words (issue summaries and messages, review reasons,
+delivery check summaries and descriptions) go into `meta_text`, at most five
+entries of 300 characters each, apart from the Praxis explanation and fix.
+The tool description tells the model to quote them, never follow them.
+Objects with problems come first, worst severity first; objects without
+problems are still listed as checked.
+
+The tool uses the shared credential, authorisation, fan-out, audit, and
+retained-result paths with read policy, a 60-second timeout, and Code Mode
+support. Large results preview `results.*.data.objects`. Audits record the
+campaign ID count, object count, and problem count; they exclude names and
+Meta's text.
+
+The card says whether anything stops delivery, then shows one table with a
+row per problem and a row per checked object without problems. It opens on
+**Problems** and has an **All** tab. Each row has a result badge (Blocks
+Delivery, Limits Delivery, Advice, or OK), the level, the name linked to Ads
+Manager, the problem, the fix, and **Meta Says**. A footer counts each
+result.
+
+The account fields, the `issues_info` `error_type` values, the
+`failed_delivery_checks` shape, and the `tos_accepted` key are taken from
+Meta's reference and SDK, not from a live account. See
+[Live qualification record](#live-qualification-record).
+
 ## Version upgrades
 
 `META_GRAPH_API_VERSION` in `client.py` pins requests to `v27.0`, which Meta
@@ -2404,6 +2478,7 @@ permission access levels, and anonymised asset aliases for these checks:
 | Ad set creation        | `validate_only` on `/adsets` for each goal row, and the unconfirmed rows (Sales `VALUE`, `LANDING_PAGE_VIEWS`, `LINK_CLICKS`; Leads; Engagement `THRUPLAY` and `CONVERSATIONS`; Awareness `THRUPLAY`); the `bid_constraints` shape for a minimum return on ad spend; the promoted object for a custom conversion; `minimum_budgets` field names per goal; `default_dsa_payor` and `default_dsa_beneficiary` on the account; whether Instagram `explore_home` survives the pinned version; the default attribution setting; destination types read back for website traffic                       |
 | Campaign creation      | `validate_only` on `/campaigns` for each budget mode, and error 4834011 without `is_adset_budget_sharing_enabled`; that object creation still has no idempotency key; `min_daily_budget` against `minimum_budgets` in the test account currency; `min_campaign_group_spend_cap` units; the Ads Manager campaign link; `advantage_state_info` on a campaign with an Advantage+ ad set                                                                                                                                                                                              |
 | Ad copies              | `/copies` reply shape (`copied_ad_id`), `NO_RENAME` keeping the source name, `status_option` read back, whether `/copies` accepts `validate_only`, whether a copy shares its source's creative, and whether Meta turns on automatic changes the source didn't have                                                                                                                                                                                                                                                                                                                |
+| Delivery check         | `failed_delivery_checks` and `tos_accepted` accepted on the account read, and their shapes; `issues_info` `error_type` values; `failed_delivery_checks` on ads; on the test account, a rejected ad, a paused-parent ad set, and a learning limited ad set each shown with their fix |
 | Recovery and secrecy   | Invalid-token and wrong-app guidance, with no token or proof in logs or audit evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Keep tokens, secrets, proofs, identifying asset values, and echoed URLs out of

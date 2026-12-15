@@ -2,6 +2,7 @@
 
 """Meta Ads tool contributions."""
 
+from .check_delivery import DEFINITION as CHECK_DELIVERY
 from .copy_ads import DEFINITION as COPY_ADS
 from .create_ad_set import DEFINITION as CREATE_AD_SET
 from .create_ads import DEFINITION as CREATE_ADS
@@ -30,6 +31,7 @@ TOOL_DEFINITIONS = (
     LIST_OBJECTS,
     LIST_CONVERSIONS,
     LIST_ACTIVITIES,
+    CHECK_DELIVERY,
     LIST_ASSETS,
     SEARCH_TARGETING,
     ESTIMATE_AUDIENCE,

@@ -660,6 +660,7 @@ def test_account_read_tools_use_shared_governance(tool_name, preview_path):
             "list_activities",
             {"since": TODAY, "until": TODAY},
         ),
+        ("check_delivery", "meta_ads_check_delivery", "check_delivery", {}),
     ],
 )
 async def test_account_read_throttle_fails_before_resolving_credentials(

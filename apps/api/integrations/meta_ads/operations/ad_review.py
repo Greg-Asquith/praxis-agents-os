@@ -24,13 +24,15 @@ def review_state(effective_status: str | None) -> MetaAdsReviewState:
     return _REVIEW_STATES.get(effective_status or "", "unknown")
 
 
-def review_reasons(raw: Mapping[str, Any]) -> list[str]:
+def review_reasons(
+    raw: Mapping[str, Any], scopes: tuple[str, ...] = ("global", "placement_specific")
+) -> list[str]:
     """Returns up to five rejection reasons from `ad_review_feedback`, as policy: reason."""
     feedback = raw.get("ad_review_feedback")
     if not isinstance(feedback, Mapping):
         return []
     reasons: list[str] = []
-    for scope in ("global", "placement_specific"):
+    for scope in scopes:
         entries = feedback.get(scope)
         if not isinstance(entries, Mapping):
             continue
