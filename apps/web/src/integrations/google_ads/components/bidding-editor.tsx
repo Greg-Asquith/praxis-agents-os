@@ -21,6 +21,7 @@ import {
   biddingName,
   biddingSentence,
   canonicalMoney,
+  chosenBidding,
   moneyInput,
   parseBidding,
   PORTFOLIO,
@@ -302,8 +303,9 @@ function BiddingFields({
     if (next === strategy) return
     setChoosingPortfolio(next === PORTFOLIO)
     if (next === PORTFOLIO) return
-    const location = next === "TARGET_IMPRESSION_SHARE" ? (value.location ?? "TOP_OF_PAGE") : null
-    edit({ strategy: next, location })
+    // The old strategy's limits don't carry over, so a switch never adds a cap nobody asked for.
+    const chosen = chosenBidding(next, was)
+    if (chosen) onChange(chosen)
   }
   return (
     <div className="grid gap-3">

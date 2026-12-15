@@ -590,29 +590,35 @@ async def test_campaign_goals_change_together_and_go_back_to_the_account_s(monke
 
 
 async def test_goals_are_refused_when_unknown_or_changed_since_approval(monkeypatch) -> None:
-    account = _Account(_campaign("10", "SEARCH"), _campaign("11", "SHOPPING"))
-    account.goal_levels = {"10": "CUSTOMER", "11": "CUSTOMER"}
+    account = _Account(
+        _campaign("10", "SEARCH"), _campaign("11", "SHOPPING"), _campaign("12", "SEARCH")
+    )
+    account.goal_levels = {"10": "CUSTOMER", "11": "CUSTOMER", "12": "CUSTOMER"}
     account.goals = {
         "10": {"PURCHASE~WEBSITE": True},
         "11": {"PURCHASE~WEBSITE": True, "SIGNUP~WEBSITE": True},
+        "12": {"PURCHASE~WEBSITE": True},
     }
     purchases = [{"category": "PURCHASE", "origin": "WEBSITE"}]
     changes = _changes(
         {"campaign": "10", "conversion_goals": [{"category": "STORE_VISIT", "origin": "STORE"}]},
         {"campaign": "11", "conversion_goals": purchases},
+        {"campaign": "12", "conversion_goals": purchases},
     )
     display = await _display(monkeypatch, account, changes)
-    # Someone stops purchases bidding in the second campaign after the card was checked.
+    # After the card was checked, someone stops purchases bidding in the second campaign, and
+    # the third gains a goal the approver never saw, which would bid once it has its own goals.
     account.goals["11"]["PURCHASE~WEBSITE"] = False
+    account.goals["12"]["SIGNUP~WEBSITE"] = True
 
     data, _audit = await _run(monkeypatch, account, changes, display)
 
     assert list(display["_checks"][_SEARCH]["problems"]) == ["conversion_goals"]
     assert all(body["validateOnly"] for body in account.mutates)
-    unknown, stale = data.campaigns
+    unknown, stale, gained = data.campaigns
     assert unknown.settings[0].outcome == "failed"
-    assert stale.error_code == "CHANGED_SINCE_APPROVAL"
-    assert account.goal_levels["11"] == "CUSTOMER"
+    assert stale.error_code == gained.error_code == "CHANGED_SINCE_APPROVAL"
+    assert account.goal_levels["11"] == account.goal_levels["12"] == "CUSTOMER"
 
 
 async def test_more_goal_edits_than_one_audit_event_holds_are_refused_before_approval(

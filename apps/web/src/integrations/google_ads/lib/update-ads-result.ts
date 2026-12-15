@@ -3,7 +3,7 @@
 import { parseTextAssets } from "@/integrations/google_ads/lib/create-ads"
 import { isEditOutcome, type EditOutcome } from "@/integrations/google_ads/lib/edit-outcomes"
 import type { LiveCopy } from "@/integrations/google_ads/lib/update-ads"
-import { isNonEmptyString, isRecord } from "@/lib/guards"
+import { isNonEmptyString, isRecord, stringList } from "@/lib/guards"
 
 export type AdOutcomeRow = {
   adGroupName: string
@@ -36,6 +36,7 @@ function copy(value: unknown): LiveCopy | null | undefined {
     descriptions,
     finalUrl: nullableText(value["final_url"]),
     headlines,
+    moreFinalUrls: stringList(value["more_final_urls"]),
     path1: nullableText(value["path1"]),
     path2: nullableText(value["path2"]),
   }

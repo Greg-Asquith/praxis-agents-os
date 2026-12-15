@@ -325,7 +325,11 @@ go in their own all-or-nothing request, apart from the request that holds every 
 own fields. One account's entries can hold at most 2,500 edits, counting each goal, which
 is what one audit event records; more is refused before approval. Goals already at their value aren't sent, but every one is compared with what the
 card showed, so a goal or a level that changed since approval refuses the whole group
-(`CHANGED_SINCE_APPROVAL`). The level edit also compares `customConversionGoal`.
+(`CHANGED_SINCE_APPROVAL`). The level edit also compares `customConversionGoal` and
+`goalKeys`, the campaign's goals as sorted `category~origin` keys, which is never sent. A
+goal the account gains after the check has no edit of its own, so without that key the
+campaign would move to its own goals and might bid for one the approver never saw; with
+it, the group is refused as changed since approval.
 
 Google refuses goal operations in a partial-failure request ("This operation cannot be
 used with partial_failure"). The edit seam's dry run normally checks every edit in one
@@ -609,15 +613,16 @@ the edits to make:
 | `remove_headlines`, `remove_descriptions` | Removes the headline or description with this exact text. |
 | `pins` | Pins the headline or description with this text, or unpins it with a null pin. |
 | `path1`, `path2` | Sets the display path (15 characters). An empty value clears it. |
-| `final_url` | Replaces the ad's final URL. |
+| `final_url` | Replaces the ad's first final URL. Any other final URLs stay as they are. |
 
 `operations/responsive_search_ad_edits.py` reads each ad by its `adGroupAds`
 resource name (`read_responsive_search_ads`), including removed ads, with its
 ad group and campaign names. It holds the copy in two forms: Google's, by
 JSON field path (`responsiveSearchAd.headlines`, `responsiveSearchAd.path1`,
 `finalUrls`), which the edit seam compares and masks, and the card's, with
-headlines and descriptions as text and pin, no path as null, and one final
-URL. `merged_copy` applies an entry to the live copy. An added headline or
+headlines and descriptions as text and pin, no path as null, and the first
+final URL apart from the rest (`more_final_urls`), which a `final_url` edit sends
+back unchanged after the new one. `merged_copy` applies an entry to the live copy. An added headline or
 description takes the place of a removed one, in order, so a swap keeps its
 position; the rest go at the end. A pin applies to the asset with that text.
 
@@ -2375,7 +2380,10 @@ select with each target as its own labelled field. A sentence says what the new 
 does (`biddingSentence`), and that learning carries on when the strategy stays the same.
 The bidding notes are listed under it. With many campaigns, `BiddingCell` puts the change on
 one line with the notes under it, and an edit button opens the same fields in the row.
-**Portfolio Strategy** opens an `EntityPicker` for `google_ads_bidding_strategy`. A
+**Portfolio Strategy** opens an `EntityPicker` for `google_ads_bidding_strategy`.
+Choosing another strategy starts its fields empty (`chosenBidding`), so the old
+strategy's maximum click bid never carries over, and choosing the live strategy again
+puts back its live values. A
 target-only request shows the live strategy with only its own targets. When the live
 strategy can't take the target, the problem offers **Switch to** the strategy that does
 (`targetFix`). Such a request is never Already Set and doesn't count as restarting
@@ -2556,7 +2564,8 @@ The card (`components/update-ads-approval.tsx`) opens with a banner saying
 edited ads go back through Google's review. One ad shows **Now** and **After**
 search result previews (`SearchAdPreview`) over an editor of the after copy:
 `TextAssetList` for headlines and descriptions with counters and pins, and the
-final URL and paths. `editsFor` turns the editor's copy back into edits: an
+final URL and paths. An ad with more than one final URL shows "and 2 more" under
+the field, with the others in its tooltip; they're kept as they are. `editsFor` turns the editor's copy back into edits: an
 edited headline is a removal and an add that the merge puts back in the same
 place, keeping its pin. With several ads that share one edit, a **Replace**
 and **With** pair per swapped headline or description changes every ad at

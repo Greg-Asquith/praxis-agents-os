@@ -19,6 +19,9 @@ CUSTOM_GOAL = "custom"
 _LEVEL_PATH = "goalConfigLevel"
 _CUSTOM_PATH = "customConversionGoal"
 _BIDDABLE_PATH = "biddable"
+# The campaign's goal keys (`category~origin`), compared but never sent, so a goal gained after
+# approval refuses the change instead of going unset.
+_KEYS_PATH = "goalKeys"
 # A campaign has one goal per category and origin in its account; this only bounds the read.
 _MAX_GOALS_PER_CAMPAIGN = 400
 
@@ -43,7 +46,7 @@ def level_edit(customer_id: str, campaign_id: str, requested: Any) -> FieldChang
         resource="conversionGoalCampaignConfig",
         resource_name=_config_name(customer_id, campaign_id),
         requested={_LEVEL_PATH: "CUSTOMER" if requested == ACCOUNT_GOALS else "CAMPAIGN"},
-        compared=(_CUSTOM_PATH,),
+        compared=(_CUSTOM_PATH, _KEYS_PATH),
         atomic_group=f"goals:{campaign_id}",
     )
 
@@ -92,6 +95,8 @@ class LiveCampaignGoals:
             _config_name(self.customer_id, self.campaign_id): {
                 _LEVEL_PATH: self.level,
                 _CUSTOM_PATH: self.custom_goal,
+                # A list, not a tuple, so it still matches after the check's JSON round trip.
+                _KEYS_PATH: sorted(f"{category}~{origin}" for category, origin in self.biddable),
             }
         }
         for (category, origin), on in self.biddable.items():

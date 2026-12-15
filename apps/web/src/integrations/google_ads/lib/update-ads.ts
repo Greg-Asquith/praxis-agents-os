@@ -18,13 +18,15 @@ import {
   type TextAsset,
 } from "@/integrations/google_ads/lib/create-ads"
 import { googleAdsId, isGoogleAdsUrl, textOrNull } from "@/integrations/google_ads/lib/field-values"
-import { isRecord } from "@/lib/guards"
+import { isRecord, stringList } from "@/lib/guards"
 
-/** An ad's copy and links as the server sends them: no path is null, and one final URL. */
+/** An ad's copy and links as the server sends them: no path is null, and the first final URL apart. */
 export type LiveCopy = {
   descriptions: TextAsset[]
   finalUrl: string | null
   headlines: TextAsset[]
+  // The ad's other final URLs, which stay as they are when the first one changes.
+  moreFinalUrls: string[]
   path1: string | null
   path2: string | null
 }
@@ -115,6 +117,7 @@ function parseCopy(value: unknown): LiveCopy | null {
     descriptions,
     finalUrl: textOrNull(value["final_url"]),
     headlines,
+    moreFinalUrls: stringList(value["more_final_urls"]),
     path1: textOrNull(value["path1"]),
     path2: textOrNull(value["path2"]),
   }
@@ -268,6 +271,7 @@ export function mergedCopy(
     descriptions,
     finalUrl: edits.final_url ?? current.finalUrl,
     headlines,
+    moreFinalUrls: current.moreFinalUrls,
     path1: edits.path1 === undefined ? current.path1 : edits.path1 || null,
     path2: edits.path2 === undefined ? current.path2 : edits.path2 || null,
   }

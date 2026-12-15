@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import type { ToolActivity } from "@/integrations/contract"
-import { parseBidding } from "@/integrations/google_ads/lib/campaign-bidding"
+import { chosenBidding, parseBidding } from "@/integrations/google_ads/lib/campaign-bidding"
 import {
   addableCampaignSettings,
   addedCampaignChanges,
@@ -287,6 +287,22 @@ describe("bidding", () => {
       [false, false, null],
     ])
     expect(campaignCounts(rows).learning).toBe(1)
+  })
+
+  it("starts a newly chosen strategy without the old one's cap, and goes back to the live one", () => {
+    const share = parseBidding({
+      strategy: "TARGET_IMPRESSION_SHARE",
+      location: "ANYWHERE_ON_PAGE",
+      share_percent: 80,
+      max_cpc: "6",
+    })
+    if (share === null) throw new Error("Expected bidding")
+
+    expect(chosenBidding("MAXIMIZE_CLICKS", share)).toEqual({
+      strategy: "MAXIMIZE_CLICKS",
+      max_cpc: null,
+    })
+    expect(chosenBidding("TARGET_IMPRESSION_SHARE", share)).toBe(share)
   })
 
   it("writes an edited strategy as the tool argument, keeping a portfolio's reference", () => {

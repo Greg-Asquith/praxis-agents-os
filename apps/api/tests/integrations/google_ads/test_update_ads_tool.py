@@ -170,6 +170,26 @@ async def test_a_headline_swap_keeps_its_place_and_sends_only_what_changed(monke
     assert audit.await_args.kwargs["status"] == AuditStatus.SUCCESS
 
 
+async def test_a_new_final_url_keeps_the_ad_s_other_final_urls(monkeypatch) -> None:
+    others = ["https://northwind.example/sale", "https://northwind.example/new"]
+    account = _Account(
+        _ad(
+            {"text": "One"},
+            {"text": "Two"},
+            {"text": "Three"},
+            finalUrls=["https://northwind.example/trail", *others],
+        )
+    )
+    changes = _changes(final_url="https://northwind.example/trail-shoes")
+    display = await _display(monkeypatch, account, changes)
+
+    data, _audit = await _run(monkeypatch, account, changes, display)
+
+    assert account.ad["finalUrls"] == ["https://northwind.example/trail-shoes", *others]
+    [ad] = data.ads
+    assert ad.outcome == "updated" and ad.after.more_final_urls == others
+
+
 async def test_an_edit_leaving_too_many_headlines_is_refused_before_google_sees_it(
     monkeypatch,
 ) -> None:

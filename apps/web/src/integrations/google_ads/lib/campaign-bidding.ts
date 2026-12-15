@@ -242,6 +242,13 @@ export function shownBidding(value: Bidding, was: Bidding | undefined): Bidding 
   return { ...value, strategy: was.strategy }
 }
 
+/** A newly chosen strategy: the campaign's own setting when it goes back, otherwise empty fields. */
+export function chosenBidding(strategy: string, was: Bidding | undefined): Bidding | null {
+  if (was?.strategy === strategy) return was
+  const location = strategy === "TARGET_IMPRESSION_SHARE" ? "TOP_OF_PAGE" : null
+  return parseBidding({ strategy, location })
+}
+
 /** A change that keeps the requested target by moving to the strategy that takes it, or null. */
 export function targetFix(value: Bidding, was: Bidding | undefined): Bidding | null {
   if (value.strategy !== TARGETS || resolvedBidding(value, was).problem === null) return null

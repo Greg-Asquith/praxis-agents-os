@@ -79,6 +79,7 @@ _NO_COPY: AdCopy = {
     "path1": None,
     "path2": None,
     "final_url": None,
+    "more_final_urls": [],
 }
 
 

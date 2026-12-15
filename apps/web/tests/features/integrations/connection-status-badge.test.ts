@@ -8,7 +8,7 @@ describe("connectionStatusPresentation", () => {
   it("maps credential recovery from the connection auth mode", () => {
     expect(
       connectionStatusPresentation({ authMode: "oauth", status: "needs_reauth" })
-    ).toMatchObject({ action: "reauthenticate", label: "Needs reconnecting" })
+    ).toMatchObject({ action: "reauthenticate", label: "Needs Reconnecting" })
     expect(
       connectionStatusPresentation({ authMode: "service_account", status: "needs_credential" })
     ).toMatchObject({

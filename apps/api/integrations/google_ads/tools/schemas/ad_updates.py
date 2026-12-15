@@ -111,6 +111,7 @@ class GoogleAdsAdCopyValue(GoogleAdsStrictModel):
     path1: str | None = Field(default=None, max_length=15)
     path2: str | None = Field(default=None, max_length=15)
     final_url: str | None = Field(default=None, max_length=2048)
+    more_final_urls: list[str] = Field(default_factory=list, max_length=20)
 
 
 class GoogleAdsAdUpdateOutcome(GoogleAdsStrictModel):

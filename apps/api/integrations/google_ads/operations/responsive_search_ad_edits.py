@@ -51,13 +51,15 @@ class TextAsset(TypedDict):
 
 
 class AdCopy(TypedDict):
-    """An ad's copy and links in card terms: no path is null, and one final URL."""
+    """An ad's copy and links in card terms: no path is null, and the first final URL apart."""
 
     headlines: list[TextAsset]
     descriptions: list[TextAsset]
     path1: str | None
     path2: str | None
     final_url: str | None
+    # The ad's other final URLs, kept as they are when the first one changes.
+    more_final_urls: list[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +90,7 @@ def card_copy(values: Mapping[str, Any]) -> AdCopy:
         "path1": values.get(PATH_PATHS["path1"]) or None,
         "path2": values.get(PATH_PATHS["path2"]) or None,
         "final_url": urls[0] if urls else None,
+        "more_final_urls": list(urls[1:]),
     }
 
 
@@ -98,7 +101,9 @@ def api_values(copy: AdCopy) -> dict[str, Any]:
         DESCRIPTIONS_PATH: [_api_asset(item) for item in copy["descriptions"]],
         PATH_PATHS["path1"]: copy["path1"],
         PATH_PATHS["path2"]: copy["path2"],
-        FINAL_URLS_PATH: [copy["final_url"]] if copy["final_url"] else [],
+        FINAL_URLS_PATH: (
+            [copy["final_url"], *copy["more_final_urls"]] if copy["final_url"] else []
+        ),
     }
 
 
@@ -153,6 +158,7 @@ def merged_copy(current: AdCopy, change: Mapping[str, Any]) -> tuple[AdCopy, lis
         "path1": _path(change, "path1", current),
         "path2": _path(change, "path2", current),
         "final_url": change.get("final_url") or current["final_url"],
+        "more_final_urls": list(current["more_final_urls"]),
     }
     if after["path2"] and not after["path1"]:
         problems.append("Set path 1 before path 2.")

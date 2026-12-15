@@ -590,16 +590,26 @@ function AdEditor({
             ).map(([label, value, patch]) => (
               <FormField key={label} label={label}>
                 {(id) => (
-                  <CommittedInput
-                    ariaLabel={label}
-                    className="text-sm"
-                    disabled={disabled}
-                    id={id}
-                    onCommit={(next) => {
-                      change(patch(next))
-                    }}
-                    value={value ?? ""}
-                  />
+                  <>
+                    <CommittedInput
+                      ariaLabel={label}
+                      className="text-sm"
+                      disabled={disabled}
+                      id={id}
+                      onCommit={(next) => {
+                        change(patch(next))
+                      }}
+                      value={value ?? ""}
+                    />
+                    {label === "Final URL" && after.moreFinalUrls.length > 0 ? (
+                      <p
+                        className="text-muted-foreground text-xs"
+                        title={after.moreFinalUrls.join("\n")}
+                      >
+                        and {after.moreFinalUrls.length} more
+                      </p>
+                    ) : null}
+                  </>
                 )}
               </FormField>
             ))}
