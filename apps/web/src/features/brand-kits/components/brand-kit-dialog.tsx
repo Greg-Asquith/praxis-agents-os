@@ -1,5 +1,6 @@
 // apps/web/src/features/brand-kits/components/brand-kit-dialog.tsx
 
+import { appConfig } from "@/config/app"
 import { useState, type ReactNode } from "react"
 import { ChevronDownIcon, PlusIcon } from "lucide-react"
 
@@ -112,7 +113,7 @@ export function BrandKitDialog({
               ? "Your company's own brand. Every workspace can use it, and only super admins can change it."
               : "The colours, fonts, logos, and voice agents use when they make work for this brand."}
             {kit?.source_file && !confirmed && kit.extraction_status !== "failed"
-              ? ` Praxis read this draft from ${kit.source_file.name}. Check each value against the guide before you confirm it.`
+              ? ` ${appConfig.shortName} read this draft from ${kit.source_file.name}. Check each value against the guide before you confirm it.`
               : null}
           </DialogDescription>
         </DialogHeader>

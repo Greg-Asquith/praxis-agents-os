@@ -1,5 +1,6 @@
 // apps/web/src/integrations/google_drive/components/range-table.tsx
 
+import { appConfig } from "@/integrations/contract"
 import { EmptyResult } from "@/components/tool-ui/empty-result"
 import { FileHeading } from "@/components/tool-ui/file-heading"
 import { DataTable } from "@/components/ui/data-table"
@@ -8,8 +9,8 @@ import type { SheetsRange } from "@/integrations/google_drive/lib/sheets"
 function rangeNote(range: SheetsRange): string | null {
   if (!range.truncated) return null
   return range.nextRange
-    ? `Praxis read part of the range. The rest starts at ${range.nextRange}.`
-    : "Praxis read part of the range."
+    ? `${appConfig.shortName} read part of the range. The rest starts at ${range.nextRange}.`
+    : `${appConfig.shortName} read part of the range.`
 }
 
 export function GoogleSheetsRangeTable({ range }: { range: SheetsRange }) {

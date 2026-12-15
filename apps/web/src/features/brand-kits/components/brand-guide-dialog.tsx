@@ -1,5 +1,6 @@
 // apps/web/src/features/brand-kits/components/brand-guide-dialog.tsx
 
+import { appConfig } from "@/config/app"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { FileTextIcon } from "lucide-react"
@@ -94,8 +95,9 @@ export function BrandGuideDialog({ onOpenChange }: { onOpenChange: (open: boolea
         <DialogHeader>
           <DialogTitle>Create From Brand Guide</DialogTitle>
           <DialogDescription>
-            Praxis reads the colours, fonts, voice, and rules from a PDF or PowerPoint brand guide
-            into a draft kit. You check the draft and add the logos before agents use it.
+            {appConfig.shortName} reads the colours, fonts, voice, and rules from a PDF or
+            PowerPoint brand guide into a draft kit. You check the draft and add the logos before
+            agents use it.
           </DialogDescription>
         </DialogHeader>
 

@@ -1,5 +1,6 @@
 // apps/web/src/features/files/components/file-detail-modal.tsx
 
+import { appConfig } from "@/config/app"
 import { Suspense, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
@@ -545,7 +546,11 @@ function FileHistoryHeading({ file }: { file: WorkspaceFile }) {
 
 function FilePreview({ file }: { file: WorkspaceFile }) {
   if (isFileProcessing(file.processing_status)) {
-    return <p className="text-muted-foreground text-sm">The system is still preparing this file.</p>
+    return (
+      <p className="text-muted-foreground text-sm">
+        {appConfig.shortName} is still preparing this file.
+      </p>
+    )
   }
 
   if (file.processing_status === "error") {

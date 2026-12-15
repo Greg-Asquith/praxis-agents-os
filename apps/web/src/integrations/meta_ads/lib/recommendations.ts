@@ -1,5 +1,6 @@
 // apps/web/src/integrations/meta_ads/lib/recommendations.ts
 
+import { appConfig } from "@/integrations/contract"
 import { isUntrustedNode, nodeText } from "@/components/tool-ui/untrusted-node"
 import type { DataRow, DataTableGroup } from "@/components/ui/data-table"
 import { adsManagerObjectUrl } from "@/integrations/meta_ads/lib/ads-manager-link"
@@ -37,7 +38,7 @@ const ROUTES: ReadonlySet<Route> = new Set([
 const LEVELS: ReadonlySet<Level> = new Set(["campaign", "adset", "ad"])
 // Groups in the order the operator acts on them: changes Praxis makes, advice, then links.
 const GROUPS = {
-  praxis: { label: "Praxis Can Make This Change", order: 0 },
+  praxis: { label: `${appConfig.shortName} Can Make This Change`, order: 0 },
   advice: { label: "Advice", order: 1 },
   ads_manager: { label: "Only in Ads Manager", order: 2 },
 } as const

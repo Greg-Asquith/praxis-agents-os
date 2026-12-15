@@ -1,5 +1,6 @@
 // apps/web/src/features/artifacts/components/artifact-share-dialog.tsx
 
+import { appConfig } from "@/config/app"
 import { useState } from "react"
 import { CheckIcon, CopyIcon, LinkIcon } from "lucide-react"
 
@@ -94,7 +95,8 @@ export function ArtifactShareDialog({
               </div>
             </div>
             <p className="text-muted-foreground text-xs">
-              Copy this link now. For security, the system will not show the full link again.
+              Copy this link now. For security, {appConfig.shortName} will not show the full link
+              again.
             </p>
           </div>
         ) : (

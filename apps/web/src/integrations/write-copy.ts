@@ -1,5 +1,6 @@
 // apps/web/src/integrations/write-copy.ts
 
+import { appConfig } from "@/integrations/contract"
 import type { IntegrationProviderUi } from "@/integrations/provider-ui"
 
 const PROGRESS = {
@@ -64,7 +65,7 @@ export function integrationWriteCopy(
   const acting = PROGRESS[verb]
   const check = spec.check ?? `Check ${provider.name} before taking further action.`
   const heading = `${verb} ${provider.name} ${titleCaseWords(object)}`
-  const unconfirmed = `The system couldn't confirm the ${object} outcome. ${check}`
+  const unconfirmed = `${appConfig.shortName} couldn't confirm the ${object} outcome. ${check}`
   return {
     approval: {
       approveLabel: `Approve & ${verb}`,
@@ -82,7 +83,7 @@ export function integrationWriteCopy(
     resultAriaLabel: `${heading} results`,
     resultFailure: unconfirmed,
     unconfirmedAriaLabel: `Unconfirmed ${heading}`,
-    unverifiedDescription: `The system couldn't verify whether ${provider.name} ${effect} the ${object}. ${check}`,
+    unverifiedDescription: `${appConfig.shortName} couldn't verify whether ${provider.name} ${effect} the ${object}. ${check}`,
     waitingLabel: `Waiting for approval to ${verb.toLowerCase()} ${object}…`,
   }
 }

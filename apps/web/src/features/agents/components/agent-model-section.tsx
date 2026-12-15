@@ -1,5 +1,6 @@
 // apps/web/src/features/agents/components/agent-model-section.tsx
 
+import { appConfig } from "@/config/app"
 import { ChevronDownIcon } from "lucide-react"
 
 import { FormSection } from "@/components/forms/form-section"
@@ -263,7 +264,7 @@ export function AgentModelSection({
                 <FieldDescription>
                   {state.progressReviewsEnabled === "false"
                     ? "How many actions it takes before it stops and asks you whether to carry on."
-                    : "How many actions it takes before the system checks that it is still making progress."}
+                    : `How many actions it takes before ${appConfig.shortName} checks that it is still making progress.`}
                 </FieldDescription>
                 <FieldError>{fieldErrors.maxSteps}</FieldError>
               </Field>
@@ -296,8 +297,8 @@ export function AgentModelSection({
                   </SelectContent>
                 </Select>
                 <FieldDescription>
-                  Praxis can check that a long run is still making progress and let it carry on, so
-                  you only hear from it when it needs you.
+                  {appConfig.shortName} can check that a long run is still making progress and let
+                  it carry on, so you only hear from it when it needs you.
                 </FieldDescription>
               </Field>
             )}

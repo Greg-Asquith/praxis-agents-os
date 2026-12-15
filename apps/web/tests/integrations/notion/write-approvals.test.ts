@@ -151,7 +151,7 @@ describe("Notion write approval and result fidelity", () => {
   ])("fails closed for malformed applied results from %s", (name, data) => {
     const html = renderPresenter(resultActivity(name, fanOut(data), { page }))
 
-    expect(html).toContain("The system couldn&#x27;t confirm the page")
+    expect(html).toContain("couldn&#x27;t confirm the page")
     expect(html).toContain("Unconfirmed")
     expect(html).not.toContain("Change confirmed")
   })

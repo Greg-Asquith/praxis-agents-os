@@ -1,5 +1,6 @@
 // apps/web/src/features/conversations/run-error-copy.ts
 
+import { appConfig } from "@/config/app"
 import { isRecord } from "@/lib/guards"
 import { ApiError } from "@/lib/api/errors"
 import type { AgentRun } from "@/features/conversations/types"
@@ -247,7 +248,7 @@ export function formatStreamError(error: StreamError): string {
   if (error.code === MODEL_PROVIDER_NOT_CONFIGURED) {
     return (
       `${error.message} Add the provider's API key to .local/targets/local.secrets.env ` +
-      "(Docker stack) or apps/api/.env (make dev), then restart the system."
+      `(Docker stack) or apps/api/.env (make dev), then restart ${appConfig.shortName}.`
     )
   }
   return error.message

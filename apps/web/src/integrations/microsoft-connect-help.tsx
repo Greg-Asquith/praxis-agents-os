@@ -1,5 +1,6 @@
 // apps/web/src/integrations/microsoft-connect-help.tsx
 
+import { appConfig } from "@/integrations/contract"
 import { Layers3Icon, ShieldCheckIcon, UnplugIcon } from "lucide-react"
 
 import { ConnectHelpCards, type ConnectHelpItem } from "@/integrations/connect-help"
@@ -27,8 +28,8 @@ export function MicrosoftConnectHelp({
         {
           body: (
             <>
-              After you remove this connection from Praxis, you can also remove the application from
-              your{" "}
+              After you remove this connection from {appConfig.shortName}, you can also remove the
+              application from your{" "}
               <a
                 className="text-foreground underline underline-offset-4"
                 href="https://myapps.microsoft.com"

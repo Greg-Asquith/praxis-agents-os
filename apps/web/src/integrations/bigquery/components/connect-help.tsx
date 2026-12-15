@@ -1,5 +1,6 @@
 // apps/web/src/integrations/bigquery/components/connect-help.tsx
 
+import { appConfig } from "@/integrations/contract"
 import { LightbulbIcon, ShieldCheckIcon } from "lucide-react"
 
 import type { IntegrationProvider } from "@/features/integrations/types"
@@ -10,7 +11,7 @@ export function BigQueryConnectHelp({ provider }: { provider: IntegrationProvide
     <ConnectHelpCards
       items={[
         {
-          body: "Grant BigQuery Job User on the service account's project, BigQuery Metadata Viewer on each project the system should discover, and BigQuery Data Viewer only on datasets agents should read.",
+          body: `Grant BigQuery Job User on the service account's project, BigQuery Metadata Viewer on each project ${appConfig.shortName} should discover, and BigQuery Data Viewer only on datasets agents should read.`,
           icon: ShieldCheckIcon,
           title: "Give agents read-only access",
         },

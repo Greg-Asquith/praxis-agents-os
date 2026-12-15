@@ -1,5 +1,6 @@
 // apps/web/src/features/integrations/routes/oauth-callback-loader.ts
 
+import { appConfig } from "@/config/app"
 import {
   completeIntegrationOAuth,
   type CompleteIntegrationOAuthInput,
@@ -29,7 +30,7 @@ export async function loadIntegrationOAuthCallback(
 ): Promise<IntegrationOAuthCallbackLoaderResult> {
   if (!search.code && search.admin_consent?.toLowerCase() === "true") {
     return {
-      info: "Your administrator approved Praxis Agents for your organization. You can connect your account now.",
+      info: `Your administrator approved ${appConfig.shortName} for your organization. You can connect your account now.`,
     }
   }
   if (!search.state) {

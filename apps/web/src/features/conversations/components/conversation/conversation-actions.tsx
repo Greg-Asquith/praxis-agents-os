@@ -1,5 +1,6 @@
 // apps/web/src/features/conversations/components/conversation/conversation-actions.tsx
 
+import { appConfig } from "@/config/app"
 import { useState, type ReactNode } from "react"
 import {
   ArchiveIcon,
@@ -157,7 +158,7 @@ export function ConversationMenuContent({
         <ConfirmDialog
           confirmLabel="Delete"
           confirmPendingLabel="Deleting"
-          description="You and anyone you shared this chat with will lose access. Praxis keeps the stored data."
+          description={`You and anyone you shared this chat with will lose access. ${appConfig.shortName} keeps the stored data.`}
           isPending={remove.isPending}
           onConfirm={() => {
             remove.mutate(undefined, {

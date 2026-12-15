@@ -1,10 +1,11 @@
 // apps/web/src/integrations/meta_ads/lib/access-problem.ts
 
+import { appConfig } from "@/integrations/contract"
 import { isNonEmptyString, isRecord } from "@/lib/guards"
 
 const FIXERS: Record<string, string> = {
   operator: "You",
-  connection_owner: "The owner of the Meta connection in Praxis",
+  connection_owner: `The owner of the Meta connection in ${appConfig.shortName}`,
   business_admin: "Your Meta business administrator",
 }
 

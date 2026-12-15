@@ -1,5 +1,6 @@
 // apps/web/src/integrations/meta_ads/components/access-problem.tsx
 
+import { appConfig } from "@/integrations/contract"
 import { Button } from "@/components/ui/button"
 import { ChangeBanner } from "@/integrations/ads/components/change-banner"
 import type { AccessProblem } from "@/integrations/meta_ads/lib/access-problem"
@@ -24,7 +25,7 @@ export function AccessCheck({
     return (
       <ChangeBanner
         aside={check}
-        detail="Praxis checks the new Page can be used with this ad account before you approve."
+        detail={`${appConfig.shortName} checks the new Page can be used with this ad account before you approve.`}
         title="Check the New Page"
       />
     )

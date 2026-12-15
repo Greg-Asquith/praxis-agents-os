@@ -1,5 +1,6 @@
 // apps/web/src/integrations/mail-merge.ts
 
+import { appConfig } from "@/integrations/contract"
 import { pluralize } from "@/lib/format"
 import { isOneOf, isRecord, stringList } from "@/lib/guards"
 import { MERGE_PLACEHOLDER } from "@/lib/merge-placeholder"
@@ -135,7 +136,7 @@ export function mailMergeProblem(args: MailMergeArgs | null, provider: string): 
   if (!args) return null
   if (args.templateProblem) return args.templateProblem
   if (args.needsReconnect)
-    return `Reconnect ${provider} so Praxis can send mail merges, then send the test.`
+    return `Reconnect ${provider} so ${appConfig.shortName} can send mail merges, then send the test.`
   if (!mayHaveReadyRow(args)) return "No recipient is ready to send to."
   if (args.needsTest)
     return args.test

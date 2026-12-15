@@ -1,5 +1,6 @@
 // apps/web/src/features/conversations/components/tool-rows/vendor-confirmation-block.tsx
 
+import { appConfig } from "@/config/app"
 import { useState, type ComponentPropsWithoutRef, type ReactNode } from "react"
 
 import { MarkdownContent } from "@/components/markdown/markdown-content"
@@ -159,7 +160,7 @@ export function VendorConfirmationBlock({
           {saved.length > 0 ? (
             <p className="text-muted-foreground text-xs">
               {saved.map((choice) => `“${choice.label}”`).join(" and ")} tells {provider} to stop
-              asking. The system can’t see or undo that choice.
+              asking. {appConfig.shortName} can’t see or undo that choice.
             </p>
           ) : null}
         </>

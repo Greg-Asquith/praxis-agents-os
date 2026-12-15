@@ -1,5 +1,6 @@
 // apps/web/src/features/memories/components/memory-detail-dialog.tsx
 
+import { appConfig } from "@/config/app"
 import { useId, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { ChevronDownIcon, EraserIcon, PencilIcon, Trash2Icon } from "lucide-react"
@@ -187,7 +188,7 @@ export function MemoryDetailDialog({
         description={
           deleteMode === "purge"
             ? "This permanently removes the memory. Its audit history remains, but the content can't be restored."
-            : "Agents stop using this memory, and Praxis won't learn it again by itself. You can still find it under Archived."
+            : `Agents stop using this memory, and ${appConfig.shortName} won't learn it again by itself. You can still find it under Archived.`
         }
         isPending={deleteMutation.isPending}
         onConfirm={remove}

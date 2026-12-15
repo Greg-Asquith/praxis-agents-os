@@ -1,5 +1,6 @@
 // apps/web/src/integrations/mail-merge-progress.tsx
 
+import { appConfig } from "@/integrations/contract"
 import { useQuery } from "@tanstack/react-query"
 import { CheckCircle2Icon, PauseIcon, PlayIcon, XIcon } from "lucide-react"
 import { useState } from "react"
@@ -111,8 +112,8 @@ function ProgressBody({
       )}
       {counts.unverified > 0 ? (
         <p className="text-warning-text bg-warning/10 rounded-md px-2.5 py-2 text-sm">
-          Praxis couldn&apos;t confirm whether {countOf(counts.unverified, "email")} went out. Check
-          your Sent folder before sending again to these people.
+          {appConfig.shortName} couldn&apos;t confirm whether {countOf(counts.unverified, "email")}{" "}
+          went out. Check your Sent folder before sending again to these people.
         </p>
       ) : null}
       <ResultsTable progress={progress} />
@@ -179,7 +180,7 @@ function stoppedReason(reason: string | null, providerName: string): string {
   if (reason === "sender_removed")
     return "Stopped because the sender no longer has access to this workspace."
   if (reason === "platform_quota")
-    return `Stopped because Praxis reached its ${providerName} sending quota for today.`
+    return `Stopped because ${appConfig.shortName} reached its ${providerName} sending quota for today.`
   return "Stopped after a problem sending."
 }
 

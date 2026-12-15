@@ -22,7 +22,7 @@ export function PendingRoute() {
 
             <p className="text-primary mt-8 text-sm font-medium">Starting up</p>
             <h1 className="font-heading mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
-              The system is getting ready
+              {appConfig.shortName} is getting ready
             </h1>
             <p className="text-muted-foreground mt-4 max-w-md text-base leading-relaxed">
               This can take a few seconds after a period of inactivity. This page continues

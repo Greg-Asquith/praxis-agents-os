@@ -1,5 +1,6 @@
 // apps/web/src/integrations/google_drive/components/file-details.tsx
 
+import { appConfig } from "@/integrations/contract"
 import { FileHeading } from "@/components/tool-ui/file-heading"
 import { Badge } from "@/components/ui/badge"
 import { DataTable } from "@/components/ui/data-table"
@@ -39,7 +40,9 @@ export function GoogleDriveFileDetails({ file }: { file: DriveFileDetails }) {
         pageSize={25}
         rows={file.sharedWith.map((grantee) => ({ ...grantee }))}
         truncationNote={
-          file.sharedWithTruncated ? "Shared with more people than Praxis lists." : null
+          file.sharedWithTruncated
+            ? `Shared with more people than ${appConfig.shortName} lists.`
+            : null
         }
       />
     </div>
