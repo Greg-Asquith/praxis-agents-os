@@ -33,7 +33,7 @@ from services.integrations.report_results import report_result_max_bytes
 from .throttle import record_usage, throttle_message
 from .utils import suppress_request_logging
 
-META_GRAPH_API_VERSION = "v26.0"
+META_GRAPH_API_VERSION = "v27.0"
 AccessTokenFn = Callable[[], Awaitable[str]]
 # Code 100 with this subcode: the ID doesn't exist, or the token can't see it.
 _UNAVAILABLE_OBJECT_SUBCODE = 33

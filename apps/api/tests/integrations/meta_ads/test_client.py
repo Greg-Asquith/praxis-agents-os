@@ -168,8 +168,8 @@ async def test_retryable_graph_codes_use_shared_bounded_retries(code, monkeypatc
     [
         "https://example.com/me?after=2",
         "http://graph.facebook.com/me?after=2",
-        "https://graph.facebook.com/v26.0/other?after=2",
-        "https://user@graph.facebook.com/v26.0/me/adaccounts?after=2",
+        f"https://graph.facebook.com/{META_GRAPH_API_VERSION}/other?after=2",
+        f"https://user@graph.facebook.com/{META_GRAPH_API_VERSION}/me/adaccounts?after=2",
     ],
 )
 async def test_paging_rejects_untrusted_next_urls(next_url) -> None:
@@ -197,7 +197,7 @@ async def test_paging_never_forwards_tokens_or_proofs_from_next() -> None:
         payload = {"data": []}
         if len(requests) == 1:
             payload["paging"] = {
-                "next": "https://graph.facebook.com/v26.0/me/adaccounts?after=2&access_token=foreign&appsecret_proof=foreign-proof"
+                "next": f"https://graph.facebook.com/{META_GRAPH_API_VERSION}/me/adaccounts?after=2&access_token=foreign&appsecret_proof=foreign-proof"
             }
         return httpx2.Response(200, json=payload, request=request)
 

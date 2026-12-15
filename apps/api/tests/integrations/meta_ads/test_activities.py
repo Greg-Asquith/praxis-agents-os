@@ -11,7 +11,7 @@ import pytest
 from pydantic_ai import ModelRetry
 
 from core.exceptions.integration import IntegrationReportTooLargeError, IntegrationValidationError
-from integrations.meta_ads.client import MetaAdsClient
+from integrations.meta_ads.client import META_GRAPH_API_VERSION, MetaAdsClient
 from integrations.meta_ads.operations.list_activities import list_activities
 from integrations.meta_ads.tools.list_activities import meta_ads_list_activities
 from integrations.meta_ads.tools.schemas.activities import MetaAdsActivitiesInput
@@ -30,7 +30,7 @@ def page(*rows, cursor=None):
     result = {"data": list(rows)}
     if cursor is not None:
         result["paging"] = {
-            "next": f"https://graph.facebook.com/v26.0/act_123/activities?after={cursor}"
+            "next": f"https://graph.facebook.com/{META_GRAPH_API_VERSION}/act_123/activities?after={cursor}"
         }
     return result
 

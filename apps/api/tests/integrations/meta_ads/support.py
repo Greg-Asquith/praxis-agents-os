@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import httpx2
 
-from integrations.meta_ads.client import MetaAdsClient
+from integrations.meta_ads.client import META_GRAPH_API_VERSION, MetaAdsClient
 from integrations.meta_ads.tools.utils import create_operation
 from services.integrations.context.domain import ResolvedActiveContext, ResolvedContextEntry
 
@@ -79,7 +79,7 @@ class DiscoveryTransport(httpx2.MockTransport):
             payload = {"data": self.pages[page]}
             if page + 1 < len(self.pages):
                 payload["paging"] = {
-                    "next": f"https://graph.facebook.com/v26.0/me/adaccounts?after={page + 1}"
+                    "next": f"https://graph.facebook.com/{META_GRAPH_API_VERSION}/me/adaccounts?after={page + 1}"
                 }
         else:
             assert request.url.path.endswith("/me")

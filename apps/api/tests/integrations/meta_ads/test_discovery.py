@@ -8,6 +8,7 @@ import httpx2
 import pytest
 
 from core.exceptions.integration import IntegrationValidationError
+from integrations.meta_ads.client import META_GRAPH_API_VERSION
 from integrations.meta_ads.discover_resources import discover_resources
 from tests.integrations.meta_ads.support import (
     TOKEN,
@@ -144,7 +145,7 @@ async def test_permission_page_cap_disables_writes_despite_granted_first_page(mo
                 json={
                     "data": [{"permission": "ads_management", "status": "granted"}],
                     "paging": {
-                        "next": f"https://graph.facebook.com/v26.0/me/permissions?after={page + 1}"
+                        "next": f"https://graph.facebook.com/{META_GRAPH_API_VERSION}/me/permissions?after={page + 1}"
                     },
                 },
                 request=request,

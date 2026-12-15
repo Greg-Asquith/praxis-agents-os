@@ -1534,6 +1534,23 @@ offered. `media_sourcing_spec` is never sent because it has no opt-out key.
 to the formats listed for it. When any AI-generated change is on, every ad is
 created paused, because Meta asks for those ads to be previewed first.
 
+Two defaults that Meta added in v27.0 don't reach what we build:
+
+- **Catalogue items (Product showcase).** From v27.0, Meta may turn on
+  `product_extensions` for a creative that doesn't set it, when a catalogue
+  product set matches the ad. Every creative we build sends it with
+  `OPT_OUT`, so Meta has no gap to fill.
+- **Reach more people on other mobile devices.** From v27.0, a new Sales ad
+  set whose targeting has `user_device` or `user_os` gets
+  `targeting_automation.individual_setting.device` set to 1 unless the
+  request sends 0. Placements send only `device_platforms`, never
+  `user_device` or `user_os`, so no ad set we create qualifies. A targeting
+  edit keeps every `targeting_automation` key it read, so it doesn't drop
+  `individual_setting`.
+
+Meta says both defaults reach every API version about 90 days after
+v27.0's release. Live qualification reads both back.
+
 #### Vertical versions
 
 A `vertical_media` turns the creative into placement customisation:
@@ -2321,12 +2338,32 @@ unverified.
 
 ## Version upgrades
 
-`META_GRAPH_API_VERSION` in `client.py` pins requests to `v26.0`. Before changing
-it, review Meta's Marketing API changelog and version lifecycle, update the
-constant, and run the provider and integration contract tests. Repeat live
-identity, permission, discovery, and app-secret checks with designated test
-assets. Record the tested version and its confirmed deprecation date with the
-qualification evidence. No live lifecycle result is recorded here.
+`META_GRAPH_API_VERSION` in `client.py` pins requests to `v27.0`, which Meta
+released on 4 November 2026. Every request URL is built from the constant, and
+`next_cursor` refuses a paging URL on any other version. Tests build their
+URLs from the constant too, so a version bump changes one line.
+
+On 15 December 2026, Meta listed v27.0 as "Available until TBD" and had not
+published an end date for v26.0. The Marketing API changes in v27.0 that
+touch our requests are the two defaults under
+[Automatic changes](#automatic-changes). The rest don't reach our code: the
+catalogue `/batch` endpoint (use `/items_batch`), `meta_moment_maker_spec`,
+lookalike `country` and `location_spec`, and lead form phone verification.
+
+Meta's Marketing API versioning guide describes auto-upgrade. After a
+version expires, a call on it may fail or be moved to the next version, and
+Meta marks a moved call with the `X-Ad-Api-Version-Warning` header. Meta
+moves only endpoints that didn't change between the two versions, so an ad
+set create or update on an expired version fails. Meta doesn't accept
+calls without a version. Don't depend on auto-upgrade: move the pin before
+the version expires.
+
+Before changing the pin, review Meta's Marketing API changelog and version
+lifecycle, update the constant, and run the provider and integration contract
+tests. Repeat live identity, permission, discovery, and app-secret checks with
+designated test assets. Record the tested version and its confirmed
+deprecation date with the qualification evidence. No live lifecycle result is
+recorded here.
 
 ## Replace or revoke a token
 
@@ -2364,7 +2401,7 @@ permission access levels, and anonymised asset aliases for these checks:
 | Existing post ads      | `published_posts` and Instagram `media` fields with a system user token, for an owned and a partner-shared Page; `boost_eligibility_info` shape; `validate_only` on `/ads` with `object_story_id` and with `source_instagram_media_id`; which automatic-change keys and explicit values Meta accepts on a post, read back off                                                                                                                                                                                                                                                     |
 | Targeting assets       | `adspixels`, `advertisable_applications` (whether the edge exists and returns `object_store_urls`), `customaudiences` (the approximate size fields and `-1`), and `dsa_recommendations` reply shapes and permission errors with a system user token                                                                                                                                                                                                                                                                                                                               |
 | Targeting              | `/search` reply shapes for each kind, including demographic `type` values and whether `relationship_statuses` or `education_statuses` take `{id}` items; `reachestimate` reply shape (`data` as an object), `-1`, and `estimate_ready`; a narrower estimate for two `flexible_spec` groups than for one (AND between groups)                                                                                                                                                                                                                                                      |
-| Ad set creation        | `validate_only` on `/adsets` for each goal row, and the unconfirmed rows (Sales `VALUE`, `LANDING_PAGE_VIEWS`, `LINK_CLICKS`; Leads; Engagement `THRUPLAY` and `CONVERSATIONS`; Awareness `THRUPLAY`); the `bid_constraints` shape for a minimum return on ad spend; the promoted object for a custom conversion; `minimum_budgets` field names per goal; `default_dsa_payor` and `default_dsa_beneficiary` on the account; whether Instagram `explore_home` survives v26; the default attribution setting; destination types read back for website traffic                       |
+| Ad set creation        | `validate_only` on `/adsets` for each goal row, and the unconfirmed rows (Sales `VALUE`, `LANDING_PAGE_VIEWS`, `LINK_CLICKS`; Leads; Engagement `THRUPLAY` and `CONVERSATIONS`; Awareness `THRUPLAY`); the `bid_constraints` shape for a minimum return on ad spend; the promoted object for a custom conversion; `minimum_budgets` field names per goal; `default_dsa_payor` and `default_dsa_beneficiary` on the account; whether Instagram `explore_home` survives the pinned version; the default attribution setting; destination types read back for website traffic                       |
 | Campaign creation      | `validate_only` on `/campaigns` for each budget mode, and error 4834011 without `is_adset_budget_sharing_enabled`; that object creation still has no idempotency key; `min_daily_budget` against `minimum_budgets` in the test account currency; `min_campaign_group_spend_cap` units; the Ads Manager campaign link; `advantage_state_info` on a campaign with an Advantage+ ad set                                                                                                                                                                                              |
 | Ad copies              | `/copies` reply shape (`copied_ad_id`), `NO_RENAME` keeping the source name, `status_option` read back, whether `/copies` accepts `validate_only`, whether a copy shares its source's creative, and whether Meta turns on automatic changes the source didn't have                                                                                                                                                                                                                                                                                                                |
 | Recovery and secrecy   | Invalid-token and wrong-app guidance, with no token or proof in logs or audit evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
