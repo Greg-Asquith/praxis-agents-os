@@ -3,6 +3,7 @@
 """Connection transition guard tests."""
 
 import asyncio
+from dataclasses import replace
 from importlib import import_module
 from uuid import uuid4
 
@@ -25,7 +26,7 @@ from services.integrations.connections import (
 )
 from services.integrations.credentials import revoke_credential, store_oauth_credential
 from services.integrations.oauth import ExternalPrincipal
-from services.integrations.plugin import PROVIDER_PLUGINS
+from services.integrations.plugin import PROVIDER_PLUGINS, OAuthProtocol
 from tests.factories import (
     build_external_credential,
     build_integration_connection,
@@ -198,7 +199,14 @@ async def test_callback_cannot_replace_credential_during_connection_revocation(
         "gmail",
         GMAIL_PROVIDER.manifest,
     )
-    monkeypatch.setitem(PROVIDER_PLUGINS, "gmail", GMAIL_PROVIDER)
+    revoking_config = replace(
+        GMAIL_PROVIDER.oauth_config(),
+        revoke_url="https://provider.example.test/revoke",
+        protocol=OAuthProtocol(),
+    )
+    monkeypatch.setitem(
+        PROVIDER_PLUGINS, "gmail", replace(GMAIL_PROVIDER, oauth_config=lambda: revoking_config)
+    )
     remote_revocation_started = asyncio.Event()
     finish_remote_revocation = asyncio.Event()
     callback_reached_swap = asyncio.Event()

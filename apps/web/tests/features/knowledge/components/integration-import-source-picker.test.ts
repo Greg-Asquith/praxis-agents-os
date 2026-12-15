@@ -25,6 +25,7 @@ const provider: IntegrationProvider = {
   knowledge_source_browse_supported: true,
   oauth_scopes: [],
   oauth_account_name: "Microsoft",
+  oauth_access_url: "",
   owner_scope: "user",
   provider_key: "sharepoint",
   required_form_fields: [],

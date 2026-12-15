@@ -18,6 +18,8 @@ class IntegrationProviderManifest:
     owner_scope: Literal["user", "workspace"]
     oauth_scopes: tuple[str, ...] = ()
     oauth_account_name: str = ""
+    # Where a person removes the grant themselves, for providers a disconnect does not revoke.
+    oauth_access_url: str = ""
     resource_types: tuple[str, ...] = ()
     requires_discovery: bool = False
     required_form_fields: tuple[str, ...] = ()

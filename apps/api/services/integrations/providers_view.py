@@ -18,6 +18,7 @@ def list_providers() -> list[ProviderRead]:
             owner_scope=manifest.owner_scope,
             oauth_scopes=manifest.oauth_scopes,
             oauth_account_name=manifest.oauth_account_name,
+            oauth_access_url=manifest.oauth_access_url,
             resource_types=manifest.resource_types,
             required_form_fields=manifest.required_form_fields,
             connect_help=manifest.connect_help,

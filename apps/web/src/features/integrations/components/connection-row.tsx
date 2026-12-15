@@ -17,6 +17,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { appConfig } from "@/config/app"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -340,7 +341,7 @@ export function ConnectionRow({
       <ConfirmDialog
         confirmLabel="Remove"
         confirmPendingLabel="Removing"
-        description={`Remove '${connection.label}' from ${connection.owner_scope === "user" ? "your connections" : "the workspace for everyone"}? Praxis keeps the audit history.`}
+        description={`Remove '${connection.label}' from ${connection.owner_scope === "user" ? "your connections" : "the workspace for everyone"}? ${appConfig.shortName} keeps the audit history.`}
         isPending={removeMutation.isPending}
         onConfirm={async () => {
           await runAction(() => removeMutation.mutateAsync(connection.id))
@@ -354,7 +355,28 @@ export function ConnectionRow({
         confirmIcon={<Trash2Icon data-icon="inline-start" />}
         confirmLabel="Disconnect"
         confirmPendingLabel="Disconnecting"
-        description={`Disconnect '${connection.label}'? Agents will lose access to its resources.`}
+        description={
+          <>
+            Disconnect '{connection.label}'? Agents will lose access to its resources.
+            {connection.credential?.auth_mode === "oauth" && provider.oauth_access_url ? (
+              <>
+                {" "}
+                {appConfig.shortName} deletes its saved sign-in. To remove {appConfig.shortName}{" "}
+                from your {provider.oauth_account_name} account completely, open your{" "}
+                <a
+                  className="text-foreground underline underline-offset-4"
+                  href={provider.oauth_access_url}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  {provider.oauth_account_name} account's connections page
+                </a>
+                . That can stop every {provider.oauth_account_name} product you've connected to{" "}
+                {appConfig.shortName}.
+              </>
+            ) : null}
+          </>
+        }
         isPending={revokeMutation.isPending}
         onConfirm={revoke}
         onOpenChange={setConfirmRevoke}

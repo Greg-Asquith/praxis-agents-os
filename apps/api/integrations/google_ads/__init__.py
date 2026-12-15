@@ -2,11 +2,11 @@
 
 """Google Ads provider manifest contribution."""
 
+from services.integrations.google_oauth import GOOGLE_OAUTH_ACCESS_URL, google_oauth_config
 from services.integrations.manifest import IntegrationProviderManifest
 from services.integrations.plugin import (
     IntegrationProviderPlugin,
     OAuthClientConfig,
-    OAuthProtocol,
 )
 
 from .discover_resources import discover_resources
@@ -32,20 +32,12 @@ from .preview import GOOGLE_ADS_IMAGE_PREVIEW
 from .settings import google_ads_settings
 from .tools import TOOL_DEFINITIONS
 
-GOOGLE_AUTHORIZATION_URL = "https://accounts.google.com/o/oauth2/v2/auth"
-GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
-GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
-
 
 def oauth_config() -> OAuthClientConfig:
     """Return Google Ads' isolated Google OAuth application configuration."""
-    return OAuthClientConfig(
-        client_id=google_ads_settings.GOOGLE_ADS_OAUTH_CLIENT_ID,
-        client_secret=google_ads_settings.GOOGLE_ADS_OAUTH_CLIENT_SECRET,
-        authorization_url=GOOGLE_AUTHORIZATION_URL,
-        token_url=GOOGLE_TOKEN_URL,
-        revoke_url=GOOGLE_REVOKE_URL,
-        protocol=OAuthProtocol(identity_source="google_userinfo"),
+    return google_oauth_config(
+        google_ads_settings.GOOGLE_ADS_OAUTH_CLIENT_ID,
+        google_ads_settings.GOOGLE_ADS_OAUTH_CLIENT_SECRET,
     )
 
 
@@ -55,6 +47,7 @@ PROVIDER = IntegrationProviderPlugin(
         display_name="Google Ads",
         auth_modes=("oauth", "service_account"),
         oauth_account_name="Google",
+        oauth_access_url=GOOGLE_OAUTH_ACCESS_URL,
         owner_scope="workspace",
         oauth_scopes=(
             "openid",

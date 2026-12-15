@@ -21,6 +21,7 @@ export type IntegrationProvider = {
   owner_scope: IntegrationOwnerScope
   oauth_scopes: string[]
   oauth_account_name: string
+  oauth_access_url: string
   resource_types: string[]
   required_form_fields: string[]
   capability_flags: string[]

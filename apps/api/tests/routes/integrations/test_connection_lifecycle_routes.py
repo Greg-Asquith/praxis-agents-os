@@ -2,6 +2,7 @@
 
 """Connection read, rename, revoke, and stored-key removal lifecycle tests."""
 
+from dataclasses import replace
 from importlib import import_module
 
 import pytest
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import set_session_tenant_context
 from core.exceptions.integration import IntegrationAuthError, IntegrationCredentialUnavailableError
+from integrations.gmail import PROVIDER as GMAIL_PROVIDER
 from models.audit_event import AuditEvent
 from models.integrations import ExternalCredential, IntegrationConnection
 from models.workspace import WorkspaceRole
@@ -19,6 +21,7 @@ from services.integrations.credentials import (
     store_oauth_credential,
     store_secret_reference_credential,
 )
+from services.integrations.plugin import PROVIDER_PLUGINS, OAuthProtocol
 from services.secrets import resolve_secret
 from services.secrets.domain import SecretReference, workspace_secret_name
 from services.secrets.factory import get_secrets_provider
@@ -70,6 +73,14 @@ async def test_rename_and_revoke_crypto_shreds_even_when_remote_fails(
     assert rename.json()["label"] == "After"
 
     module = import_module("services.integrations.connections.revoke_connection")
+    revoking_config = replace(
+        GMAIL_PROVIDER.oauth_config(),
+        revoke_url="https://provider.example.test/revoke",
+        protocol=OAuthProtocol(),
+    )
+    monkeypatch.setitem(
+        PROVIDER_PLUGINS, "gmail", replace(GMAIL_PROVIDER, oauth_config=lambda: revoking_config)
+    )
 
     async def failed_revoke(**kwargs):
         raise RuntimeError("provider unavailable")
@@ -100,6 +111,36 @@ async def test_rename_and_revoke_crypto_shreds_even_when_remote_fails(
     assert (
         await db_async_client.get(path, headers=integration_identity["headers"])
     ).status_code == 404
+
+
+async def test_google_disconnect_destroys_tokens_without_calling_google(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    integration_identity: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connection = await _oauth_connection(db_session, integration_identity)
+    connection_id = connection.id
+    module = import_module("services.integrations.oauth.exchange_authorization_code")
+    requests: list[str] = []
+
+    async def request_with_retries(_method: str, url: str, **_kwargs):
+        requests.append(url)
+
+    monkeypatch.setattr(module, "request_with_retries", request_with_retries)
+    revoke = await db_async_client.post(
+        f"/api/v1/integrations/connections/{connection_id}/revoke",
+        headers=integration_identity["headers"],
+    )
+
+    assert revoke.status_code == 200, revoke.text
+    assert requests == []
+    db_session.expire_all()
+    persisted = await db_session.get(IntegrationConnection, connection_id)
+    credential = await db_session.get(ExternalCredential, persisted.credential_id)
+    assert persisted.status == "revoked"
+    assert credential.access_token_encrypted is None
+    assert credential.refresh_token_encrypted is None
 
 
 async def test_remove_requires_disconnect_and_retains_the_disconnect_audit(

@@ -234,6 +234,17 @@ A disconnect deletes the key from the secrets provider, and a replacement
 destroys the earlier version; see the
 [integration guide](integrations/README.md).
 
+## Disconnect a Google connection
+
+A disconnect destroys the stored access and refresh tokens and sends no
+request to Google. Google revokes a grant for every OAuth client in the
+Google Cloud project, so a revocation from one connection would end every
+other Google connection for that account. Without its tokens, the deployment
+can't use the grant. The grant stays listed in the person's Google account
+until they remove it on their Google account's connections page, which the
+**Disconnect** dialog links to, or until Google expires the unused refresh
+token. Deleting a workspace or a person follows the same rule.
+
 ## Personal pasted credentials
 
 An API-key provider declared `owner_scope="user"` stores each person's

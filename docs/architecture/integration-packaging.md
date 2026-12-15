@@ -227,8 +227,11 @@ authentication and encoding, identity source, request headers, and revocation
 token choice. Its defaults preserve the Google provider wire contract. A
 provider can supply identity extraction from the token response and must also
 supply access-token identity fetching when it owns identity resolution.
-Providers whose authorization server has no revocation endpoint declare
-`revoke_token="none"` and leave `OAuthClientConfig.revoke_url` blank. Every
+Providers whose authorization server has no revocation endpoint, or whose
+revocation ends grants that other connections share, declare
+`revoke_token="none"` and leave `OAuthClientConfig.revoke_url` blank. Google
+packages are the second case and take their configuration from
+`google_oauth_config` in `services/integrations/google_oauth.py`. Every
 other OAuth provider must declare a revocation URL. A resource-prefixed scope
 response uses `scope_resource_prefix`; the callback strips the prefix and
 matches scopes without case sensitivity while preserving manifest spelling.
@@ -694,8 +697,10 @@ Adding a provider touches:
     the account people sign in with (`"Microsoft"` gives **Sign In With
     Microsoft**); registration rejects an OAuth provider without it.
 12. Declare remote token revocation explicitly. Use `revoke_token="none"` only
-    when the authorization server has no revocation endpoint, and provide
-    recovery guidance for removing the grant outside Praxis.
+    when the authorization server has no revocation endpoint or when a
+    revocation would end grants that other connections share. Set the
+    manifest's `oauth_access_url` to the page where people remove the grant
+    themselves, so the **Disconnect** dialog can link to it.
 13. When granted scopes carry a resource prefix or use provider-specific case,
     declare `scope_resource_prefix` and cover normalized callback storage.
 14. If token failures have documented recovery classes, declare

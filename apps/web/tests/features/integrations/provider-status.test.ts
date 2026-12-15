@@ -13,6 +13,7 @@ const provider: IntegrationProvider = {
   display_name: "Gmail",
   oauth_scopes: [],
   oauth_account_name: "Google",
+  oauth_access_url: "",
   owner_scope: "user",
   provider_key: "gmail",
   required_form_fields: [],

@@ -18,6 +18,7 @@ const bigQuery: IntegrationProvider = {
   display_name: "BigQuery",
   oauth_scopes: [],
   oauth_account_name: "Google",
+  oauth_access_url: "",
   owner_scope: "workspace",
   provider_key: "bigquery",
   required_form_fields: [],

@@ -457,11 +457,17 @@ async def test_revocation_sends_token_in_form_body(
         sent.update(method=method, url=url, **kwargs)
 
     monkeypatch.setattr(module, "request_with_retries", request_with_retries)
+    revoking_config = replace(
+        GMAIL_PROVIDER.oauth_config(),
+        revoke_url="https://provider.example.test/revoke",
+        protocol=OAuthProtocol(),
+    )
+    PROVIDER_PLUGINS["gmail"] = replace(GMAIL_PROVIDER, oauth_config=lambda: revoking_config)
     token = uuid4().hex
     await revoke_authorization_token(provider_key="gmail", token=token)
 
     assert sent["method"] == "POST"
-    assert sent["url"] == "https://oauth2.googleapis.com/revoke"
+    assert sent["url"] == "https://provider.example.test/revoke"
     assert sent["data"] == {"token": token}
     assert "params" not in sent
     assert token not in str(sent["url"])

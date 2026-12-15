@@ -19,6 +19,7 @@ const mixedModeGoogleAds: IntegrationProvider = {
   display_name: "Google Ads",
   oauth_scopes: [],
   oauth_account_name: "Google",
+  oauth_access_url: "",
   owner_scope: "workspace",
   provider_key: "google_ads",
   required_form_fields: [],

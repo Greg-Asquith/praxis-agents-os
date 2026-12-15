@@ -204,6 +204,22 @@ never both; see
   can't delete one version, so it disables it. AWS Secrets Manager removes the
   version's staging labels, and the version stays readable by its ID until
   AWS deletes unlabelled versions.
+- A disconnect of an OAuth connection destroys the stored tokens. It calls
+  the provider's revocation endpoint only when the package's `OAuthProtocol`
+  declares `revoke_token` as `"access"` or `"refresh_or_access"`. The five
+  Google packages and the Microsoft packages declare `"none"`. Google
+  revokes a grant for every OAuth client in the Google Cloud project, so one
+  revocation would end the person's other Google connections, in this
+  deployment and in any other that shares the project. The Google packages
+  build their configuration with `google_oauth_config`
+  (`services/integrations/google_oauth.py`) and keep their own client ID and
+  secret.
+- After a local-only disconnect, the grant stays listed in the person's
+  provider account until they remove it or the provider expires it. A
+  manifest can set `oauth_access_url` to the page where the person removes
+  it. `GET /integrations/providers` returns the URL, and the **Disconnect**
+  dialog for an OAuth connection links to it. The Google packages set
+  `https://myaccount.google.com/connections`.
 - In **Integrations**, click **Remove** on a disconnected account to hide it
   from the list. `DELETE /integrations/connections/{connection_id}` requires
   a revoked connection and the same permissions as **Disconnect**. Removing a

@@ -27,6 +27,7 @@ const provider: IntegrationProvider = {
   knowledge_source_browse_supported: false,
   oauth_scopes: [],
   oauth_account_name: "Google",
+  oauth_access_url: "",
   owner_scope: "user",
   provider_key: "notion",
   required_form_fields: [],

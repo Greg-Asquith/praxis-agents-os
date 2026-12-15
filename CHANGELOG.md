@@ -819,6 +819,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Disconnecting a Google account from one product leaves your other Google
+  connections working. The saved sign-in is deleted and nothing is sent to
+  Google, because Google ends a grant for every product at once. The
+  **Disconnect** dialog links to your Google account's connections page,
+  where you can remove the grant completely.
 - The Meta Ads ad creation card is easier to check and edit. The ad's preview
   stays on screen beside its text and follows each edit, and the buttons to
   change its picture sit under it. With several ads, the card lists what they
