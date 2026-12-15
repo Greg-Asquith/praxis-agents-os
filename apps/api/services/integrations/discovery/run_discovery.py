@@ -34,9 +34,11 @@ from services.integrations.domain import (
     CONNECTION_STATUS_AUTH_PENDING,
     CONNECTION_STATUS_DEGRADED,
     CONNECTION_STATUS_DISCOVERY_PENDING,
+    CONNECTION_STATUS_ERROR,
     CONNECTION_STATUS_NEEDS_CREDENTIAL,
     CONNECTION_STATUS_NEEDS_REAUTH,
     CONNECTION_STATUS_REVOKED,
+    CONNECTION_STATUSES_WITHOUT_USABLE_CREDENTIALS,
 )
 from services.integrations.enqueue_metadata_sync import enqueue_metadata_sync
 from services.integrations.manifest import PROVIDER_MANIFESTS
@@ -98,14 +100,6 @@ async def run_discovery(
             provider_key=connection.provider_key,
             operation="discover_resources",
         )
-    if manifest.requires_discovery and connection.status != CONNECTION_STATUS_DISCOVERY_PENDING:
-        await transition_connection_status(
-            db,
-            connection,
-            CONNECTION_STATUS_DISCOVERY_PENDING,
-            reason="resource_discovery_started",
-        )
-
     now = datetime.now(UTC)
     discovery_run = IntegrationDiscoveryRun(
         connection_id=connection.id,
@@ -113,19 +107,8 @@ async def run_discovery(
         status="running",
         started_at=now,
     )
-    db.add(discovery_run)
-    await db.flush()
-
-    prior_success = await db.scalar(
-        select(IntegrationDiscoveryRun.id)
-        .where(
-            IntegrationDiscoveryRun.connection_id == connection.id,
-            IntegrationDiscoveryRun.id != discovery_run.id,
-            IntegrationDiscoveryRun.status == "succeeded",
-        )
-        .limit(1)
-    )
-
+    # A refused refresh moves the connection from its own session, so nothing here may
+    # write or lock the connection row until the provider fetch has finished.
     try:
         (
             resources,
@@ -136,6 +119,23 @@ async def run_discovery(
             db,
             connection=connection,
         )
+    except IntegrationAuthError as exc:
+        await _record_auth_failure(db, connection, discovery_run, exc)
+        raise
+    except Exception as exc:
+        await _record_failure(db, connection, discovery_run, exc)
+        raise
+
+    try:
+        if manifest.requires_discovery and connection.status != CONNECTION_STATUS_DISCOVERY_PENDING:
+            await transition_connection_status(
+                db,
+                connection,
+                CONNECTION_STATUS_DISCOVERY_PENDING,
+                reason="resource_discovery_started",
+            )
+        db.add(discovery_run)
+        await db.flush()
         resources = _apply_granted_scope_permissions(resources, granted_scopes=granted_scopes)
         counters = await _reconcile_resources(
             db,
@@ -166,40 +166,66 @@ async def run_discovery(
         await enqueue_metadata_sync(db, connection=connection)
         await db.flush()
         return discovery_run
-    except IntegrationAuthError as exc:
-        await db.refresh(connection)
-        auth_mode = await db.scalar(
-            select(ExternalCredential.auth_mode).where(
-                ExternalCredential.id == connection.credential_id,
-                ExternalCredential.deleted.is_(False),
-            )
-        )
-        target = (
-            CONNECTION_STATUS_NEEDS_REAUTH
-            if auth_mode == "oauth"
-            else CONNECTION_STATUS_NEEDS_CREDENTIAL
-        )
-        if connection.status != target:
-            await transition_connection_status(
-                db,
-                connection,
-                target,
-                reason="resource_discovery_auth_failed",
-                audit_status=AuditStatus.FAILURE,
-            )
-        await _persist_failure(db, discovery_run, exc, error_code="auth")
-        raise
     except Exception as exc:
-        target = "degraded" if prior_success is not None else "error"
+        await _record_failure(db, connection, discovery_run, exc)
+        raise
+
+
+async def _record_auth_failure(
+    db: AsyncSession,
+    connection: IntegrationConnection,
+    discovery_run: IntegrationDiscoveryRun,
+    exc: IntegrationAuthError,
+) -> None:
+    # A refused refresh has already set needs_reauth and its reason; keep both.
+    await db.refresh(connection)
+    auth_mode = await db.scalar(
+        select(ExternalCredential.auth_mode).where(
+            ExternalCredential.id == connection.credential_id,
+            ExternalCredential.deleted.is_(False),
+        )
+    )
+    target = (
+        CONNECTION_STATUS_NEEDS_REAUTH
+        if auth_mode == "oauth"
+        else CONNECTION_STATUS_NEEDS_CREDENTIAL
+    )
+    if connection.status != target:
         await transition_connection_status(
             db,
             connection,
             target,
+            reason="resource_discovery_auth_failed",
+            audit_status=AuditStatus.FAILURE,
+        )
+    await _persist_failure(db, discovery_run, exc, error_code="auth")
+
+
+async def _record_failure(
+    db: AsyncSession,
+    connection: IntegrationConnection,
+    discovery_run: IntegrationDiscoveryRun,
+    exc: Exception,
+) -> None:
+    await db.refresh(connection)
+    # A refresh the provider rejected without a classified reason still asks for sign-in.
+    if connection.status not in CONNECTION_STATUSES_WITHOUT_USABLE_CREDENTIALS:
+        prior_success = await db.scalar(
+            select(IntegrationDiscoveryRun.id)
+            .where(
+                IntegrationDiscoveryRun.connection_id == connection.id,
+                IntegrationDiscoveryRun.status == "succeeded",
+            )
+            .limit(1)
+        )
+        await transition_connection_status(
+            db,
+            connection,
+            CONNECTION_STATUS_DEGRADED if prior_success is not None else CONNECTION_STATUS_ERROR,
             reason="resource_discovery_failed",
             audit_status=AuditStatus.FAILURE,
         )
-        await _persist_failure(db, discovery_run, exc)
-        raise
+    await _persist_failure(db, discovery_run, exc)
 
 
 async def _apply_discovery_status(
@@ -458,6 +484,7 @@ async def _persist_failure(
     *,
     error_code: str | None = None,
 ) -> None:
+    db.add(discovery_run)
     discovery_run.status = "failed"
     discovery_run.finished_at = datetime.now(UTC)
     discovery_run.error_code = (error_code or exc.__class__.__name__)[:64]

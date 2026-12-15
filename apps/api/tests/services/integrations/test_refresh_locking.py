@@ -1,9 +1,10 @@
 # apps/api/tests/services/integrations/test_refresh_locking.py
 
-"""Real-Postgres serialization test for rotating OAuth refresh tokens."""
+"""Real-Postgres lock tests for OAuth refresh and the discovery that calls it."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from importlib import import_module
 from uuid import uuid4
 
 import pytest
@@ -15,7 +16,11 @@ from core.database import (
 )
 from core.exceptions.integration import IntegrationAuthError
 from models.audit_event import AuditEvent
-from models.integrations import ExternalCredential, IntegrationConnection
+from models.integrations import (
+    ExternalCredential,
+    IntegrationConnection,
+    IntegrationDiscoveryRun,
+)
 from models.notification import Notification
 from models.user import User
 from models.workspace import Workspace
@@ -226,6 +231,114 @@ async def test_auth_refresh_failure_survives_request_style_rollback(
                 delete(AuditEvent).where(
                     (AuditEvent.resource_id == str(credential_id))
                     | (AuditEvent.resource_id == str(connection_id))
+                )
+            )
+            await cleanup.execute(
+                delete(IntegrationConnection).where(IntegrationConnection.id == connection_id)
+            )
+            await cleanup.execute(
+                delete(ExternalCredential).where(ExternalCredential.id == credential_id)
+            )
+            await cleanup.execute(delete(Workspace).where(Workspace.id == workspace_id))
+            await cleanup.execute(delete(User).where(User.id == user_id))
+            await cleanup.commit()
+
+
+@pytest.mark.parametrize("refused_refresh", ["before_fetch", "after_provider_401"])
+async def test_discovery_records_refused_refresh_without_waiting_on_its_own_lock(
+    committed_db_session_factory,
+    discovery_provider: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+    refused_refresh: str,
+) -> None:
+    async with committed_db_session_factory() as setup:
+        user = User(
+            email=f"discovery-lock-{uuid4()}@example.com", display_name="Lock", is_active=True
+        )
+        workspace = Workspace(slug=f"discovery-lock-{uuid4()}", name="Lock", is_personal=False)
+        setup.add_all([user, workspace])
+        await setup.flush()
+        await set_session_tenant_context(setup, workspace_id=workspace.id, user_id=user.id)
+        credential = await store_oauth_credential(
+            setup,
+            provider_key="test_provider",
+            token_payload={
+                "access_token": "test-secret",
+                "refresh_token": "refused-refresh",
+                "expires_in": 3600,
+            },
+            external_principal_id=str(uuid4()),
+            external_principal_label=None,
+            granted_scopes=[],
+            owner_workspace_id=workspace.id,
+        )
+        if refused_refresh == "before_fetch":
+            credential.token_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        connection = IntegrationConnection(
+            provider_key="test_provider",
+            label="Lock",
+            owner_workspace_id=workspace.id,
+            credential_id=credential.id,
+            connected_by_user_id=user.id,
+            status="discovery_pending",
+        )
+        setup.add(connection)
+        await setup.commit()
+        credential_id, connection_id = credential.id, connection.id
+        workspace_id, user_id = workspace.id, user.id
+
+    if refused_refresh == "after_provider_401":
+        discovery_provider["error"] = IntegrationAuthError(
+            "Token rejected", provider_key="test_provider", operation="discover_resources"
+        )
+
+    async def refuse(_credential):
+        raise IntegrationAuthError(
+            "OAuth token response was rejected",
+            provider_key="test_provider",
+            operation="oauth_token_refresh",
+            error_code="google_sign_in_expired",
+        )
+
+    run_discovery_module = import_module("services.integrations.discovery.run_discovery")
+    monkeypatch.setattr(run_discovery_module, "refresh_oauth_credential", refuse)
+
+    try:
+        async with committed_db_session_factory() as job_db:
+            await set_session_tenant_context(job_db, workspace_id=workspace_id, user_id=user_id)
+            with pytest.raises(IntegrationAuthError):
+                async with asyncio.timeout(5):
+                    await run_discovery_module.run_discovery(job_db, connection_id=connection_id)
+
+        async with committed_db_session_factory() as verify:
+            await set_session_tenant_context(verify, workspace_id=workspace_id, user_id=user_id)
+            durable = await verify.get(IntegrationConnection, connection_id)
+            assert durable is not None
+            assert (durable.status, durable.status_reason) == (
+                "needs_reauth",
+                "google_sign_in_expired",
+            )
+            assert list(
+                await verify.scalars(
+                    select(IntegrationDiscoveryRun.error_code).where(
+                        IntegrationDiscoveryRun.connection_id == connection_id
+                    )
+                )
+            ) == ["auth"]
+    finally:
+        async with get_maintenance_async_db_session_factory()() as cleanup:
+            await cleanup.execute(
+                delete(Notification).where(Notification.recipient_user_id == user_id)
+            )
+            await cleanup.execute(
+                delete(AuditEvent).where(
+                    (AuditEvent.resource_id == str(credential_id))
+                    | (AuditEvent.resource_id == str(connection_id))
+                )
+            )
+            await cleanup.execute(
+                delete(IntegrationDiscoveryRun).where(
+                    IntegrationDiscoveryRun.connection_id == connection_id
                 )
             )
             await cleanup.execute(

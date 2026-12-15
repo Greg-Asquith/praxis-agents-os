@@ -1098,6 +1098,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- A Google connection whose sign-in Google refuses now asks you to sign in
+  again on the next check. Finding its accounts used to hang until it timed
+  out and showed "Limited access". If a Google admin policy or the Google
+  setup blocks the connection, it says so, because signing in again won't
+  help.
 - Meta Ads image and video ads with a vertical version can be edited after
   they're created. Praxis called them uneditable.
 - A Meta Ads copy that fails now says why, in Meta's words.

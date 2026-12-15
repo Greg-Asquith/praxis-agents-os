@@ -249,6 +249,26 @@ never both; see
   `needs_credential` in its own committed transaction, unless the credential
   was replaced meanwhile, so the person is notified and offered replacement.
   Discovery does the same for every pasted credential.
+- When a provider refuses an OAuth refresh, `ensure_fresh_credential` moves
+  the connection to `needs_reauth` in its own committed transaction. A
+  package's `OAuthProtocol.classify_token_error` turns the token error body
+  into a stable code, which becomes `status_reason`,
+  `last_refresh_error_code`, and the audit row's `error_code`; the provider's
+  description is never stored. The Google packages use
+  `classify_google_token_error`: `invalid_grant` is
+  `google_sign_in_expired` (`google_session_expired` with the
+  `invalid_rapt` subtype), `admin_policy_enforced` is
+  `google_admin_blocked`, and `invalid_client` or `unauthorized_client` is
+  `google_client_rejected`. For the last two the connection row says that
+  signing in again won't help and to ask whoever manages the deployment.
+- `run_discovery` makes no write and takes no lock on the connection row
+  until the provider fetch, including any refresh, has finished. A refresh
+  session that records a refusal would otherwise wait on the discovery
+  transaction until the job times out. After a failed fetch, discovery
+  reloads the connection and keeps a `needs_reauth` status and its reason;
+  the run is recorded with `error_code="auth"`. A caller of
+  `ensure_fresh_credential` must not hold an uncommitted write or lock on the
+  connection row.
 - Integration recovery actions derive from the connection credential's
   `auth_mode`, never from the provider's supported-mode list. OAuth may offer
   sign-in/refresh; API-key and service-account connections offer obscured,

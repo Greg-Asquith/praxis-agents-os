@@ -55,6 +55,9 @@ import { useCredentialLabel } from "@/integrations/registry"
 import { getErrorMessage } from "@/lib/api/errors"
 import { formatDateTime } from "@/lib/format"
 
+// Signing in again can't clear these; the provider refused the client or an admin policy did.
+const PROVIDER_BLOCKED_REASONS = new Set(["google_admin_blocked", "google_client_rejected"])
+
 export function ConnectionRow({
   canEdit,
   canManageCredentials,
@@ -187,8 +190,9 @@ export function ConnectionRow({
             {needsSignIn ? (
               <p className="text-destructive flex items-center gap-1 text-xs">
                 <CircleAlertIcon className="size-3.5" aria-hidden="true" />
-                {provider.oauth_account_name} no longer accepts this account's saved sign-in. Agents
-                can't use it until you sign in again.
+                {PROVIDER_BLOCKED_REASONS.has(connection.status_reason ?? "")
+                  ? `${provider.oauth_account_name} blocked this connection. Ask the person who manages ${appConfig.shortName} to check its ${provider.oauth_account_name} setup.`
+                  : `${provider.oauth_account_name} no longer accepts this account's saved sign-in. Agents can't use it until you sign in again.`}
               </p>
             ) : error ? (
               <Alert className="mt-1" variant="destructive">

@@ -24,6 +24,7 @@ from integrations.google_ads import PROVIDER as GOOGLE_ADS_PROVIDER
 from integrations.google_ads.settings import google_ads_settings
 from models.integrations import ExternalCredential
 from services.integrations.connections.utils import refresh_oauth_credential
+from services.integrations.google_oauth import classify_google_token_error
 from services.integrations.loader import _validate_plugin
 from services.integrations.oauth import (
     ExternalPrincipal,
@@ -399,26 +400,11 @@ def test_plugin_validation_rejects_reserved_authorization_parameters(
         _validate_plugin(plugin, expected_key="gmail")
 
 
-async def test_oauth_token_error_uses_provider_classifier(
+async def test_google_refused_refresh_keeps_googles_reason_only(
     isolated_google_oauth_settings: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from services.integrations import http as http_module
-
-    config = GMAIL_PROVIDER.oauth_config()
-    classified_config = replace(
-        config,
-        protocol=replace(
-            config.protocol,
-            classify_token_error=lambda payload: (
-                "reauthorization_required" if payload.get("error") == "invalid_grant" else None
-            ),
-        ),
-    )
-    PROVIDER_PLUGINS["gmail"] = replace(
-        GMAIL_PROVIDER,
-        oauth_config=lambda: classified_config,
-    )
 
     async_client_type = httpx2.AsyncClient
 
@@ -440,10 +426,22 @@ async def test_oauth_token_error_uses_provider_classifier(
             refresh_token="refresh-token",  # noqa: S106
         )
 
-    assert exc_info.value.error_code == "reauthorization_required"
+    assert exc_info.value.error_code == "google_sign_in_expired"
     assert exc_info.value.failure_disposition == "rejected"
     assert exc_info.value.user_message == "OAuth token response was rejected"
     assert "provider detail" not in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"error": "invalid_grant", "error_subtype": "invalid_rapt"}, "google_session_expired"),
+        ({"error": "invalid_client"}, "google_client_rejected"),
+        ({"error": "invalid_request"}, None),
+    ],
+)
+def test_classify_google_token_error(payload: dict[str, str], expected: str | None) -> None:
+    assert classify_google_token_error(payload) == expected
 
 
 async def test_revocation_sends_token_in_form_body(
