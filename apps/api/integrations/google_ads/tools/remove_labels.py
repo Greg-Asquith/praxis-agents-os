@@ -19,7 +19,12 @@ from services.agents.runtime.tools.contract import (
 )
 
 from .schemas import GoogleAdsLabelTarget, GoogleAdsRemoveLabelsOutput
-from .utils import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD, google_ads_available
+from .utils import (
+    GOOGLE_ADS_WRITE_BINDING,
+    GOOGLE_ADS_WRITE_GUIDANCE,
+    RESULTS_FIELD,
+    google_ads_available,
+)
 from .utils.label_associations import (
     MAX_LABEL_TARGETS_PER_CALL,
     MAX_LABELS_PER_CALL,
@@ -67,7 +72,8 @@ DEFINITION = RuntimeToolDefinition(
         "Detach labels from selected campaigns, ad groups, or positive keywords in Google Ads. "
         "The labels stay in the account. Labels that aren't attached are reported without "
         "a change."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Remove Google Ads Labels",
     code_eligible=True,

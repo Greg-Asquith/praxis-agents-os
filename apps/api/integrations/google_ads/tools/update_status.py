@@ -42,7 +42,7 @@ from .schemas.status import (
     GoogleAdsUpdateStatusRequest,
 )
 from .utils.accounts import NOT_SHOWN, approval_accounts, writable_entries
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client_for_principal
 from .utils.edit_runs import EditPlan, run_approved_edits
 from .utils.mutation_evidence import (
@@ -373,7 +373,8 @@ DEFINITION = RuntimeToolDefinition(
         "ad group, ad, or keyword whose campaign or ad group is off doesn't start delivery. "
         "Turning on a campaign starts spending. Removing objects isn't supported here. Each "
         "result reports the status Google Ads shows after the change."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Update Google Ads Status",
     code_eligible=True,

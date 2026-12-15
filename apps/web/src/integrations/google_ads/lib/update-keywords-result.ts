@@ -1,6 +1,12 @@
 // apps/web/src/integrations/google_ads/lib/update-keywords-result.ts
 
-import { isEditOutcome, type EditOutcome } from "@/integrations/google_ads/lib/edit-outcomes"
+import {
+  isEditOutcome,
+  parseOutcomeCounts,
+  trimmedKeywords,
+  type EditOutcome,
+  type TrimmedKeywords,
+} from "@/integrations/google_ads/lib/edit-outcomes"
 import {
   KEYWORD_SETTINGS,
   keywordValue,
@@ -25,8 +31,11 @@ export type KeywordOutcomeRow = {
 
 export type UpdateKeywordsResult = {
   accountId: string
+  // Each keyword's outcome, including keywords left out to fit.
+  counts: Record<EditOutcome, number>
   currency: string | null
   rows: KeywordOutcomeRow[]
+  trimmed: TrimmedKeywords
 }
 
 function parseKeyword(raw: unknown): KeywordOutcomeRow[] | null {
@@ -63,10 +72,18 @@ export function parseUpdateKeywordsResult(raw: unknown): UpdateKeywordsResult | 
   if (!isRecord(raw) || !isNonEmptyString(raw["account_id"]) || !Array.isArray(raw["keywords"]))
     return null
   const keywords = raw["keywords"].map(parseKeyword)
-  if (keywords.some((rows) => rows === null)) return null
+  const counts = parseOutcomeCounts(raw["counts"], [
+    "updated",
+    "already_set",
+    "failed",
+    "unverified",
+  ] as const)
+  if (keywords.some((rows) => rows === null) || counts === null) return null
   return {
     accountId: raw["account_id"],
+    counts,
     currency: isNonEmptyString(raw["currency"]) ? raw["currency"] : null,
     rows: keywords.flatMap((rows) => rows ?? []),
+    trimmed: trimmedKeywords(raw, keywords.length, counts),
   }
 }

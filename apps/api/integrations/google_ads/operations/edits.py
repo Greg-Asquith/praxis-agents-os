@@ -46,6 +46,12 @@ _INTERRUPTED: GoogleAdsMutationOutcome = (
     "CANCELLED",
     "The change was interrupted.",
 )
+_NOT_SENT: GoogleAdsMutationOutcome = (
+    "failed",
+    None,
+    "NOT_SENT",
+    "This wasn't sent, because the change was interrupted.",
+)
 # Each criterion resource's collection. Its names start with the owner's ID.
 _CRITERION_COLLECTIONS = {
     "campaignCriterion": "campaignCriteria",
@@ -361,7 +367,7 @@ async def _send(
 
     Raises:
         asyncio.CancelledError: With an `outcomes` attribute keeping the replies of the
-            requests that finished; the rest are unclear.
+            requests that finished. The request in flight is unclear, and later ones weren't sent.
     """
     requests: dict[str | None, list[int]] = {}
     for index, edit in enumerate(sent):
@@ -378,7 +384,11 @@ async def _send(
                 operation=operation,
             )
         except asyncio.CancelledError as exc:
-            exc.outcomes = [outcomes.get(index, _INTERRUPTED) for index in range(len(sent))]
+            in_flight = set(indices)
+            exc.outcomes = [
+                outcomes.get(index, _INTERRUPTED if index in in_flight else _NOT_SENT)
+                for index in range(len(sent))
+            ]
             raise
         outcomes.update(zip(indices, replies, strict=True))
     return [outcomes[index] for index in range(len(sent))]
@@ -436,7 +446,10 @@ def _checked_outcome(
     if state == "failed" or not read_back:
         return outcome
     if isinstance(edit, Removal):
-        if edit.live(after) is None:
+        # Google keeps a removed object readable, so only its `REMOVED` status confirms one.
+        if after is None:
+            return outcome
+        if after.get("status") == "REMOVED":
             return ("applied", edit.resource_name, None, None)
         return outcome if state == "unverified" else _not_confirmed("the removal")
     if isinstance(edit, CriterionChange):

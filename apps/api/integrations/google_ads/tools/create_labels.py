@@ -46,6 +46,7 @@ from ..operations.create_labels import (
 from .schemas import GoogleAdsCreateLabelsOutput, GoogleAdsLabelDraft
 from .utils import (
     GOOGLE_ADS_WRITE_BINDING,
+    GOOGLE_ADS_WRITE_GUIDANCE,
     RESULTS_FIELD,
     google_ads_available,
     google_ads_client,
@@ -217,7 +218,8 @@ DEFINITION = RuntimeToolDefinition(
     description=(
         "Create text labels in selected Google Ads accounts and return reusable label "
         "references. Existing names are reported instead of duplicated."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Create Google Ads Labels",
     code_eligible=True,

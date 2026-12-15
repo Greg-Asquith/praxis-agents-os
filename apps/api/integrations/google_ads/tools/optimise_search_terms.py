@@ -55,7 +55,7 @@ from .schemas.search_terms import (
     GoogleAdsSearchTermDecision,
 )
 from .utils.accounts import NOT_SHOWN, account_facts, approval_accounts, writable_entries
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client_for_principal
 from .utils.edit_runs import EditPlan, run_approved_edits
 from .utils.money import micros_to_money
@@ -573,7 +573,8 @@ DEFINITION = RuntimeToolDefinition(
         "and conversions as Google reports them for the date range. A term already a keyword "
         "or negative there is reported already_set without a change. A term the report "
         "doesn't have, or a negative that would block a keyword bid on, is refused."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Optimise Google Ads Search Terms",
     code_eligible=True,

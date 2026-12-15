@@ -17,6 +17,14 @@ GOOGLE_ADS_WRITE_BINDING = IntegrationToolBinding(
     resource_types=GOOGLE_ADS_BINDING.resource_types,
     requires_write=True,
 )
+# Ends every write tool's description, so the agent proposes changes instead of refusing them.
+GOOGLE_ADS_WRITE_GUIDANCE = (
+    " Calling this tool shows the user an approval card first, unless they let it run "
+    "without one. The card shows the live values, and its Check Changes asks Google to check "
+    "the changes without making them; Google Ads changes only once the user approves. Call "
+    "it with the changes to propose, and never refuse because it would change the account "
+    "directly."
+)
 RESULTS_FIELD = (ToolFieldPresentation(key="results", label="Accounts", format="list"),)
 
 

@@ -51,7 +51,7 @@ from .schemas.negative_keywords import (
     GoogleAdsUpdateNegativeKeywordsRequest,
 )
 from .utils.accounts import NOT_SHOWN, approval_accounts, writable_entries
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client_for_principal
 from .utils.edit_runs import EditBuildPlan, run_approved_edits_then_build
 from .utils.mutation_evidence import google_ads_account_target
@@ -729,7 +729,8 @@ DEFINITION = RuntimeToolDefinition(
         "block a keyword the account bids on in the same campaign or ad group is refused. "
         "To block or add terms from a search terms report, use "
         "google_ads_optimise_search_terms instead."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Update Google Ads Negative Keywords",
     code_eligible=True,

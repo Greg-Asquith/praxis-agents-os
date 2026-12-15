@@ -16,6 +16,7 @@ import {
   serializeEntries,
   type CreateKeywordsArgs,
 } from "@/integrations/google_ads/lib/create-keywords"
+import { parseCreateKeywordsResult } from "@/integrations/google_ads/lib/create-keywords-result"
 import { googleAdsCreateKeywordsPresenter } from "@/integrations/google_ads/presenters/create-keywords"
 
 const CUSTOMER = "1234567890"
@@ -248,5 +249,29 @@ describe("presenters", () => {
       )
     )
     expect(result).toContain("trail shoes for men")
+  })
+})
+
+describe("result", () => {
+  it("counts every keyword from the result's counts when the rows were trimmed to fit", () => {
+    const result = parseCreateKeywordsResult({
+      account_id: CUSTOMER,
+      currency: "GBP",
+      status: "PAUSED",
+      counts: { added: 999, already_set: 0, failed: 1, unverified: 0 },
+      keywords: [
+        {
+          text: "mens trail shoes",
+          match_type: "EXACT",
+          ad_group_name: "Men's Trail",
+          campaign_name: "Trail",
+          outcome: "failed",
+          message: EXISTS,
+        },
+      ],
+      keywords_truncated: true,
+    })
+    expect(result?.trimmed).toEqual({ shown: 1, total: 1000 })
+    expect(result?.counts.added).toBe(999)
   })
 })

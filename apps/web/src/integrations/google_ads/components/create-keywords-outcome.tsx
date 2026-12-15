@@ -14,6 +14,7 @@ import {
   type CreateKeywordsResult,
   type KeywordAdditionOutcome,
 } from "@/integrations/google_ads/lib/create-keywords-result"
+import { trimmedKeywordsNote } from "@/integrations/google_ads/lib/edit-outcomes"
 import { MATCH_TYPE_LABELS } from "@/integrations/google_ads/lib/negative-keywords"
 import { googleAdsTokenLabel } from "@/integrations/google_ads/lib/tokens"
 import { formatCurrencyAmount } from "@/lib/format"
@@ -84,11 +85,12 @@ export function CreateKeywordsOutcome({ result }: { result: CreateKeywordsResult
       rows={rows}
       summary={
         <span>
-          {additionSummary(result.rows)}
+          {additionSummary(result.counts)}
           {result.status === "PAUSED" ? " · added paused" : ""}
         </span>
       }
       tabs={ADDITION_TABS}
+      truncationNote={trimmedKeywordsNote(result.trimmed)}
     />
   )
 }

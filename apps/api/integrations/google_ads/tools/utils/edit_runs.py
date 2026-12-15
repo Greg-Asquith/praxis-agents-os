@@ -3,6 +3,7 @@
 """Runs one account's approved edits, and the build that follows them, as one audited operation."""
 
 import asyncio
+import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -41,6 +42,9 @@ EDIT_IDENTITY = ("object",)
 type EditPlan = tuple[Sequence[Edit], PendingIntegrationOperationDetail]
 
 _INTERRUPTED = "This wasn't sent, because the change was interrupted."
+_PROBLEMS = frozenset({"failed", "unverified"})
+# Each account's envelope and counts beside its rows in a fan-out result.
+_ACCOUNT_ROOM = 4_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +58,29 @@ class EditBuildPlan:
     refused: Mapping[str, str]
     # One audit intent per edit, build step, and refused part, keyed by `object`.
     pending: PendingIntegrationOperationDetail
+
+
+def fit_rows(
+    rows: Sequence[Mapping[str, Any]], *, max_public_result_chars: int, accounts: int
+) -> tuple[list[Mapping[str, Any]], bool]:
+    """Keeps the result rows that fit in one account's share of the tool's public result.
+
+    Rows whose `outcome` is failed or unverified are kept first, so a trimmed card still shows
+    every problem it can. Kept rows stay in their order. Returns them and whether any were
+    left out.
+    """
+    budget = max_public_result_chars // accounts - _ACCOUNT_ROOM
+    order = sorted(range(len(rows)), key=lambda index: rows[index].get("outcome") not in _PROBLEMS)
+    kept: set[int] = set()
+    used = 0
+    for index in order:
+        # The row's JSON and the separator after it.
+        row = json.dumps(rows[index], ensure_ascii=False, separators=(",", ":"), default=str)
+        used += len(row) + 1
+        if used > budget:
+            break
+        kept.add(index)
+    return [rows[index] for index in sorted(kept)], len(kept) < len(rows)
 
 
 async def run_approved_edits(

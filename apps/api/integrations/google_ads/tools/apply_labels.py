@@ -19,7 +19,12 @@ from services.agents.runtime.tools.contract import (
 )
 
 from .schemas import GoogleAdsApplyLabelsOutput, GoogleAdsLabelTarget
-from .utils import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD, google_ads_available
+from .utils import (
+    GOOGLE_ADS_WRITE_BINDING,
+    GOOGLE_ADS_WRITE_GUIDANCE,
+    RESULTS_FIELD,
+    google_ads_available,
+)
 from .utils.label_associations import (
     MAX_LABEL_TARGETS_PER_CALL,
     MAX_LABELS_PER_CALL,
@@ -67,7 +72,8 @@ DEFINITION = RuntimeToolDefinition(
         "Attach existing labels to selected campaigns, ad groups, or positive keywords in "
         "Google Ads. Labels already attached are reported without a change. This tool "
         "doesn't create labels or choose targets."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Apply Google Ads Labels",
     code_eligible=True,

@@ -411,12 +411,18 @@ export function keywordsNeedCheck(args: UpdateKeywordsArgs, checked: UpdateKeywo
   return settingsNeedCheck(KEYWORD_SETTINGS, args, checked)
 }
 
+// Each match type change is its own request, so one approval takes at most this many.
+const MAX_MATCH_TYPE_CHANGES = 50
+
 /** Why the request can't be approved yet, or null. */
 export function keywordsBlock(
   args: UpdateKeywordsArgs | null,
   checked: UpdateKeywordsArgs
 ): string | null {
   if (args === null) return null
+  const matchTypes = args.changes.filter((change) => change.requested.match_type).length
+  if (matchTypes > MAX_MATCH_TYPE_CHANGES)
+    return `Change the match type of at most ${String(MAX_MATCH_TYPE_CHANGES)} keywords in one approval. Cancel ${String(matchTypes - MAX_MATCH_TYPE_CHANGES)}, then ask for them separately.`
   return changesBlock(
     keywordCounts(keywordRows(args, checked)),
     keywordsNeedCheck(args, checked),

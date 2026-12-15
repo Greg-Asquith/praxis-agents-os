@@ -2,7 +2,12 @@
 
 import type { DataTableTab } from "@/components/ui/data-table"
 import type { KeywordMatchType } from "@/integrations/ads/lib/keyword-notation"
-import { countsText } from "@/integrations/google_ads/lib/edit-outcomes"
+import {
+  countsText,
+  parseOutcomeCounts,
+  trimmedKeywords,
+  type TrimmedKeywords,
+} from "@/integrations/google_ads/lib/edit-outcomes"
 import { isNonEmptyString, isRecord } from "@/lib/guards"
 
 const OUTCOMES = ["added", "already_set", "failed", "unverified"] as const
@@ -34,7 +39,7 @@ export const ADDITION_TABS: DataTableTab[] = [
   })),
 ]
 
-export type AddedKeywordRow = {
+type AddedKeywordRow = {
   adGroupName: string
   campaignName: string
   cpcBid: string | null
@@ -48,9 +53,12 @@ export type AddedKeywordRow = {
 
 export type CreateKeywordsResult = {
   accountId: string
+  // Every keyword's outcome, including rows left out to fit.
+  counts: Record<KeywordAdditionOutcome, number>
   currency: string | null
   rows: AddedKeywordRow[]
   status: "ENABLED" | "PAUSED"
+  trimmed: TrimmedKeywords
 }
 
 function parseRow(raw: unknown): AddedKeywordRow | null {
@@ -77,21 +85,21 @@ export function parseCreateKeywordsResult(raw: unknown): CreateKeywordsResult | 
   if (!isRecord(raw) || !isNonEmptyString(raw["account_id"]) || !Array.isArray(raw["keywords"]))
     return null
   const rows = raw["keywords"].map(parseRow)
-  if (rows.some((row) => row === null)) return null
+  const counts = parseOutcomeCounts(raw["counts"], OUTCOMES)
+  if (rows.some((row) => row === null) || counts === null) return null
   return {
     accountId: raw["account_id"],
+    counts,
     currency: isNonEmptyString(raw["currency"]) ? raw["currency"] : null,
     rows: rows as AddedKeywordRow[],
     status: raw["status"] === "ENABLED" ? "ENABLED" : "PAUSED",
+    trimmed: trimmedKeywords(raw, rows.length, counts),
   }
 }
 
 /** Counts each outcome, such as "600 added · 2 failed", leaving out outcomes with none. */
-export function additionSummary(rows: readonly AddedKeywordRow[]): string {
+export function additionSummary(counts: Record<KeywordAdditionOutcome, number>): string {
   return countsText(
-    OUTCOMES.map((outcome) => [
-      rows.filter((row) => row.outcome === outcome).length,
-      ADDITION_LABELS[outcome].toLowerCase(),
-    ])
+    OUTCOMES.map((outcome) => [counts[outcome], ADDITION_LABELS[outcome].toLowerCase()])
   )
 }

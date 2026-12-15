@@ -240,3 +240,41 @@ async def test_a_keyword_edited_after_the_check_is_not_sent(monkeypatch) -> None
 
     assert len(account.mutates) == dry_runs
     assert shown.keywords[0].outcome == "failed"
+
+
+async def test_a_result_too_large_for_the_card_is_trimmed_with_problems_first(monkeypatch) -> None:
+    groups = [str(20 + index) for index in range(20)]
+    # The last ad group already has the request's last keyword, so that one is refused.
+    account = _Account(
+        [_ad_group_row(group, f"Group {group}", _MANUAL) for group in groups],
+        keywords=[("39", "keyword 49", "EXACT")],
+    )
+    long_url = "https://example.com/" + "a" * 2_000
+    request = _request(
+        *(
+            {
+                "ad_group": _reference(group, f"Group {group}"),
+                "keywords": [
+                    {"text": f"keyword {index}", "match_type": "EXACT", "final_url": long_url}
+                    for index in range(50)
+                ],
+            }
+            for group in groups
+        )
+    )
+    display = await _display(monkeypatch, account, request)
+
+    shown, told, audit = await _run(monkeypatch, account, request, display)
+
+    assert shown.keywords_truncated is True
+    assert shown.counts.model_dump() == {
+        "added": 999,
+        "already_set": 0,
+        "failed": 1,
+        "unverified": 0,
+    }
+    assert shown.keywords[-1].text == "keyword 49" and shown.keywords[-1].outcome == "failed"
+    assert 0 < len(shown.keywords) < 1_000
+    assert len(shown.model_dump_json()) < tool_module._MAX_PUBLIC_RESULT_CHARS
+    assert told["counts"]["added"] == 999
+    assert audit.await_args.kwargs["status"] == AuditStatus.PARTIAL

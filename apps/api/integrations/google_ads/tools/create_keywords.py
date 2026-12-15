@@ -44,9 +44,9 @@ from .schemas.keyword_additions import (
 )
 from .utils.accounts import NOT_SHOWN, account_facts, approval_accounts, writable_entries
 from .utils.ad_group_builds import strategy_name
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client_for_principal
-from .utils.edit_runs import EditPlan, run_approved_edits
+from .utils.edit_runs import EditPlan, fit_rows, run_approved_edits
 from .utils.keyword_problems import keyword_bid_not_used, keyword_exists
 from .utils.mutation_evidence import (
     google_ads_account_target,
@@ -56,7 +56,7 @@ from .utils.routing import login_customer_id
 
 _OPERATION = "create_keywords"
 _FAMILY = "keyword_additions"
-# Every keyword with its ad group and campaign names, for the most a call can carry.
+# Keyword rows with their ad group and campaign names; more are trimmed, problems first.
 _MAX_PUBLIC_RESULT_CHARS = 1_000_000
 _MAX_MODEL_OUTCOMES = 50
 # Google takes keyword criteria in standard Search and Display ad groups.
@@ -163,7 +163,9 @@ async def google_ads_create_keywords(
             return edits, _pending_detail(context, account)
 
         async def result(client: GoogleAdsClient, applied: EditResult) -> dict[str, Any]:
-            return _result(context, account, request.status, names, applied.ledger)
+            return _result(
+                context, account, request.status, names, applied.ledger, accounts=len(by_account)
+            )
 
         return await run_approved_edits(
             ctx,
@@ -262,8 +264,10 @@ def _result(
     status: _Status,
     names: Mapping[str, Any],
     ledger: GoogleAdsMutationLedger,
+    *,
+    accounts: int,
 ) -> dict[str, Any]:
-    """Returns every keyword for the card, and the counts with what wasn't added for the agent."""
+    """Returns the keywords that fit for the card, problems first, and what wasn't added for the agent."""
     parents = {dict(parent.identity)["object"]: parent for parent in ledger.parents}
     keywords: list[dict[str, Any]] = []
     for entry in entries:
@@ -294,6 +298,9 @@ def _result(
             )
     counts = Counter(keyword["outcome"] for keyword in keywords)
     missed = [keyword for keyword in keywords if keyword["outcome"] in {"failed", "unverified"}]
+    card_rows, trimmed = fit_rows(
+        keywords, max_public_result_chars=_MAX_PUBLIC_RESULT_CHARS, accounts=accounts
+    )
     base = {
         "account_id": context.external_id,
         "currency": account_facts(context).currency,
@@ -303,7 +310,7 @@ def _result(
         },
     }
     return {
-        "display_result": {**base, "keywords": keywords, "keywords_truncated": False},
+        "display_result": {**base, "keywords": card_rows, "keywords_truncated": trimmed},
         "model_result": {
             **base,
             "keywords": missed[:_MAX_MODEL_OUTCOMES],
@@ -445,7 +452,8 @@ DEFINITION = RuntimeToolDefinition(
         "use ENABLED to add them live. A keyword the ad group already has, a bid the "
         "campaign's bidding ignores, and an ad group that can't take keywords are refused. "
         "To change existing keywords use google_ads_update_keywords."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Add Google Ads Keywords",
     code_eligible=True,

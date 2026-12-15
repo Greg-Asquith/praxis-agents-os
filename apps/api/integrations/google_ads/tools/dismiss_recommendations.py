@@ -44,6 +44,7 @@ from ..operations.dismiss_recommendations import (
 from .schemas import GoogleAdsDismissRecommendationsOutput
 from .utils import (
     GOOGLE_ADS_WRITE_BINDING,
+    GOOGLE_ADS_WRITE_GUIDANCE,
     RESULTS_FIELD,
     google_ads_available,
     google_ads_client,
@@ -293,7 +294,8 @@ DEFINITION = RuntimeToolDefinition(
     description=(
         "Dismiss selected live Google Ads recommendations after reviewing them with "
         "google_ads_run_report. Dismissal hides Google's proposal without applying its changes."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Dismiss Google Ads Recommendations",
     code_eligible=True,

@@ -5,6 +5,7 @@
 from .bindings import (
     GOOGLE_ADS_BINDING,
     GOOGLE_ADS_WRITE_BINDING,
+    GOOGLE_ADS_WRITE_GUIDANCE,
     RESULTS_FIELD,
     active_google_ads_entries,
 )
@@ -14,6 +15,7 @@ from .routing import login_customer_id
 __all__ = [
     "GOOGLE_ADS_BINDING",
     "GOOGLE_ADS_WRITE_BINDING",
+    "GOOGLE_ADS_WRITE_GUIDANCE",
     "RESULTS_FIELD",
     "active_google_ads_entries",
     "google_ads_available",

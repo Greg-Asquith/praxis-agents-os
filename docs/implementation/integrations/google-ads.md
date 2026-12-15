@@ -144,9 +144,12 @@ endpoint per resource type. Two seams build on it:
   its group without a request, with the same error code. The read-back settles
   an unclear reply and fails a change Google accepted but didn't keep. If
   the read-back fails or doesn't return the object, Google's reply stands and
-  **After** is empty. A cancel during the read-back keeps Google's reply as the
+  **After** is empty. Google keeps a removed object readable, so only a
+  `REMOVED` status settles an unclear removal; a missing row leaves it
+  unverified. A cancel during the read-back keeps Google's reply as the
   evidence. A cancel between requests keeps the replies of the requests that
-  finished and leaves the rest unverified.
+  finished, leaves the request in flight unverified, and records the requests
+  never sent as failed with `NOT_SENT`.
 - Partial-failure parsing (`grouped_partial_failure_errors`) replaces
   Google's generic policy message with the policy topics from the error's
   `policyFindingDetails`, such as "Disapproved under the Destination Not
@@ -174,7 +177,17 @@ run cancelled after the edits are sent, such as during a follow-up read for
 the result, keeps their outcomes in the audit record. A tool that also
 creates objects, such as Update Ad Assets and Update Negative Keywords, uses
 `run_approved_edits_then_build` in the same file: the edits go first, then
-one atomic build, and one ledger records both.
+one atomic build, and one ledger records both. A tool whose card rows can
+pass its `max_public_result_chars`, such as Add Keywords and Update Keywords,
+trims them with `fit_rows` in the same file: each account gets an equal share
+of the limit, failed and unverified rows are kept first, and the result sets
+`keywords_truncated`. The counts still cover every row, and the card says how
+many it shows; the audit record keeps every change.
+
+Every write tool's description ends with `GOOGLE_ADS_WRITE_GUIDANCE`
+(`tools/utils/bindings.py`): calling the tool shows an approval card first,
+and the card's **Check Changes** is Google's dry run, so the agent proposes
+changes instead of refusing to change the account.
 
 Both seams return the shared mutation ledger, so `terminal_operation_detail`
 records them like any other write. A request Google never received or
@@ -573,8 +586,8 @@ an item that wasn't in the proposal.
 After approval, each account's removals go in one partial-failure request,
 children before parents (keywords, ads, ad groups, asset groups, campaigns,
 then budgets, strategies, lists, and labels), so removing an ad group never
-fails a keyword in it. A removed object reads back with a `REMOVED` status or
-not at all, and both count as removed. Each result row has the kind, name,
+fails a keyword in it. A removal counts as removed when Google confirms it, or
+when an unclear reply is followed by a `REMOVED` status in the read-back. Each result row has the kind, name,
 campaign, the dependants the card showed, and `removed`, `already_removed`,
 `failed`, or `unverified`. Audit intents are grouped by entity kind, one per
 item. A campaign's or ad group's intent records what the removal takes with
@@ -1317,8 +1330,9 @@ Edits need a new check (`approval_review_fields`). After approval, a keyword
 that differs from its check, or whose check showed a problem, is refused
 without a request, and one added since approval is refused as changed since
 approval. The card gets every keyword with its outcome (`added`,
-`already_set`, `failed`, or `unverified`) and the new keyword's resource name;
-the agent gets the counts and only the keywords that weren't added.
+`already_set`, `failed`, or `unverified`) and the new keyword's resource name,
+trimmed to fit with problems first (`keywords_truncated`); the agent gets the
+counts and only the keywords that weren't added.
 
 ### Keyword changes
 
@@ -1343,7 +1357,9 @@ keyword's status, and its bid and URLs with the requested ones on top. The pause
 compares every carried setting, so a keyword whose bid or URLs changed since
 approval is refused and nothing is added. A match type equal to the live one is
 never sent and reports `already_set`. Labels and the old keyword's history stay
-with the paused keyword.
+with the paused keyword. Each match type change is its own request, so one call
+takes at most 50 (`MAX_MATCH_TYPE_CHANGES`), which keeps it inside the tool's
+180 second limit; the card blocks approval past that.
 
 `operations/keyword_settings.py` reads each keyword with its ad group, campaign,
 and campaign bidding in one query by resource name. For the approval, the tool
@@ -1366,8 +1382,8 @@ a keyword whose settings differ from its check, or whose check showed a
 problem, is refused without a request. Each result row is one keyword with its
 settings' **Before**, **Requested**, and **After**, the keyword's outcome, and,
 for a new match type, the added keyword's resource name in `replacement`. The
-card gets every keyword; the agent gets the counts and only the keywords that
-didn't change.
+card gets the keywords that fit, problems first (`keywords_truncated`); the
+agent gets the counts and only the keywords that didn't change.
 
 ### Assets
 

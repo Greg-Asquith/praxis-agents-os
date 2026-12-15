@@ -1,6 +1,7 @@
 // apps/web/src/integrations/google_ads/lib/edit-outcomes.ts
 
 import type { DataRow, DataTableTab } from "@/components/ui/data-table"
+import { isRecord } from "@/lib/guards"
 
 /** What the edit seam reports for each change. */
 export type EditOutcome = "updated" | "already_set" | "failed" | "unverified"
@@ -49,6 +50,39 @@ export const EDIT_OUTCOME_TABS = outcomeTabs(
   ["updated", "already_set", "failed", "unverified"],
   ["updated", "already_set", "failed"]
 )
+
+/** A result's count per outcome, or null unless each is a whole number. */
+export function parseOutcomeCounts<T extends string>(
+  raw: unknown,
+  outcomes: readonly T[]
+): Record<T, number> | null {
+  if (!isRecord(raw)) return null
+  const counts = {} as Record<T, number>
+  for (const outcome of outcomes) {
+    const value = raw[outcome]
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return null
+    counts[outcome] = value
+  }
+  return counts
+}
+
+/** When a result left rows out to fit, how many keywords it shows of how many. */
+export type TrimmedKeywords = { shown: number; total: number } | null
+
+export function trimmedKeywords(
+  raw: Record<string, unknown>,
+  shown: number,
+  counts: Record<string, number>
+): TrimmedKeywords {
+  if (raw["keywords_truncated"] !== true) return null
+  return { shown, total: Object.values(counts).reduce((sum, count) => sum + count, 0) }
+}
+
+export function trimmedKeywordsNote(trimmed: TrimmedKeywords): string | null {
+  if (trimmed === null) return null
+  const total = trimmed.total.toLocaleString("en-GB")
+  return `Showing ${trimmed.shown.toLocaleString("en-GB")} of ${total} keywords, problems first. Every keyword is in the Audit Log.`
+}
 
 /** Joins counts with their labels, such as "3 changed · 1 failed", leaving out counts of none. */
 export function countsText(

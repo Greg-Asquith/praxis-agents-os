@@ -17,6 +17,8 @@ from .positive_keywords import GoogleAdsCpcBid, GoogleAdsFinalUrl
 from .url_options import GoogleAdsUrlOptions, GoogleAdsUrlParameter
 
 MAX_KEYWORD_UPDATES = 500
+# Each match type change is its own request, so a call stays inside the tool's time limit.
+MAX_MATCH_TYPE_CHANGES = 50
 
 type _UrlList = Annotated[list[GoogleAdsFinalUrl], Field(max_length=10)]
 
@@ -79,6 +81,11 @@ class GoogleAdsUpdateKeywordsRequest(GoogleAdsStrictModel):
         names = [change.resource_name for change in self.changes]
         if len(set(names)) != len(names):
             raise ValueError("List each keyword once, with all of its changes.")
+        if sum(change.match_type is not None for change in self.changes) > MAX_MATCH_TYPE_CHANGES:
+            raise ValueError(
+                f"Change the match type of at most {MAX_MATCH_TYPE_CHANGES} keywords in one call, "
+                "and the rest in another."
+            )
         return self
 
 

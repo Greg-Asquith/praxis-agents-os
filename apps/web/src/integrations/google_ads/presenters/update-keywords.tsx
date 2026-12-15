@@ -49,10 +49,10 @@ export const googleAdsUpdateKeywordsPresenter = createIntegrationWritePresenter(
       },
       details: keywordsDetails,
       parseResult: parseUpdateKeywordsResult,
-      settledPartial: (result) => result.rows.some((row) => row.outcome === "failed"),
-      settledUnverified: (result) => result.rows.some((row) => row.outcome === "unverified"),
+      settledPartial: (result) => result.counts.failed > 0,
+      settledUnverified: (result) => result.counts.unverified > 0,
       settledFailure: (result) =>
-        result.rows.every((row) => row.outcome === "failed")
+        result.counts.failed === Object.values(result.counts).reduce((sum, n) => sum + n, 0)
           ? "Google Ads didn't make any of these changes."
           : null,
       renderFailure: (args, description, result) =>

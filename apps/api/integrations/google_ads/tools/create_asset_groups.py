@@ -58,7 +58,7 @@ from .schemas.performance_max import (
 )
 from .utils.accounts import approval_accounts, writable_entry
 from .utils.ad_group_builds import MAX_AUDIT_ITEM_CHARS
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client, google_ads_client_for_principal
 from .utils.mutation_evidence import (
     attach_interrupted_evidence,
@@ -468,7 +468,8 @@ DEFINITION = RuntimeToolDefinition(
         "may link no assets, and Google makes them from the feed. The campaign's business name "
         "and logos cover every asset group. Asset groups are created paused unless status is "
         "ENABLED. Google creates everything or nothing, and reviews new assets for policy."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Create Google Ads Asset Groups",
     code_eligible=True,

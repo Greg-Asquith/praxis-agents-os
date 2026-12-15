@@ -52,7 +52,7 @@ from .schemas.assets import (
     asset_row_key,
 )
 from .utils.accounts import NOT_SHOWN, account_facts, approval_accounts, writable_entries
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client_for_principal
 from .utils.edit_runs import EditBuildPlan, run_approved_edits_then_build
 from .utils.mutation_evidence import google_ads_account_target
@@ -897,7 +897,8 @@ DEFINITION = RuntimeToolDefinition(
         "campaigns, give each campaign its own entry. An asset already linked, or a "
         "removal that isn't there, is reported without a change. Google shows sitelinks "
         "only when a campaign has at least two, and best with four or more."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Update Google Ads Assets",
     code_eligible=True,

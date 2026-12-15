@@ -59,9 +59,9 @@ from .schemas.keyword_updates import (
 )
 from .utils.accounts import NOT_SHOWN, account_facts, approval_accounts, writable_entries
 from .utils.ad_group_builds import strategy_name
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client_for_principal
-from .utils.edit_runs import EditPlan, run_approved_edits
+from .utils.edit_runs import EditPlan, fit_rows, run_approved_edits
 from .utils.keyword_problems import keyword_bid_not_used, keyword_exists
 from .utils.mutation_evidence import (
     google_ads_account_target,
@@ -71,7 +71,7 @@ from .utils.routing import login_customer_id
 
 _OPERATION = "update_keywords"
 _OUTCOMES = {"applied": "updated", "failed": "failed", "unverified": "unverified"}
-# Every keyword with its settings before, requested, and after, for the most a call can carry.
+# Keyword rows with their settings before, requested, and after; more are trimmed, problems first.
 _MAX_PUBLIC_RESULT_CHARS = 4_000_000
 _MAX_MODEL_OUTCOMES = 50
 
@@ -193,6 +193,7 @@ async def google_ads_update_keywords(
     display = approved_display_args(ctx).get("_checks")
     shown: Mapping[str, Any] = display if isinstance(display, Mapping) else {}
     by_key = {change.resource_name: change for change in request.changes}
+    accounts = len({change.keyword.customer_id for change in request.changes})
 
     async def operation(entry: ResolvedContextEntry, selected: Sequence[Any]) -> Any:
         account_changes = [
@@ -212,7 +213,7 @@ async def google_ads_update_keywords(
             return edits, _pending_detail(entry, account_changes, planned, shown)
 
         async def result(client: GoogleAdsClient, applied: EditResult) -> dict[str, Any]:
-            return _result(entry, account_changes, planned, shown, applied)
+            return _result(entry, account_changes, planned, shown, applied, accounts=accounts)
 
         return await run_approved_edits(
             ctx,
@@ -435,8 +436,10 @@ def _result(
     planned: Mapping[str, Sequence[Edit]],
     shown: Mapping[str, Any],
     result: EditResult,
+    *,
+    accounts: int,
 ) -> dict[str, Any]:
-    """Returns every keyword for the card, and the counts with what didn't change for the agent."""
+    """Returns the keywords that fit for the card, problems first, and what didn't change for the agent."""
     parents = {dict(parent.identity)["object"]: parent for parent in result.ledger.parents}
     keywords = [
         _keyword_result(
@@ -446,6 +449,9 @@ def _result(
     ]
     outcomes = Counter(keyword["outcome"] for keyword in keywords)
     missed = [keyword for keyword in keywords if keyword["outcome"] in {"failed", "unverified"}]
+    card_rows, trimmed = fit_rows(
+        keywords, max_public_result_chars=_MAX_PUBLIC_RESULT_CHARS, accounts=accounts
+    )
     base = {
         "account_id": entry.external_id,
         "currency": account_facts(entry).currency,
@@ -454,7 +460,7 @@ def _result(
         },
     }
     return {
-        "display_result": {**base, "keywords": keywords, "keywords_truncated": False},
+        "display_result": {**base, "keywords": card_rows, "keywords_truncated": trimmed},
         "model_result": {
             **base,
             "keywords": missed[:_MAX_MODEL_OUTCOMES],
@@ -612,10 +618,13 @@ DEFINITION = RuntimeToolDefinition(
         "empty value clears it; and match_type (EXACT, PHRASE, or BROAD). Google can't change "
         "a keyword's match type, so a new match type pauses the keyword and adds the same "
         "text with the new match type, its status, and its settings, in one request where "
-        "both happen or neither does. To pause or enable keywords use google_ads_update_status, "
+        "both happen or neither does. Each of those is its own request, so a call changes the "
+        "match type of at most 50 keywords. To pause or enable keywords use "
+        "google_ads_update_status, "
         "and to remove them use google_ads_remove_objects. Each result reports what Google Ads "
         "shows after the change."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Update Google Ads Keywords",
     code_eligible=True,

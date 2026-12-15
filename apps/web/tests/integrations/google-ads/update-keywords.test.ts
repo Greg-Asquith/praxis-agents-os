@@ -94,6 +94,22 @@ describe("approval", () => {
     )
   })
 
+  it("blocks more match type changes than one approval sends", () => {
+    const ids = Array.from({ length: 51 }, (_, index) => String(40 + index))
+    const args = parsed(
+      raw({
+        changes: ids.map((id) => ({ keyword: keyword(id), match_type: "PHRASE" })),
+        _checks: Object.fromEntries(ids.map((id) => [key(id), check({ problems: {} })])),
+      })
+    )
+    expect(keywordsBlock(args, args)).toMatch(/^Change the match type of at most 50 keywords/)
+    const fifty = parsed({
+      ...raw(),
+      changes: args.changes.slice(0, 50).map((change) => change.entry),
+    })
+    expect(keywordsBlock(fifty, fifty)).not.toMatch(/^Change the match type/)
+  })
+
   it("writes a cleared bid as none, URL lists as lists, and URL options inside url_options", () => {
     const args = parsed(
       raw({

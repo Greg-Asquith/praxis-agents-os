@@ -68,7 +68,7 @@ from .schemas.media import (
     GoogleAdsVideoDetails,
 )
 from .utils.accounts import approval_accounts, sole_writable_entry
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client
 from .utils.mutation_evidence import (
     attach_interrupted_evidence,
@@ -553,7 +553,8 @@ DEFINITION = RuntimeToolDefinition(
         "least 600 x 314), square 1:1 (300 x 300), portrait 4:5 (480 x 600), logo 1:1 "
         "(128 x 128), and landscape logo 4:1 (512 x 128). Each finished upload returns an "
         "asset reference. Uploading doesn't add the assets to campaigns or spend money."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Upload Media to Google Ads",
     code_eligible=True,

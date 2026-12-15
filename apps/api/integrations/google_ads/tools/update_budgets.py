@@ -67,7 +67,7 @@ from .schemas.budget_updates import (
     GoogleAdsUpdateBudgetsRequest,
 )
 from .utils.accounts import NOT_SHOWN, account_facts, approval_accounts, writable_entries
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client_for_principal
 from .utils.edit_runs import EditPlan, run_approved_edits
 from .utils.money import money_to_micros
@@ -779,7 +779,8 @@ DEFINITION = RuntimeToolDefinition(
         "order again. Google offers this to some accounts and budgets only, and the card says "
         "when it can't be set. The card shows each budget's spend this month from Google. Each "
         "result reports what Google Ads shows after the change."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Update Google Ads Budgets",
     code_eligible=True,

@@ -55,7 +55,7 @@ from .schemas.ad_updates import (
     GoogleAdsUpdateAdsRequest,
 )
 from .utils.accounts import NOT_SHOWN, approval_accounts, writable_entries
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client_for_principal
 from .utils.edit_runs import EditPlan, run_approved_edits
 from .utils.mutation_evidence import (
@@ -430,7 +430,8 @@ DEFINITION = RuntimeToolDefinition(
         "descriptions. Edited ads go back through Google's policy review. Status and "
         "removal aren't supported here. Each result reports what Google Ads shows after the "
         "change and its review status."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Update Google Ads Ads",
     code_eligible=True,

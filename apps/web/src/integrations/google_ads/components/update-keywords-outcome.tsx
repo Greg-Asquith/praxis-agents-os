@@ -10,6 +10,7 @@ import {
   EDIT_OUTCOME_LABELS,
   EDIT_OUTCOME_TABS,
   editOutcomeSummary,
+  trimmedKeywordsNote,
   type EditOutcome,
 } from "@/integrations/google_ads/lib/edit-outcomes"
 import { googleAdsTokenLabel } from "@/integrations/google_ads/lib/tokens"
@@ -104,6 +105,7 @@ export function UpdateKeywordsOutcome({ result }: { result: UpdateKeywordsResult
       rows={rows}
       summary={<span>{editOutcomeSummary(result.rows)}</span>}
       tabs={EDIT_OUTCOME_TABS}
+      truncationNote={trimmedKeywordsNote(result.trimmed)}
     />
   )
 }

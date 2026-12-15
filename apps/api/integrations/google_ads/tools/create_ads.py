@@ -47,7 +47,7 @@ from .schemas.ads import (
     GoogleAdsNewAd,
 )
 from .utils.accounts import approval_accounts, writable_entry
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client, google_ads_client_for_principal
 from .utils.mutation_evidence import (
     attach_interrupted_evidence,
@@ -384,7 +384,8 @@ DEFINITION = RuntimeToolDefinition(
         "each ad group gets its own copy of the ad. Ads are created paused unless status is "
         "ENABLED. Google creates every ad or none of them. New ads go through Google's "
         "policy review before they can show; the result reports each ad's review state."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Create Google Ads",
     code_eligible=True,

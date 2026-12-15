@@ -62,7 +62,7 @@ from .utils.ad_group_builds import (
     ad_group_item_fields,
     ad_group_problems,
 )
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client, google_ads_client_for_principal
 from .utils.mutation_evidence import (
     attach_interrupted_evidence,
@@ -421,7 +421,8 @@ DEFINITION = RuntimeToolDefinition(
         "target ROAS override is only for campaigns using that kind of target. Ad groups and ads "
         "are created paused unless status is ENABLED. Google creates everything or nothing. New "
         "ads go through Google's policy review before they can show."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Create Google Ads Ad Groups",
     code_eligible=True,

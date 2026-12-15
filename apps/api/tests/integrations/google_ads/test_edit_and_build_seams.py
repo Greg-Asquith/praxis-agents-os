@@ -21,6 +21,7 @@ from integrations.google_ads.operations.edits import (
     CriterionChange,
     Edit,
     FieldChange,
+    Removal,
     apply_edits,
     prepare_edits,
 )
@@ -201,27 +202,67 @@ async def test_a_cancel_during_the_read_back_keeps_what_google_confirmed() -> No
     assert caught.value.ledger.effect_counts == {"applied": 1, "failed": 0, "unverified": 0}
 
 
-async def test_a_cancel_between_requests_keeps_what_google_already_answered() -> None:
-    uk = "customers/333/campaignCriteria/10~2826"
+async def test_a_cancel_between_requests_marks_requests_never_sent_as_not_sent() -> None:
     edit = FieldChange("campaign", _CAMPAIGN, {"status": "PAUSED"}, {"status": "ENABLED"})
-    removal = CriterionChange(
-        "campaignCriterion",
-        "remove",
-        key="campaigns/10/location/2826",
-        owner=_CAMPAIGN,
-        before=uk,
-        atomic_group=_CAMPAIGN,
+    removals = [
+        CriterionChange(
+            "campaignCriterion",
+            "remove",
+            key=f"campaigns/10/location/{location}",
+            owner=_CAMPAIGN,
+            before=f"customers/333/campaignCriteria/10~{location}",
+            atomic_group=f"swap-{location}",
+        )
+        for location in ("2826", "2840", "2724")
+    ]
+    read = _LiveState(
+        {
+            _CAMPAIGN: {"status": "ENABLED"},
+            **{removal.key: {"resourceName": removal.before} for removal in removals},
+        }
     )
-    read = _LiveState({_CAMPAIGN: {"status": "ENABLED"}, removal.key: {"resourceName": uk}})
+    # The second request is in flight when the run is cancelled; the last two never go.
     client = _MutateClient(
         {"mutateOperationResponses": [{"campaignResult": {"resourceName": _CAMPAIGN}}]},
         asyncio.CancelledError(),
     )
 
     with pytest.raises(asyncio.CancelledError) as caught:
-        await _applied(client, read, [edit, removal])
+        await _applied(client, read, [edit, *removals])
 
-    assert caught.value.ledger.effect_counts == {"applied": 1, "failed": 0, "unverified": 1}
+    outcomes = [
+        (parent.effects[0].outcome, parent.effects[0].error_code)
+        for parent in caught.value.ledger.parents
+    ]
+    assert len(client.bodies) == 2
+    assert outcomes == [
+        ("applied", None),
+        ("unverified", "CANCELLED"),
+        ("failed", "NOT_SENT"),
+        ("failed", "NOT_SENT"),
+    ]
+
+
+async def test_an_unclear_removal_is_settled_only_by_a_removed_status() -> None:
+    budgets = ["customers/333/campaignBudgets/7", "customers/333/campaignBudgets/8"]
+    edits = [
+        Removal("campaignBudget", budget, before=budget, atomic_group=budget) for budget in budgets
+    ]
+    read = _LiveState(
+        {budget: {"status": "ENABLED"} for budget in budgets},
+        # The first reads back removed; the second's row isn't returned at all.
+        {budgets[0]: {"status": "REMOVED"}},
+    )
+    timeout = IntegrationTimeoutError(
+        "Google Ads did not reply.", failure_disposition=IntegrationFailureDisposition.AMBIGUOUS
+    )
+
+    result = await _applied(_MutateClient(timeout, timeout), read, edits)
+
+    assert [parent.effects[0].outcome for parent in result.ledger.parents] == [
+        "applied",
+        "unverified",
+    ]
 
 
 async def test_edit_records_a_partial_failure_per_object() -> None:

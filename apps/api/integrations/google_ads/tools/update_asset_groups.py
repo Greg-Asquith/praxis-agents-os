@@ -76,7 +76,7 @@ from .schemas.performance_max import (
 )
 from .utils.accounts import NOT_SHOWN, approval_accounts, writable_entries
 from .utils.ad_group_builds import MAX_AUDIT_ITEM_CHARS
-from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, RESULTS_FIELD
+from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client, google_ads_client_for_principal
 from .utils.mutation_evidence import (
     attach_interrupted_evidence,
@@ -1049,7 +1049,8 @@ DEFINITION = RuntimeToolDefinition(
         "request runs, so a full replacement may take two or three; if one fails, later ones "
         "aren't sent. "
         "Status and removal use google_ads_update_status and google_ads_remove_objects."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Update Google Ads Asset Groups",
     code_eligible=True,

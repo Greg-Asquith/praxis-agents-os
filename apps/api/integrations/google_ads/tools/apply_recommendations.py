@@ -50,6 +50,7 @@ from .schemas import (
 )
 from .utils import (
     GOOGLE_ADS_WRITE_BINDING,
+    GOOGLE_ADS_WRITE_GUIDANCE,
     RESULTS_FIELD,
     google_ads_available,
     google_ads_client,
@@ -527,7 +528,8 @@ DEFINITION = RuntimeToolDefinition(
         "are too low, the parameter is a multiplier on the current target (above 1 for CPA, "
         "below 1 for ROAS), not a new target. optimizeForNewCustomers takes the extra "
         "conversion value of a new customer in account currency units, not micros."
-    ),
+    )
+    + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",
     label="Apply Google Ads Recommendations",
     code_eligible=True,
