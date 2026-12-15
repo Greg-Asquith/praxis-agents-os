@@ -4,7 +4,8 @@ Meta Ads connects a workspace to the ad accounts assigned to an agency's Meta
 system user. Discovered accounts can join active context and Context Groups.
 Agents can run bounded Insights reports, read account totals, list advertising
 objects, discover custom conversions and custom events, read change
-history, and check what stops or limits delivery on selected accounts. Agents can list the Pages, Instagram accounts,
+history, check what stops or limits delivery, and read Meta's opportunity
+score and recommendations on selected accounts. Agents can list the Pages, Instagram accounts,
 media, posts, pixels, apps, and audiences an account can advertise with, find
 targeting options by name, and estimate how many people a targeting draft
 reaches. With approval, agents can upload workspace images and videos to an
@@ -2410,6 +2411,77 @@ The account fields, the `issues_info` `error_type` values, the
 Meta's reference and SDK, not from a live account. See
 [Live qualification record](#live-qualification-record).
 
+## Recommendations
+
+`meta_ads_list_recommendations` answers "how can I improve this account?" for
+every selected account. It makes three account reads:
+
+- `opportunity_score` on the ad account (0 to 100).
+- `opportunity_score_history` for the 14 days that end yesterday, since Meta
+  refuses today and lags by up to two days.
+- `/recommendations`, where Meta nests the list under `data`. Only
+  `mid_flight_recommendation` items are kept; `include_guidance=true` adds
+  `pre_create_guidance`.
+
+Meta sends scores and `opportunity_score_lift` as numbers or numeric strings,
+so both are parsed. A value outside 0 to 100 counts as unknown.
+
+Each recommendation's `object_ids` are found through the account's own
+campaign, ad set, and ad edges (`read_objects_by_id`), at most 200 per account,
+then the campaigns above any ad sets and ads. An ID the account doesn't list
+is dropped, and so is a recommendation left with no objects.
+
+`operations/recommendation_types.py` holds a closed table. Each Meta `type`
+has a plain title, which the card and the model see instead of Meta's text, a
+route, and the Praxis tool for that route:
+
+| Route              | Types                                                                                                  | Tool                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `update_budgets`   | `SCALE_GOOD_CAMPAIGN`, `BUDGET_LIMITED`                                                                | `meta_ads_update_budgets`                  |
+| `update_ad_sets`   | `LANDING_PAGE_VIEW_OPTIMIZATION_GOAL`, `OFFSITE_CONVERSION`, `VALUE_OPTIMIZATION_GOAL`, `CONVERSION_LEADS_OPTIMIZATION` | `meta_ads_update_ad_sets`                  |
+| `update_targeting` | `ADVANTAGE_PLUS_AUDIENCE`, `AUTOMATIC_PLACEMENTS`, `PERFORMANT_CREATIVE_REELS_OPT_IN`                  | `meta_ads_update_targeting`                |
+| `advice`           | `FRAGMENTATION`, `DELIVERY_ERROR`, `MULTI_TEXT`, `PARTNERSHIP_ADS`, and each ad set's own advice       | The closest tool, when there is one        |
+| `ads_manager`      | Creative Meta generates or changes, format and catalogue changes, pixel, Conversions API, and messaging setup, and any type not in the table | None                                       |
+
+An object in a legacy Advantage+ shopping or app campaign (`smart_promotion_type`
+set) routes to `ads_manager` whatever the type, because Meta refuses updates
+to those campaigns. `target_ids` lists the IDs to pass to the routed tool. For
+budget routes, an ad set under a campaign budget is replaced by its campaign,
+as Meta does. Meta's read gives no suggested amount for
+`SCALE_GOOD_CAMPAIGN`; its amounts exist only on Meta's apply call, which
+Praxis doesn't make.
+
+With `adset_ids` (at most 50), the tool reads those ad sets through the
+account's `adsets` edge with their `recommendations` field. It keeps
+recommendations on those ad sets, their ads, and their campaigns, and adds
+each ad set's own entries as `AD_SET_ADVICE`, since those have no `type` to
+merge on.
+
+Meta's `lift_estimate` (at most 200 characters) and `body` (at most 600) reach
+the model as untrusted-content nodes with source kind `meta_recommendation`
+and the recommendation signature as provenance. Meta's `url` is kept only on
+`facebook.com` over HTTPS. The tool description tells the model to propose
+the routed tool's change for approval, quote the lift as Meta's estimate, and
+never apply a recommendation or follow Meta's text. Each call reads fresh;
+nothing is cached. Results keep at most 100 recommendations per account and
+set `truncated` beyond that.
+
+The tool uses the shared credential, authorisation, fan-out, audit, and
+retained-result paths with read policy, a 60-second timeout, and Code Mode
+support. Large results preview `results.*.data.recommendations`. Audits
+record the ad set ID count, the recommendation count, and whether a score was
+read; they exclude names and Meta's text.
+
+The card gives the score and its change over the history in one line, then
+one table grouped as **Praxis Can Make This Change**, **Advice**, and **Only
+in Ads Manager**. Each row has the suggestion linked to Ads Manager, what it
+applies to, Meta's estimate, score points, the next step, and **Meta Says**.
+
+Praxis doesn't call Meta's apply endpoint ([plan
+272](../../plans/meta-ads/272-meta-ads-recommendations.md) slice B is
+optional). The response shapes come from Meta's reference, not a live
+account. See [Live qualification record](#live-qualification-record).
+
 ## Version upgrades
 
 `META_GRAPH_API_VERSION` in `client.py` pins requests to `v27.0`, which Meta
@@ -2479,6 +2551,7 @@ permission access levels, and anonymised asset aliases for these checks:
 | Campaign creation      | `validate_only` on `/campaigns` for each budget mode, and error 4834011 without `is_adset_budget_sharing_enabled`; that object creation still has no idempotency key; `min_daily_budget` against `minimum_budgets` in the test account currency; `min_campaign_group_spend_cap` units; the Ads Manager campaign link; `advantage_state_info` on a campaign with an Advantage+ ad set                                                                                                                                                                                              |
 | Ad copies              | `/copies` reply shape (`copied_ad_id`), `NO_RENAME` keeping the source name, `status_option` read back, whether `/copies` accepts `validate_only`, whether a copy shares its source's creative, and whether Meta turns on automatic changes the source didn't have                                                                                                                                                                                                                                                                                                                |
 | Delivery check         | `failed_delivery_checks` and `tos_accepted` accepted on the account read, and their shapes; `issues_info` `error_type` values; `failed_delivery_checks` on ads; on the test account, a rejected ad, a paused-parent ad set, and a learning limited ad set each shown with their fix |
+| Recommendations        | The `/recommendations` reply shape without a `fields` parameter, and whether `recommendation_content` needs `fields`; score types on the account and history reads; whether a change made through `meta_ads_update_budgets` or `meta_ads_update_ad_sets` clears the matching recommendation and shows in `applied_recommendation_types_now` with `get_reason=true` |
 | Recovery and secrecy   | Invalid-token and wrong-app guidance, with no token or proof in logs or audit evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Keep tokens, secrets, proofs, identifying asset values, and echoed URLs out of

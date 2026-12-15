@@ -14,6 +14,7 @@ import { metaAdsLaunchCampaignPresenter } from "@/integrations/meta_ads/presente
 import { metaAdsListAssetsPresenter } from "@/integrations/meta_ads/presenters/list-assets"
 import { metaAdsSearchTargetingPresenter } from "@/integrations/meta_ads/presenters/search-targeting"
 import { metaAdsEstimateAudiencePresenter } from "@/integrations/meta_ads/presenters/estimate-audience"
+import { metaAdsRecommendationsPresenter } from "@/integrations/meta_ads/presenters/recommendations"
 import { metaAdsObjectsPresenter } from "@/integrations/meta_ads/presenters/objects"
 import { metaAdsConversionsPresenter } from "@/integrations/meta_ads/presenters/conversions"
 import { metaAdsInsightsPresenter } from "@/integrations/meta_ads/presenters/insights"
@@ -28,7 +29,7 @@ import { metaAdsUploadMediaPresenter } from "@/integrations/meta_ads/presenters/
 
 export default {
   catalogDescription:
-    "Report on your Facebook and Instagram ads, check what stops them delivering, and, with your approval, create, launch, and edit campaigns, ad sets, and ads, including budgets, bids, targeting, and status.",
+    "Report on your Facebook and Instagram ads, check what stops them delivering, read Meta's recommendations, and, with your approval, create, launch, and edit campaigns, ad sets, and ads, including budgets, bids, targeting, and status.",
   ConnectHelp: MetaAdsConnectHelp,
   credentialLabel: "Access token",
   Logo: MetaAdsLogo,
@@ -40,6 +41,7 @@ export default {
     metaAdsConversionsPresenter,
     metaAdsActivitiesPresenter,
     metaAdsCheckDeliveryPresenter,
+    metaAdsRecommendationsPresenter,
     metaAdsListAssetsPresenter,
     metaAdsSearchTargetingPresenter,
     metaAdsEstimateAudiencePresenter,

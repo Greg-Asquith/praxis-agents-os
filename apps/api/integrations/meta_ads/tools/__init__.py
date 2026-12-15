@@ -14,6 +14,7 @@ from .list_activities import DEFINITION as LIST_ACTIVITIES
 from .list_assets import DEFINITION as LIST_ASSETS
 from .list_conversions import DEFINITION as LIST_CONVERSIONS
 from .list_objects import DEFINITION as LIST_OBJECTS
+from .list_recommendations import DEFINITION as LIST_RECOMMENDATIONS
 from .run_insights import DEFINITION as RUN_INSIGHTS
 from .schedule_budget_increases import DEFINITION as SCHEDULE_BUDGET_INCREASES
 from .search_targeting import DEFINITION as SEARCH_TARGETING
@@ -32,6 +33,7 @@ TOOL_DEFINITIONS = (
     LIST_CONVERSIONS,
     LIST_ACTIVITIES,
     CHECK_DELIVERY,
+    LIST_RECOMMENDATIONS,
     LIST_ASSETS,
     SEARCH_TARGETING,
     ESTIMATE_AUDIENCE,

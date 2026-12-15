@@ -8,6 +8,7 @@ import type { ToolActivity, ToolRowPresenter } from "@/integrations/contract"
 import { metaAdsAccountsPresenter } from "@/integrations/meta_ads/presenters/accounts"
 import { metaAdsActivitiesPresenter } from "@/integrations/meta_ads/presenters/activities"
 import { metaAdsCheckDeliveryPresenter } from "@/integrations/meta_ads/presenters/check-delivery"
+import { metaAdsRecommendationsPresenter } from "@/integrations/meta_ads/presenters/recommendations"
 import { metaAdsObjectsPresenter } from "@/integrations/meta_ads/presenters/objects"
 import { metaAdsConversionsPresenter } from "@/integrations/meta_ads/presenters/conversions"
 import { metaAdsInsightsPresenter } from "@/integrations/meta_ads/presenters/insights"
@@ -28,6 +29,7 @@ import {
   activitiesData,
   activityRow,
   deliveryData,
+  recommendationsData,
   assetsData,
   targetingSearchData,
   audienceEstimateData,
@@ -58,6 +60,11 @@ const cases = [
     presenter: metaAdsCheckDeliveryPresenter,
     data: deliveryData(),
     populated: "Unsupported claims: Text makes a claim.",
+  },
+  {
+    presenter: metaAdsRecommendationsPresenter,
+    data: recommendationsData(),
+    populated: "Up to 9% lower cost per result",
   },
   {
     presenter: metaAdsListAssetsPresenter,

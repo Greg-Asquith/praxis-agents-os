@@ -119,7 +119,8 @@ The core platform is wired end to end (API, worker, and UI):
   Context Groups. Agents can run bounded Insights reports with background
   fallback and retained-result previews, read account totals and advertising
   objects, discover custom conversions with names in Insights, read recent
-  change history, list the Pages, Instagram accounts, media, recent posts,
+  change history, check what stops delivery, read Meta's opportunity score
+  and recommendations routed to Praxis tools, list the Pages, Instagram accounts, media, recent posts,
   pixels, apps, and audiences an account can advertise with, find targeting
   options, and estimate audience sizes. With approval, agents can upload
   images and videos, create paused campaigns and paused ad sets, create up

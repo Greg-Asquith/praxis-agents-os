@@ -20,6 +20,7 @@ from ..schemas.conversions import MetaAdsConversionsData
 from ..schemas.delivery_check import MetaAdsDeliveryData
 from ..schemas.insights import MetaAdsInsightsData, MetaAdsInsightsInput
 from ..schemas.objects import DEFAULT_STATUSES, MetaAdsObjectsData, MetaAdsObjectsInput
+from ..schemas.recommendations import MetaAdsRecommendationsData
 from ..schemas.targeting import (
     MetaAdsAudienceEstimateData,
     MetaAdsTargetingKind,
@@ -75,6 +76,20 @@ def delivery_audit_detail(
             "campaign_id_count": campaign_count,
             "object_count": result.object_count,
             "problem_count": result.problem_count,
+        },
+    )
+
+
+def recommendations_audit_detail(
+    account_id: str, adset_count: int, result: MetaAdsRecommendationsData
+) -> TerminalIntegrationOperationDetail:
+    return _read_audit_detail(
+        account_id,
+        "recommendations",
+        {
+            "adset_id_count": adset_count,
+            "recommendation_count": result.recommendation_count,
+            "score_read": result.opportunity_score is not None,
         },
     )
 

@@ -148,6 +148,40 @@ export function deliveryData(overrides: Record<string, unknown> = {}) {
   }
 }
 
+export function recommendationsData(overrides: Record<string, unknown> = {}) {
+  return {
+    opportunity_score: 72,
+    score_history: [
+      { date: "2026-12-13", score: 68 },
+      { date: "2026-12-14", score: 72 },
+    ],
+    recommendations: [
+      {
+        type: "SCALE_GOOD_CAMPAIGN",
+        title: "Raise the budget of a campaign that performs well",
+        stage: "mid_flight_recommendation",
+        route: "update_budgets",
+        tool: "meta_ads_update_budgets",
+        objects: [{ level: "campaign", id: "101", name: "Summer sale", campaign_id: null }],
+        target_ids: ["101"],
+        score_points: 12,
+        lift: {
+          node: "praxis_untrusted",
+          source_kind: "meta_recommendation",
+          source_ref: "sig-1",
+          content: "Up to 9% lower cost per result",
+        },
+        body: null,
+        ads_manager_url: null,
+        recommended_at: "2026-12-14T09:00:00+00:00",
+      },
+    ],
+    recommendation_count: 1,
+    truncated: false,
+    ...overrides,
+  }
+}
+
 export function assetsData(overrides: Record<string, unknown> = {}) {
   const reference = { version: 1, label: "Acme", account_id: "111", scope_label: "Shop account" }
   return {

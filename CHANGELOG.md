@@ -12,6 +12,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Meta Ads recommendations. Ask how to improve an ad account and the agent
+  reads Meta's opportunity score, how it moved over 14 days, and Meta's
+  suggestions in plain words. Budget, goal, audience, and placement
+  suggestions become a normal approval through the matching Meta Ads tool;
+  the rest are advice or a link to Ads Manager.
 - Pin conversations to the top of the sidebar. Pins are personal, and you can
   pin a conversation someone shared with you.
 - Archive and delete your conversations from the sidebar, the
