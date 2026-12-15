@@ -98,10 +98,12 @@ export function BudgetScheduleApproval({
     problem: row.included ? (problems[numbers.indexOf(index + 1)] ?? null) : null,
   }))
   const listed = lines.flatMap(({ index, problem }) => (problem ? [{ index, problem }] : []))
-  const warnings = [...(check?.problems ?? [])]
+  const warnings = check?.problems ?? []
+  // Nothing can be added to this target, whatever its periods say.
+  const blocked = check?.unavailable === true || warnings.length > 0
   return (
     <div className="grid min-w-0 gap-3">
-      {check?.unavailable || warnings.length > 0 || listed.length > 0 ? (
+      {blocked || listed.length > 0 ? (
         <div
           className="border-destructive/40 bg-destructive/5 grid gap-1.5 rounded-lg border px-3 py-2.5"
           role="alert"
@@ -122,37 +124,39 @@ export function BudgetScheduleApproval({
           ))}
         </div>
       ) : null}
-      <ChangeBanner
-        detail={
-          <>
-            {args.name} · {SCHEDULE_OBJECT_TITLES[args.type]}
-            {check?.dailyBudget ? (
-              <>
-                {" · daily budget "}
-                <strong className="text-foreground">
-                  {budgetMoney(check.dailyBudget, currency)}
-                </strong>
-                {highest !== null ? (
-                  <>
-                    , going up to{" "}
-                    <strong className="text-foreground">
-                      {budgetMoney(highest.toFixed(2), currency)} a day
-                    </strong>{" "}
-                    during {args.periods.length} new {pluralize(args.periods.length, "period")}.
-                    After each period it goes back to {budgetMoney(check.dailyBudget, currency)}.
-                  </>
-                ) : (
-                  "."
-                )}
-              </>
-            ) : (
-              "."
-            )}
-          </>
-        }
-        title="Spend goes up during these periods"
-      />
-      {timeline ? <Timeline timeline={timeline} /> : null}
+      {blocked ? null : (
+        <ChangeBanner
+          detail={
+            <>
+              {args.name} · {SCHEDULE_OBJECT_TITLES[args.type]}
+              {check?.dailyBudget ? (
+                <>
+                  {" · daily budget "}
+                  <strong className="text-foreground">
+                    {budgetMoney(check.dailyBudget, currency)}
+                  </strong>
+                  {highest !== null ? (
+                    <>
+                      , going up to{" "}
+                      <strong className="text-foreground">
+                        {budgetMoney(highest.toFixed(2), currency)} a day
+                      </strong>{" "}
+                      during {args.periods.length} new {pluralize(args.periods.length, "period")}.
+                      After each period it goes back to {budgetMoney(check.dailyBudget, currency)}.
+                    </>
+                  ) : (
+                    "."
+                  )}
+                </>
+              ) : (
+                "."
+              )}
+            </>
+          }
+          title="Spend goes up during these periods"
+        />
+      )}
+      {timeline && !blocked ? <Timeline timeline={timeline} /> : null}
       <Table>
         <TableHeader>
           <TableRow>
@@ -174,6 +178,7 @@ export function BudgetScheduleApproval({
             <PeriodTableRow
               // Periods have no ID until Meta adds them, and a key from their values would remount the row on each edit.
               key={index}
+              blocked={blocked}
               check={check}
               disabled={disabled}
               edit={edit}
@@ -221,6 +226,7 @@ function Problem({ children }: { children: React.ReactNode }) {
 }
 
 function PeriodTableRow({
+  blocked,
   check,
   disabled,
   edit,
@@ -228,6 +234,7 @@ function PeriodTableRow({
   problem,
   row,
 }: {
+  blocked: boolean
   check: ScheduleCheck | null
   disabled: boolean
   edit: Edit
@@ -263,14 +270,14 @@ function PeriodTableRow({
       <TableCell>
         {!included ? (
           "Left out"
-        ) : problem ? (
+        ) : blocked || problem ? (
           <Badge variant="destructive">{"Can't Be Added"}</Badge>
         ) : (
           <Badge variant="success">Ready</Badge>
         )}
       </TableCell>
       <TableCell>
-        {included && !disabled ? (
+        {included && !disabled && !blocked ? (
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger render={<span className="inline-flex" />}>
               <EditButton

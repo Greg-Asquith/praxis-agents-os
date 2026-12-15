@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils"
 // Feed shows media between 1.91:1 and 4:5, cropping anything outside that.
 const FEED_RATIO = { widest: 1.91, tallest: 0.8 }
 
-type Shape = "feed" | "square" | "fill"
+// "natural" shows the whole picture, at its own shape.
+type Shape = "feed" | "square" | "fill" | "natural"
 
 /** Shows media as the ad would: a workspace File's revision, or the picture Meta holds. */
 export function MediaFrame({
@@ -40,7 +41,7 @@ export function MediaFrame({
           revisionId={media.revisionId}
         />
       ) : media ? (
-        <LibraryPicture media={media} />
+        <LibraryPicture media={media} natural={shape === "natural"} />
       ) : (
         <MediaTile label="No media" mediaType="image" />
       )}
@@ -48,7 +49,7 @@ export function MediaFrame({
   )
 }
 
-function LibraryPicture({ media }: { media: PreviewMedia }) {
+function LibraryPicture({ media, natural }: { media: PreviewMedia; natural: boolean }) {
   // Library media is keyed image:HASH or video:ID, and posts post:ID or igpost:ACCOUNT_ID; the
   // preview route takes the same with an underscore, such as image_HASH.
   const groups = /^(?<type>image|video|post|igpost):(?<id>[A-Za-z0-9_]+)$/.exec(media.key)?.groups
@@ -56,14 +57,27 @@ function LibraryPicture({ media }: { media: PreviewMedia }) {
     groups ? `${String(groups["type"])}_${String(groups["id"])}` : null
   )
   if (loading) {
-    return <Skeleton aria-label={`Loading ${media.label}`} className="size-full rounded-none" />
+    return (
+      <Skeleton
+        aria-label={`Loading ${media.label}`}
+        className={cn("size-full rounded-none", natural && "aspect-square")}
+      />
+    )
   }
   if (!content) {
-    return <MediaTile label={media.label} mediaType={media.mediaType} />
+    return (
+      <div className={cn("size-full", natural && "aspect-square")}>
+        <MediaTile label={media.label} mediaType={media.mediaType} />
+      </div>
+    )
   }
   return (
     <>
-      <img alt={media.label} className="size-full object-cover" src={content} />
+      <img
+        alt={media.label}
+        className={natural ? "max-h-112 w-full object-contain" : "size-full object-cover"}
+        src={content}
+      />
       {media.mediaType === "video" ? (
         <span className="absolute inset-0 flex items-center justify-center">
           <span className="bg-media-overlay/55 text-media-foreground flex size-9 items-center justify-center rounded-full">
@@ -86,7 +100,7 @@ function MediaTile({ label, mediaType }: { label: string; mediaType: "image" | "
 }
 
 function aspectRatio(media: PreviewMedia | null, shape: Shape): string | undefined {
-  if (shape === "fill") return undefined
+  if (shape === "fill" || shape === "natural") return undefined
   if (shape === "square" || !media?.width || !media.height) return "1 / 1"
   const ratio = Math.min(
     FEED_RATIO.widest,

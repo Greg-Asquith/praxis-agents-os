@@ -48,6 +48,12 @@ LEARNING_SETTINGS = BID_SETTINGS | PROMOTED_SETTINGS | {"goal", "attribution"}
 _CONVERSION_GOALS = frozenset({"OFFSITE_CONVERSIONS", "VALUE", "APP_INSTALLS"})
 # Goals Meta lets cap how often one person sees the ads.
 _FREQUENCY_GOALS = frozenset({"REACH", "THRUPLAY"})
+# Meta error 100/3858722, seen live on a paused ad set that had never delivered.
+_CAP_AFTER_START = (
+    "Meta only lets a frequency cap change before the ad set's start date, and this one has "
+    "passed, even if the ad set is paused. Create a new ad set with a later start date and set "
+    "the cap before then."
+)
 SPEND_SETTINGS = (
     ("min_daily_spend", "daily_min_spend_target"),
     ("max_daily_spend", "daily_spend_cap"),
@@ -116,7 +122,7 @@ def edit_problems(
     *,
     currency: str,
     zone: ZoneInfo,
-    today: date,
+    now: datetime,
 ) -> list[str]:
     """Lists the Meta rules this edit breaks for the ad set as it is now."""
     if campaign.smart_promotion_type in LEGACY_ADVANTAGE_TYPES:
@@ -126,13 +132,13 @@ def edit_problems(
     problems = _precision_problems(edit, currency)
     problems.extend(_bid_problems(edit, ad_set, campaign))
     problems.extend(_spend_problems(edit, ad_set))
-    problems.extend(_schedule_problems(edit, ad_set, zone, today))
+    problems.extend(_schedule_problems(edit, ad_set, zone, now.astimezone(zone).date()))
     if (edit.eu_payer or edit.eu_beneficiary) and not includes_eu(ad_set.countries or ()):
         problems.append(
             "This ad set doesn't reach anyone in the EU, so leave eu_payer and eu_beneficiary out."
         )
     problems.extend(_goal_problems(edit, ad_set))
-    problems.extend(_delivery_problems(edit, ad_set))
+    problems.extend(_delivery_problems(edit, ad_set, now))
     return problems
 
 
@@ -206,7 +212,7 @@ def after_promoted(
     return {"pixel_id": pixel, "custom_event_type": event} if event else {"pixel_id": pixel}
 
 
-def _delivery_problems(edit: MetaAdsAdSetEdit, ad_set: MetaAdsObject) -> list[str]:
+def _delivery_problems(edit: MetaAdsAdSetEdit, ad_set: MetaAdsObject, now: datetime) -> list[str]:
     problems: list[str] = []
     optimisation = GOALS[edit.goal].optimization_goal if edit.goal else ad_set.optimization_goal
     if (attribution := edit.attribution) is not None:
@@ -222,6 +228,12 @@ def _delivery_problems(edit: MetaAdsAdSetEdit, ad_set: MetaAdsObject) -> list[st
             )
     if edit.frequency_cap not in (None, "remove") and optimisation not in _FREQUENCY_GOALS:
         problems.append("Only reach and ThruPlay goals take a frequency cap.")
+    elif (
+        edit.frequency_cap is not None
+        and ad_set.start_time is not None
+        and datetime.fromisoformat(ad_set.start_time) <= now
+    ):
+        problems.append(_CAP_AFTER_START)
     if edit.ad_schedule not in (None, "remove") and not lifetime_budget(ad_set):
         problems.append("Ad scheduling needs a lifetime budget.")
     return problems

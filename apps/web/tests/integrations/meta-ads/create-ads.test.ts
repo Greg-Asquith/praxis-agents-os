@@ -2,12 +2,14 @@
 
 import { describe, expect, it } from "vitest"
 
+import type { ToolUi } from "@/features/tools/types"
 import { parseCreateAdsArgs, type CreateAdsArgs } from "@/integrations/meta_ads/lib/create-ads-args"
 import { allowedButtons } from "@/integrations/meta_ads/lib/call-to-action"
 import {
   adRows,
   adSetDelivery,
   createAdsProblem,
+  settingsRow,
 } from "@/integrations/meta_ads/lib/create-ads-checks"
 import {
   editAd,
@@ -270,6 +272,15 @@ describe("Meta Ads create ads model", () => {
     expect(editSetting(args, 1, "link", "https://example.com/new").field).toBe("ads")
   })
 
+  it("edits the shared values through an ad that follows them, never one with its own", () => {
+    const own = design("Autumn", { link: "https://example.com/autumn" })
+
+    expect(settingsRow(adRows(parsed({ ads: [own, design("Spring")] })))?.ad.name).toBe("Spring")
+    expect(settingsRow(adRows(parsed({ ads: [own, { ...own, name: "Winter" }] })))).toBeNull()
+    // A lone ad is edited directly, even with its own link.
+    expect(settingsRow(adRows(parsed({ ads: [own] })))?.ad.name).toBe("Autumn")
+  })
+
   it("turns the last advanced setting off by clearing the list", () => {
     const args = parsed({ automatic_changes: ["image_touchups", "image_uncrop"] })
 
@@ -283,9 +294,38 @@ describe("Meta Ads create ads model", () => {
     const ready = render(approval(display()))
     expect(ready).not.toMatch(APPROVE_DISABLED)
 
-    const broken = render(approval(display({ link: "not a link" })))
+    const broken = render(approval(display({ ads: [design("Spring")], link: "not a link" })))
     expect(broken).toMatch(APPROVE_DISABLED)
     expect(broken).toMatch(/<input[^>]*aria-invalid="true"[^>]*value="not a link"/)
+  })
+
+  it("leaves the settings it edits itself out of the approval card's own fields", () => {
+    const field = (key: string) => ({
+      key,
+      label: key,
+      editable: true,
+      secondary: true,
+      format: "text" as const,
+      options: [],
+      columns: [],
+      min_rows: 0,
+      placeholder: "",
+    })
+    const ui = {
+      icon: "meta_ads",
+      running_label: "",
+      completed_label: "",
+      failed_label: "",
+      approval_title: "",
+      approval_prompt: "",
+      approve_label: "",
+      arg_fields: ["instagram_account", "call_to_action", "status"].map(field),
+      result_fields: [],
+    }
+    const html = render(approval(display({ instagram_account: "acme" }), ui))
+
+    expect(html).toContain("-instagram_account-edit")
+    expect(html).not.toMatch(/-(call_to_action|status)-edit/)
   })
 
   it("renders an existing post from Meta's own read as plain text, and blocks one it lost", () => {
@@ -375,9 +415,9 @@ function result(ads: unknown[]) {
   return { account_id: "123", ads, uploads: [], automatic_changes: [], created_off_for_ai: false }
 }
 
-function approval(args: Record<string, unknown>) {
-  return metaAdsCreateAdsPresenter.render(
-    props(
+function approval(args: Record<string, unknown>, ui: ToolUi | null = null) {
+  return metaAdsCreateAdsPresenter.render({
+    ...props(
       {
         id: "a1",
         kind: "approval",
@@ -386,6 +426,7 @@ function approval(args: Record<string, unknown>) {
         args,
       },
       true
-    )
-  )
+    ),
+    ui,
+  })
 }

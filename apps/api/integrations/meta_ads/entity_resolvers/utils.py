@@ -66,7 +66,7 @@ async def search_objects(
     cursor: str | None,
     choice: ChoiceFn,
 ) -> EntityResolverPage:
-    """Searches active and paused objects by name across the selected ad accounts."""
+    """Searches objects that aren't archived or deleted by name across the selected ad accounts."""
     start = _offset(cursor)
     limit = min(start + page_size + 1, MAX_SEARCH_CHOICES)
 

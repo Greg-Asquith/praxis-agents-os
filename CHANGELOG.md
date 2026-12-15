@@ -12,6 +12,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Meta Ads details. The agent can open a campaign, ad set, or ad and read all
+  of it: who an ad set targets, including interests, where its ads show, and
+  what an ad says. Ads show their image or video picture beside their text.
+- Choose interests on the Meta Ads targeting approval card. Search for an
+  interest to add, or remove one the ad set has now.
 - Meta Ads recommendations. Ask how to improve an ad account and the agent
   reads Meta's opportunity score, how it moved over 14 days, and Meta's
   suggestions in plain words. Budget, goal, audience, and placement
@@ -814,6 +819,12 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- The Meta Ads ad creation card is easier to check and edit. The ad's preview
+  stays on screen beside its text and follows each edit, and the buttons to
+  change its picture sit under it. With several ads, the card lists what they
+  share once, then every ad in a table you can search, each opening in its own
+  window. The second Status and the extra button field are gone. Campaign
+  launches and ad edits use the same editor.
 - Emails on approval cards now edit like they do in Outlook or Gmail. You type
   into the email as it will be sent, with a toolbar for text style, bold,
   italic, underline, colour, lists, links, and tables, in place of the
@@ -1082,6 +1093,32 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- Meta Ads image and video ads with a vertical version can be edited after
+  they're created. Praxis called them uneditable.
+- A Meta Ads copy that fails now says why, in Meta's words.
+- The agent is no longer told you changed a Page, campaign, or other target
+  on an approval card when you didn't.
+- If Meta doesn't let an ad account schedule budget increases, the agent now
+  says so instead of asking you to approve one.
+- The agent no longer proposes a Meta Ads frequency cap change after an ad
+  set's start date, which Meta refuses.
+- Meta Ads edits made too close together now wait and go through. Meta allows
+  about one change to the same campaign, ad set, or ad every 30 seconds.
+- Meta Ads targeting search leaves out interests that Meta reports as retired.
+  If Meta still refuses one, the message names it and Meta's suggested alternative.
+- The agent can see the smallest spending limit Meta accepts for a campaign
+  before it proposes one.
+- Meta Ads lists campaigns, ad sets, and ads that Meta is still processing
+  or that have issues, so a newly created ad no longer looks missing. Pickers
+  on approval cards show them too.
+- Asking Meta Ads for a status a campaign, ad set, or ad can't have now names
+  the status and the ones allowed.
+- Meta Ads carousel ads can be created again. Meta refused every carousel
+  unless Instagram Stories was its only placement.
+- A Meta ad set that targets a country and a place inside it is refused
+  before anything is sent, naming both places, instead of failing at Meta.
+- A Meta campaign with no start date no longer lists as starting on
+  1 January 1970.
 - Reading, editing, and converting Office documents no longer fails with a
   time or memory limit message when the API container runs as a user with no
   home directory. A document worker that stops for another reason now says

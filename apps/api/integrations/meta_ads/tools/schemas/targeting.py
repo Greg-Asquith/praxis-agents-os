@@ -38,6 +38,8 @@ class MetaAdsTargetingOption(MetaAdsStrictModel):
 class MetaAdsTargetingSearchData(MetaAdsStrictModel):
     options: list[MetaAdsTargetingOption] = Field(max_length=MAX_TARGETING_RESULTS)
     truncated: bool
+    # Matches left out because Meta no longer lets ad sets use them.
+    retired: list[MetaAdsText] = Field(default_factory=list, max_length=MAX_TARGETING_RESULTS)
 
 
 class MetaAdsTargetingSearchEntry(IntegrationFanOutEntry):

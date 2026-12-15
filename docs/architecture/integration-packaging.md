@@ -759,38 +759,37 @@ deployment app-secret proof and discovers writability from token permissions,
 account tasks, and active account status. Its web module supplies setup help,
 the Meta logo, and the credential label above. `meta_ads_run_insights`,
 `meta_ads_get_accounts`, `meta_ads_list_objects`,
-`meta_ads_list_conversions`, `meta_ads_list_activities`,
-`meta_ads_check_delivery`, and `meta_ads_list_recommendations` contribute
-bounded read tools and presenters through the shared fan-out and audit seams.
-Insights, objects, conversions, and change history use retained results.
-Insights resolves custom conversion names within each account's report budget
-and names custom events from their action types. `meta_ads_list_assets`
-lists Pages, Instagram accounts, media, posts, pixels, apps, and audiences
-as scoped references, and Meta's suggested EU advertiser names as text. Post
-text returns as untrusted-content nodes. `meta_ads_search_targeting` and
-`meta_ads_estimate_audience` read targeting keys and audience estimates, with
-an audience resolver for the draft's audiences.
-Approval-gated `meta_ads_update_status`, `meta_ads_update_budgets`,
+`meta_ads_get_object_details`, `meta_ads_list_conversions`,
+`meta_ads_list_activities`, `meta_ads_check_delivery`, and
+`meta_ads_list_recommendations` contribute bounded read tools and presenters
+through the shared fan-out and audit seams. Insights, objects, conversions,
+and change history use retained results. Insights resolves custom conversion
+names within each account's report budget and names custom events from their
+action types. `meta_ads_list_assets` lists Pages, Instagram accounts, media,
+posts, pixels, apps, and audiences as scoped references, and Meta's suggested
+EU advertiser names as text. Post text returns as untrusted-content nodes.
+`meta_ads_search_targeting` and `meta_ads_estimate_audience` read targeting
+keys and audience estimates, with an audience resolver for the draft's
+audiences. Approval-gated `meta_ads_update_status`, `meta_ads_update_budgets`,
 `meta_ads_schedule_budget_increases`, `meta_ads_update_campaigns`,
-`meta_ads_update_ad_sets`,
-`meta_ads_update_targeting`, `meta_ads_update_ads`,
+`meta_ads_update_ad_sets`, `meta_ads_update_targeting`, `meta_ads_update_ads`,
 `meta_ads_upload_media`, `meta_ads_create_campaign`, `meta_ads_create_ad_set`,
 `meta_ads_create_ads`, `meta_ads_copy_ads`, and `meta_ads_launch_campaign`
-write through the shared write
-presenter and the provider's mutation ledger. Campaigns and ad sets are
-always created paused. Targeting edits take additions and removals, never a
-whole spec: Meta replaces the spec on update, so the tool writes back only
-the changed sections and keeps every key Praxis doesn't model, so a
-placement change leaves who the ad set reaches exactly as read. Ad creation
-edits its nested ads through a `structured` approval field and adds Page,
-Instagram account, media, and post resolvers. Ad set creation adds pixel and app resolvers and edits its budget
-and targeting through `structured` fields. Campaign creation takes its
-account from the one writable selected account and edits its budget through
-a `structured` field. Launching composes the three create operations in one
-audited operation with one ledger: it builds a new campaign with its ad sets
-and ads in one approval and turns on the ad sets, then the campaign, only
-when everything was built and confirmed. OAuth and event delivery remain
-pending. Live agency qualification remains
+write through the shared write presenter and the provider's mutation ledger.
+Campaigns and ad sets are created paused unless the approved card says active,
+and a launch always creates them paused. Targeting edits take
+additions and removals, never a whole spec: Meta replaces the spec on update,
+so the tool writes back only the changed sections and keeps every key Praxis
+doesn't model, so a placement change leaves who the ad set reaches exactly as
+read. Ad creation edits its nested ads through a `structured` approval field
+and adds Page, Instagram account, media, and post resolvers. Ad set creation
+adds pixel and app resolvers and edits its budget and targeting through
+`structured` fields. Campaign creation takes its account from the one writable
+selected account and edits its budget through a `structured` field. Launching
+composes the three create operations in one audited operation with one ledger:
+it builds a new campaign with its ad sets and ads in one approval and turns on
+the ad sets, then the campaign, only when everything was built and confirmed.
+OAuth and event delivery remain pending. Live agency qualification remains
 unverified after the maintainer accepted its assumptions for implementation.
 
 Outlook Mail, Outlook Calendar, SharePoint, and Microsoft Teams share the

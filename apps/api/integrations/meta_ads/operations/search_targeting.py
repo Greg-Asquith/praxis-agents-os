@@ -2,14 +2,17 @@
 
 """Find Meta targeting options by name and return the keys a targeting draft takes."""
 
+import asyncio
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import ValidationError
 
+from core.exceptions.integration import IntegrationError
 from services.integrations.http import IntegrationRequestPolicy
 
-from ..client import MetaAdsClient
+from ..client import MetaAdsClient, ad_account_path
 from ..throttle import ensure_account_available
 from ..tools.schemas.targeting import (
     MetaAdsAudienceSize,
@@ -26,6 +29,9 @@ _GEO_TYPES = {"country": "country", "region": "region", "city": "city", "postcod
 _CATEGORY_CLASSES = {"behavior": "behaviors", "demographic": "demographics"}
 _CATEGORY_LIST_LIMIT = 1000
 _MAX_ROWS = 1000
+# Meta's search still returns these, but refuses any new or changed ad set that has one.
+_RETIRED_STATUSES = frozenset({"DEPRECATING", "NON-DELIVERABLE"})
+_VALIDATED_TYPES = {"interest": "interests", "behavior": "behaviors"}
 
 
 async def search_targeting(
@@ -59,7 +65,78 @@ async def search_targeting(
         if (option := _option(kind, row)) is not None
         and (kind not in _CATEGORY_CLASSES or needle in option.name.casefold())
     ]
-    return MetaAdsTargetingSearchData(options=options[:limit], truncated=len(options) > limit)
+    shown = options[:limit]
+    retired = (
+        await _retired_keys(client, account_id, kind, [option.key for option in shown])
+        if shown and kind in ("interest", *_CATEGORY_CLASSES)
+        else frozenset()
+    )
+    return MetaAdsTargetingSearchData(
+        options=[option for option in shown if option.key not in retired],
+        truncated=len(options) > limit,
+        retired=[option.name for option in shown if option.key in retired],
+    )
+
+
+async def _retired_keys(
+    client: MetaAdsClient, account_id: str, kind: MetaAdsTargetingKind, keys: list[str]
+) -> frozenset[str]:
+    """Asks Meta which options it has retired; none when Meta can't say, as a dry run follows.
+
+    Meta documents two lookups, and live the status one alone missed a retired interest.
+    """
+    lookups = [
+        ("search", {"type": "targetingoptionstatus", "targeting_option_list": json.dumps(keys)})
+    ]
+    # Demographics span several Meta types, so only kinds with one type are validated.
+    if validated := _VALIDATED_TYPES.get(kind):
+        targeting = json.dumps([{"type": validated, "id": key} for key in keys])
+        lookups.append(
+            (f"{ad_account_path(account_id)}/targetingvalidation", {"targeting_list": targeting})
+        )
+    answers = await asyncio.gather(
+        *(_rows(client, path, params, account_id) for path, params in lookups)
+    )
+    return frozenset(
+        str(row.get("id"))
+        for rows in answers
+        for row in rows
+        if row.get("valid") is False or _is_retired(row)
+    )
+
+
+async def _rows(
+    client: MetaAdsClient, path: str, params: dict[str, Any], account_id: str
+) -> list[dict[str, Any]]:
+    try:
+        payload = await client.graph_get(
+            path,
+            params=params,
+            operation=_OPERATION,
+            policy=IntegrationRequestPolicy.READ,
+            usage_account_id=account_id,
+        )
+    except IntegrationError:
+        return []
+    rows = payload.get("data")
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
+def _is_retired(row: dict[str, Any]) -> bool:
+    """True when the option's status is retired now, or a planned retirement date has passed."""
+    if row.get("current_status") in _RETIRED_STATUSES:
+        return True
+    plans = row.get("future_plan")
+    for plan in plans if isinstance(plans, list) else ():
+        if not isinstance(plan, dict) or plan.get("value") not in _RETIRED_STATUSES:
+            continue
+        try:
+            planned = datetime.fromisoformat(str(plan.get("key")))
+        except ValueError:
+            continue
+        if planned.tzinfo is not None and planned <= datetime.now(UTC):
+            return True
+    return False
 
 
 def _params(

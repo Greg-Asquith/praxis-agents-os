@@ -20,6 +20,8 @@ import {
   defineIntegrationWriteVariant,
 } from "@/integrations/write-presenter"
 
+const IDENTITY_FIELDS: readonly string[] = ["page", "instagram_account"]
+
 export const metaAdsCreateAdsPresenter = createIntegrationWritePresenter({
   variants: {
     meta_ads_create_ads: defineIntegrationWriteVariant<CreateAdsArgs, CreateAdsResult>(
@@ -37,6 +39,9 @@ export const metaAdsCreateAdsPresenter = createIntegrationWritePresenter({
           // An ad Meta would reject can't be approved; the operator fixes it here or declines.
           validateArgs: (value) => createAdsProblem(parseCreateAdsArgs(value)),
           renderInvalidDraft: true,
+          // The card has its own controls for the rest; Page and Instagram sit under Posting As.
+          visibleFields: (fields) => fields.filter(({ key }) => IDENTITY_FIELDS.includes(key)),
+          renderFields: "summary",
           renderSummary: (value, fallback, _onFieldEdit, disabled, controls) => (
             <CreateAdsApproval
               args={parseCreateAdsArgs(value) ?? fallback}

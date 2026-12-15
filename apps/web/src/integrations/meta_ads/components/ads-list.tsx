@@ -1,9 +1,10 @@
 // apps/web/src/integrations/meta_ads/components/ads-list.tsx
 
-import { PencilIcon } from "lucide-react"
+import { SearchIcon } from "lucide-react"
 import { useState } from "react"
 
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { PaginationControls, paginateItems } from "@/components/ui/pagination-controls"
 import {
   Select,
@@ -13,6 +14,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { EditButton } from "@/integrations/ads/components/edit-button"
 import { CheckMark } from "@/integrations/meta_ads/components/field-notes"
 import { MediaFrame } from "@/integrations/meta_ads/components/media-frame"
 import {
@@ -22,7 +32,6 @@ import {
 } from "@/integrations/meta_ads/lib/create-ads-args"
 import type { AdRow } from "@/integrations/meta_ads/lib/create-ads-checks"
 import { pluralize } from "@/lib/format"
-import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 10
 // Filters only earn their space once there are more ads than fit on a glance.
@@ -32,63 +41,73 @@ const ALL_AD_SETS = "all"
 // A null ad set shows the ads in every ad set.
 export type AdsFilter = { adSet: string | null; flaggedOnly: boolean }
 
-/** Every ad in the request; choosing one opens its editor. */
+/** Every ad in the request as a table; choosing one opens its editor. */
 export function AdsList({
   args,
-  editLabel = null,
   filter,
   onFilter,
   rows,
-  selected,
   onSelect,
 }: {
   args: CreateAdsArgs
-  // Shown as a button on each row where choosing an ad opens it in a modal.
-  editLabel?: string | null
   // Set by a card that filters from elsewhere, such as a launch's ad set table.
   filter?: AdsFilter
   onFilter?: (filter: AdsFilter) => void
   rows: AdRow[]
-  selected: number
   onSelect: (index: number) => void
 }) {
-  const [offset, setOffset] = useState(
-    () =>
-      Math.floor(
-        Math.max(
-          0,
-          rows.findIndex((row) => row.ad.index === selected)
-        ) / PAGE_SIZE
-      ) * PAGE_SIZE
-  )
+  const [offset, setOffset] = useState(0)
+  const [search, setSearch] = useState("")
   const [ownFilter, setOwnFilter] = useState<AdsFilter>({ adSet: null, flaggedOnly: false })
   const current = filter ?? ownFilter
   const adSetFilter = current.adSet ?? ALL_AD_SETS
-  const { flaggedOnly } = current
+  const flagged = rows.filter((row) => row.check !== "ready").length
+  // The toggle leaves with the last flagged ad, so the filter can't outlive it.
+  const flaggedOnly = current.flaggedOnly && flagged > 0
   const changeFilter = (next: AdsFilter) => {
     if (onFilter) onFilter(next)
     else setOwnFilter(next)
     setOffset(0)
   }
+  const term = search.trim().toLocaleLowerCase()
   const visible = rows.filter(
-    (row) =>
-      (!flaggedOnly || row.check !== "ready") &&
-      (adSetFilter === ALL_AD_SETS || row.ad.adSetIds.includes(adSetFilter))
+    ({ ad, check }) =>
+      (!flaggedOnly || check !== "ready") &&
+      (adSetFilter === ALL_AD_SETS || ad.adSetIds.includes(adSetFilter)) &&
+      (!term ||
+        [ad.name, ad.headline, ad.primaryText].some((text) =>
+          text?.toLocaleLowerCase().includes(term)
+        ))
   )
   const page = paginateItems(visible, offset, PAGE_SIZE)
-  const flagged = rows.filter((row) => row.check !== "ready").length
-  const filters = rows.length > FILTER_THRESHOLD
   const usedAdSets = [...args.adSets.values()].filter((adSet) =>
     rows.some((row) => row.ad.adSetIds.includes(adSet.id))
   )
   return (
-    <section aria-label="Ads to create" className="grid min-w-0 gap-2">
+    <section aria-label="Ads to create" className="@container grid min-w-0 gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium">
           {String(rows.length)} {pluralize(rows.length, "Ad")}
         </p>
-        {filters ? (
+        {rows.length > FILTER_THRESHOLD ? (
           <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <SearchIcon
+                aria-hidden="true"
+                className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+              />
+              <Input
+                aria-label="Search ads"
+                className="w-44 pl-8"
+                onChange={(event) => {
+                  setSearch(event.currentTarget.value)
+                  setOffset(0)
+                }}
+                placeholder="Search ads"
+                type="search"
+                value={search}
+              />
+            </div>
             {usedAdSets.length > 1 ? (
               <Select<string>
                 onValueChange={(value) => {
@@ -99,7 +118,7 @@ export function AdsList({
                 }}
                 value={adSetFilter}
               >
-                <SelectTrigger aria-label="Show ads in" className="w-48">
+                <SelectTrigger aria-label="Show ads in" className="w-40">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent align="end">
@@ -131,59 +150,92 @@ export function AdsList({
           </div>
         ) : null}
       </div>
-      <ul className="divide-y overflow-hidden rounded-lg border">
-        {page.items.map((row) => {
-          const current = row.ad.index === selected
-          const media = row.ad.media ?? row.ad.cards[0]?.media ?? row.ad.post?.picture ?? null
-          const adSets = row.ad.adSetIds.map((id) => adSetName(args, id))
-          return (
-            <li key={row.ad.index}>
-              <button
-                aria-current={current ? "true" : undefined}
-                className={cn(
-                  "hover:bg-muted/50 focus-visible:ring-ring/50 flex w-full min-w-0 cursor-pointer items-center gap-3 px-3 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-inset",
-                  current && "bg-muted/70 hover:bg-muted/70 shadow-[inset_3px_0_0_var(--primary)]"
-                )}
-                onClick={() => {
-                  onSelect(row.ad.index)
-                }}
-                type="button"
-              >
-                <MediaFrame className="size-10 shrink-0 rounded-md" media={media} shape="square" />
-                <span className="grid min-w-0 flex-1">
-                  <span className="truncate text-sm font-medium">
-                    {row.ad.name || "Unnamed ad"}
-                  </span>
-                  <span className="text-muted-foreground truncate text-sm">
-                    {[
-                      FORMAT_LABELS[row.ad.format],
-                      row.ad.format === "carousel" ? `${String(row.ad.cards.length)} cards` : null,
-                      adSets.join(", "),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </span>
-                <CheckMark check={row.check} checks={row.checks} />
-                {editLabel ? (
-                  <span
-                    aria-hidden="true"
-                    className={buttonVariants({ size: "sm", variant: "outline" })}
-                  >
-                    <PencilIcon data-icon="inline-start" />
-                    {editLabel}
-                  </span>
-                ) : null}
-              </button>
-            </li>
-          )
-        })}
-        {page.items.length === 0 ? (
-          <li className="text-muted-foreground px-3 py-4 text-center text-sm">
-            No ads match these filters.
-          </li>
-        ) : null}
-      </ul>
+      <div className="overflow-hidden rounded-lg border">
+        <Table className="table-fixed">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Ad</TableHead>
+              <TableHead className="hidden w-[28%] @lg:table-cell">Headline</TableHead>
+              <TableHead className="hidden w-[24%] @lg:table-cell">Check</TableHead>
+              <TableHead className="w-24">
+                <span className="sr-only">Edit</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((row) => {
+              const { ad } = row
+              const carousel = ad.format === "carousel"
+              const name = ad.name || "Unnamed ad"
+              return (
+                <TableRow
+                  key={ad.index}
+                  className="cursor-pointer"
+                  onClick={() => {
+                    onSelect(ad.index)
+                  }}
+                >
+                  <TableCell className="whitespace-normal">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <MediaFrame
+                        className="size-10 shrink-0 rounded-md"
+                        media={ad.media ?? ad.cards[0]?.media ?? ad.post?.picture ?? null}
+                        shape="square"
+                      />
+                      <div className="grid min-w-0 gap-0.5">
+                        <p className="line-clamp-2 font-medium wrap-anywhere">{name}</p>
+                        <p className="text-muted-foreground truncate">
+                          {[
+                            FORMAT_LABELS[ad.format],
+                            carousel ? `${String(ad.cards.length)} cards` : null,
+                            usedAdSets.length > 1
+                              ? ad.adSetIds.map((id) => adSetName(args, id)).join(", ")
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                        <div className="@lg:hidden">
+                          <CheckMark check={row.check} checks={row.checks} />
+                        </div>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden whitespace-normal @lg:table-cell">
+                    <p className="line-clamp-2 wrap-anywhere">
+                      {carousel
+                        ? `${String(ad.cards.length)} headlines`
+                        : ad.post
+                          ? "From the post"
+                          : ad.headline?.trim()
+                            ? ad.headline
+                            : "No headline"}
+                    </p>
+                  </TableCell>
+                  <TableCell className="hidden whitespace-normal @lg:table-cell">
+                    <CheckMark check={row.check} checks={row.checks} />
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <EditButton
+                      name={name}
+                      onClick={() => {
+                        onSelect(ad.index)
+                      }}
+                    />
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+            {page.items.length === 0 ? (
+              <TableRow>
+                <TableCell className="text-muted-foreground text-center" colSpan={4}>
+                  No ads match these filters.
+                </TableCell>
+              </TableRow>
+            ) : null}
+          </TableBody>
+        </Table>
+      </div>
       {visible.length > PAGE_SIZE ? (
         <PaginationControls
           ariaLabel="Ads pages"

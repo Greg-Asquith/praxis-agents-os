@@ -66,7 +66,9 @@ DEFINITION = RuntimeToolDefinition(
         "Read current status, disable reason, currency, time zone and spending for every Meta "
         "ad account selected in Active Context. Money uses exact decimal strings in major "
         "units of data.currency. A null spend_cap means no account spending cap is set. "
-        "spend_cap_remaining is the cap minus amount_spent when both are available."
+        "spend_cap_remaining is the cap minus amount_spent when both are available. "
+        "min_daily_budget and min_campaign_spend_limit are the smallest amounts Meta accepts; check "
+        "them before proposing a budget or a campaign spending limit."
     ),
     provider="meta_ads",
     label="Get Meta Ads accounts",

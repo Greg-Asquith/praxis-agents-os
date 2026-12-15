@@ -16,7 +16,7 @@ import {
 } from "@/integrations/meta_ads/components/launch-ad-set"
 import { LaunchAdSetTable } from "@/integrations/meta_ads/components/launch-ad-set-table"
 import type { AccessProblem } from "@/integrations/meta_ads/lib/access-problem"
-import { adRows } from "@/integrations/meta_ads/lib/create-ads-checks"
+import { adRows, settingsRow } from "@/integrations/meta_ads/lib/create-ads-checks"
 import {
   campaignSummaries,
   createCampaignProblem,
@@ -163,10 +163,8 @@ export function LaunchApproval({
               key={filter.adSet}
               filter={shownFilter}
               onFilter={setFilter}
-              editLabel="Edit"
               onSelect={setEditingAd}
               rows={rows}
-              selected={editingAd ?? -1}
             />
           </section>
           {editingCampaign ? (
@@ -178,8 +176,7 @@ export function LaunchApproval({
                 setEditingCampaign(false)
               }}
               onEdit={onEdit}
-              // Link and URL tags are shared unless an ad sets its own; the first ad decides.
-              urlRow={rows[0]}
+              urlRow={settingsRow(rows)}
             />
           ) : (
             // Kept mounted while the modal is closed, so their checks still hold approval.
@@ -208,6 +205,7 @@ export function LaunchApproval({
                 setEditingAd(null)
               }}
               onEdit={onEdit}
+              onSelect={setEditingAd}
               row={openAd}
             />
           ) : null}

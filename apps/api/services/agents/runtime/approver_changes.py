@@ -21,8 +21,7 @@ def describe_approver_changes(
     for key in sorted(set(proposed) | set(approved)):
         if key.startswith("_"):
             continue
-        before, after = _comparable(proposed.get(key)), _comparable(approved.get(key))
-        if before == after:
+        if _same(proposed.get(key), approved.get(key)):
             continue
         rows = _row_changes(key, proposed.get(key), approved.get(key))
         parts.extend(rows or [f"`{key}`"])
@@ -40,10 +39,7 @@ def _row_changes(key: str, proposed: Any, approved: Any) -> list[str]:
     remaining = list(range(len(proposed)))
     edited: list[Mapping[str, Any]] = []
     for row in approved:
-        exact = next(
-            (index for index in remaining if _comparable(proposed[index]) == _comparable(row)),
-            None,
-        )
+        exact = next((index for index in remaining if _same(proposed[index], row)), None)
         if exact is None:
             edited.append(row)
         else:
@@ -62,7 +58,7 @@ def _row_changes(key: str, proposed: Any, approved: Any) -> list[str]:
         changed_fields.update(
             field
             for field in set(original) | set(row)
-            if _comparable(original.get(field)) != _comparable(row.get(field))
+            if not _same(original.get(field), row.get(field))
         )
     total = len(proposed)
     parts = []
@@ -88,7 +84,7 @@ def _closest_row(
         shared = sum(
             1
             for field, value in proposed[index].items()
-            if field in row and _comparable(row[field]) == _comparable(value)
+            if field in row and _same(value, row[field])
         )
         if shared > best_shared:
             best, best_shared = index, shared
@@ -123,10 +119,13 @@ def _is_row_list(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(row, Mapping) for row in value)
 
 
-def _comparable(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        hidden = _REFERENCE_DISPLAY_KEYS if "entity_kind" in value else frozenset()
-        return {key: _comparable(item) for key, item in value.items() if key not in hidden}
-    if isinstance(value, list | tuple):
-        return [_comparable(item) for item in value]
-    return value
+def _same(proposed: Any, approved: Any) -> bool:
+    if isinstance(proposed, Mapping) and isinstance(approved, Mapping):
+        keys = set(proposed) | set(approved)
+        if "entity_kind" in proposed and "entity_kind" in approved:
+            # The server adds to a reference, such as a Page's picture, but never drops its identity.
+            keys = set(proposed) - _REFERENCE_DISPLAY_KEYS
+        return all(_same(proposed.get(key), approved.get(key)) for key in keys)
+    if isinstance(proposed, list | tuple) and isinstance(approved, list | tuple):
+        return len(proposed) == len(approved) and all(map(_same, proposed, approved))
+    return proposed == approved

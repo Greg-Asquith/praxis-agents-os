@@ -32,7 +32,8 @@ from services.integrations.context.domain import ResolvedActiveContext
 from tests.integrations.meta_ads.support import FakeGraph, context_entry, obj, static_token
 
 ZONE = ZoneInfo("Europe/Paris")
-TODAY = datetime.now(UTC).astimezone(ZONE).date()
+NOW = datetime.now(UTC)
+TODAY = NOW.astimezone(ZONE).date()
 END = TODAY + timedelta(days=40)
 LATER = TODAY + timedelta(days=60)
 
@@ -406,7 +407,7 @@ def _object(**fields) -> MetaAdsObject:
 
 
 def _problems(edit: MetaAdsAdSetEdit, ad_set: MetaAdsObject, campaign: MetaAdsObject):
-    return edit_problems(edit, ad_set, campaign, currency="EUR", zone=ZONE, today=TODAY)
+    return edit_problems(edit, ad_set, campaign, currency="EUR", zone=ZONE, now=NOW)
 
 
 def test_a_bid_strategy_is_refused_when_the_campaign_holds_the_budget():
@@ -455,6 +456,17 @@ def test_a_frequency_cap_on_a_goal_other_than_reach_is_refused():
     )
 
     assert problems == ["Only reach and ThruPlay goals take a frequency cap."]
+
+
+@pytest.mark.parametrize("cap", [{"max_impressions": 3, "every_days": 7}, "remove"])
+def test_a_frequency_cap_is_refused_once_the_start_date_has_passed(cap):
+    # Meta refuses this even on a paused ad set that never delivered.
+    def problems(start):
+        ad_set = _object(status="PAUSED", optimization_goal="REACH", start_time=start.isoformat())
+        return _problems(_edit(frequency_cap=cap), ad_set, _object(id="9"))
+
+    assert len(problems(NOW - timedelta(hours=1))) == 1
+    assert problems(NOW + timedelta(days=1)) == []
 
 
 def test_ad_scheduling_on_a_daily_budget_is_refused():

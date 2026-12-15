@@ -40,9 +40,8 @@ export function EditorField({
       <div className="flex items-baseline justify-between gap-2">
         <label className={fieldLabelClass} htmlFor={id}>
           {label}
-          {hint ? <span className="text-muted-foreground font-normal"> · {hint}</span> : null}
         </label>
-        {counter}
+        {counter ?? (hint ? <span className="text-muted-foreground text-xs">{hint}</span> : null)}
       </div>
       {children}
       <CheckMessages checks={checks} />
@@ -98,6 +97,7 @@ export function LabelledSelect({
   accessibleLabel,
   checks = NO_CHECKS,
   disabled,
+  hint,
   id,
   label,
   onChange,
@@ -107,6 +107,7 @@ export function LabelledSelect({
   accessibleLabel?: string | undefined
   checks?: readonly AdCheck[] | undefined
   disabled: boolean
+  hint?: string | undefined
   id: string
   label: string
   onChange: (value: string) => void
@@ -114,7 +115,7 @@ export function LabelledSelect({
   value: string
 }) {
   return (
-    <EditorField checks={checks} id={id} label={label}>
+    <EditorField checks={checks} hint={hint} id={id} label={label}>
       <Select<string>
         disabled={disabled}
         onValueChange={(next) => {

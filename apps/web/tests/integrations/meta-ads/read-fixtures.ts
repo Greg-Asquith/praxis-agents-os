@@ -12,6 +12,7 @@ export function accountData(overrides: Record<string, unknown> = {}) {
     spend_cap_remaining: "874.50",
     balance: "10",
     min_daily_budget: "1",
+    min_campaign_spend_limit: "100",
     ...overrides,
   }
 }
@@ -40,6 +41,35 @@ export function objectsData(overrides: Record<string, unknown> = {}) {
     object_count: 1,
     truncated: false,
     currency: "EUR",
+    ...overrides,
+  }
+}
+export function detailsData(overrides: Record<string, unknown> = {}) {
+  return {
+    object_type: "adset",
+    objects: [
+      {
+        settings: objectRow({ id: "201", name: "Football fans", campaign_id: "101" }),
+        created_time: null,
+        updated_time: null,
+        targeting: {
+          locations: [{ kind: "country", key: "GB", name: null }],
+          age_min: 25,
+          age_max: "65+",
+          genders: null,
+          detailed: [
+            [{ kind: "interest", key: "1", name: "Football" }],
+            [{ kind: "interest", key: "2", name: "Running" }],
+          ],
+          placements: null,
+          other_settings: [{ setting: "user_os", value: '["iOS"]' }],
+        },
+        creative: null,
+        preview_url: null,
+      },
+    ],
+    not_found: ["999"],
+    currency: "GBP",
     ...overrides,
   }
 }

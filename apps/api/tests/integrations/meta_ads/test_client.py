@@ -35,6 +35,7 @@ from services.integrations.http import IntegrationRequestPolicy
 from tests.integrations.meta_ads.support import TOKEN, static_token
 
 READ = IntegrationRequestPolicy.READ
+MUTATION = IntegrationRequestPolicy.MUTATION
 
 
 @pytest.mark.parametrize("configured", [False, True])
@@ -490,3 +491,76 @@ async def test_mutations_are_sent_once_and_unclear_replies_are_ambiguous(
     assert caught.value.failure_disposition == IntegrationFailureDisposition.AMBIGUOUS
     if multipart:
         assert requests[0].headers["Content-Type"].startswith("multipart/form-data")
+
+
+def _refusal(request, **error):
+    body = {"error": {"fbtrace_id": "trace", **error}}
+    return httpx2.Response(400, json=body, request=request)
+
+
+async def test_a_change_refused_for_following_too_soon_is_sent_again_after_metas_wait(monkeypatch):
+    waits, replies = [], [True, False]
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr("integrations.meta_ads.client.asyncio.sleep", sleep)
+
+    def handler(request):
+        if replies.pop(0):
+            return _refusal(request, code=613, error_subcode=4841018)
+        return httpx2.Response(200, json={"success": True}, request=request)
+
+    async def send(*, wait=True):
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http:
+            client = MetaAdsClient(static_token, client=http, wait_between_edits=wait)
+            return await client.graph_post(
+                "8", data={"name": "New"}, operation="update", policy=MUTATION
+            )
+
+    assert await send() == {"success": True}
+    assert waits == [31]
+
+    replies.extend([True, True, True])
+    with pytest.raises(IntegrationRateLimitError, match="613/4841018"):
+        await send()
+    assert waits == [31, 31, 45]
+
+    # An approval card's checks don't hold the card up.
+    replies.append(True)
+    with pytest.raises(IntegrationRateLimitError):
+        await send(wait=False)
+    assert waits == [31, 31, 45]
+
+
+async def test_an_hourly_budget_limit_is_not_waited_for(monkeypatch):
+    sleep = AsyncMock()
+    monkeypatch.setattr("integrations.meta_ads.client.asyncio.sleep", sleep)
+    transport = httpx2.MockTransport(
+        lambda request: _refusal(request, code=613, error_subcode=1487632)
+    )
+    async with httpx2.AsyncClient(transport=transport) as http:
+        with pytest.raises(IntegrationRateLimitError, match="in an hour"):
+            await MetaAdsClient(static_token, client=http, wait_between_edits=True).graph_post(
+                "8", data={"daily_budget": "100"}, operation="update", policy=MUTATION
+            )
+    sleep.assert_not_awaited()
+
+
+async def test_a_dry_run_refused_for_a_retired_interest_names_metas_alternative():
+    listed = (
+        '[{"deprecated_interest_id":"1","deprecated_interest_name":"Arduino",'
+        '"alternative_interest_id":"2","alternative_interest_name":"Computers"}]'
+    )
+    message = f"Please update the targeting spec. Relevant alternative options: {listed}"
+    transport = httpx2.MockTransport(
+        lambda request: _refusal(request, code=100, error_user_msg=message)
+    )
+    async with httpx2.AsyncClient(transport=transport) as http:
+        with pytest.raises(IntegrationValidationError) as failure:
+            await MetaAdsClient(static_token, client=http).graph_post(
+                "8", data={}, operation="validate_update", policy=READ
+            )
+    text = failure.value.user_message
+    assert "Arduino" in text and "suggests Computers" in text
+    assert "deprecated_interest" not in text

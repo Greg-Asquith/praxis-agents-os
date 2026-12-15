@@ -309,7 +309,7 @@ async def _review_account(
             review.problems.append("This ad set's campaign couldn't be read.")
         else:
             review.problems.extend(
-                edit_problems(edit, ad_set, campaign, currency=currency, zone=zone, today=today)
+                edit_problems(edit, ad_set, campaign, currency=currency, zone=zone, now=now)
             )
         reviews.append(review)
     await _check_assets(client, entry, reviews)
@@ -773,7 +773,8 @@ DEFINITION = RuntimeToolDefinition(
         "website conversions, page for awareness and Page likes, or app with app_store for app "
         "installs, each from meta_ads_list_assets; attribution (click_days 1 or 7, view_days and "
         "engaged_view_days 0 or 1) for website conversion and app install goals; frequency_cap "
-        "(max_impressions every_days) or remove, for reach goals; ad_schedule (time_zone viewer "
+        "(max_impressions every_days) or remove, for reach goals and only while the ad set's "
+        "start_time is in the future, even when it is paused; ad_schedule (time_zone viewer "
         "or account, up to 7 windows of days with start_hour and end_hour) or remove, for "
         "lifetime budgets. Archived and deleted ad sets can only be renamed. Change status "
         "with meta_ads_update_status and budget amounts with meta_ads_update_budgets. The card "

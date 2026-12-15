@@ -416,6 +416,36 @@ def test_a_catalogue_ad_is_refused_with_its_reason():
         live_creative(_image_creative(product_set_id="42"), account_id="123")
 
 
+def test_a_vertical_version_praxis_made_reads_back_as_editable():
+    # Meta adds label IDs and these switched-off settings on read.
+    feed = {
+        "images": [
+            {"hash": "wide", "adlabels": [{"name": "main", "id": "1"}]},
+            {"hash": "tall", "adlabels": [{"name": "vertical", "id": "2"}]},
+        ],
+        "bodies": [{"text": "See how it works."}],
+        "titles": [{"text": "Put knowledge to work"}],
+        "descriptions": [{"text": "Praxis"}],
+        "link_urls": [{"website_url": "https://shop.example/"}],
+        "call_to_action_types": ["LEARN_MORE"],
+        "ad_formats": ["SINGLE_IMAGE"],
+        "asset_customization_rules": [],
+        "optimization_type": "PLACEMENT",
+        "additional_data": {"multi_share_end_card": False, "is_click_to_message": False},
+        "reasons_to_shop": False,
+        "shops_bundle": False,
+    }
+    creative = {"id": "4", "object_story_spec": {"page_id": "77"}, "asset_feed_spec": feed}
+
+    live = live_creative(creative, account_id="123")
+
+    assert live.content["media"]["image_hash"] == "wide"
+    assert live.content["vertical_media"]["image_hash"] == "tall"
+    feed["additional_data"]["is_click_to_message"] = True
+    with pytest.raises(UneditableCreativeError, match="additional_data"):
+        live_creative(creative, account_id="123")
+
+
 def test_a_headline_fix_keeps_the_ads_shop_destination():
     live = live_creative(
         _image_creative(destination_spec={"destination_type": "WEBSITE_AND_SHOP"}),

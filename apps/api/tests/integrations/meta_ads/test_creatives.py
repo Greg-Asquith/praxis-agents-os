@@ -99,7 +99,8 @@ def test_a_carousel_keeps_its_card_order_and_turns_meta_reordering_off():
     assert (second["video_id"], second["picture"]) == ("77", "https://scontent.fbcdn.net/t.jpg")
     assert link_data["multi_share_optimized"] is False
     assert link_data["multi_share_end_card"] is False
-    assert spec["portrait_customizations"] == {"carousel_delivery_mode": "fixed_num_cards"}
+    # Meta refuses fixed_num_cards unless Instagram Stories is the only placement.
+    assert "portrait_customizations" not in spec
 
 
 def test_a_vertical_version_shows_only_in_stories_and_reels():

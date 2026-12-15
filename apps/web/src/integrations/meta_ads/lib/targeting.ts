@@ -1,6 +1,12 @@
 // apps/web/src/integrations/meta_ads/lib/targeting.ts
 
-import { isNonEmptyString, isNonNegativeInteger, isRecord, isStringArray } from "@/lib/guards"
+import {
+  isNonEmptyString,
+  isNonNegativeInteger,
+  isRecord,
+  isStringArray,
+  stringList,
+} from "@/lib/guards"
 
 type MetaAdsTargetingOption = {
   kind: string
@@ -13,6 +19,8 @@ type MetaAdsTargetingOption = {
 export type MetaAdsTargetingSearch = {
   options: MetaAdsTargetingOption[]
   truncated: boolean
+  // Matches Meta no longer lets ad sets use.
+  retired: string[]
 }
 
 export type MetaAdsAudienceEstimate = {
@@ -59,7 +67,7 @@ export function parseMetaAdsTargetingSearch(value: unknown): MetaAdsTargetingSea
       size: formatAudienceRange(range["lower"], range["upper"]),
     })
   }
-  return { options, truncated: value["truncated"] }
+  return { options, truncated: value["truncated"], retired: stringList(value["retired"]) }
 }
 
 export function parseMetaAdsAudienceEstimate(value: unknown): MetaAdsAudienceEstimate | null {

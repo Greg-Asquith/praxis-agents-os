@@ -1,6 +1,11 @@
 // apps/web/src/integrations/meta_ads/lib/ads-manager-link.ts
 
 export type MetaAdsObjectType = "campaign" | "adset" | "ad"
+export const META_ADS_OBJECT_TYPES: ReadonlySet<MetaAdsObjectType> = new Set([
+  "campaign",
+  "adset",
+  "ad",
+])
 
 const MANAGE_PAGES = { campaign: "campaigns", adset: "adsets", ad: "ads" } as const
 const SELECTION_PARAMS = {

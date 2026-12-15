@@ -1,19 +1,20 @@
 // apps/web/src/integrations/meta_ads/components/create-ads.tsx
 
-import { useId, useState } from "react"
+import { useState } from "react"
 import { CirclePauseIcon, CirclePlayIcon } from "lucide-react"
 
 import type { EditedValue } from "@/components/tool-ui/edited-values"
+import { AdDialog } from "@/integrations/meta_ads/components/ad-dialog"
 import { AdEditor } from "@/integrations/meta_ads/components/ad-editor"
+import { AdSetPicker } from "@/integrations/meta_ads/components/ad-set-picker"
 import { AdsList } from "@/integrations/meta_ads/components/ads-list"
-import { AutomaticChanges } from "@/integrations/meta_ads/components/automatic-changes"
-import { SettingRows } from "@/integrations/ads/components/setting-rows"
+import { CreateAdsSettings } from "@/integrations/meta_ads/components/create-ads-settings"
 import { StatusChoice } from "@/integrations/ads/components/status-choice"
-import { UrlTagsRow } from "@/integrations/meta_ads/components/url-tags-row"
 import { hasAiGeneratedChange } from "@/integrations/meta_ads/lib/automatic-changes"
 import {
   editSetting,
   editStatus,
+  setAdSets,
   type EditedAds,
   type SharedKey,
 } from "@/integrations/meta_ads/lib/create-ads-edits"
@@ -29,6 +30,7 @@ import { REVIEW_LABELS } from "@/integrations/meta_ads/lib/ad-outcome"
 import { nextStep, type CreateAdsResult } from "@/integrations/meta_ads/lib/create-ads-result"
 import { cn } from "@/lib/utils"
 
+/** The ads to create: one ad edited in place, or a table of them under what they share. */
 export function CreateAdsApproval({
   args,
   disabled,
@@ -38,30 +40,67 @@ export function CreateAdsApproval({
   disabled: boolean
   onEdit: (edits: Record<string, EditedValue>) => void
 }) {
-  const id = useId()
   const rows = adRows(args)
-  // Opens the first ad that needs attention, so a problem is on screen before approving.
-  const [selected, setSelected] = useState(() => firstToOpen(rows))
-  const row = rows.find((item) => item.ad.index === selected) ?? rows[0]
-  const aiOn = hasAiGeneratedChange(args.catalogue, args.enabledChanges)
+  const [openAd, setOpenAd] = useState<number | null>(null)
+  const only = rows.length === 1 ? rows[0] : undefined
+  const openRow = rows.find((row) => row.ad.index === openAd)
   const delivery = statusLines(args, rows).join(" ")
-  const count = rows.length
   const editAds = (ads: EditedAds) => {
     onEdit({ ads })
   }
-  const changeSetting = (key: SharedKey, value: string | null) => {
-    if (!row) return
+  const editRow = (row: AdRow) => (key: SharedKey, value: string | null) => {
     const edit = editSetting(args, row.ad.index, key, value)
     onEdit({ [edit.field]: edit.value })
   }
+  const adSetPicker = (row: AdRow, fieldId: string) => (
+    <AdSetPicker
+      args={args}
+      disabled={disabled}
+      id={fieldId}
+      index={row.ad.index}
+      onChange={(adSets) => {
+        editAds(setAdSets(args, row.ad.index, adSets))
+      }}
+    />
+  )
+  const settings = (
+    <CreateAdsSettings
+      args={args}
+      disabled={disabled}
+      onEdit={onEdit}
+      onEditSetting={editRow}
+      renderAdSets={adSetPicker}
+      rows={rows}
+    />
+  )
   return (
     <MediaAccountContext value={args.accountId}>
-      <div className="grid min-w-0 gap-4">
+      <div className="grid min-w-0 gap-5">
+        {only ? (
+          <>
+            <AdEditor
+              args={args}
+              disabled={disabled}
+              onEdit={editAds}
+              onEditSetting={editRow(only)}
+              row={only}
+            />
+            {settings}
+          </>
+        ) : (
+          <>
+            <div className="grid min-w-0 gap-2">
+              <p className="text-sm font-medium">Shared by All Ads</p>
+              {settings}
+            </div>
+            <AdsList args={args} onSelect={setOpenAd} rows={rows} />
+          </>
+        )}
         <StatusChoice
           activeNote={delivery}
           disabled={disabled}
           lockedNote={
-            aiOn
+            hasAiGeneratedChange(args.catalogue, args.enabledChanges)
               ? "Paused, because an AI-generated setting is on. Check Meta's preview before activating."
               : null
           }
@@ -71,42 +110,20 @@ export function CreateAdsApproval({
           pausedNote={delivery}
           value={rows.some((item) => item.status === "active") ? "active" : "paused"}
         />
-        {count > 1 ? (
-          <AdsList args={args} onSelect={setSelected} rows={rows} selected={row?.ad.index ?? 0} />
-        ) : null}
-        {row ? (
-          <section aria-label={`Edit ${row.ad.name || "ad"}`} className="min-w-0">
-            <AdEditor
-              key={row.ad.index}
-              args={args}
-              count={count}
-              disabled={disabled}
-              onEdit={editAds}
-              onEditSetting={changeSetting}
-              onSelect={setSelected}
-              row={row}
-            />
-          </section>
-        ) : null}
-        <SettingRows sections ariaLabel="Settings for all ads">
-          {row && !row.ad.post ? (
-            <UrlTagsRow
-              args={args}
-              disabled={disabled}
-              id={id}
-              onEdit={editAds}
-              onEditSetting={changeSetting}
-              row={row}
-            />
-          ) : null}
-          <AutomaticChanges
+        {openRow && !only ? (
+          <AdDialog
             args={args}
             disabled={disabled}
-            onChange={(value) => {
-              onEdit({ automatic_changes: value })
+            onClose={() => {
+              setOpenAd(null)
             }}
+            onEdit={editAds}
+            onEditSetting={editRow(openRow)}
+            onSelect={setOpenAd}
+            renderAdSets={adSetPicker}
+            row={openRow}
           />
-        </SettingRows>
+        ) : null}
       </div>
     </MediaAccountContext>
   )
@@ -138,12 +155,6 @@ export function DeliveryNote({ lines, runs }: { lines: readonly string[]; runs: 
       </ul>
     </div>
   )
-}
-
-function firstToOpen(rows: readonly AdRow[]): number {
-  const flagged =
-    rows.find((row) => row.check === "error") ?? rows.find((row) => row.check === "warning")
-  return (flagged ?? rows[0])?.ad.index ?? 0
 }
 
 export function CreateAdsOutcome({ result }: { result: CreateAdsResult }) {

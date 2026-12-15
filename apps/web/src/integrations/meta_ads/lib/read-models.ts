@@ -1,6 +1,10 @@
 // apps/web/src/integrations/meta_ads/lib/read-models.ts
 
 import {
+  META_ADS_OBJECT_TYPES,
+  type MetaAdsObjectType,
+} from "@/integrations/meta_ads/lib/ads-manager-link"
+import {
   isDateString,
   isDateTimeString,
   isNonEmptyString,
@@ -22,14 +26,17 @@ export type MetaAdsAccount = {
   spend_cap_remaining: string | null
   balance: string | null
   min_daily_budget: string | null
+  min_campaign_spend_limit: string | null
 }
 
 type MetaAdsBudget = {
   kind: "daily" | "lifetime" | "campaign"
   amount: string | null
   remaining: string | null
+  // Set with a campaign budget's amount.
+  period?: "daily" | "lifetime" | null
 }
-type MetaAdsObject = {
+export type MetaAdsObject = {
   id: string
   name: string | null
   status: string | null
@@ -48,7 +55,7 @@ type MetaAdsObject = {
   issues?: string[] | null
 }
 type MetaAdsObjects = {
-  object_type: "campaign" | "adset" | "ad"
+  object_type: MetaAdsObjectType
   objects: MetaAdsObject[]
   object_count: number
   truncated: boolean
@@ -96,11 +103,6 @@ export const UNRESOLVED_CONVERSION_NAME = "Custom conversion (name unavailable)"
 export const CUSTOM_CONVERSION_PREFIX = "offsite_conversion.custom."
 export const CUSTOM_EVENT_PREFIX = "offsite_conversion.fb_pixel_custom."
 
-const OBJECT_TYPES: ReadonlySet<MetaAdsObjects["object_type"]> = new Set([
-  "campaign",
-  "adset",
-  "ad",
-])
 const BUDGET_KINDS: ReadonlySet<MetaAdsBudget["kind"]> = new Set(["daily", "lifetime", "campaign"])
 
 function isNullableMetaText(value: unknown): value is string | null {
@@ -116,7 +118,7 @@ function isNullableDate(value: unknown): value is string | null {
   return value === null || isDateString(value)
 }
 
-function isCurrency(value: unknown): value is string {
+export function isCurrency(value: unknown): value is string {
   return typeof value === "string" && /^[A-Z]{3}$/.test(value)
 }
 function isMoney(value: unknown): value is string | null {
@@ -136,8 +138,10 @@ function isNullableDateTime(value: unknown): value is string | null {
 }
 
 export function parseMetaAdsAccount(value: unknown): MetaAdsAccount | null {
+  if (!isRecord(value)) return null
+  const minimumLimit = value["min_campaign_spend_limit"] ?? null
   if (
-    !isRecord(value) ||
+    !isMoney(minimumLimit) ||
     !isNullableMetaText(value["name"]) ||
     !isNonEmptyString(value["status"]) ||
     value["status"].length > 512 ||
@@ -162,6 +166,7 @@ export function parseMetaAdsAccount(value: unknown): MetaAdsAccount | null {
     spend_cap_remaining: value["spend_cap_remaining"],
     balance: value["balance"],
     min_daily_budget: value["min_daily_budget"],
+    min_campaign_spend_limit: minimumLimit,
   }
 }
 
@@ -174,7 +179,7 @@ function isBudget(value: unknown): value is MetaAdsBudget | null {
       isMoney(value["remaining"]))
   )
 }
-function isObject(value: unknown): value is MetaAdsObject {
+export function isMetaAdsObject(value: unknown): value is MetaAdsObject {
   return (
     isRecord(value) &&
     isId(value["id"]) &&
@@ -200,9 +205,9 @@ function isOptionalTextList(value: unknown): boolean {
 export function parseMetaAdsObjects(value: unknown): MetaAdsObjects | null {
   if (
     !isRecord(value) ||
-    !isOneOf(OBJECT_TYPES, value["object_type"]) ||
+    !isOneOf(META_ADS_OBJECT_TYPES, value["object_type"]) ||
     !Array.isArray(value["objects"]) ||
-    !value["objects"].every(isObject) ||
+    !value["objects"].every(isMetaAdsObject) ||
     !isNonNegativeInteger(value["object_count"]) ||
     value["object_count"] < value["objects"].length ||
     typeof value["truncated"] !== "boolean" ||

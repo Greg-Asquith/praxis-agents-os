@@ -399,16 +399,22 @@ def test_an_inventory_filter_looser_than_the_ad_accounts_is_refused():
     assert any("account's inventory filter is stricter" in item for item in change.problems)
 
 
-def test_the_card_can_add_places_and_audiences_but_no_other_change():
+def test_the_card_can_add_places_interests_and_audiences_but_no_other_change():
     proposed = {"changes": [_edit("8", genders="women").model_dump(mode="json")]}
-    from_card = _edit("8", genders="men", add_locations=[_FRANCE], add_audiences=[_buyers()])
+    interest = {"kind": "interest", "key": "6003", "name": "Running"}
+    from_card = _edit(
+        "8",
+        genders="men",
+        add_locations=[_FRANCE],
+        add_detailed_items={"group": 1, "items": [interest]},
+        add_audiences=[_buyers()],
+    )
 
     tool_module._require_proposed(proposed, _request(from_card))
 
-    interest = {"kind": "interest", "key": "6003", "name": "Running"}
     for added in (
         _edit("8", genders="women", age_min=30),
-        _edit("8", genders="women", add_detailed_items={"group": 1, "items": [interest]}),
+        _edit("8", genders="women", detailed="none"),
         _edit("7", add_locations=[_FRANCE]),
     ):
         with pytest.raises(ModelRetry, match="added after approval"):

@@ -73,7 +73,7 @@ from .utils.client import (
     meta_ads_client_for_principal,
     meta_ads_entries,
 )
-from .utils.create_operation import validated
+from .utils.create_operation import given, validated
 from .utils.mutation_evidence import (
     attach_interrupted_evidence,
     audit_status,
@@ -371,6 +371,26 @@ def _result(
     }
 
 
+async def _validate_args(ctx: RunContext[RuntimeDeps], **values: Any) -> None:
+    """Refuses a target Meta won't schedule before a card is made, as the card can't fix it."""
+    if ctx.tool_call_approved:
+        return
+    request = validated(MetaAdsScheduleBudgetIncreasesRequest, given(values))
+    entry = meta_ads_entries(ctx.deps).get(request.reference.account_id)
+    if entry is None:
+        return
+    client = await meta_ads_client_for_principal(
+        ctx.deps.db, actor=ctx.deps.user, workspace=ctx.deps.workspace, entry=entry
+    )
+    try:
+        review = await _review(client, entry, request, now=datetime.now(UTC))
+    except IntegrationError:
+        # The card says when the target can't be checked.
+        return
+    if review.problems:
+        raise ModelRetry(" ".join(review.problems))
+
+
 async def _approval_display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dict[str, Any]:
     """Hydrates the target and adds its daily budget, current periods, and each period's problem."""
     request = MetaAdsScheduleBudgetIncreasesRequest.model_validate(args)
@@ -442,8 +462,10 @@ DEFINITION = RuntimeToolDefinition(
         "increase_amount in the account currency or increase_percent of today's daily budget. "
         "Meta allows at most 8 times the daily budget during a period, 50 periods per campaign "
         "or ad set, and no overlaps. Lifetime budgets can't take increases. Remove or change an "
-        "existing period in Ads Manager. Each result reports the periods Meta shows afterwards. "
-        "This tool doesn't recommend periods or amounts."
+        "existing period in Ads Manager. Meta doesn't allow this on every ad account; if it "
+        "refuses, tell the operator to add the increase in Ads Manager and don't try again. Each "
+        "result reports the periods Meta shows afterwards. This tool doesn't recommend periods or "
+        "amounts."
     ),
     provider="meta_ads",
     label="Schedule Meta Ads Budget Increases",
@@ -455,6 +477,7 @@ DEFINITION = RuntimeToolDefinition(
     supports_auto=False,
     takes_ctx=True,
     timeout=120,
+    args_validator=_validate_args,
     output_model=MetaAdsBudgetScheduleOutput,
     integration_binding=META_ADS_WRITE_BINDING,
     availability_check=meta_ads_available,

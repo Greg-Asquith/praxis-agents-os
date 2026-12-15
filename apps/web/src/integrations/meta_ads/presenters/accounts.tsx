@@ -25,6 +25,7 @@ export const metaAdsAccountsPresenter = defineIntegrationReadPresenter(metaAdsPr
     const facts = [
       { label: "Balance Due", value: money(account.balance) },
       { label: "Minimum Daily Budget", value: money(account.min_daily_budget) },
+      { label: "Minimum Campaign Spending Limit", value: money(account.min_campaign_spend_limit) },
       { label: "Currency", value: account.currency },
       { label: "Time Zone", value: account.timezone_name ?? "Not available" },
     ]

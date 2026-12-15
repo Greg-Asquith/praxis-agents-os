@@ -2,8 +2,10 @@
 
 """Bounded Meta Graph reads and changes over the shared integration HTTP transport."""
 
+import asyncio
 import hashlib
 import hmac
+import json
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -37,6 +39,16 @@ META_GRAPH_API_VERSION = "v27.0"
 AccessTokenFn = Callable[[], Awaitable[str]]
 # Code 100 with this subcode: the ID doesn't exist, or the token can't see it.
 _UNAVAILABLE_OBJECT_SUBCODE = 33
+# Limits on one object, which no usage header reports, so each names its own wait.
+_EDIT_SPACING_SUBCODE = 4841018
+_OBJECT_LIMITS = {
+    _EDIT_SPACING_SUBCODE: "Meta allows about one change to the same campaign, ad set, or ad "
+    "every 30 seconds, and refused this one for coming too soon. Wait a minute, then try again.",
+    1487632: "Meta allows four budget changes an hour for each ad set. Try again in an hour.",
+}
+# Meta asks for at least 30 seconds between tries, and longer each time.
+_EDIT_SPACING_WAITS = (31, 45)
+_RETIRED_INTERESTS = '[{"deprecated_interest_id"'
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,10 +72,12 @@ class MetaAdsClient:
         *,
         app_secret: SecretStr | None = None,
         client: httpx2.AsyncClient | None = None,
+        wait_between_edits: bool = False,
     ) -> None:
         self._access_token = access_token
         self._app_secret = app_secret
         self._client = client
+        self._spacing_waits = iter(_EDIT_SPACING_WAITS if wait_between_edits else ())
 
     async def graph_get(
         self,
@@ -115,7 +129,7 @@ class MetaAdsClient:
         max_response_bytes: int | None = None,
         usage_account_id: str | None = None,
     ) -> dict[str, Any]:
-        """Sends one multipart change, such as a media upload, without retrying."""
+        """Sends one multipart change, such as a media upload. Only the edit limit is resent."""
         return await self._request(
             "POST",
             path,
@@ -127,7 +141,26 @@ class MetaAdsClient:
             usage_account_id=usage_account_id,
         )
 
-    async def _request(
+    async def _request(self, method: str, path: str, **request: Any) -> dict[str, Any]:
+        """Sends a request, waiting when Meta says the same object changed too recently.
+
+        Meta names that limit only when it refused the request, so sending it again can't repeat
+        a change. A client waits a set number of times, which keeps a tool within its timeout, and
+        one that checks changes for an approval card never waits.
+        """
+        while True:
+            try:
+                return await self._send(method, path, **request)
+            except IntegrationRateLimitError as exc:
+                facts = meta_error_facts(exc)
+                if facts is None or facts.subcode != _EDIT_SPACING_SUBCODE:
+                    raise
+                seconds = next(self._spacing_waits, None)
+                if seconds is None:
+                    raise
+            await asyncio.sleep(seconds)
+
+    async def _send(
         self,
         method: str,
         path: str,
@@ -354,9 +387,30 @@ def _meta_error_facts(response: httpx2.Response) -> MetaErrorFacts:
 
 
 def _meta_error_detail(response: httpx2.Response) -> str:
-    if trace := _meta_error_trace(response):
-        return f"Meta Ads rejected the request. Reference: {trace}"
-    return "Meta Ads rejected the request."
+    facts = _meta_error_facts(response)
+    numbers = "/".join(str(item) for item in (facts.code, facts.subcode) if item is not None)
+    detail = f"Meta Ads rejected the request{f' (error {numbers})' if numbers else ''}."
+    return f"{detail} Reference: {facts.trace}" if facts.trace else detail
+
+
+def _rejection_reason(error: dict[str, Any]) -> str:
+    """Meta's reason for a refused dry run, with its list of retired interests put into words."""
+    reason = error.get("error_user_msg") or error.get("message")
+    reason = " ".join(reason.split()) if isinstance(reason, str) else ""
+    _, found, listed = reason.partition(_RETIRED_INTERESTS)
+    if found:
+        try:
+            items, _end = json.JSONDecoder().raw_decode(found + listed)
+            reason = " ".join(_retired_interest(item) for item in items)
+        except (ValueError, KeyError, TypeError):
+            pass
+    return reason[:500]
+
+
+def _retired_interest(item: dict[str, Any]) -> str:
+    retired = f"Meta no longer offers the interest {item['deprecated_interest_name']}."
+    alternative = item.get("alternative_interest_name")
+    return f"{retired} It suggests {alternative} instead." if alternative else retired
 
 
 def _meta_response_error(
@@ -411,9 +465,10 @@ def _meta_response_error(
         or code in (4, 17, 32, 613)
         or (isinstance(code, int) and 80000 <= code <= 80014)
     ):
-        return IntegrationRateLimitError(
-            f"{throttle_message(response.headers)} {detail}", **context
+        guidance = _OBJECT_LIMITS.get(error.get("error_subcode")) or throttle_message(
+            response.headers
         )
+        return IntegrationRateLimitError(f"{guidance} {detail}", **context)
     if code == 100 and error.get("error_subcode") == 1487534:
         return IntegrationValidationError(
             "Meta Ads requires a background report for this query.",
@@ -429,11 +484,10 @@ def _meta_response_error(
     if code in (1, 2) or error.get("is_transient") is True:
         response.status_code = 503
         return None
-    # A dry run's rejection goes to the approver, so keep Meta's reason for it.
-    if error and operation.startswith("validate_"):
-        reason = error.get("error_user_msg") or error.get("message")
-        reason = " ".join(reason.split())[:500] if isinstance(reason, str) else ""
-        return IntegrationValidationError(f"{reason} {detail}".strip(), **context)
+    # A dry run's rejection goes to the approver, so keep Meta's reason for it. Copies have no
+    # dry run, so theirs arrives on the copy itself.
+    if error and (operation.startswith("validate_") or operation == "copy_ads"):
+        return IntegrationValidationError(f"{_rejection_reason(error)} {detail}".strip(), **context)
     if code == 100 and error.get("error_subcode") == _UNAVAILABLE_OBJECT_SUBCODE:
         return IntegrationValidationError(
             f"Meta couldn't find this, or the system user isn't allowed to see it. {detail}",

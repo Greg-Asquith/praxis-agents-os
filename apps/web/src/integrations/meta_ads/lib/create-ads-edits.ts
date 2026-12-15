@@ -35,10 +35,10 @@ function sharedValue(args: CreateAdsArgs, key: SharedKey): string | null {
   return args.shared.urlTags
 }
 
-/** True when the ad sets none of the shared settings itself, so it follows them exactly. */
+/** True when the ad follows the shared settings exactly. A post keeps its own, so it never does. */
 export function followsShared(ad: AdDraft): boolean {
   const { link, callToAction, urlTags } = ad.overrides
-  return link === null && callToAction === null && urlTags === null
+  return !ad.post && link === null && callToAction === null && urlTags === null
 }
 
 /** Edits a link, button, or URL tags: the shared value while the ad follows it, else the ad's own. */
@@ -49,8 +49,7 @@ export function editSetting(
   value: string | null
 ): { field: string; value: EditedValue } {
   const ad = args.ads[index]
-  // A post keeps its own link and button, so it never follows the shared ones.
-  if (ad && !ad.post && followsShared(ad)) return { field: key, value }
+  if (ad && followsShared(ad)) return { field: key, value }
   return { field: "ads", value: editAd(args, index, key, value) }
 }
 

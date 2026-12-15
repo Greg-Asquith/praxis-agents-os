@@ -119,20 +119,20 @@ The core platform is wired end to end (API, worker, and UI):
   Context Groups. Agents can run bounded Insights reports with background
   fallback and retained-result previews, read account totals and advertising
   objects, discover custom conversions with names in Insights, read recent
-  change history, check what stops delivery, read Meta's opportunity score
-  and recommendations routed to Praxis tools, list the Pages, Instagram accounts, media, recent posts,
+  change history, read an object's full targeting and ad content, check what
+  stops delivery, read Meta's opportunity score and recommendations routed to
+  Praxis tools, list the Pages, Instagram accounts, media, recent posts,
   pixels, apps, and audiences an account can advertise with, find targeting
   options, and estimate audience sizes. With approval, agents can upload
-  images and videos, create paused campaigns and paused ad sets, create up
-  to 50 image, video, carousel, and existing post ads in existing ad sets
-  with every Meta automatic change off unless the operator turns it on, copy
-  ads into other ad sets, turn objects on or off, change budgets, schedule
-  budget increases for busy periods, and change ad set names, schedules,
-  bids, spend limits, EU names, goals, conversion events, attribution,
-  frequency caps, ad scheduling, who the ad sets reach, and where their ads
-  show, and rename ads
-  or set when sale and app ads start and stop. They
-  can also build a new campaign with up to 10 ad sets and 50 ads in one
+  images and videos, create campaigns and ad sets (paused unless asked),
+  create up to 50 image, video, carousel, and existing post ads in existing ad
+  sets with every Meta automatic change off unless the operator turns it on,
+  copy ads into other ad sets, turn objects on or off, change budgets,
+  schedule budget increases for busy periods, and change ad set names,
+  schedules, bids, spend limits, EU names, goals, conversion events,
+  attribution, frequency caps, ad scheduling, who the ad sets reach, and where
+  their ads show, and rename ads or set when sale and app ads start and stop.
+  They can also build a new campaign with up to 10 ad sets and 50 ads in one
   approval, and turn it on once everything is built and confirmed.
   Search Console connections discover verified properties for active context;
   agents can query bounded, typed organic-search performance, list submitted

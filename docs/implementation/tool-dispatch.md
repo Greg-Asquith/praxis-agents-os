@@ -465,8 +465,9 @@ When an approval runs with different arguments from the proposal,
 the changed fields (`services/agents/runtime/approver_changes.py`). For a list
 of rows it counts the rows the approver changed and cancelled, and names them
 by the agent's own labels. The note never carries values or text a person
-typed. The comparison ignores keys that start with `_` and the display parts
-of entity references, so canonicalising a target isn't reported as a change.
+typed. The comparison ignores keys that start with `_`, the display parts of
+entity references, and reference fields the agent didn't send, so
+canonicalising a target isn't reported as a change.
 
 The note travels in the decision's metadata. After the tool succeeds,
 dispatch gives the model `{"approver_changes": note, "result": value}` and

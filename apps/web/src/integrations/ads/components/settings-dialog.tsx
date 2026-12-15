@@ -10,6 +10,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { cn } from "@/lib/utils"
 
 /**
  * One campaign, ad set, or ad's settings in a wide modal over its card. Edits apply as they're
@@ -20,6 +21,7 @@ export function SettingsDialog({
   children,
   eyebrow,
   onClose,
+  size = "wide",
   status = null,
   title,
 }: {
@@ -29,6 +31,8 @@ export function SettingsDialog({
   // What this is and what it holds, such as "Ad Set · 3 ads".
   eyebrow: string
   onClose: () => void
+  // Small for a single setting; wide for sections or an editor.
+  size?: "small" | "wide"
   // A short state beside the title, such as a check mark.
   status?: ReactNode
   title: string
@@ -40,7 +44,12 @@ export function SettingsDialog({
       }}
       open
     >
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
+      <DialogContent
+        className={cn(
+          "flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0",
+          size === "small" ? "sm:max-w-xl" : "sm:max-w-5xl"
+        )}
+      >
         <div className="flex min-w-0 items-start gap-3 border-b py-4 pr-12 pl-5">
           <div className="grid min-w-0 flex-1 gap-1">
             <DialogDescription className="text-xs font-medium">{eyebrow}</DialogDescription>

@@ -9,6 +9,7 @@ from .create_ads import DEFINITION as CREATE_ADS
 from .create_campaign import DEFINITION as CREATE_CAMPAIGN
 from .estimate_audience import DEFINITION as ESTIMATE_AUDIENCE
 from .get_accounts import DEFINITION as GET_ACCOUNTS
+from .get_object_details import DEFINITION as GET_OBJECT_DETAILS
 from .launch_campaign import DEFINITION as LAUNCH_CAMPAIGN
 from .list_activities import DEFINITION as LIST_ACTIVITIES
 from .list_assets import DEFINITION as LIST_ASSETS
@@ -30,6 +31,7 @@ TOOL_DEFINITIONS = (
     RUN_INSIGHTS,
     GET_ACCOUNTS,
     LIST_OBJECTS,
+    GET_OBJECT_DETAILS,
     LIST_CONVERSIONS,
     LIST_ACTIVITIES,
     CHECK_DELIVERY,

@@ -3,8 +3,7 @@
 """Reads an ad's live creative back into the ad model that ad creation builds from.
 
 A shape the model can't express is refused with its reason rather than rebuilt without
-it. Meta's read-back shape of these fields is unverified on a live account, so unknown
-keys are refused too.
+it. Unknown keys are refused too, as Meta can add settings this reader doesn't know.
 """
 
 from collections.abc import Mapping, Sequence
@@ -79,6 +78,8 @@ _PLACEMENT_FEED_KEYS = frozenset(
         "audios",
     }
 )
+# Meta adds these to a placement feed on read, switched off. Switched on, a rebuild would lose them.
+_PLACEMENT_FEED_OFF_KEYS = frozenset({"additional_data", "reasons_to_shop", "shops_bundle"})
 
 
 class UneditableCreativeError(Exception):
@@ -170,6 +171,12 @@ def _refuse_unsupported(creative: Mapping[str, Any]) -> None:
         raise UneditableCreativeError("This is a catalogue ad, which can't be edited here yet.")
     if creative.get("facebook_branded_content") or creative.get("instagram_branded_content"):
         raise UneditableCreativeError("This is a partnership ad, which can't be edited here.")
+    story = creative.get("object_story_spec")
+    if isinstance(story, Mapping) and story.get("photo_data"):
+        raise UneditableCreativeError(
+            "This ad is a photo post, which can't be edited here. Create a new ad instead, or edit "
+            "it in Ads Manager."
+        )
     components = creative.get("interactive_components_spec")
     if "poll" in str(components).lower():
         raise UneditableCreativeError(
@@ -269,7 +276,8 @@ class _Reader:
 
     def placement_feed(self, feed: Mapping[str, Any]) -> dict[str, Any]:
         """Reads the main and vertical versions Praxis builds for Stories and Reels."""
-        _only(feed, _PLACEMENT_FEED_KEYS, "This ad's placement versions")
+        off = {key for key in _PLACEMENT_FEED_OFF_KEYS if _is_off(feed.get(key))}
+        _only(feed, _PLACEMENT_FEED_KEYS | off, "This ad's placement versions")
         texts = {key: feed.get(key) or [] for key in ("bodies", "titles", "descriptions")}
         if (
             any(len(items) != 1 for items in texts.values())
@@ -409,6 +417,10 @@ def _only(value: Mapping[str, Any], allowed: frozenset[str], subject: str) -> No
             f"{subject} uses a setting Praxis can't keep ({unknown[0]}), so it can't be edited "
             "here. Create a new ad instead, or edit it in Ads Manager."
         )
+
+
+def _is_off(value: Any) -> bool:
+    return all(not item for item in value.values()) if isinstance(value, Mapping) else not value
 
 
 def _label(asset: Any) -> str | None:

@@ -92,6 +92,17 @@ def test_advantage_audience_refuses_a_fixed_age_range():
     assert targeting_problems(draft(age_min=25), special_category=False) == []
 
 
+def test_a_place_inside_a_targeted_country_is_refused():
+    gb = {"kind": "country", "key": "GB", "name": "United Kingdom"}
+    chesham = {"kind": "city", "key": "805498", "name": "Chesham", "country_code": "GB"}
+    paris = {"kind": "city", "key": "2", "country_code": "FR"}
+
+    assert targeting_problems(draft(locations=[gb, chesham]), special_category=False) == [
+        "Chesham is inside United Kingdom, which is already targeted. Remove one of them."
+    ]
+    assert targeting_problems(draft(locations=[gb, paris]), special_category=False) == []
+
+
 def test_special_category_refuses_gender_targeting():
     targeting = draft(genders="men", advantage_audience=False)
 
@@ -112,6 +123,8 @@ async def test_interest_search_returns_keys_and_meta_size_range():
 
     def graph(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
+        if request.url.params.get("type") != "adinterest":
+            return httpx2.Response(500, request=request)
         rows = [
             {
                 "id": "6003",
@@ -136,6 +149,38 @@ async def test_interest_search_returns_keys_and_meta_size_range():
         running.audience_size_range is not None and running.audience_size_range.lower == 410_000_000
     )
     assert result.truncated is True
+
+
+async def test_interests_meta_has_retired_are_named_but_not_offered():
+    # Meta's search returns interests it then refuses in an ad set.
+    names = {"1": "Raspberry Pi", "2": "Deprecating", "3": "Past plan", "4": "Invalid"}
+    planned = {"key": "2018-05-10T00:00:00+0000", "value": "DEPRECATING"}
+    later = {"key": "2999-01-01T00:00:00+0000", "value": "DEPRECATING"}
+
+    def graph(request: httpx2.Request) -> httpx2.Response:
+        params = request.url.params
+        if request.url.path.endswith("/act_123/targetingvalidation"):
+            listed = json.loads(params["targeting_list"])
+            assert listed[0] == {"type": "interests", "id": "1"}
+            rows = [{"id": item["id"], "valid": item["id"] != "4"} for item in listed]
+        elif params["type"] == "targetingoptionstatus":
+            assert json.loads(params["targeting_option_list"]) == list(names)
+            rows = [
+                {"id": "1", "current_status": "NORMAL", "future_plan": [later]},
+                {"id": "2", "current_status": "DEPRECATING"},
+                {"id": "3", "current_status": "NORMAL", "future_plan": [planned]},
+                {"id": "4", "current_status": "NORMAL"},
+            ]
+        else:
+            rows = [{"id": key, "name": name} for key, name in names.items()]
+        return httpx2.Response(200, json={"data": rows}, request=request)
+
+    result = await call(
+        graph, search_targeting, kind="interest", query="pi", country_code=None, limit=20
+    )
+
+    assert [option.key for option in result.options] == ["1"]
+    assert result.retired == ["Deprecating", "Past plan", "Invalid"]
 
 
 async def test_demographic_search_matches_by_name_and_keeps_usable_categories():
@@ -213,9 +258,9 @@ async def test_audience_resolver_refuses_an_audience_the_account_does_not_list(m
 async def test_place_and_interest_lookups_give_values_a_card_can_add_to_targeting(monkeypatch):
     def graph(request: httpx2.Request) -> httpx2.Response:
         params = request.url.params
-        if params["type"] == "adinterest":
+        if params.get("type") == "adinterest":
             rows = [{"id": "600", "name": "Running", "audience_size_lower_bound": 1}]
-        elif "city" in params["location_types"]:
+        elif "city" in params.get("location_types", ""):
             row = {"type": "city", "key": "2420379", "name": "London", "country_code": "GB"}
             rows = [row, {"type": "region", "key": "9", "name": "London"}]
         else:

@@ -51,10 +51,10 @@ OBJECT_STATUSES = {
 }
 # Ads in review or held by a paused parent still count, so only deleted ones are left out.
 UNDELETED_AD_STATUSES = [status for status in OBJECT_STATUSES["ad"] if status != "DELETED"]
+# A new object reads IN_PROCESS until Meta finishes it, so the default hides only closed ones.
 DEFAULT_STATUSES = {
-    "campaign": ["ACTIVE", "PAUSED"],
-    "adset": ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED"],
-    "ad": ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED"],
+    kind: [status for status in statuses if status not in CLOSED_STATUSES]
+    for kind, statuses in OBJECT_STATUSES.items()
 }
 
 
@@ -68,10 +68,12 @@ class MetaAdsObjectsInput(MetaAdsStrictModel):
 
     @model_validator(mode="after")
     def validate_filters(self) -> "MetaAdsObjectsInput":
-        if self.statuses and any(
-            item not in OBJECT_STATUSES[self.object_type] for item in self.statuses
-        ):
-            raise ValueError("statuses contains a delivery status unsupported for object_type.")
+        allowed = OBJECT_STATUSES[self.object_type]
+        if unsupported := [item for item in self.statuses or () if item not in allowed]:
+            raise ValueError(
+                f"A {self.object_type} can't have status {', '.join(unsupported)}. "
+                f"Use only {', '.join(allowed)}."
+            )
         if self.campaign_ids and self.object_type == "campaign":
             raise ValueError("campaign_ids only filters ad sets and ads.")
         if self.adset_ids and self.object_type != "ad":

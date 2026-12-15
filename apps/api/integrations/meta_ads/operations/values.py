@@ -123,9 +123,13 @@ def iso_datetime(value: Any, *, operation: str) -> str | None:
     if not text:
         return None
     try:
-        return datetime.fromisoformat(text).isoformat()
+        parsed = datetime.fromisoformat(text)
     except ValueError:
         raise invalid_response("Meta Ads returned an invalid time.", operation=operation) from None
+    # Meta returns a time at the Unix epoch for a campaign with no start date.
+    if parsed.tzinfo is not None and parsed.timestamp() <= 0:
+        return None
+    return parsed.isoformat()
 
 
 def iso_date(value: Any, *, operation: str) -> str:

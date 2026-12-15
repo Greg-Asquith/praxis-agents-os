@@ -18,6 +18,7 @@ from ..schemas.activities import MetaAdsActivitiesData, MetaAdsActivitiesInput
 from ..schemas.assets import MetaAdsAssetKind, MetaAdsAssetsData
 from ..schemas.conversions import MetaAdsConversionsData
 from ..schemas.delivery_check import MetaAdsDeliveryData
+from ..schemas.details import MetaAdsDetailsData, MetaAdsDetailsInput
 from ..schemas.insights import MetaAdsInsightsData, MetaAdsInsightsInput
 from ..schemas.objects import DEFAULT_STATUSES, MetaAdsObjectsData, MetaAdsObjectsInput
 from ..schemas.recommendations import MetaAdsRecommendationsData
@@ -76,6 +77,20 @@ def delivery_audit_detail(
             "campaign_id_count": campaign_count,
             "object_count": result.object_count,
             "problem_count": result.problem_count,
+        },
+    )
+
+
+def details_audit_detail(
+    account_id: str, request: MetaAdsDetailsInput, result: MetaAdsDetailsData
+) -> TerminalIntegrationOperationDetail:
+    return _read_audit_detail(
+        account_id,
+        "details",
+        {
+            "object_type": request.object_type,
+            "object_ids": request.object_ids,
+            "object_count": len(result.objects),
         },
     )
 

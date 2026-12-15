@@ -253,7 +253,7 @@ const POST_HOSTS = ["facebook.com", "instagram.com"]
 const POST_SOURCES: ReadonlySet<"facebook" | "instagram"> = new Set(["facebook", "instagram"])
 
 /** Reads an ad's post, with Meta's own details when the server found it for this account. */
-function parsePost(value: unknown, posts: Record<string, unknown>): PostPreview | null {
+export function parsePost(value: unknown, posts: Record<string, unknown> = {}): PostPreview | null {
   if (!isRecord(value) || !isOneOf(POST_SOURCES, value["source"])) return null
   const postId = value["post_id"]
   const owner = value["source"] === "facebook" ? value["page_id"] : value["instagram_user_id"]
@@ -426,10 +426,8 @@ export function adCount(args: CreateAdsArgs): number {
 export function approvalSummary(args: CreateAdsArgs): string {
   const ads = adCount(args)
   const adSets = new Set(args.ads.flatMap((ad) => ad.adSetIds)).size
-  const identity = args.instagramName
-    ? `as ${args.pageName} on Facebook and ${args.instagramName} on Instagram`
-    : `as ${args.pageName}`
-  return `Create ${String(ads)} ${pluralize(ads, "ad")} in ${String(adSets)} ${pluralize(adSets, "ad set")}${args.accountName ? ` in ${args.accountName}` : ""}, ${identity}.`
+  const where = adSets > 1 ? ` in ${String(adSets)} ad sets` : ""
+  return `Create ${String(ads)} ${pluralize(ads, "ad")}${where}${args.accountName ? ` in ${args.accountName}` : ""}.`
 }
 
 /** Shows where Meta cuts text off: the part that's shown, and whether more is hidden. */

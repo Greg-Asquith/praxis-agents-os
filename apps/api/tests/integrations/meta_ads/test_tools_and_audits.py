@@ -662,6 +662,12 @@ def test_account_read_tools_use_shared_governance(tool_name, preview_path):
         ),
         ("check_delivery", "meta_ads_check_delivery", "check_delivery", {}),
         ("list_recommendations", "meta_ads_list_recommendations", "list_recommendations", {}),
+        (
+            "get_object_details",
+            "meta_ads_get_object_details",
+            "get_object_details",
+            {"object_type": "adset", "object_ids": ["8"]},
+        ),
     ],
 )
 async def test_account_read_throttle_fails_before_resolving_credentials(

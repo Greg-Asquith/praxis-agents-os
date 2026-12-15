@@ -6,9 +6,17 @@ from services.agents.runtime.approver_changes import describe_approver_changes
 def test_reference_display_parts_the_server_rewrites_are_not_a_change() -> None:
     proposed = {"target": {"entity_kind": "campaign", "id": "1", "label": "Shoes"}}
     approved = {"target": {"entity_kind": "campaign", "id": "1", "label": "Shoes (paused)"}}
+    approved["target"]["picture_url"] = "https://cdn.example/shoes.jpg"
 
     assert describe_approver_changes(proposed, approved) is None
     assert describe_approver_changes(proposed, {"target": {**proposed["target"], "id": "2"}})
+
+
+def test_a_reference_swapped_for_one_with_another_identity_field_is_a_change() -> None:
+    page_post = {"entity_kind": "post", "page_id": "7", "post_id": "1"}
+    instagram_post = {"entity_kind": "post", "instagram_user_id": "8", "post_id": "1"}
+
+    assert describe_approver_changes({"post": page_post}, {"post": instagram_post})
 
 
 def test_row_edits_are_named_by_the_agents_labels_and_never_by_typed_text() -> None:

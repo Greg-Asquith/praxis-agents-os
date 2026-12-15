@@ -142,16 +142,16 @@ export function CarouselCards({
                     media={card.media}
                     shape="square"
                   />
-                  <span className="text-sm font-medium whitespace-nowrap">
-                    Card {String(index + 1)}
+                  <span className="grid min-w-0 flex-1 text-sm">
+                    <span className="font-medium">Card {String(index + 1)}</span>
+                    <span className="text-foreground/80 truncate">
+                      {card.headline || "No headline"} · {buttonLabel}
+                      {card.callToAction ? "" : " (same as ad)"}
+                    </span>
+                    {flags.length > 0 ? (
+                      <CheckMark check={hasError(flags) ? "error" : "warning"} checks={flags} />
+                    ) : null}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-sm">
-                    {card.headline || "No headline"} · {buttonLabel}
-                    {card.callToAction ? "" : " (same as ad)"}
-                  </span>
-                  {flags.length > 0 ? (
-                    <CheckMark check={hasError(flags) ? "error" : "warning"} checks={flags} />
-                  ) : null}
                 </button>
                 <div className="flex shrink-0 gap-1">
                   <Button
@@ -164,7 +164,7 @@ export function CarouselCards({
                     variant="ghost"
                   >
                     <ArrowUpIcon />
-                    Up
+                    <span className="hidden @xl:inline">Up</span>
                   </Button>
                   <Button
                     aria-label={`Move ${label} down`}
@@ -176,7 +176,7 @@ export function CarouselCards({
                     variant="ghost"
                   >
                     <ArrowDownIcon />
-                    Down
+                    <span className="hidden @xl:inline">Down</span>
                   </Button>
                   <Button
                     aria-label={`Remove ${label}`}
@@ -193,7 +193,7 @@ export function CarouselCards({
                     variant="ghost"
                   >
                     <Trash2Icon />
-                    Remove
+                    <span className="hidden @xl:inline">Remove</span>
                   </Button>
                 </div>
               </div>

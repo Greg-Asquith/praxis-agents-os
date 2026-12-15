@@ -33,19 +33,27 @@ export const metaAdsSearchTargetingPresenter = defineIntegrationReadPresenter(me
     ])
   },
   parseResult: parseMetaAdsTargetingSearch,
-  render: (result, entry) =>
-    result.options.length > 0 ? (
-      <DataTable
-        columns={columns}
-        rows={result.options.map((option) => ({
-          ...option,
-          kind: TARGETING_KIND_LABELS[option.kind] ?? option.kind,
-        }))}
-        pageSize={25}
-        exportFilename={`meta-ads-${entry.externalId}-targeting.csv`}
-        truncationNote={result.truncated ? "Meta has more matches. Search more precisely." : null}
-      />
-    ) : (
-      <EmptyResult>No targeting options match this search.</EmptyResult>
-    ),
+  render: (result, entry) => (
+    <div className="grid min-w-0 gap-3">
+      {result.options.length > 0 ? (
+        <DataTable
+          columns={columns}
+          rows={result.options.map((option) => ({
+            ...option,
+            kind: TARGETING_KIND_LABELS[option.kind] ?? option.kind,
+          }))}
+          pageSize={25}
+          exportFilename={`meta-ads-${entry.externalId}-targeting.csv`}
+          truncationNote={result.truncated ? "Meta has more matches. Search more precisely." : null}
+        />
+      ) : (
+        <EmptyResult>No targeting options match this search.</EmptyResult>
+      )}
+      {result.retired.length > 0 ? (
+        <p className="text-muted-foreground text-sm">
+          Left out because Meta no longer offers them: {result.retired.join(", ")}.
+        </p>
+      ) : null}
+    </div>
+  ),
 })

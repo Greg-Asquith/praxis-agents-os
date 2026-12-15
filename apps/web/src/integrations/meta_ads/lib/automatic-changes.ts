@@ -75,3 +75,14 @@ export function hasAiGeneratedChange(
 ): boolean {
   return changes.some((change) => change.aiGenerated && enabled.includes(change.key))
 }
+
+/** Which of Meta's changes are on, in one line. */
+export function automaticChangesSummary(
+  catalogue: readonly AutomaticChange[],
+  enabled: readonly string[]
+): string {
+  const labels = catalogue.filter(({ key }) => enabled.includes(key)).map(({ label }) => label)
+  return labels.length > 0
+    ? `${String(labels.length)} of ${String(catalogue.length)} on: ${labels.join(", ")}`
+    : "All off. Runs exactly as written."
+}

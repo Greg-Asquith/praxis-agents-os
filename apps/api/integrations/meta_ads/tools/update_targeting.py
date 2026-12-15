@@ -251,9 +251,10 @@ def _key(reference: MetaAdsAdSetReference) -> _Key:
 
 
 def _require_proposed(proposed: Mapping[str, Any], request: MetaAdsUpdateTargetingRequest) -> None:
-    """Refuses an ad set, interest change, or setting the agent didn't propose.
+    """Refuses an ad set or setting the agent didn't propose.
 
-    The card can change values, drop changes or ad sets, and add or remove places and audiences.
+    The card can change values, drop changes or ad sets, and add or remove places, interests,
+    and audiences.
     """
     try:
         original = MetaAdsUpdateTargetingRequest.model_validate(proposed).changes
@@ -269,21 +270,16 @@ def _require_proposed(proposed: Mapping[str, Any], request: MetaAdsUpdateTargeti
             )
 
 
-def _proposal(edit: MetaAdsTargetingEdit) -> set[tuple[str, ...]]:
-    """The detailed items an edit adds or removes, and the settings it sets to any value."""
-    items: set[tuple[str, ...]] = set()
-    for item in edit.remove_detailed_items:
-        items.add(("remove_detailed_items", item))
-    if edit.add_detailed_items is not None:
-        items.update(("add_detailed_items", item.key) for item in edit.add_detailed_items.items)
-    items.update(
-        (name,)
+def _proposal(edit: MetaAdsTargetingEdit) -> set[str]:
+    """The settings an edit sets to any value."""
+    items = {
+        name
         for name in MetaAdsTargetingEdit.model_fields
         if name not in _NOT_SETTINGS and getattr(edit, name) is not None
-    )
+    }
     # The card edits removals as whole placements, so they're one setting.
     if edit.remove_platforms or edit.remove_positions:
-        items.add(("placements",))
+        items.add("placements")
     return items
 
 
@@ -745,8 +741,12 @@ DEFINITION = RuntimeToolDefinition(
                 label="Targeting Changes",
                 editable=True,
                 format="structured",
-                # The card adds and excludes places and audiences from searches.
-                entity_kinds=("meta_ads_targeting_location", "meta_ads_audience"),
+                # The card adds places, interests, and audiences from searches.
+                entity_kinds=(
+                    "meta_ads_targeting_location",
+                    "meta_ads_targeting_interest",
+                    "meta_ads_audience",
+                ),
             ),
         ),
         result_fields=RESULTS_FIELD,

@@ -433,7 +433,7 @@ async def test_account_reads_dispatch_with_isolated_failures_and_safe_audits(
         "get_account": {"account_count": 1},
         "list_objects": {
             "object_type": "campaign",
-            "statuses": ["ACTIVE", "PAUSED"],
+            "statuses": ["ACTIVE", "PAUSED", "IN_PROCESS", "WITH_ISSUES"],
             "object_count": 1,
         },
         "list_conversions": {"conversion_count": 2, "custom_event_count": 1},

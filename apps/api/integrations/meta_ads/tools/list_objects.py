@@ -98,13 +98,16 @@ DEFINITION = RuntimeToolDefinition(
     function=meta_ads_list_objects,
     description=(
         "List campaigns, ad sets or ads in every Meta ad account selected in Active Context. "
-        "Defaults to active and paused objects, including paused parent campaigns and ad sets. "
+        "Defaults to every object that isn't archived or deleted, including ones in review or with "
+        "issues. "
         "Use statuses to request other delivery states, campaign_ids to filter ad sets or ads, "
         "adset_ids to filter ads, and name_contains for a name substring. Parent IDs are digits only. "
         "Budgets and bids use exact decimal strings in major units of data.currency; a campaign "
         "budget kind means the parent campaign holds an ad set's budget. Ad budgets are null. "
         "Ads include Meta's review_reasons and delivery issues; use them with effective_status "
         "to say whether new ads passed review. "
+        "For an ad set's interests and audiences or an ad's text and media, use "
+        "meta_ads_get_object_details. "
         "limit defaults to 100, at most 500 objects and 10 pages per account. Inspect truncated "
         "before treating returned objects as complete."
     )

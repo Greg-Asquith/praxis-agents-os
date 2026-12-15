@@ -20,6 +20,8 @@ class MetaAdsAccountData(MetaAdsStrictModel):
     spend_cap_remaining: MetaAdsMoney | None
     balance: MetaAdsMoney | None
     min_daily_budget: MetaAdsMoney | None
+    # The smallest lifetime spending limit a campaign can have.
+    min_campaign_spend_limit: MetaAdsMoney | None = None
 
 
 class MetaAdsAccountEntry(IntegrationFanOutEntry):

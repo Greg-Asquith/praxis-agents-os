@@ -7,7 +7,11 @@ import {
   type Placements,
 } from "@/integrations/meta_ads/lib/create-ad-set"
 import { formatAudienceRange, TARGETING_KIND_LABELS } from "@/integrations/meta_ads/lib/targeting"
-import { itemName, targetingItems } from "@/integrations/meta_ads/lib/targeting-edit"
+import {
+  detailedGroups,
+  itemName,
+  targetingItems,
+} from "@/integrations/meta_ads/lib/targeting-edit"
 import { placeName } from "@/integrations/meta_ads/lib/targeting-sentence"
 import { formatPercentageChange, humanizeKey } from "@/lib/format"
 import { isNonEmptyString, isOneOf, isRecord, isStringArray } from "@/lib/guards"
@@ -35,8 +39,8 @@ const LISTS: Record<ListField, { add: string; remove: string; place: boolean }> 
 }
 const LIST_FIELDS = Object.keys(LISTS) as ListField[]
 
-// Interest and language changes the card can drop and restore, but not add to.
-type ChipKind = "add_detailed_items" | "remove_detailed_items" | "languages" | "detailed"
+// Replacements of a whole list, which the card can drop and restore.
+type ChipKind = "languages" | "detailed"
 
 // Settings the card edits in place, when the agent proposed them.
 const VALUE_KEYS = [
@@ -79,8 +83,8 @@ export type TargetingEdit = {
 
 export type TargetingEditArgs = { edits: TargetingEdit[] }
 
-/** One proposed interest or language change, kept when dropped so it can come back. */
-export type TargetingChip = { kind: ChipKind; id: string; label: string; included: boolean }
+/** One proposed whole-list replacement, kept when dropped so it can come back. */
+export type TargetingChip = { kind: ChipKind; label: string; included: boolean }
 
 /** One proposed ad set, kept when the operator drops it so it can come back. */
 export type TargetingEditRow = {
@@ -375,12 +379,10 @@ export function targetingAfter(before: Targeting, raw: Entry): Targeting {
 
 function detailedAfter(before: Targeting, raw: Entry): Item[][] {
   if (raw["detailed"] === "none") return []
-  if (Array.isArray(raw["detailed"])) return raw["detailed"].map(targetingItems)
-  const removed = new Set(
-    isStringArray(raw["remove_detailed_items"]) ? raw["remove_detailed_items"] : []
-  )
-  const groups = (Array.isArray(before["detailed"]) ? before["detailed"] : []).map((group) =>
-    targetingItems(group).filter((item) => !removed.has(String(item["key"])))
+  if (Array.isArray(raw["detailed"])) return detailedGroups(raw)
+  const removed = new Set(removedInterestKeys(raw))
+  const groups = detailedGroups(before).map((group) =>
+    group.filter((item) => !removed.has(String(item["key"])))
   )
   const addition = raw["add_detailed_items"]
   if (isRecord(addition) && typeof addition["group"] === "number") {
@@ -391,49 +393,112 @@ function detailedAfter(before: Targeting, raw: Entry): Item[][] {
   return groups.filter((group) => group.length > 0)
 }
 
-/** The proposed interest and language changes, each marked kept or dropped. */
+function addedInterests(raw: Entry): Item[] {
+  const addition = raw["add_detailed_items"]
+  return targetingItems(isRecord(addition) ? addition["items"] : null)
+}
+
+function removedInterestKeys(raw: Entry): string[] {
+  return isStringArray(raw["remove_detailed_items"]) ? raw["remove_detailed_items"] : []
+}
+
+/** One interest, behaviour, or demographic as the card lists it now. */
+export type InterestItem = { id: string; label: string; added: boolean; item: Item }
+
+/** Where interests stand with the change applied; people must match one item from every group. */
+export type InterestState = {
+  groups: InterestItem[][]
+  // Items the ad set has now that the change removes.
+  removing: InterestItem[]
+  // Additions the agent proposed that the operator took out.
+  leftOut: InterestItem[]
+}
+
+function interestItem(item: Item, added: boolean): InterestItem {
+  return { id: String(item["key"]), label: itemName(item), added, item }
+}
+
+export function interestState(row: TargetingEditRow): InterestState {
+  const raw = row.edit.raw
+  const before = row.edit.check?.before ?? {}
+  const current = detailedGroups(before).flat()
+  const now = new Set(current.map((item) => String(item["key"])))
+  const groups = detailedAfter(before, raw).map((group) =>
+    group.map((item) => interestItem(item, !now.has(String(item["key"]))))
+  )
+  const shown = new Set(groups.flat().map((item) => item.id))
+  const proposed = row.included ? row.proposed.raw : {}
+  return {
+    groups,
+    removing: removedInterestKeys(raw).map((key) =>
+      interestItem(current.find((item) => item["key"] === key) ?? { key }, false)
+    ),
+    leftOut: [...addedInterests(proposed), ...detailedGroups(proposed).flat()]
+      .filter((item) => !shown.has(String(item["key"])) && !now.has(String(item["key"])))
+      .map((item) => interestItem(item, true)),
+  }
+}
+
+/** True for an interest the operator added, as opposed to the agent. */
+export function interestAddedByOperator(row: TargetingEditRow, interest: InterestItem): boolean {
+  const { raw } = row.proposed
+  const proposed = [...addedInterests(raw), ...detailedGroups(raw).flat()]
+  return interest.added && !proposed.some((item) => String(item["key"]) === interest.id)
+}
+
+/** The entry after taking an interest out: dropping an addition, or removing it. */
+export function withoutInterest(entry: Entry, interest: InterestItem): Entry {
+  if (Array.isArray(entry["detailed"])) {
+    const groups = detailedGroups(entry)
+      .map((group) => group.filter((item) => String(item["key"]) !== interest.id))
+      .filter((group) => group.length > 0)
+    return { ...entry, detailed: groups.length > 0 ? groups : "none" }
+  }
+  const items = addedInterests(entry)
+  const kept = items.filter((item) => String(item["key"]) !== interest.id)
+  if (kept.length < items.length) {
+    const addition = entry["add_detailed_items"] as Entry
+    return { ...entry, add_detailed_items: kept.length > 0 ? { ...addition, items: kept } : null }
+  }
+  return { ...entry, remove_detailed_items: [...removedInterestKeys(entry), interest.id] }
+}
+
+/** The entry after putting an interest in: undoing its removal, or adding it to a group. */
+export function withInterest(row: TargetingEditRow, item: Item): Entry {
+  const entry = row.edit.raw
+  const key = String(item["key"])
+  const removed = removedInterestKeys(entry)
+  if (removed.includes(key))
+    return { ...entry, remove_detailed_items: removed.filter((candidate) => candidate !== key) }
+  const added: Item = { kind: item["kind"], key, name: itemName(item) }
+  if (typeof item["category"] === "string") added["category"] = item["category"]
+  if (entry["detailed"] === "none") return { ...entry, detailed: [[added]] }
+  if (Array.isArray(entry["detailed"])) {
+    const [first = [], ...rest] = detailedGroups(entry)
+    return { ...entry, detailed: [[...first, added], ...rest] }
+  }
+  // One addition fills one group: the one in use, else the agent's, else the first.
+  const addition = [entry, row.proposed.raw].map((raw) => raw["add_detailed_items"]).find(isRecord)
+  return {
+    ...entry,
+    add_detailed_items: {
+      group: typeof addition?.["group"] === "number" ? addition["group"] : 1,
+      items: [...addedInterests(entry), added],
+    },
+  }
+}
+
+/** The proposed whole-list replacements, each marked kept or dropped. */
 function chipsFor(proposed: TargetingEdit, current: TargetingEdit | undefined): TargetingChip[] {
   const raw = proposed.raw
   const kept = current?.raw ?? raw
-  const chips: TargetingChip[] = []
-  const addition = raw["add_detailed_items"]
-  const keptAddition = kept["add_detailed_items"]
-  const keptKeys = new Set(
-    targetingItems(isRecord(keptAddition) ? keptAddition["items"] : null).map((item) =>
-      String(item["key"])
-    )
-  )
-  for (const item of targetingItems(isRecord(addition) ? addition["items"] : null))
-    chips.push({
-      kind: "add_detailed_items",
-      id: String(item["key"]),
-      label: `+${itemName(item)}`,
-      included: keptKeys.has(String(item["key"])),
-    })
-  const names = new Map(
-    (Array.isArray(proposed.check?.before?.["detailed"]) ? proposed.check.before["detailed"] : [])
-      .flatMap(targetingItems)
-      .map((item) => [String(item["key"]), itemName(item)])
-  )
-  const keptRemovals = new Set(
-    isStringArray(kept["remove_detailed_items"]) ? kept["remove_detailed_items"] : []
-  )
-  for (const key of isStringArray(raw["remove_detailed_items"]) ? raw["remove_detailed_items"] : [])
-    chips.push({
-      kind: "remove_detailed_items",
-      id: key,
-      label: `−${names.get(key) ?? key}`,
-      included: keptRemovals.has(key),
-    })
-  for (const key of ["languages", "detailed"] as const)
-    if (raw[key] !== undefined && raw[key] !== null)
-      chips.push({
-        kind: key,
-        id: key,
-        label: replacementLabel(key, raw[key]),
-        included: kept[key] !== undefined && kept[key] !== null,
-      })
-  return chips
+  return (["languages", "detailed"] as const)
+    .filter((key) => raw[key] !== undefined && raw[key] !== null)
+    .map((key) => ({
+      kind: key,
+      label: replacementLabel(key, raw[key]),
+      included: kept[key] !== undefined && kept[key] !== null,
+    }))
 }
 
 function replacementLabel(key: "languages" | "detailed", value: unknown): string {
@@ -476,27 +541,16 @@ export function editTargeting(
   })
 }
 
-/** Rebuilds the chip's list from the proposal, so a restored item returns to its place. */
+/** Drops a whole-list replacement, or puts the agent's back. */
 function withChip(row: TargetingEditRow, toggled: TargetingChip): Entry {
-  const included = (chip: TargetingChip) =>
-    chip.kind === toggled.kind && chip.id === toggled.id ? !chip.included : chip.included
-  const kept = new Set(
-    row.chips.filter((chip) => chip.kind === toggled.kind && included(chip)).map((chip) => chip.id)
-  )
-  const proposed = row.proposed.raw
-  const raw = { ...row.edit.raw }
-  if (toggled.kind === "languages" || toggled.kind === "detailed")
-    raw[toggled.kind] = kept.size > 0 ? proposed[toggled.kind] : null
-  else if (toggled.kind === "remove_detailed_items") {
-    const removals = proposed[toggled.kind]
-    raw[toggled.kind] = (isStringArray(removals) ? removals : []).filter((key) => kept.has(key))
-  } else {
-    const value = proposed[toggled.kind]
-    const addition = isRecord(value) ? value : {}
-    const items = targetingItems(addition["items"]).filter((item) => kept.has(String(item["key"])))
-    raw[toggled.kind] = items.length > 0 ? { ...addition, items } : null
+  const entry: Entry = {
+    ...row.edit.raw,
+    [toggled.kind]: toggled.included ? null : row.proposed.raw[toggled.kind],
   }
-  return raw
+  // A replacement states every interest, so it can't go with single additions and removals.
+  if (toggled.kind === "detailed" && !toggled.included)
+    return { ...entry, add_detailed_items: null, remove_detailed_items: [] }
+  return entry
 }
 
 /** The settings the agent proposed that the card edits in place, as the entry holds them. */
@@ -532,11 +586,7 @@ export function peopleText(targeting: Targeting): string {
 }
 
 export function interestsText(targeting: Targeting): string {
-  const groups = (Array.isArray(targeting["detailed"]) ? targeting["detailed"] : []).map((group) =>
-    targetingItems(group)
-      .map((item) => itemName(item))
-      .join(" or ")
-  )
+  const groups = detailedGroups(targeting).map((group) => group.map(itemName).join(" or "))
   return groups.filter(Boolean).join(", and ") || "No interests"
 }
 
@@ -591,8 +641,12 @@ export function editSummary(row: TargetingEditRow): string {
   const after = targetingAfter(row.edit.check?.before ?? {}, row.edit.raw)
   if (["age_min", "age_max", "genders"].some((key) => key in values))
     parts.push(`Age and Gender: ${peopleText(after)}`)
-  const chips = row.chips.filter((chip) => chip.included)
-  if (chips.length > 0) parts.push(`Interests: ${chips.map((chip) => chip.label).join(", ")}`)
+  const interests = [
+    ...addedInterests(row.edit.raw).map((item) => `+${itemName(item)}`),
+    ...interestState(row).removing.map((item) => `−${item.label}`),
+    ...row.chips.filter((chip) => chip.included).map((chip) => chip.label),
+  ]
+  if (interests.length > 0) parts.push(`Interests: ${interests.join(", ")}`)
   if ("advantage_audience" in values) parts.push(`Widen Audience: ${widenText(after)}`)
   if (changesPlacements(row.edit.raw))
     parts.push(`Placements: ${placementSummary(placementsOf(after))}`)

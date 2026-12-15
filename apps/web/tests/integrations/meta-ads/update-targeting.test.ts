@@ -5,13 +5,17 @@ import { describe, expect, it } from "vitest"
 import { ALL_POSITIONS } from "@/integrations/meta_ads/lib/create-ad-set"
 import {
   currentProblems,
+  editSummary,
   entryProblem,
+  interestState,
   listState,
   parseTargetingEditArgs,
   targetingAfter,
   targetingEditRows,
   whereText,
+  withInterest,
   withItem,
+  withoutInterest,
   withoutItem,
   withPlacements,
   type TargetingEditArgs,
@@ -116,6 +120,38 @@ describe("Meta Ads targeting edits", () => {
     if (!ukAgain || !added) throw new Error("expected the removal and the addition")
     const restored = withoutItem(withItem(edited, "locations", ukAgain.item), "locations", added)
     expect(currentProblems(first(parse(restored)))).toEqual(["Too narrow."])
+  })
+
+  it("lets the operator swap a refused interest and remove a current one", () => {
+    const football = { kind: "interest", key: "1", name: "Football" }
+    const retired = { kind: "interest", key: "2", name: "Arduino" }
+    const value = args({ add_detailed_items: { group: 1, items: [retired] } })
+    const check = { ...value._checks["8"], before: { ...before, detailed: [[football]] } }
+    const shown = { ...value, _checks: { "8": check } }
+    const proposed = parseTargetingEditArgs(shown)
+    const [row] = proposed ? targetingEditRows(proposed, proposed) : []
+    const [current, added] = row ? interestState(row).groups.flat() : []
+    if (!proposed || !row || !current || !added) throw new Error("expected both interests")
+
+    const rowFor = (change: Record<string, unknown>) => {
+      const parsed = parseTargetingEditArgs({ ...shown, changes: [{ ad_set: adSet, ...change }] })
+      const [edited] = parsed ? targetingEditRows(proposed, parsed) : []
+      if (!edited) throw new Error("expected one ad set")
+      return edited
+    }
+    const dropped = rowFor(withoutInterest(row.edit.raw, added))
+    expect(interestState(dropped).leftOut.map((item) => item.label)).toEqual(["Arduino"])
+
+    const swapped = withInterest(dropped, { kind: "interest", key: "3", name: "Computers" })
+    expect(swapped["add_detailed_items"]).toEqual({
+      group: 1,
+      items: [{ kind: "interest", key: "3", name: "Computers" }],
+    })
+    const removed = rowFor(withoutInterest(swapped, current))
+    expect(removed.edit.raw["remove_detailed_items"]).toEqual(["1"])
+    expect(interestState(removed).removing.map((item) => item.label)).toEqual(["Football"])
+    expect(editSummary(removed)).toContain("+Computers, −Football")
+    expect(withInterest(removed, football)["remove_detailed_items"]).toEqual([])
   })
 
   it("doesn't ask for a place when Praxis can't read the ad set's places", () => {

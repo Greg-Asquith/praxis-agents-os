@@ -123,6 +123,8 @@ describe("Meta Ads schedule budget increases presenter", () => {
       })
     )
     expect(blocked).toMatch(APPROVE_DISABLED)
+    expect(blocked).not.toContain("Ready")
+    expect(blocked).not.toContain("Spend goes up")
   })
 })
 

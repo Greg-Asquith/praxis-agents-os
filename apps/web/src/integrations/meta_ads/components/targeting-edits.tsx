@@ -46,6 +46,8 @@ import {
   FILTER_OPTIONS,
   FILTER_PLATFORMS,
   filterEdits,
+  interestAddedByOperator,
+  interestState,
   interestsText,
   listHas,
   listState,
@@ -60,9 +62,12 @@ import {
   whereText,
   widenText,
   withFilter,
+  withInterest,
   withItem,
+  withoutInterest,
   withoutItem,
   withPlacements,
+  type InterestItem,
   type ListField,
   type TargetingChip,
   type TargetingEditArgs,
@@ -266,18 +271,24 @@ function Sections({ disabled, edit, row }: SectionProps) {
           <CurrentSetting>{peopleText(before)}</CurrentSetting>
         </SettingRow>
       ) : null}
-      {row.chips.length > 0 ? (
-        <SettingRow rowKey="interests" summary={interestsText(after)} title="Interests">
-          <InterestChips
-            chips={row.chips}
-            disabled={disabled}
-            onToggle={(chip) => {
-              set({ chip })
-            }}
-          />
-          <CurrentSetting>{interestsText(before)}</CurrentSetting>
-        </SettingRow>
-      ) : null}
+      <SettingRow rowKey="interests" summary={interestsText(after)} title="Interests">
+        <InterestEditor
+          disabled={disabled}
+          kept={unmodelled["detailed"]}
+          onEntry={(entry) => {
+            set({ entry })
+          }}
+          row={row}
+        />
+        <ReplacementChips
+          chips={row.chips}
+          disabled={disabled}
+          onToggle={(chip) => {
+            set({ chip })
+          }}
+        />
+        <CurrentSetting>{interestsText(before)}</CurrentSetting>
+      </SettingRow>
       <SettingRow rowKey="audiences" summary={audiencesText(after)} title="Audiences">
         {(["audiences", "excluded_audiences"] as const).map((field) => (
           <ListEditor
@@ -606,8 +617,92 @@ function PeopleFields({
   )
 }
 
-/** Each proposed interest or language change; pressing one drops it, and again restores it. */
-function InterestChips({
+/** Interests by group: chips to remove, removals to undo, and a search to add. */
+function InterestEditor({
+  disabled,
+  kept,
+  onEntry,
+  row,
+}: {
+  disabled: boolean
+  // What the interests hold that Praxis keeps as they are; set when they can't change here.
+  kept: string | undefined
+  onEntry: (entry: Record<string, unknown>) => void
+  row: TargetingEditRow
+}) {
+  if (kept)
+    return (
+      <p className="text-foreground/75 text-sm">
+        This ad set's interests include {kept}, so change them in Ads Manager.
+      </p>
+    )
+  const state = interestState(row)
+  const restore = (interest: InterestItem) => {
+    onEntry(withInterest(row, interest.item))
+  }
+  return (
+    <>
+      {state.groups.map((group, index) => (
+        <div key={group.map((item) => item.id).join("-")} className="grid min-w-0 gap-1.5">
+          {index > 0 ? (
+            <p className="text-foreground/75 text-sm">And must also match one of:</p>
+          ) : null}
+          <div className="flex min-w-0 flex-wrap gap-2">
+            {group.map((item) => (
+              <Chip
+                key={item.id}
+                detail={
+                  item.added
+                    ? interestAddedByOperator(row, item)
+                      ? "Added by You"
+                      : "Added"
+                    : null
+                }
+                disabled={disabled}
+                label={item.added ? `+${item.label}` : item.label}
+                onRemove={() => {
+                  onEntry(withoutInterest(row.edit.raw, item))
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+      <UndoLine
+        action="Keep"
+        disabled={disabled}
+        items={state.removing}
+        onUndo={restore}
+        title="Removing"
+      />
+      <UndoLine
+        action="Restore"
+        disabled={disabled}
+        items={state.leftOut}
+        onUndo={restore}
+        title="Left Out"
+      />
+      <EntitySearch
+        disabled={disabled}
+        entityKind="meta_ads_targeting_interest"
+        fieldKey="changes"
+        isTaken={({ value }) =>
+          isRecord(value) && state.groups.flat().some((item) => item.id === String(value["key"]))
+        }
+        label="Add an Interest"
+        onChoose={({ value }) => {
+          if (isRecord(value)) onEntry(withInterest(row, value))
+        }}
+        placeholder="Search interests"
+        searchRequired
+        toolName={TOOL}
+      />
+    </>
+  )
+}
+
+/** A proposed replacement of every interest or language; pressing it drops or restores it. */
+function ReplacementChips({
   chips,
   disabled,
   onToggle,
@@ -624,7 +719,7 @@ function InterestChips({
         <div className="flex min-w-0 flex-wrap gap-2">
           {kept.map((chip) => (
             <Chip
-              key={`${chip.kind}:${chip.id}`}
+              key={chip.kind}
               disabled={disabled}
               label={chip.label}
               onRemove={() => {
@@ -637,7 +732,7 @@ function InterestChips({
       <UndoLine
         action="Restore"
         disabled={disabled}
-        items={dropped.map((chip) => ({ id: `${chip.kind}:${chip.id}`, label: chip.label, chip }))}
+        items={dropped.map((chip) => ({ id: chip.kind, label: chip.label, chip }))}
         onUndo={(item) => {
           onToggle(item.chip)
         }}

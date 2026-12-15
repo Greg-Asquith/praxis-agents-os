@@ -39,7 +39,8 @@ async def read(client, **changes):
 @pytest.mark.parametrize(
     "object_type,expected",
     [
-        ("campaign", ["ACTIVE", "PAUSED"]),
+        # Meta reports a new object as IN_PROCESS, so leaving it out would hide it.
+        ("campaign", ["ACTIVE", "PAUSED", "IN_PROCESS", "WITH_ISSUES"]),
     ],
 )
 async def test_default_statuses_and_account_edge(object_type, expected):
@@ -90,7 +91,7 @@ async def test_exact_ids_include_archived_objects_without_default_status_exclusi
 @pytest.mark.parametrize(
     "changes,message",
     [
-        ({"statuses": ["CAMPAIGN_PAUSED"]}, "statuses"),
+        ({"statuses": ["PAUSED", "CAMPAIGN_PAUSED"]}, "status CAMPAIGN_PAUSED\\. Use only"),
         ({"statuses": []}, "statuses"),
         ({"adset_ids": ["1"]}, "adset_ids"),
     ],
@@ -159,6 +160,12 @@ async def test_campaign_held_budget_bid_schedule_and_parent_ids():
     assert obj.start_time == "2026-09-01T00:00:00+01:00"
     assert obj.end_time == "2026-09-30T00:00:00+01:00"
     assert obj.optimization_goal == "OFFSITE_CONVERSIONS"
+
+
+async def test_a_campaign_with_no_start_date_reads_as_unscheduled():
+    # Meta's reply for a campaign created with no start date.
+    client = provider(page({"id": "10", "start_time": "1970-01-01T00:59:59+0100"}))
+    assert (await read(client)).objects[0].start_time is None
 
 
 async def test_missing_ad_set_configuration_stays_unknown():

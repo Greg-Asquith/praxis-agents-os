@@ -3,16 +3,16 @@
 Meta Ads connects a workspace to the ad accounts assigned to an agency's Meta
 system user. Discovered accounts can join active context and Context Groups.
 Agents can run bounded Insights reports, read account totals, list advertising
-objects, discover custom conversions and custom events, read change
-history, check what stops or limits delivery, and read Meta's opportunity
-score and recommendations on selected accounts. Agents can list the Pages, Instagram accounts,
-media, posts, pixels, apps, and audiences an account can advertise with, find
-targeting options by name, and estimate how many people a targeting draft
-reaches. With approval, agents can upload workspace images and videos to an
-account's media library, create campaigns and ad sets (paused unless asked), create
-image, video, carousel, and existing post ads in existing ad sets, copy ads,
-turn campaigns, ad sets, and ads on or off, and change campaign and ad set
-budget amounts. Agents can also build a campaign with its ad sets and ads,
+objects, read an object's full targeting and ad content, discover custom
+conversions and custom events, read change history, check what stops or limits
+delivery, and read Meta's opportunity score and recommendations on selected
+accounts. Agents can list the Pages, Instagram accounts, media, posts, pixels,
+apps, and audiences an account can advertise with, find targeting options by
+name, and estimate how many people a targeting draft reaches. With approval,
+agents can upload workspace images and videos to an account's media library,
+create campaigns and ad sets (paused unless asked), create image, video,
+carousel, and existing post ads in existing ad sets, copy ads, turn campaigns,
+ad sets, and ads on or off, and change campaign and ad set budget amounts. Agents can also build a campaign with its ad sets and ads,
 all paused, in one approval; turning it on is a separate status approval.
 Facebook sign-in and event delivery are pending.
 
@@ -130,11 +130,12 @@ Provider errors follow the existing integration exceptions and retry policy:
 
 The stable codes in brackets become each failed account's `error_code`. Every
 mapped error also keeps Meta's code, subcode and validated `fbtrace_id` as
-`MetaErrorFacts` (`meta_error_facts` in `client.py`), never Meta's own message.
-Details retain a bounded, validated `fbtrace_id` for support. Insights validation
-errors return Meta's bounded message, and dry-run rejections (operations named
-`validate_*`) return Meta's bounded `error_user_msg` or message, so the agent
-or approver can correct the request. Credentials and proofs are redacted before errors leave
+`MetaErrorFacts` (`meta_error_facts` in `client.py`), never Meta's own
+message. Details retain a bounded, validated `fbtrace_id` for support.
+Insights validation errors return Meta's bounded message. Dry-run rejections
+(operations named `validate_*`) and ad copies, which have no dry run, return
+Meta's bounded `error_user_msg` or message, so the agent or approver can
+correct the request. Credentials and proofs are redacted before errors leave
 the client. Usage headers remain in process-local numeric state, outside logs
 and audit details. Each process keeps up to 256 account entries. Known account
 or Insights utilisation at 100% blocks further Insights requests until the
@@ -144,16 +145,16 @@ healthy update clears only its own quota, and a shorter saturated update
 cannot shorten its active deadline. An expired restriction cannot be revived
 by another quota's reset time. Same-response wait-only account or Insights
 business headers can qualify Insights utilisation; healthy quotas and other
-business-use-case types cannot. Saturated usage without a usable wait does
-not block locally. Malformed usage headers are ignored. All five read tools
-check the account cooldown before provider requests.
-The highest ads management utilisation from the last response, from
-`X-Ad-Account-Usage` or an `ads_management` business-use-case entry, is kept
-too. It doesn't block on its own; `meta_ads_launch_campaign` refuses to start
-at 75% or more, because a full launch uses a large share of a new account's
-hourly allowance. The reading stops counting once Meta's reset time passes,
-or an hour after it was seen when Meta gave none, even if the account keeps
-being used without fresh usage headers.
+business-use-case types cannot. Saturated usage without a usable wait does not
+block locally. Malformed usage headers are ignored. Every read tool checks
+the account cooldown before provider requests. The highest ads management
+utilisation from the last response, from `X-Ad-Account-Usage` or an
+`ads_management` business-use-case entry, is kept too. It doesn't block on its
+own; `meta_ads_launch_campaign` refuses to start at 75% or more, because a
+full launch uses a large share of a new account's hourly allowance. The
+reading stops counting once Meta's reset time passes, or an hour after it was
+seen when Meta gave none, even if the account keeps being used without fresh
+usage headers.
 
 The Marketing API access tier is separate from permission access. In the
 agency's App Dashboard, check the Marketing API access tier. If it is
@@ -311,18 +312,22 @@ implementation assumptions until live qualification confirms them.
 ## Account and object reads
 
 `meta_ads_get_accounts` reads the live name, status, disable reason, currency,
-time zone, amount spent, spend cap, balance, and minimum daily budget for each
-selected account. Status codes become labels. A zero spend cap means no cap;
-when both amounts exist, `spend_cap_remaining` is the cap minus amount spent.
-The account card shows the amount spent against the cap.
+time zone, amount spent, spend cap, balance, minimum daily budget, and the
+smallest spending limit a campaign can have (`min_campaign_spend_limit`, from
+`min_campaign_group_spend_cap`) for each selected account. Status codes become
+labels. A zero spend cap means no cap; when both amounts exist,
+`spend_cap_remaining` is the cap minus amount spent. The account card shows
+the amount spent against the cap.
 
-`meta_ads_list_objects` lists campaigns, ad sets, or ads. It defaults to active
-and paused delivery states, including parent-paused states for child objects.
-Explicit statuses can include archived or deleted objects. Optional parent
-IDs are numeric lists of at most 50 values. `campaign_ids` filters ad sets or
-ads; `adset_ids` filters ads. `name_contains` applies a name substring filter.
-The default limit is 100, with a maximum of 500 objects and 10 pages per
-account. Truncated results retain the returned rows with `truncated=true`.
+`meta_ads_list_objects` lists campaigns, ad sets, or ads. It defaults to every
+delivery state except archived and deleted, so a new object Meta is still
+processing (`IN_PROCESS`) or one with issues is listed. Explicit statuses can
+include archived or deleted objects; a status the level doesn't have is
+refused with the level's allowed statuses. Optional parent IDs are numeric
+lists of at most 50 values. `campaign_ids` filters ad sets or ads; `adset_ids`
+filters ads. `name_contains` applies a name substring filter. The default
+limit is 100, with a maximum of 500 objects and 10 pages per account.
+Truncated results retain the returned rows with `truncated=true`.
 
 Objects include names, configured and effective status, objective or
 optimisation goal, bid strategy, budgets, bids, schedules, and parent IDs when
@@ -380,6 +385,42 @@ One account's error leaves other account results available. Object and
 conversion lists use the same internal retained-result Files and preview
 expansion as Insights. Audits include counts, object type, and status filters;
 they exclude provider names, amounts, name filters, and conversion metadata.
+
+### Object details
+
+`meta_ads_get_object_details(object_type, object_ids)` reads up to 10
+campaigns, ad sets, or ads in full. It runs automatically and supports Code
+Mode. It makes two reads for each selected account, both through that
+account's own edge, so an ID from another account is listed in `not_found`.
+
+Each object has `settings` (the fields `meta_ads_list_objects` returns),
+`created_time`, and `updated_time`. The rest depends on its type:
+
+- Ad sets have `targeting`, in the fields of the
+  [targeting draft](#the-targeting-draft): places, ages, genders, languages, interests by
+  group, audiences, placements, and inventory filter. A field is null when
+  Praxis can't express what Meta holds, because a default would read as a real
+  setting. `other_settings` has the raw value of everything the fields leave
+  out, as JSON of at most 2,000 characters. `age_max` is text, `65+` when
+  there's no upper limit.
+- Ads have `creative`, in the fields `meta_ads_update_ads` changes, with the
+  automatic changes that are on, and `preview_url`. When Praxis can't edit
+  the creative, `content` is null, `cannot_edit` says why, `shown` has the
+  text and media Praxis could find (the first of each when the ad mixes
+  several), and `other_settings` has the raw creative.
+
+Ad text and raw values reach the model as untrusted content. Audit records
+the object type, IDs, and count.
+
+The card has one row for each object. Up to three open at once; with more,
+only the first is open. A closed ad shows a small picture and its headline.
+An open ad shows its image or video picture beside its text, headline, and
+button, with any version for Stories and Reels, and a carousel shows every
+card. Pictures load through the `meta_ads_media` preview, so a video shows a
+still picture, and one that isn't among the account's 500 most recent shows
+a placeholder. An ad set opens with one sentence for its budget, people, and
+places, then its interests by group. Rows link to Ads Manager and Meta's
+preview, and name the settings Praxis can't show.
 
 ## Pages, Instagram accounts, media, posts, and targeting assets
 
@@ -493,6 +534,22 @@ bounded like other Meta names. Audit records the kind and option count, never
 the search text. The presenter shows a table of name, kind, audience size,
 details, and key.
 
+Meta's search can return an interest that Meta has retired and then refuses
+in an ad set. Two more reads check the options found:
+
+- `type=targetingoptionstatus`, for interests, behaviours, and demographics.
+  An option is retired when its `current_status` is `DEPRECATING` or
+  `NON-DELIVERABLE`, or when `future_plan` gives either status a date that
+  has passed.
+- `act_{id}/targetingvalidation`, for interests and behaviours. An option is
+  retired when `valid` is false.
+
+Retired options are left out, and `retired` names them. The interest search on
+approval cards uses the same checks. Neither read is confirmed to mark every
+retired interest, and an option is kept when a read fails, so Meta's dry run
+remains the final check. When a dry run refuses a retired interest, the
+message names it and the alternative Meta suggests.
+
 ### The targeting draft
 
 `MetaAdsTargeting` is a typed draft, not Meta's raw spec:
@@ -523,7 +580,10 @@ Locations go into `geo_locations` as `countries`, `regions`, `cities` (with
 (housing, employment, financial products), it also refuses ages other than
 18 to 65+, gender targeting, postcodes, location exclusions, behaviours,
 demographics, lookalike audiences, and, in the US and Canada, a city radius
-under 15 miles or 25 km. Meta validates the rest.
+under 15 miles or 25 km. It refuses a region, city, or postcode inside a
+country the draft already targets, because Meta rejects the pair; a city
+inside a targeted region can't be seen locally, so Meta checks that. Meta
+validates the rest.
 
 ### Estimating an audience
 
@@ -554,7 +614,8 @@ listed in `tests/services/agents/test_spend_policy.py`.
 
 `MetaAdsClient.graph_post` sends a change with
 `IntegrationRequestPolicy.MUTATION`, and `graph_post_form` sends a multipart
-change such as a media upload. Neither retries. The outcome of each request is
+change such as a media upload. Neither retries, except for the limit on
+repeated edits described below. The outcome of each request is
 classified as follows:
 
 - A Graph error response, including a throttle rejection (`613` and its
@@ -563,6 +624,19 @@ classified as follows:
   sending is ambiguous.
 - A success response that can't be parsed is ambiguous.
 - A change is never sent while the account's known throttle is active.
+
+Meta allows about one edit to the same campaign, ad set, or ad every 30
+seconds, and refuses a sooner one with `613`/`4841018`. It doesn't apply the
+limit every time: live edits have passed seconds after a dry run. The refusal
+proves nothing changed, so a running tool waits 31 seconds and sends the
+request again, then 45 seconds if Meta refuses it again. Each tool call waits
+at most twice for each ad account, which keeps it within its timeout. The
+checks that build an approval card never wait. They mark the change as not
+checked, and the tool checks again after approval.
+
+Praxis doesn't wait for longer limits. Meta allows four budget changes an hour
+for each ad set (`613`/`1487632`), and that error tells the agent to try again
+in an hour.
 
 `operations/mutations.py` holds the provider-local ledger: one parent per
 requested object, one or more effects per parent, and `applied`, `failed`, or
@@ -783,20 +857,22 @@ doesn't change an increase that was given as a percentage.
 
 The tool works as follows:
 
-1. Approval display re-reads the reference and the object, reads the account
-   capability, reads the object's periods with
-   `GET /{id}/budget_schedules`, and applies the rules. The card shows the
-   daily budget, the highest daily budget during the new periods, and any
-   problems at the top. One strip shows the new, already scheduled, and
-   blocked periods across their dates, and one table lists each proposed
-   period with a checkbox, its times, increase, and check, and an Edit button
-   that opens its times and increase in a popover, with the already scheduled
-   periods greyed beneath. The operator can edit each period's times and
-   increase, switch between a fixed amount and a percentage, or untick a
-   period and tick it again (`periods` is an editable `structured` field). Periods have no ID, so
-   the card matches the edited list to the proposal by order. The card
-   checks edited periods with the same rules, and the server checks them
-   again.
+1. Before a card is made, the tool checks the object and the account
+   capability. A target Meta won't schedule goes back to the agent with the
+   reason, so the operator never gets a card they can't approve. Approval
+   display then re-reads the reference and the object, reads the account
+   capability, reads the object's periods with `GET /{id}/budget_schedules`,
+   and applies the rules. The card shows the daily budget, the highest daily
+   budget during the new periods, and any problems at the top. One strip shows
+   the new, already scheduled, and blocked periods across their dates, and one
+   table lists each proposed period with a checkbox, its times, increase, and
+   check, and an Edit button that opens its times and increase in a popover,
+   with the already scheduled periods greyed beneath. The operator can edit
+   each period's times and increase, switch between a fixed amount and a
+   percentage, or untick a period and tick it again (`periods` is an editable
+   `structured` field). Periods have no ID, so the card matches the edited
+   list to the proposal by order. The card checks edited periods with the same
+   rules, and the server checks them again.
 2. After approval, the tool refuses a different target or more periods than
    the agent proposed, compared with `proposed_args`. It reads everything
    again, and stops before anything is sent if any rule fails, if the card
@@ -972,11 +1048,13 @@ its campaign as they are now:
   from `promote_pages`, `adspixels`, and `advertisable_applications`; a new
   app's store page comes from its `object_store_urls`. A custom conversion
   must be usable and count events from the ad set's pixel.
-- `attribution` is accepted only for website conversion and app install
-  goals (`OFFSITE_CONVERSIONS`, `VALUE`, `APP_INSTALLS`), and
-  `frequency_cap` only for `REACH` and `THRUPLAY`, both checked against the
-  goal after the edit. `ad_schedule` needs the ad set's own or its
-  campaign's lifetime budget, and its windows can't overlap.
+- `attribution` is accepted only for website conversion and app install goals
+  (`OFFSITE_CONVERSIONS`, `VALUE`, `APP_INSTALLS`), and `frequency_cap` only
+  for `REACH` and `THRUPLAY`, both checked against the goal after the edit. A
+  cap can be set, changed, or removed only before the ad set's start time:
+  Meta refuses it afterwards (`100`/`3858722`), even on a paused ad set that
+  never delivered. `ad_schedule` needs the ad set's own or its campaign's
+  lifetime budget, and its windows can't overlap.
 - When an end date changes on an ad set with its own lifetime budget, the
   remaining budget is spread over the remaining days. A daily pace below the
   goal's daily minimum from `minimum_budgets` (or the account's
@@ -1163,14 +1241,14 @@ a video without a thumbnail, and a change that leaves the creative as it is.
 stay as Meta has them; offered ones follow `automatic_changes` when it's
 sent.
 
-The card shows the ad now and after approval in Praxis feed previews side by
-side, the parts that change, and the ad editor from ad creation for the new
-version. Edits on the card are sent as the parts that differ from the live
-creative. The card lists the notes from `edit_impact.creative_notes`: the ad
-goes back into review and keeps running with the old version meanwhile,
-learning restarts, likes and comments stay with the old version (or come
-from the new post), the shop note when the live destination is
-`WEBSITE_AND_SHOP`, and which automatic changes turn on or off.
+The card shows the parts that change and the ad editor from ad creation for
+the new version. Its preview tabs add **Live Now**, the ad as it runs today.
+Edits on the card are sent as the parts that differ from the live creative.
+The card lists the notes from `edit_impact.creative_notes`: the ad goes back
+into review and keeps running with the old version meanwhile, learning
+restarts, likes and comments stay with the old version (or come from the new
+post), the shop note when the live destination is `WEBSITE_AND_SHOP`, and
+which automatic changes turn on or off.
 
 The approved card's `before` holds the ad's `creative_id`; a different
 creative at preparation fails the ad with `CHANGED_SINCE_APPROVAL`.
@@ -1279,33 +1357,37 @@ The tool works like [Editing ad sets](#editing-ad-sets), through
    delivery. `requested` is the entry as proposed.
 2. The card is a table with one row per ad set, and an Audience column with
    the estimate after the change, its percentage move, and "Now" the current
-   estimate (or "Meta estimates again when you approve"), under a footnote that
-   the figures are Meta's monthly estimates. Edit opens the ad set in a
-   modal. The modal shows one line under the title with Meta's estimated audience after the
-   change, its percentage move, and the estimate now, then the targeting in rows laid out like the
-   Create Ad Set card: **Locations**, **Age and Gender**, **Interests**,
-   **Audiences**, **Widen Audience**, **Placements**, and **EU
-   Transparency**, each with a "Current Setting" line. **Placements** shows
-   only for a proposed placement or filter change. Its summary is the
-   **Where** sentence, ending with the inventory filter ("Moderate inventory
-   filter"); proposed placements are editable with the Create Ad Set
-   placement controls, which send them as one `placements` value, and
-   proposed filters with a level picker. Places and audiences are fully editable: the
-   operator removes any place or audience with its chip, undoes a removal
-   with **Keep**, restores a dropped proposal with **Restore**, and adds or
-   excludes more through the same location and audience searches as Create
-   Ad Set. A list Praxis can't model, such as one with pins, shows a note
-   instead. Proposed interest and language changes can be dropped and
-   restored; proposed ages, genders, location types, Advantage+ audience,
-   and EU names are editable with the Create Ad Set controls
-   (`lib/targeting-edit.ts` shares their options). A problem blocks
-   approval only while the entry matches `requested`.
-3. After approval, the tool refuses any ad set, interest change, or setting
-   the agent didn't propose (`placements`, `remove_platforms`, and
-   `remove_positions` count as one setting); places and audiences may differ, because the
-   card edits them and the checks that follow cover them. It refuses the
+   estimate (or "Meta estimates again when you approve"), under a footnote
+   that the figures are Meta's monthly estimates. Edit opens the ad set in a
+   modal. The modal shows one line under the title with Meta's estimated
+   audience after the change, its percentage move, and the estimate now, then
+   the targeting in rows laid out like the Create Ad Set card: **Locations**,
+   **Age and Gender**, **Interests**, **Audiences**, **Widen Audience**,
+   **Placements**, and **EU Transparency**, each with a "Current Setting"
+   line. **Placements** shows only for a proposed placement or filter change.
+   Its summary is the **Where** sentence, ending with the inventory filter
+   ("Moderate inventory filter"); proposed placements are editable with the
+   Create Ad Set placement controls, which send them as one `placements`
+   value, and proposed filters with a level picker. Places and audiences are
+   fully editable: the operator removes any place or audience with its chip,
+   undoes a removal with **Keep**, restores a dropped proposal with
+   **Restore**, and adds or excludes more through the same location and
+   audience searches as Create Ad Set. A list Praxis can't model, such as one
+   with pins, shows a note instead. Interests work the same way: the operator
+   removes any interest, undoes a removal, restores a dropped proposal, and
+   adds others from a search, all shown by group. An added interest joins the
+   group the agent used, or the first. A proposed replacement of every
+   interest or language can be dropped and restored; proposed ages, genders,
+   location types, Advantage+ audience, and EU names are editable with the
+   Create Ad Set controls (`lib/targeting-edit.ts` shares their options). A
+   problem blocks approval only while the entry matches `requested`.
+3. After approval, the tool refuses any ad set or setting the agent didn't
+   propose (`placements`, `remove_platforms`, and `remove_positions` count as
+   one setting); places, single interests, and audiences may differ, because
+   the card edits them and the checks that follow cover them. It refuses the
    run while the account has used 75% or more of Meta's hourly request
-   allowance, then reads, checks, and dry-runs again. Any problem stops the account before anything is sent.
+   allowance, then reads, checks, and dry-runs again. Any problem stops the
+   account before anything is sent.
 4. An ad set whose changed sections now differ from the fingerprints on the
    approved card fails with `CHANGED_SINCE_APPROVAL` and isn't sent.
 5. Pending evidence records each ad set's ID, name, changed sections,
@@ -1509,8 +1591,7 @@ it on, along with these explicit values:
 - product tags off for image ads and carousels;
 - `format_transformation_spec` with no data sources for every format;
 - music (`asset_feed_spec.audios`) `OPTED_OUT` for image ads and carousels;
-- carousel `multi_share_optimized` and `multi_share_end_card` false, and
-  `portrait_customizations.carousel_delivery_mode` `fixed_num_cards`;
+- carousel `multi_share_optimized` and `multi_share_end_card` false;
 - headline, description, and every card's headline and button, so Meta
   scrapes nothing from the landing page and adds no default button. An empty
   description is sent as a single space, as Meta's asset feed guide
@@ -1525,6 +1606,11 @@ all off, and nothing image- or carousel-specific. Of the offered changes,
 only multi-advertiser ads applies to posts, because it leaves the post as it
 is. Placement customisation doesn't work with existing posts, so a post has
 no vertical version.
+
+Carousels leave `portrait_customizations.carousel_delivery_mode` to Meta, so
+Meta may show fewer cards in Instagram Stories. The fixed alternative,
+`fixed_num_cards`, made Meta refuse every carousel whose placements weren't
+Instagram Stories alone (live, 14 December 2026).
 
 Single images keep `use_flexible_image_aspect_ratio` true, so they show at
 their own shape. Catalogue features, site links, catalogue items, and keys
@@ -1559,7 +1645,10 @@ A `vertical_media` turns the creative into placement customisation:
 and two rules. The first, at priority 1, shows the vertical version in
 Facebook and Instagram Stories and Reels. The second, at priority 2, covers
 every platform and shows the main version everywhere else. Text, link, and
-button are the same in both.
+button are the same in both. Meta adds switched-off settings
+(`additional_data`, `reasons_to_shop`, `shops_bundle`) when the ad is read
+back. `read_creative.py` accepts those while they're off, so the ad stays
+editable. With no Instagram account chosen, Meta adds one for the Page.
 
 #### Approval display
 
@@ -1570,49 +1659,59 @@ keyed `{source}:{post_id}` under `_posts`, so the card shows Meta's own text,
 picture, and link rather than the agent's copy. It also records the offered
 automatic changes and the button lists.
 
-The card opens with one Paused or Active choice for every ad. Choosing it
-sets the shared status and clears each ad's own. While an AI-generated
-setting is on, the choice is locked to paused and says why. The note under it
-names, per ad set, whether the ads would start spending once Meta approves
-them, naming the budget. With more than one ad, the card lists each ad with
-its media, format, ad sets, and check, and can filter to the ads that need
-attention.
+With one ad, the card shows the ad beside its fields. The preview is always
+on screen and follows each edit, with a tab for Feed and one for Stories and
+Reels. The button under it changes the image or video for the tab on show;
+the Stories and Reels tab also adds or removes the 9:16 vertical version.
+Beside it are the primary text, headline, description, website link, button,
+and ad name, each with its character count and checks. Below, one row each
+for **Ad Set**, **Posting As**, **URL Tags**, and **Automatic Changes** shows
+the current value, with a button that opens it in a modal.
 
-The operator edits one ad at a time in one column, moving between ads with
-the previous and next arrows. The Edit tab holds the ad's name, its ad sets
-(chips to remove, a search to add), media, primary text, headline,
-description, website link, and button, with character counts and each check
-beside its field. The Preview tab shows plain-text Praxis previews for Feed
-and for Stories and Reels with the Page's picture. Below the editor,
-collapsible rows hold the URL tags, which also say whether the ad keeps its
-own link, button, and tags, and Advanced Settings. The link and button edit
-the shared values until an ad is given its own copy. Per-ad values that only
-repeat the shared ones are removed from the display arguments, and again at
-run time for ads the operator didn't edit, so a later shared edit reaches
-those ads.
+With more than one ad, the card lists what every ad shares first: **Posting
+As**, **Link and Button**, **URL Tags**, and **Automatic Changes**. The ads
+follow in a table with each ad's media, format, headline, and check in a few
+words. Above 6 ads, the table adds a search, an ad set filter, and **Needs
+Attention**. Choosing an ad opens the same editor in a modal, with arrows to
+the ads before and after it, plus its ad sets (chips to remove, a search to
+add). The link and button edit the shared values, and say how many ads share
+them, until **Use a different link, button and URL tags for this ad** gives
+the ad its own copy. Per-ad values that only repeat the shared ones are
+removed from the display arguments, and again at run time for ads the
+operator didn't edit, so a later shared edit reaches those ads.
 
-Advanced Settings lists every automatic change in three groups with an AI
+One Paused or Active choice for every ad comes last. Choosing it sets the
+shared status and clears each ad's own. While an AI-generated setting is on,
+the choice is locked to paused and says why. The note beside it names, per ad
+set, whether the ads would start spending once Meta approves them, naming the
+budget.
+
+The approval card's own fields would repeat these controls, so the presenter
+keeps only the Page and Instagram account (`visibleFields`) and places them
+under **Posting As** (`renderFields: "summary"`). They stay mounted while the
+modal is closed, so their checks still hold approval.
+
+Automatic Changes lists every change Meta offers in three groups, with an AI
 badge on AI-generated ones, a format tag on those that apply to only some
 formats, and Turn All Off.
 
-An image or video ad can change its media and its vertical version. Carousel
-cards open one at a time to edit their media, text, link, and button, and can be moved up or down,
-removed down to 2, or added up to 10. The media chooser lists the account's
-library through the `meta_ads_media` resolver and, for images, JPEG and PNG
-workspace Files through the `file` resolver, including a new upload. Video
-ads take ready library videos only. An ad's ad sets are searched through the
-`meta_ads_ad_set` resolver, declared on the `ads` field. A File the agent proposed is pinned to the revision shown; one chosen on the
-card is uploaded as it is at approval.
+Carousel cards open one at a time to edit their media, text, link, and
+button, and can be moved up or down, removed down to 2, or added up to 10.
+The media chooser lists the account's library through the `meta_ads_media`
+resolver and, for images, JPEG and PNG workspace Files through the `file`
+resolver, including a new upload. Video ads take ready library videos only.
+An ad's ad sets are searched through the `meta_ads_ad_set` resolver, declared
+on the `ads` field. A File the agent proposed is pinned to the revision
+shown; one chosen on the card is uploaded as it is at approval.
 
-Errors Meta would reject block approval, as do repeated card media, fewer
-than 2 or more than 10 cards, and an unready video. Recommended lengths,
-narrow images, a vertical version that isn't 9:16, and more than 5 cards are
+Errors Meta would reject block approval, as do repeated card media, fewer than
+2 or more than 10 cards, and an unready video. Recommended lengths, narrow
+images, a vertical version that isn't 9:16, and more than 5 cards are
 warnings. An existing post shows as it runs: its text as plain text, its
 picture, a link to the post, and, for an Instagram post with a link, the
-button. It offers only status and, for an Instagram post, the link and
-button. A post the server couldn't find for the account, or an Instagram post
-Meta won't boost, blocks approval. Meta's automatic changes sit in a
-collapsed advanced section with a switch each.
+button. It offers only its name, ad sets, and status and, for an Instagram
+post, the link and button. A post the server couldn't find for the account, or
+an Instagram post Meta won't boost, blocks approval.
 
 `ads` and `automatic_changes` are `structured` approval fields: the card
 sends the whole edited value, and the server checks it against
@@ -2106,34 +2205,33 @@ is fixed.
 
 The card (`presenters/launch-campaign.tsx`, `components/launch-summary.tsx`,
 `launch-ad-set.tsx`, `launch-ad-set-table.tsx`, and `lib/launch-model.ts`)
-opens with one sentence counting what it builds, all paused, and the Files
-it uploads, then a spend line. The spend line shows the campaign's daily
-budget, or the sum of the ad sets' daily budgets, with Meta's 75% daily and
-7-times weekly flexibility; a lifetime budget shows its total and end date.
-Every problem that blocks approval is listed on top, each ad set or ad
-problem with **Fix**, which opens its settings, and **Show Only Problems**
-filters both tables to the rows that need fixing. **Campaign** is one line:
-the campaign's name, objective, budget, Page and link domain, or its problem,
-with **Edit**. Edit opens a modal with the campaign's settings plus Page and
-Link (the approval card's Page, Instagram, link and button fields, placed
-there through `renderFields: "summary"` and kept mounted while the modal is
-closed, so their checks still hold approval), URL tags, and automatic
-changes. The ad set table shows who each ad set reaches, its ad count, its
-check, and an outlined **Edit**; it adds a budget column only when each ad
-set has its own budget. Clicking a row filters the ads table below to that
-ad set, and **Edit** opens its settings in a modal over the list. Clicking
-an ad, or its **Edit**, opens its editor in a modal too.
-The modals reuse the ad set and Create Ads cards, so every setting is
-editable and edits are written back in the shape the tool takes as they're
-made. A modal is mounted only while it's open. Each ad picks its ad sets
-from the launch's own. The campaign row
-offers only the objectives a launch can build, and each ad set only the
-launch goals for that objective. The ad sets read the campaign's budget from
-the parsed campaign, so a budget without a mode counts as the daily campaign
-budget. The approve label reads **Approve & Build**. Approval is blocked by
-the step-tool cards' own checks, and by an ad set without ads, an ad set
-whose goal no longer suits the campaign's objective, two ad sets with one
-name, or an ad naming an ad set the launch doesn't have.
+opens with one sentence counting what it builds, all paused, and the Files it
+uploads, then a spend line. The spend line shows the campaign's daily budget,
+or the sum of the ad sets' daily budgets, with Meta's 75% daily and 7-times
+weekly flexibility; a lifetime budget shows its total and end date. Every
+problem that blocks approval is listed on top, each ad set or ad problem with
+**Fix**, which opens its settings, and **Show Only Problems** filters both
+tables to the rows that need fixing. **Campaign** is one line: the campaign's
+name, objective, budget, Page and link domain, or its problem, with **Edit**.
+Edit opens a modal with the campaign's settings plus Page and Link (the
+approval card's Page, Instagram, link and button fields, placed there through
+`renderFields: "summary"` and kept mounted while the modal is closed, so their
+checks still hold approval), URL tags, and automatic changes. The ad set table
+shows who each ad set reaches, its ad count, its check, and an outlined
+**Edit**; it adds a budget column only when each ad set has its own budget.
+Clicking a row filters the ads table below to that ad set, and **Edit** opens
+its settings in a modal over the list. Clicking an ad, or its **Edit**, opens
+its editor in a modal too, with arrows to the ads before and after it. The
+modals reuse the ad set and Create Ads cards, so every setting is editable and
+edits are written back in the shape the tool takes as they're made. A modal is
+mounted only while it's open. Each ad picks its ad sets from the launch's own.
+The campaign row offers only the objectives a launch can build, and each ad
+set only the launch goals for that objective. The ad sets read the campaign's
+budget from the parsed campaign, so a budget without a mode counts as the
+daily campaign budget. The approve label reads **Approve & Build**. Approval
+is blocked by the step-tool cards' own checks, and by an ad set without ads,
+an ad set whose goal no longer suits the campaign's objective, two ad sets
+with one name, or an ad naming an ad set the launch doesn't have.
 
 The card's Page, pixel, app, targeting, and media pickers look up through
 `meta_ads_launch_campaign` (`lib/lookups.ts`), whose `ad_sets` field declares
@@ -2359,8 +2457,8 @@ then ad sets, then ads; reaching the limit sets `truncated=true`.
 
 Ad sets also read `learning_stage_info`; ads read `ad_review_feedback` and
 `failed_delivery_checks`. Every level reads `issues_info`. Ad set
-`recommendations` aren't read: [plan 272](../../plans/meta-ads/272-meta-ads-recommendations.md)
-owns recommendation reads.
+`recommendations` aren't read here, because `meta_ads_list_recommendations`
+reads them.
 
 `operations/delivery_problems.py` holds a closed table. Each kind has a
 severity (`blocks`, `limits`, or `advice`), a plain explanation, a fix, and
@@ -2477,10 +2575,10 @@ one table grouped as **Praxis Can Make This Change**, **Advice**, and **Only
 in Ads Manager**. Each row has the suggestion linked to Ads Manager, what it
 applies to, Meta's estimate, score points, the next step, and **Meta Says**.
 
-Praxis doesn't call Meta's apply endpoint ([plan
-272](../../plans/meta-ads/272-meta-ads-recommendations.md) slice B is
-optional). The response shapes come from Meta's reference, not a live
-account. See [Live qualification record](#live-qualification-record).
+Praxis doesn't call Meta's apply endpoint. A live account has confirmed the
+score history and an empty recommendation list. The shape of a recommendation
+comes from Meta's reference. See
+[Live qualification record](#live-qualification-record).
 
 ## Version upgrades
 
@@ -2521,8 +2619,46 @@ through the shared deletion path; it does not revoke the token at Meta.
 ## Live qualification record
 
 On 24 September 2026, the maintainer accepted the setup assumptions and waived
-live checks for implementation. These checks were not performed. No live
-credential or designated test-asset evidence is recorded.
+live checks for implementation. These checks were not performed.
+
+### Owned test account, 10 and 14 December 2026
+
+The maintainer ran Praxis against one owned test ad account (GBP, no
+payment method, no spend) on Graph v26.0, through the built tools in a local
+workspace. The evidence comes from the audit records and conversations of
+those runs. There was no partner-shared account, Instagram account, pixel, or
+EU ad set. Nothing was turned on.
+
+| Check | Result |
+| --- | --- |
+| Account, asset, and targeting reads | Pass. `meta_ads_get_accounts`, `meta_ads_list_assets` (Pages, images, videos), `meta_ads_list_objects` for all three levels, `meta_ads_search_targeting` for cities, and `meta_ads_estimate_audience` for a country, a city with a radius, and a city with one interest all returned rows. |
+| Campaign creation | Pass. A paused Traffic campaign with a daily campaign budget was created and read back paused. A campaign with no start date reads back `start_time` at the Unix epoch, which the listing now reads as empty. |
+| Launch | Pass. A paused Awareness build of one campaign, one Reach ad set (city with a radius, manual Feed placements), and three video ads from the account's videos created all five objects in 23 requests and 25 seconds. Each level read back `PAUSED`, the ads entered review, and each ad returned a `fb.me` shareable preview. |
+| Ad set creation | Pass, once. A paused Landing Page Views ad set under a campaign budget was created and read back. An earlier attempt, after a card edit to its targeting and placements, was refused by Meta as a conflicting location. The edited values weren't recorded. The likely cause is a country together with a city inside it, which `targeting_problems` now refuses before any request. |
+| Image upload | Pass. Four PNG images uploaded through `adimages` and returned hashes. |
+| Ad dry run | Pass. `validate_only` on `/ads` rejected a carousel before anything was created, and the uploads stayed in the library. |
+| Carousel creative | Fail, fixed. Meta refused `carousel_delivery_mode` `fixed_num_cards` unless Instagram Stories was the only placement, on both Feed placements and Facebook Feed with Instagram Stories. The creative no longer sends it. A carousel needs a new live check. |
+| Placement edit | Pass. `meta_ads_update_targeting` changed a paused ad set's placements, and the read-back matched. |
+
+### Owned test account, 15 December 2026 (Graph v27.0)
+
+The maintainer repeated the reads and made the first edits on the same
+account after the move to v27.0.
+
+| Check | Result |
+| --- | --- |
+| Listings on v27.0 | Pass. Campaigns, ad sets, and ads listed in one request each, with `advantage_state_info` and `learning_stage_info` accepted: 5 campaigns, 7 ad sets, and 4 ads. Two faults, both fixed: the agent's three attempts with every status were refused locally without naming the status a level doesn't have; and the default filter left out `IN_PROCESS`, so a carousel created minutes earlier listed as missing until the agent asked for that status. |
+| Delivery check | Pass. The account read accepted `failed_delivery_checks` and `tos_accepted`; unaccepted custom audience terms became the `audience_terms` advice. Paused objects were correctly not read, so the paused-parent and learning limited cases still need an ad that is on. |
+| Recommendations | Pass. `/recommendations` returned an empty list, the history returned 14 daily scores of 100, and the current score was empty. Whether a Praxis edit is credited is still pending. |
+| Carousel creative | Pass. The four-card carousel was created paused in Facebook Feed and Instagram Stories without `carousel_delivery_mode`, read back `PAUSED`, and entered review. Ads Manager showed every enhancement off: 0 of 6 Advantage+ creative enhancements and 0 of 2 essential enhancements. |
+| Campaign budget | Pass. A paused campaign's daily budget changed and read back. Changing it back 18 seconds later was refused by a rate limit whose code wasn't recorded; the 30-second edit limit is the likely cause. A later change back read back. |
+| Campaign name and limit | Pass for a rename and a new spending limit in one change, read back. The account's smallest campaign limit was higher than the one the agent proposed, so `meta_ads_get_accounts` now returns it. Removing the limit later passed: it read back empty. |
+| Vertical version | Pass for creation, with a fault fixed. An image ad with a 9:16 version was created paused from two Files, and read back with both images, the two placement rules, and no automatic change on. It had no Instagram account chosen, and read back with one. Praxis then called the ad uneditable because of switched-off settings Meta adds on read; it now accepts them. A headline edit then passed: the new creative kept both images, the other text, and the Instagram account, with no automatic change on. The ad went back into review. Its enhancements in Ads Manager weren't recorded. |
+| Ad copies | Pass. `/copies` copied one paused ad into another campaign's ad set under the new name, with the copy paused and no automatic change Praxis didn't expect. Two earlier copies of one video ad failed with `100`/`1815149`, which Meta doesn't document. Both targets were Traffic ad sets and the source is in an Awareness campaign. The same ad then copied into an Awareness ad set, so a different objective is the likely cause, but isn't confirmed. Praxis had dropped Meta's reason and now keeps it for copies. Within three minutes Meta marked the copy `WITH_ISSUES` for "Missing Page permission", so `/copies` accepts an ad whose Page the system user can't use and reports it only afterwards. |
+| Frequency cap | Fail, fixed. Meta's dry run refused a new cap on a paused reach ad set whose start time had passed (`100`/`3858722`). Praxis now refuses it first. Whether the limit follows the ad set's or the campaign's start is inferred from the ad set: a future-dated ad set in a started campaign is untested. |
+| Renames | Pass. An ad and an ad set were renamed and read back. |
+| Budget increases | Not available. This account's `capabilities` lacks `CAN_USE_BUDGET_SCHEDULING_API`, so the write is untested. Two faults, both fixed: the agent proposed the increase anyway, and the blocked card still marked the period as ready. |
+| Targeting interests | Edits pass; leaving out retired interests passes. Search returned two interests that Meta then refused as deprecated in the dry run. A repeat search still offered one of them with its `current_status` checked, so search now also reads `future_plan` and `targetingvalidation`. The next search left it out and named it under `retired`. A third interest passed its dry run, and the change itself was refused about a second later with `613`/`4841018`, so a dry run may count towards that limit. Later the same day an interest was added, then removed, each read back. Neither needed the wait, so waiting and resending is untested live. |
 
 For deployment qualification, record the date, Graph version, app mode,
 permission access levels, and anonymised asset aliases for these checks:

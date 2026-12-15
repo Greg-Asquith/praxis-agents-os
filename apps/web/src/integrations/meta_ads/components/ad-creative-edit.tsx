@@ -15,7 +15,7 @@ import { adPreviewProps, adRows } from "@/integrations/meta_ads/lib/create-ads-c
 import { editAd, type EditedAds } from "@/integrations/meta_ads/lib/create-ads-edits"
 import { isRecord } from "@/lib/guards"
 
-/** The ad's new creative: what changes, the ad now and after, and the editor for the new one. */
+/** The ad's new creative: what changes, and its editor with the ad as it runs now beside it. */
 export function AdCreativeEdit({
   ad,
   catalogue,
@@ -63,27 +63,18 @@ export function AdCreativeEdit({
           ? changed.map(creativeFieldTitle).join(", ")
           : "Matches the current version"}
       </p>
-      {before && beforeRow && !row.ad.post ? (
-        <div className="flex flex-wrap items-start justify-center gap-4">
-          <div className="grid w-80 max-w-full gap-1.5">
-            <p className="text-center text-sm font-medium">Now</p>
-            <AdPreview {...adPreviewProps(before, beforeRow)} placement="feed" />
-          </div>
-          <div className="grid w-80 max-w-full gap-1.5">
-            <p className="text-center text-sm font-medium">After Approval</p>
-            <AdPreview {...adPreviewProps(args, row)} placement="feed" />
-          </div>
-        </div>
-      ) : null}
       <AdEditor
         args={args}
-        count={1}
         disabled={disabled}
+        live={
+          before && beforeRow ? (
+            <AdPreview {...adPreviewProps(before, beforeRow)} placement="feed" />
+          ) : null
+        }
         onEdit={edit}
         onEditSetting={(key, value) => {
           edit(editAd(args, 0, key, value))
         }}
-        onSelect={() => undefined}
         renderAdSets={() => (
           <p className="text-foreground/80 flex min-h-9 items-center text-sm">
             {args.adSets.values().next().value?.name ?? "This ad's ad set"}

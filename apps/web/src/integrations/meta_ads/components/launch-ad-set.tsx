@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { SettingRow } from "@/integrations/ads/components/setting-rows"
 import { SettingsDialog } from "@/integrations/ads/components/settings-dialog"
-import { AdEditor } from "@/integrations/meta_ads/components/ad-editor"
+import { AdDialog } from "@/integrations/meta_ads/components/ad-dialog"
 import { AutomaticChanges } from "@/integrations/meta_ads/components/automatic-changes"
 import { CreateCampaignApproval } from "@/integrations/meta_ads/components/campaign-summary"
-import { UrlTagsRow } from "@/integrations/meta_ads/components/url-tags-row"
+import { UrlTagsField } from "@/integrations/meta_ads/components/url-tags-field"
 import { CreateAdSetApproval } from "@/integrations/meta_ads/components/ad-set-summary"
 import { pluralize, urlDomain } from "@/lib/format"
 import {
@@ -21,12 +21,9 @@ import {
   launchSettingEdit,
   type LaunchArgs,
 } from "@/integrations/meta_ads/lib/launch-model"
-import type { AdRow } from "@/integrations/meta_ads/lib/create-ads-checks"
-import {
-  setAdSets,
-  type EditedAds,
-  type SharedKey,
-} from "@/integrations/meta_ads/lib/create-ads-edits"
+import { automaticChangesSummary } from "@/integrations/meta_ads/lib/automatic-changes"
+import { checksFor, type AdRow } from "@/integrations/meta_ads/lib/create-ads-checks"
+import { setAdSets, type EditedAds } from "@/integrations/meta_ads/lib/create-ads-edits"
 
 type EditProps = {
   args: LaunchArgs
@@ -46,9 +43,10 @@ export function LaunchCampaignDialog({
 }: EditProps & {
   // The approval card's Page, Instagram, link, and button fields.
   fields: ReactNode
-  urlRow: AdRow | undefined
+  urlRow: AdRow | null
 }) {
   const id = useId()
+  const tagsProblem = urlRow ? (checksFor(urlRow, "url_tags")[0]?.message ?? null) : null
   return (
     <SettingsDialog
       eyebrow="Campaign · shared by every ad set"
@@ -72,27 +70,36 @@ export function LaunchCampaignDialog({
                 {fields}
               </SettingRow>
             ) : null}
-            {urlRow && !urlRow.ad.post ? (
-              <UrlTagsRow
+            {urlRow ? (
+              <SettingRow
+                rowKey="url-tags"
+                summary={tagsProblem ?? urlRow.urlTags ?? "None"}
+                title="URL Tags"
+                tone={tagsProblem ? "error" : "neutral"}
+              >
+                <UrlTagsField
+                  disabled={disabled}
+                  id={id}
+                  onChange={(value) => {
+                    onEdit(launchSettingEdit(args, urlRow.ad.index, "url_tags", value))
+                  }}
+                  row={urlRow}
+                />
+              </SettingRow>
+            ) : null}
+            <SettingRow
+              rowKey="automatic"
+              summary={automaticChangesSummary(args.ads.catalogue, args.ads.enabledChanges)}
+              title="Automatic Changes"
+            >
+              <AutomaticChanges
                 args={args.ads}
                 disabled={disabled}
-                id={id}
-                onEdit={(ads) => {
-                  onEdit(adsEdit(ads))
+                onChange={(value) => {
+                  onEdit({ automatic_changes: value })
                 }}
-                onEditSetting={(key, value) => {
-                  onEdit(launchSettingEdit(args, urlRow.ad.index, key, value))
-                }}
-                row={urlRow}
               />
-            ) : null}
-            <AutomaticChanges
-              args={args.ads}
-              disabled={disabled}
-              onChange={(value) => {
-                onEdit({ automatic_changes: value })
-              }}
-            />
+            </SettingRow>
           </>
         }
         onEdit={(edits) => {
@@ -148,45 +155,41 @@ export function LaunchAdDialog({
   disabled,
   onClose,
   onEdit,
+  onSelect,
   row,
-}: EditProps & { row: AdRow }) {
+}: EditProps & { onSelect: (index: number) => void; row: AdRow }) {
   const editAds = (ads: EditedAds) => {
     onEdit(adsEdit(ads))
   }
   return (
-    <SettingsDialog eyebrow="Ad" onClose={onClose} title={row.ad.name || "Unnamed ad"}>
-      <div className="p-5">
-        <AdEditor
-          key={row.ad.index}
-          args={args.ads}
-          count={1}
+    <AdDialog
+      args={args.ads}
+      disabled={disabled}
+      onClose={onClose}
+      onEdit={editAds}
+      onEditSetting={(key, value) => {
+        onEdit(launchSettingEdit(args, row.ad.index, key, value))
+      }}
+      onSelect={onSelect}
+      renderAdSets={(current, id) => (
+        <LaunchAdSetPicker
+          adSets={args.adSets.map((item) => ({ key: item.key, name: item.args.name }))}
           disabled={disabled}
-          onEdit={editAds}
-          onEditSetting={(key: SharedKey, value) => {
-            onEdit(launchSettingEdit(args, row.ad.index, key, value))
+          id={id}
+          onChange={(keys) => {
+            editAds(
+              setAdSets(
+                args.ads,
+                current.ad.index,
+                keys.map((key) => ({ adset_id: key }))
+              )
+            )
           }}
-          onSelect={() => undefined}
-          renderAdSets={(current, id) => (
-            <LaunchAdSetPicker
-              adSets={args.adSets.map((item) => ({ key: item.key, name: item.args.name }))}
-              disabled={disabled}
-              id={id}
-              onChange={(keys) => {
-                editAds(
-                  setAdSets(
-                    args.ads,
-                    current.ad.index,
-                    keys.map((key) => ({ adset_id: key }))
-                  )
-                )
-              }}
-              selected={current.ad.adSetIds}
-            />
-          )}
-          row={row}
+          selected={current.ad.adSetIds}
         />
-      </div>
-    </SettingsDialog>
+      )}
+      row={row}
+    />
   )
 }
 

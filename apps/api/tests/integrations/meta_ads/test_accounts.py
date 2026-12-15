@@ -23,6 +23,7 @@ async def test_account_overview_uses_fresh_provider_values_and_one_read():
         "spend_cap": "20000",
         "balance": "1000",
         "min_daily_budget": "100",
+        "min_campaign_group_spend_cap": "10000",
     }
     result = await get_account(client, account_id="123", max_response_bytes=1024)
     assert result.model_dump() == {
@@ -36,6 +37,7 @@ async def test_account_overview_uses_fresh_provider_values_and_one_read():
         "spend_cap_remaining": "76.55",
         "balance": "10",
         "min_daily_budget": "1",
+        "min_campaign_spend_limit": "100",
     }
     client.graph_get.assert_awaited_once()
     assert client.graph_get.call_args.args == ("act_123",)
@@ -51,6 +53,7 @@ async def test_account_overview_uses_fresh_provider_values_and_one_read():
         "spend_cap",
         "balance",
         "min_daily_budget",
+        "min_campaign_group_spend_cap",
     }
 
 

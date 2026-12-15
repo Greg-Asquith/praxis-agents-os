@@ -12,6 +12,7 @@ export function ButtonSelect({
   checks,
   disabled,
   fallbackLabel,
+  hint,
   id,
   label,
   onChange,
@@ -21,6 +22,7 @@ export function ButtonSelect({
   checks?: readonly AdCheck[] | undefined
   disabled: boolean
   fallbackLabel?: string | undefined
+  hint?: string | undefined
   id: string
   label: string
   onChange: (value: string | null) => void
@@ -34,6 +36,7 @@ export function ButtonSelect({
       accessibleLabel={label}
       checks={checks}
       disabled={disabled}
+      hint={hint}
       id={id}
       label="Button"
       onChange={(next) => {

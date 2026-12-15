@@ -229,6 +229,28 @@ async def test_an_account_without_the_capability_adds_nothing(monkeypatch):
     assert "Ads Manager" in result["results"][0]["error_message"]
 
 
+@pytest.mark.parametrize("approved", [False, True])
+async def test_a_target_meta_refuses_goes_back_to_the_agent_before_approval(monkeypatch, approved):
+    graph = FakeGraph([obj("9", "campaign", daily_budget="10000")], account={"capabilities": []})
+    http = httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle))
+    ctx, _audit = schedule_context(monkeypatch, http)
+    ctx.tool_call_approved = approved
+    monkeypatch.setattr(
+        tool,
+        "meta_ads_client_for_principal",
+        AsyncMock(return_value=MetaAdsClient(static_token, client=http)),
+    )
+    values = {"campaign": CAMPAIGN, "periods": [period("2030-11-29T00:00", "2030-11-30T00:00")]}
+
+    async with http:
+        if approved:
+            # The tool checks again itself, and reports a refusal as its result.
+            await tool._validate_args(ctx, **values)
+        else:
+            with pytest.raises(ModelRetry, match="Ads Manager"):
+                await tool._validate_args(ctx, **values)
+
+
 async def test_a_budget_changed_since_approval_adds_nothing(monkeypatch):
     graph = FakeGraph([obj("9", "campaign", daily_budget="10000")], account=CAPABLE)
     http = httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle))

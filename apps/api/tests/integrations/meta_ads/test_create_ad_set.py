@@ -234,7 +234,7 @@ async def test_a_card_edit_of_status_and_targeting_is_sent_after_the_live_checks
     graph = AdSetGraph([campaign()])
     edited = {
         "locations": [
-            {"kind": "country", "key": "GB"},
+            {"kind": "country", "key": "AU"},
             {"kind": "city", "key": "2420379", "country_code": "GB"},
         ],
         "detailed": [[{"kind": "interest", "key": "600"}, {"kind": "interest", "key": "601"}]],

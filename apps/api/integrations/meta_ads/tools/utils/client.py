@@ -28,8 +28,13 @@ def meta_ads_entries(deps: RuntimeDeps) -> dict[str, ResolvedContextEntry]:
 async def meta_ads_client(
     ctx: RunContext[RuntimeDeps], entry: ResolvedContextEntry
 ) -> MetaAdsClient:
-    return await meta_ads_client_for_principal(
-        ctx.deps.db, actor=ctx.deps.user, workspace=ctx.deps.workspace, entry=entry
+    """Builds a running tool's client, which waits out Meta's limit on repeated edits."""
+    return meta_ads_client_for_connection(
+        ctx.deps.db,
+        actor=ctx.deps.user,
+        workspace=ctx.deps.workspace,
+        connection_id=entry.connection_id,
+        wait_between_edits=True,
     )
 
 
@@ -41,7 +46,9 @@ async def meta_ads_client_for_principal(
     )
 
 
-def meta_ads_client_for_connection(db, *, actor, workspace, connection_id: UUID) -> MetaAdsClient:
+def meta_ads_client_for_connection(
+    db, *, actor, workspace, connection_id: UUID, wait_between_edits: bool = False
+) -> MetaAdsClient:
     async def access_token() -> str:
         credential = await get_usable_connection_credential(
             db, connection_id=connection_id, actor=actor, workspace=workspace
@@ -66,7 +73,11 @@ def meta_ads_client_for_connection(db, *, actor, workspace, connection_id: UUID)
             )
         return token
 
-    return MetaAdsClient(access_token, app_secret=meta_ads_settings.META_ADS_APP_SECRET)
+    return MetaAdsClient(
+        access_token,
+        app_secret=meta_ads_settings.META_ADS_APP_SECRET,
+        wait_between_edits=wait_between_edits,
+    )
 
 
 def meta_ads_available() -> bool:

@@ -1,9 +1,8 @@
 // apps/web/src/integrations/meta_ads/components/field-notes.tsx
 
-import { CheckIcon, CircleAlertIcon, TriangleAlertIcon } from "lucide-react"
+import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react"
 
 import type { AdCheck, RowCheck } from "@/integrations/meta_ads/lib/create-ads-checks"
-import { pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /** Errors and warnings shown under the field or section they're about. */
@@ -33,45 +32,38 @@ export function CheckMessages({ checks }: { checks: readonly AdCheck[] }) {
   )
 }
 
-/** The text's length beside Meta's recommendation, which longer text may pass but gets cut off. */
+/** The text's length against Meta's recommendation, which longer text may pass but gets cut off. */
 export function LengthCounter({ length, limit }: { length: number; limit: number }) {
-  const over = length > limit
   return (
     <span
-      className="text-muted-foreground text-xs whitespace-nowrap tabular-nums"
+      className={cn(
+        "text-xs whitespace-nowrap tabular-nums",
+        length > limit ? "text-warning-text font-medium" : "text-muted-foreground"
+      )}
       title={`Meta shows about ${String(limit)} characters before cutting the text off. Longer text is allowed.`}
     >
-      <span className={cn(over && "text-warning-text font-medium")}>
-        {String(length)} {pluralize(length, "character")}
-      </span>
-      {" · "}
-      {String(limit)} recommended
+      {String(length)} of {String(limit)}
     </span>
   )
 }
 
-/** A row's check as an icon and short label, so it reads without colour; errors outrank warnings. */
+/** A row's most serious check in a few words, and how many more there are. */
 export function CheckMark({ check, checks }: { check: RowCheck; checks: readonly AdCheck[] }) {
-  if (check === "ready") {
-    return (
-      <span className="text-success flex shrink-0 items-center gap-1 text-sm font-medium">
-        <CheckIcon aria-hidden="true" className="size-4" />
-        Ready
-      </span>
-    )
-  }
-  const Icon = check === "error" ? CircleAlertIcon : TriangleAlertIcon
-  const noun = check === "error" ? "Problem" : "Warning"
-  const count = checks.filter((item) => item.level === check).length
+  if (check === "ready") return <span className="text-muted-foreground text-sm">Ready</span>
+  const texts = new Set(
+    checks.filter((item) => item.level === check).map((item) => item.label ?? item.message)
+  )
+  const [first] = texts
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center gap-1 text-sm font-medium",
+        "text-sm wrap-anywhere",
         check === "error" ? "text-destructive" : "text-warning-text"
       )}
     >
-      <Icon aria-hidden="true" className="size-4" />
-      {String(count)} {pluralize(count, noun)}
+      <span className="sr-only">{check === "error" ? "Error: " : "Warning: "}</span>
+      {first?.replace(/\.$/, "")}
+      {texts.size > 1 ? `, and ${String(texts.size - 1)} more` : null}
     </span>
   )
 }

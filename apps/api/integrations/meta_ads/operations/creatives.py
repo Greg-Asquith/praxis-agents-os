@@ -182,8 +182,6 @@ def _automatic_change_values(item: CreativeInput) -> dict[str, Any]:
         values["asset_feed_spec"] = {
             "audios": [{"type": "RANDOM" if "music" in enabled else "OPTED_OUT"}]
         }
-    if item.format == "carousel":
-        values["portrait_customizations"] = {"carousel_delivery_mode": "fixed_num_cards"}
     if item.applink_treatment:
         values["applink_treatment"] = item.applink_treatment
     return values

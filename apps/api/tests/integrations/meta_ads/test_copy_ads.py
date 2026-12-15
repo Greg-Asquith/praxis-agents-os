@@ -170,6 +170,8 @@ async def test_later_copies_continue_after_one_fails(monkeypatch):
     entry, audit = await run_tool(monkeypatch, graph, [copy(adset_id="7"), copy(adset_id="6")])
 
     assert [row["outcome"] for row in entry["data"]["copies"]] == ["failed", "copied"]
+    # A copy has no dry run, so Meta's reason comes only from the copy itself.
+    assert "Ad set is full." in entry["data"]["copies"][0]["message"]
     assert audit.await_args_list[-1].kwargs["status"] == "partial"
 
 

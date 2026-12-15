@@ -12,7 +12,7 @@ from ..tools.schemas.accounts import MetaAdsAccountData
 from .values import account_status, bounded_string, disable_reason, money_value, require_currency
 
 _OPERATION = "get_account"
-_FIELDS = "name,account_status,disable_reason,currency,timezone_name,amount_spent,spend_cap,balance,min_daily_budget"
+_FIELDS = "name,account_status,disable_reason,currency,timezone_name,amount_spent,spend_cap,balance,min_daily_budget,min_campaign_group_spend_cap"
 
 
 async def get_account(
@@ -46,5 +46,8 @@ async def get_account(
         currency=currency,
         timezone_name=bounded_string(raw.get("timezone_name"), operation=_OPERATION),
         spend_cap_remaining=remaining,
+        min_campaign_spend_limit=money_value(
+            raw.get("min_campaign_group_spend_cap"), currency, operation=_OPERATION
+        ),
         **amounts,
     )

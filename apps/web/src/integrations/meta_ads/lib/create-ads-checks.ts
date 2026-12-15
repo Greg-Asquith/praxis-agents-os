@@ -17,7 +17,8 @@ import {
   type PostPreview,
   type PreviewMedia,
 } from "@/integrations/meta_ads/lib/create-ads-args"
-import { formatCurrencyAmount, pluralize, urlDomain } from "@/lib/format"
+import { followsShared } from "@/integrations/meta_ads/lib/create-ads-edits"
+import { formatCurrencyAmount, urlDomain } from "@/lib/format"
 
 type CheckLevel = "error" | "warning"
 // The editor field a check belongs to, so its message shows beside that field.
@@ -32,7 +33,13 @@ export type CheckField =
   | "media"
   | "cards"
   | "post"
-export type AdCheck = { level: CheckLevel; message: string; field: CheckField }
+export type AdCheck = {
+  level: CheckLevel
+  message: string
+  field: CheckField
+  // A few words for a table row, where the message is too long.
+  label?: string
+}
 export type RowCheck = "ready" | "warning" | "error"
 
 export type AdRow = {
@@ -183,7 +190,8 @@ function pushLength(checks: AdCheck[], field: CheckField, value: string | null, 
   if (value && value.length > limit) {
     checks.push({
       level: "warning",
-      message: `Over Meta's recommended ${String(limit)} characters. That's allowed, but some placements cut it off.`,
+      message: "Longer than Meta recommends, so some places cut it off.",
+      label: "Text may be cut off",
       field,
     })
   }
@@ -235,6 +243,7 @@ function mediaChecks(ad: AdDraft): AdCheck[] {
     checks.push({
       level: "warning",
       message: `An image is under ${String(MIN_IMAGE_WIDTH)} pixels wide, so it can look blurry.`,
+      label: "Image may look blurry",
       field: "media",
     })
   }
@@ -247,6 +256,7 @@ function mediaChecks(ad: AdDraft): AdCheck[] {
     checks.push({
       level: "warning",
       message: "The vertical version isn't 9:16, so Stories and Reels crop it.",
+      label: "Vertical version gets cropped",
       field: "media",
     })
   }
@@ -284,6 +294,7 @@ function mediaChecks(ad: AdDraft): AdCheck[] {
     checks.push({
       level: "warning",
       message: `Instagram Feed shows only the first ${String(INSTAGRAM_FEED_CARDS)} cards.`,
+      label: "Instagram hides some cards",
       field: "cards",
     })
   }
@@ -322,11 +333,20 @@ export function createAdsProblem(args: CreateAdsArgs | null): string | null {
   if (ads > MAX_ADS) {
     return `This creates ${String(ads)} ads. Create at most ${String(MAX_ADS)} in one request.`
   }
-  const rows = adRows(args)
-  const failing = rows.filter((row) => row.check === "error").length
-  return failing
-    ? `Fix ${String(failing)} ${pluralize(failing, "ad")} with errors before approving, or decline this request.`
-    : null
+  const failing = adRows(args).flatMap(({ ad, checks }) => {
+    const error = checks.find((check) => check.level === "error")
+    return error ? [{ name: ad.name || "Unnamed ad", message: error.message }] : []
+  })
+  const [first] = failing
+  if (!first) return null
+  if (failing.length > 1) return `Fix ${String(failing.length)} ads before you can approve.`
+  return args.ads.length > 1 ? `${first.name}: ${first.message}` : first.message
+}
+
+/** The ad a card edits the shared link, button, and URL tags through: a lone ad, or a follower. */
+export function settingsRow(rows: readonly AdRow[]): AdRow | null {
+  const alone = rows.length === 1
+  return rows.find(({ ad }) => (alone ? !ad.post : followsShared(ad))) ?? null
 }
 
 // What creating the ads means for each ad set they go into.

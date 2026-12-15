@@ -66,7 +66,7 @@ SECTION_KEYS: dict[MetaAdsTargetingSection, tuple[str, ...]] = {
     ),
     "inventory_filter": ("brand_safety_content_filter_levels",),
 }
-_FIELD_SECTIONS: dict[str, MetaAdsTargetingSection] = {
+FIELD_SECTIONS: dict[str, MetaAdsTargetingSection] = {
     "locations": "locations",
     "location_types": "locations",
     "excluded_locations": "excluded_locations",
@@ -250,11 +250,11 @@ def _validated(
             field = next(
                 (str(error["loc"][0]) for error in exc.errors() if error["loc"]), "age_min"
             )
-            section = _FIELD_SECTIONS.get(field)
+            section = FIELD_SECTIONS.get(field)
             if section is None:
                 raise
             unmodelled[section] = _UNMODELLED[section]
-            for name, owner in _FIELD_SECTIONS.items():
+            for name, owner in FIELD_SECTIONS.items():
                 if owner == section:
                     fields.pop(name, None)
     return MetaAdsTargetingRead.model_validate(fields)

@@ -116,8 +116,29 @@ def targeting_problems(targeting: MetaAdsTargeting, *, special_category: bool) -
             "With Advantage+ audience on, age_min must be 18 to 25 and age_max must be empty; "
             "turn advantage_audience off to set a fixed age range."
         )
+    problems.extend(_overlap_problems(targeting.locations))
     if special_category:
         problems.extend(_special_category_problems(targeting))
+    return problems
+
+
+def _overlap_problems(locations: list[MetaAdsLocation]) -> list[str]:
+    """Meta refuses a country together with a place inside it."""
+    countries = {
+        location.key: location.name or location.key
+        for location in locations
+        if location.kind == "country"
+    }
+    problems = []
+    for location in locations:
+        country = location.country_code or (
+            location.key.split(":", 1)[0] if location.kind == "postcode" else None
+        )
+        if location.kind != "country" and country in countries:
+            problems.append(
+                f"{location.name or location.key} is inside {countries[country]}, which is "
+                "already targeted. Remove one of them."
+            )
     return problems
 
 

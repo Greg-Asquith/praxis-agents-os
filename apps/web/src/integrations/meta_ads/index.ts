@@ -15,6 +15,7 @@ import { metaAdsListAssetsPresenter } from "@/integrations/meta_ads/presenters/l
 import { metaAdsSearchTargetingPresenter } from "@/integrations/meta_ads/presenters/search-targeting"
 import { metaAdsEstimateAudiencePresenter } from "@/integrations/meta_ads/presenters/estimate-audience"
 import { metaAdsRecommendationsPresenter } from "@/integrations/meta_ads/presenters/recommendations"
+import { metaAdsObjectDetailsPresenter } from "@/integrations/meta_ads/presenters/object-details"
 import { metaAdsObjectsPresenter } from "@/integrations/meta_ads/presenters/objects"
 import { metaAdsConversionsPresenter } from "@/integrations/meta_ads/presenters/conversions"
 import { metaAdsInsightsPresenter } from "@/integrations/meta_ads/presenters/insights"
@@ -38,6 +39,7 @@ export default {
     metaAdsInsightsPresenter,
     metaAdsAccountsPresenter,
     metaAdsObjectsPresenter,
+    metaAdsObjectDetailsPresenter,
     metaAdsConversionsPresenter,
     metaAdsActivitiesPresenter,
     metaAdsCheckDeliveryPresenter,
