@@ -4,6 +4,7 @@
 
 from collections import defaultdict
 from collections.abc import Collection, Sequence
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, or_, select
@@ -20,6 +21,8 @@ from services.integrations.context.schemas import (
     ActiveContextSelectionValue,
     ActiveContextTargets,
     ContextGroupRead,
+    DefaultContextTargets,
+    PersonalProviderTarget,
 )
 from services.integrations.domain import (
     CONNECTION_STATUS_ACTIVE,
@@ -181,6 +184,77 @@ async def validate_active_context_targets(
             if group_id is None:  # pragma: no cover - enforced by the tagged schema
                 raise RuntimeError("Context group selection has no group target")
             await load_selection_group(db, group_id=group_id, workspace=workspace)
+
+
+async def validate_default_context_targets(
+    db: AsyncSession,
+    *,
+    targets: DefaultContextTargets,
+    actor: User,
+    workspace: Workspace,
+    field: str = "targets",
+) -> None:
+    """Validates the targets of a workspace or agent default.
+
+    A team workspace takes its own resources, its Context Groups, and personal providers.
+    A personal workspace takes exact accounts.
+
+    Args:
+        field: The request field that validation errors name.
+    """
+    resource_ids: list[UUID] = []
+    for target in targets.targets:
+        if isinstance(target, PersonalProviderTarget):
+            _validate_personal_provider(target, workspace=workspace, field=field)
+            continue
+        value = ActiveContextSelectionValue(target)
+        if value.context_group_id is not None:
+            await load_selection_group(db, group_id=value.context_group_id, workspace=workspace)
+        elif value.integration_resource_id is not None:
+            resource_ids.append(value.integration_resource_id)
+    # A team default holds workspace-owned resources only, as Context Groups do.
+    try:
+        await load_workspace_resources(
+            db,
+            resource_ids=resource_ids,
+            actor=actor,
+            workspace=workspace,
+        )
+    except AppValidationError as exc:
+        raise AppValidationError(
+            "Some accounts in the default aren't available to this workspace",
+            field=field,
+        ) from exc
+
+
+def _validate_personal_provider(
+    target: PersonalProviderTarget, *, workspace: Workspace, field: str
+) -> None:
+    if workspace.is_personal:
+        raise AppValidationError(
+            "Choose the exact accounts to use in a personal workspace",
+            field=field,
+        )
+    if not is_personal_provider(target.provider_key):
+        raise AppValidationError(
+            "Only integrations each person connects themselves can be used this way",
+            field=field,
+        )
+
+
+def default_context_column_value(targets: DefaultContextTargets | None) -> dict[str, Any] | None:
+    """Returns the JSON to store for a default, or `None` when it has no targets."""
+    return targets.model_dump(mode="json") if targets and targets.targets else None
+
+
+def default_context_audit_details(
+    previous: dict[str, Any] | None, value: dict[str, Any] | None
+) -> dict[str, list[Any]]:
+    """Returns the targets before and after a change to a stored default."""
+    return {
+        "previous": (previous or {}).get("targets", []),
+        "value": (value or {}).get("targets", []),
+    }
 
 
 async def load_target_resources(

@@ -44,6 +44,8 @@ type ContextSelectProps = {
   compactTitle?: string
   contextGroups: IntegrationContextGroup[]
   disabled?: boolean
+  // Shown when nothing is selected.
+  emptyLabel?: string
   // Shown at the foot of the open picker.
   footer?: ReactNode
   hasUnavailable?: boolean
@@ -79,6 +81,7 @@ export function DefaultContextSelect({
   compactTitle = "Active context · applies to the next run in this conversation",
   contextGroups,
   disabled = false,
+  emptyLabel = "No Active Context",
   footer,
   hasUnavailable = false,
   id,
@@ -159,9 +162,7 @@ export function DefaultContextSelect({
           {compact ? (
             <Layers3Icon className="text-muted-foreground" data-icon="inline-start" />
           ) : null}
-          <span className="truncate">
-            {value.length === 0 ? "No Active Context" : selectionLabel}
-          </span>
+          <span className="truncate">{value.length === 0 ? emptyLabel : selectionLabel}</span>
           {hasUnavailable || unavailableTargets.length > 0 ? (
             <span
               aria-label="Some active context resources are unavailable"

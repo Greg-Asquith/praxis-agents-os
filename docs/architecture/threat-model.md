@@ -680,7 +680,8 @@ member's new conversations. Only that member's runs can read it, reads and
 writes keep their approval rules, and the member can remove it from the
 conversation's selection. With **Conversations shared by default** on, a
 saved answer can then contain mailbox content the member didn't pick the
-mailbox for. The same applies when the workspace lets agents select accounts
+mailbox for. An agent's own default works the same way, and any member who can
+edit the agent can set it. The same applies when the workspace lets agents select accounts
 and an agent selects the person's own mailbox in a shared conversation. Its
 card names the account and marks it **Personal**, and the composer's picker
 shows it.

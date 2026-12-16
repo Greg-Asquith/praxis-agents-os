@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { agentsQueryKeys } from "@/features/agents/api/list-agents"
 import type { Agent, AgentUpdateRequest } from "@/features/agents/types"
+import { integrationsQueryKeys } from "@/features/integrations/api/query-keys"
 import { apiRequest } from "@/lib/api/client"
 
 type UpdateAgentInput = {
@@ -24,7 +25,10 @@ export function useUpdateAgentMutation() {
   return useMutation({
     mutationFn: updateAgent,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: agentsQueryKeys.workspace() })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: agentsQueryKeys.workspace() }),
+        queryClient.invalidateQueries({ queryKey: integrationsQueryKeys.defaultContexts() }),
+      ])
     },
   })
 }

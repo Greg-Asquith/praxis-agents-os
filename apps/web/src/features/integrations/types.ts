@@ -264,7 +264,7 @@ export type DefaultContextTargets = {
 export type DefaultContextRead = {
   targets: DefaultContextTarget[]
   member_targets: ActiveContextSelectionValue[] | null
-  source: "workspace" | "member"
+  source: "agent" | "member" | "workspace"
   resolved: ActiveContextRead
   missing_provider_keys: string[]
   stale_targets: DefaultContextTarget[]

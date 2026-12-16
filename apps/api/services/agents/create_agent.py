@@ -24,6 +24,11 @@ from services.agents.utils import (
 )
 from services.audit_events import AuditAction, AuditResourceType
 from services.audit_events.workspace_events import record_workspace_audit_event
+from services.integrations.context.utils import (
+    default_context_audit_details,
+    default_context_column_value,
+    validate_default_context_targets,
+)
 from utils.slugify import slugify
 
 
@@ -62,6 +67,15 @@ async def create_agent(
         workspace=workspace,
         allowed_agent_ids=payload.allowed_agent_ids,
     )
+    if payload.default_active_context is not None:
+        await validate_default_context_targets(
+            db,
+            targets=payload.default_active_context,
+            actor=actor,
+            workspace=workspace,
+            field="default_active_context",
+        )
+    default_active_context = default_context_column_value(payload.default_active_context)
 
     base_slug = slugify(payload.slug or payload.name, max_length=100) or "agent"
     slug_was_supplied = payload.slug is not None
@@ -88,6 +102,7 @@ async def create_agent(
             azure_deployment=payload.azure_deployment,
             max_steps=payload.max_steps,
             progress_reviews_enabled=payload.progress_reviews_enabled,
+            default_active_context=default_active_context,
             is_active=payload.is_active,
             is_favorite=payload.is_favorite,
             metadata_json=payload.metadata_json,
@@ -133,6 +148,15 @@ async def create_agent(
             "excluded_tool_names": agent.excluded_tool_names,
             "allowed_agent_count": len(agent.allowed_agent_ids or []),
             "subagents_enabled": agent.subagents_enabled,
+            **(
+                {
+                    "default_active_context": default_context_audit_details(
+                        None, default_active_context
+                    )
+                }
+                if default_active_context
+                else {}
+            ),
         },
     )
     await db.refresh(agent)

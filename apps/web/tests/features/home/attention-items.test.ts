@@ -82,6 +82,7 @@ const agent: Agent = {
   azure_deployment: null,
   max_steps: null,
   progress_reviews_enabled: true,
+  default_active_context: null,
   is_active: true,
   is_favorite: false,
   last_used_at: null,

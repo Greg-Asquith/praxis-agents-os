@@ -72,8 +72,8 @@ export function AgentDetailRoute() {
             {agent.is_builtin ? (
               <p className="text-muted-foreground max-w-3xl text-sm">
                 This agent comes with your workspace and is named after it. Owners and admins can
-                change its model, which actions need approval, its workspace instructions, and
-                whether it's active.
+                change its model, which actions need approval, its default context, its workspace
+                instructions, and whether it's active.
               </p>
             ) : null}
           </div>

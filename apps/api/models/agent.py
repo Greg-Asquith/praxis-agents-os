@@ -89,6 +89,10 @@ class Agent(BaseModel):
         Boolean, nullable=False, default=True, server_default=text("true")
     )
 
+    # Context its new conversations start with; null uses the person's, then the workspace's.
+    # Format: {targets: [{type: 'personal_provider', provider_key: str}, ...]}
+    default_active_context = Column(JSONB, nullable=True)
+
     # The workspace's code-owned agent; its name, base instructions, and tools are platform-managed
     is_builtin = Column(Boolean, nullable=False, default=False, server_default=text("false"))
 

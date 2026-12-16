@@ -12,6 +12,13 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Give an agent its own **Default Context**. Choose it in the agent's **What
+  can it use?** step, and new conversations and schedules with that agent
+  start with those accounts instead of each person's or the workspace's
+  default. Choose a service such as Gmail and each person gets their own
+  account: the one saved in their own default, or else their first. Anyone
+  who can edit the agent can set it, and owners and admins can set it for the
+  built-in agent.
 - Let agents select accounts. Owners and admins can turn on **Let Agents
   Select Accounts** on the **Default Context** tab in **Workspace Settings**.
   When nothing is selected for a service, an agent in a conversation can then

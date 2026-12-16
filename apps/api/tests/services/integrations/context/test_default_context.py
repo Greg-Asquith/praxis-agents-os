@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import set_session_tenant_context
 from core.exceptions.auth import AuthorizationError
 from core.exceptions.general import AppValidationError
+from models.agent import Agent
 from models.audit_event import AuditEvent
 from models.integrations import IntegrationResource
 from models.user import User
@@ -306,7 +307,7 @@ async def test_member_default_replaces_workspace_default_for_that_member_only(
     for_other = await resolve_default_context_targets(db_session, actor=other, workspace=workspace)
 
     assert _resource_ids(for_member) == [own_mailbox.id]
-    assert for_member.from_member_default
+    assert for_member.source == "member"
     assert _resource_ids(for_other) == [context_data["first"].id]
 
     await set_session_tenant_context(db_session, workspace_id=workspace.id, user_id=member.id)
@@ -315,4 +316,103 @@ async def test_member_default_replaces_workspace_default_for_that_member_only(
     )
     cleared = await resolve_default_context_targets(db_session, actor=member, workspace=workspace)
     assert _resource_ids(cleared) == [context_data["first"].id]
-    assert not cleared.from_member_default
+    assert cleared.source == "workspace"
+
+
+def _agent(workspace: Workspace, creator: User, *targets) -> Agent:
+    return Agent(
+        name="Client Agent",
+        slug=f"client-{uuid4().hex[:8]}",
+        instructions="Help the client.",
+        workspace_id=workspace.id,
+        created_by=creator.id,
+        default_active_context=_defaults(*targets).model_dump(mode="json") if targets else None,
+    )
+
+
+async def test_agent_default_comes_before_the_member_and_workspace_defaults(
+    db_session: AsyncSession,
+    context_data: dict[str, object],
+) -> None:
+    workspace = context_data["workspace"]
+    user = context_data["user"]
+    await _save_default(
+        db_session,
+        workspace,
+        _defaults(ActiveContextSelectionValue.for_resource(context_data["first"].id)),
+    )
+    own_mailbox = await _personal_mailbox(db_session, user=user, workspace=workspace)
+    await set_member_default_context(
+        db_session,
+        request=None,
+        actor=user,
+        workspace_id=workspace.id,
+        targets=ActiveContextTargets(
+            targets=[ActiveContextSelectionValue.for_resource(own_mailbox.id)]
+        ),
+    )
+    with_default = _agent(
+        workspace, user, ActiveContextSelectionValue.for_resource(context_data["second"].id)
+    )
+    without_default = _agent(workspace, user)
+    unconnected = _agent(workspace, user, PersonalProviderTarget(provider_key="notion"))
+
+    resolved = {
+        agent.slug: await resolve_default_context_targets(
+            db_session, actor=user, workspace=workspace, agent=agent
+        )
+        for agent in (with_default, without_default, unconnected)
+    }
+
+    assert _resource_ids(resolved[with_default.slug]) == [context_data["second"].id]
+    assert resolved[with_default.slug].source == "agent"
+    assert _resource_ids(resolved[without_default.slug]) == [own_mailbox.id]
+    assert resolved[without_default.slug].source == "member"
+    # A default that resolves to nothing doesn't fall through to another level's accounts.
+    assert _resource_ids(resolved[unconnected.slug]) == []
+    assert resolved[unconnected.slug].source == "agent"
+    assert resolved[unconnected.slug].missing_provider_keys == ("notion",)
+
+
+async def test_agent_default_personal_provider_prefers_the_account_the_person_saved(
+    db_session: AsyncSession,
+    context_data: dict[str, object],
+) -> None:
+    workspace = context_data["workspace"]
+    user = context_data["user"]
+    first = await _personal_mailbox(
+        db_session,
+        user=user,
+        workspace=workspace,
+        connected_at=datetime.now(UTC) - timedelta(days=1),
+    )
+    saved = await _personal_mailbox(db_session, user=user, workspace=workspace, name="Client")
+    agent = _agent(workspace, user, GMAIL)
+
+    async def resolve() -> list:
+        return _resource_ids(
+            await resolve_default_context_targets(
+                db_session, actor=user, workspace=workspace, agent=agent
+            )
+        )
+
+    assert await resolve() == [first.id]
+
+    # The workspace resource they also saved stays out: only their mailbox choice carries over.
+    await set_member_default_context(
+        db_session,
+        request=None,
+        actor=user,
+        workspace_id=workspace.id,
+        targets=ActiveContextTargets(
+            targets=[
+                ActiveContextSelectionValue.for_resource(saved.id),
+                ActiveContextSelectionValue.for_resource(context_data["first"].id),
+            ]
+        ),
+    )
+    assert await resolve() == [saved.id]
+
+    saved.enabled = False
+    await db_session.flush()
+    assert await resolve() == [first.id]

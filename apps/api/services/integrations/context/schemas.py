@@ -129,7 +129,7 @@ def default_target_identity(target: DefaultContextTarget) -> tuple[str, str]:
 
 
 class DefaultContextTargets(BaseModel):
-    """A workspace default: concrete targets plus providers each person connects themselves."""
+    """A workspace or agent default: concrete targets plus providers each person connects."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -144,6 +144,9 @@ class DefaultContextTargets(BaseModel):
         if len(identities) != len(set(identities)):
             raise ValueError("Default context targets must not contain duplicates")
         return value
+
+
+DefaultContextSource = Literal["agent", "member", "workspace"]
 
 
 class ResolvedContextEntryRead(BaseModel):
@@ -211,12 +214,13 @@ class DefaultContextRead(BaseModel):
 
     `targets` and `stale_targets` describe the workspace default. `member_targets` is the
     caller's own default, or `None` when they follow the workspace default. `resolved` and
-    `missing_provider_keys` come from whichever of the two `source` names.
+    `missing_provider_keys` come from the default that `source` names, which is `agent` only
+    when the request named an agent that has one.
     """
 
     targets: list[DefaultContextTarget] = Field(default_factory=list)
     member_targets: list[ActiveContextSelectionValue] | None = None
-    source: Literal["workspace", "member"] = "workspace"
+    source: DefaultContextSource = "workspace"
     resolved: ActiveContextRead = Field(default_factory=ActiveContextRead)
     missing_provider_keys: list[str] = Field(default_factory=list)
     stale_targets: list[DefaultContextTarget] = Field(default_factory=list)

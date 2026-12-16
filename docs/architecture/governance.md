@@ -110,6 +110,14 @@ workspace default for them rather than merging with it. A member default saved
 with no targets means "start with nothing"; clearing it returns the member to
 the workspace default. Personal workspaces don't use it. _(enforced)_
 
+An agent can have its own default (`agents.default_active_context`), which
+replaces both. Anyone who can edit the agent can set it: members and above, or
+owners and admins for the built-in agent. It follows the workspace default's
+target rules, resolves for the person starting the conversation, and grants
+nothing, so a member's choice can pre-select accounts for other people but
+never give them access. Changes are audited with the previous and new targets.
+_(enforced)_
+
 Owners and admins can let agents select accounts
 (`agent_context_selection_enabled`, off by default; the change is audited).
 An agent in a conversation can then add an account or Context Group for a

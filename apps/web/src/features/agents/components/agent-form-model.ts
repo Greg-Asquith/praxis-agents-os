@@ -11,6 +11,8 @@ import type {
   AgentUpdateRequest,
   ToolPolicyValue,
 } from "@/features/agents/types"
+import { activeContextTargetsKey } from "@/features/integrations/active-context"
+import type { DefaultContextTarget } from "@/features/integrations/types"
 import type { ModelCatalogResponse, ModelType } from "@/features/models/types"
 import type { ToolCatalogEntry, ToolCatalogPolicy } from "@/features/tools/types"
 import { agentIdentityColorIndex } from "@/lib/agent-identity"
@@ -97,6 +99,8 @@ export type AgentFormState = {
   allTools: boolean
   allowedAgentIds: string[]
   azureDeployment: string
+  // Empty uses each person's default.
+  defaultContextTargets: DefaultContextTarget[]
   description: string
   identityColor: string
   instructions: string
@@ -160,6 +164,7 @@ export function initialAgentFormState(
     allTools: agent?.all_tools ?? false,
     allowedAgentIds: agent?.allowed_agent_ids ?? [],
     azureDeployment: agent?.azure_deployment ?? "",
+    defaultContextTargets: agent?.default_active_context?.targets ?? [],
     description: agent?.description ?? "",
     identityColor: identityColorFromMetadata(agent?.metadata ?? null),
     instructions: agent?.instructions ?? "",
@@ -345,9 +350,12 @@ export function buildAgentPayload(
 
   const toolPayload = buildToolPayload(state)
   const modelSettings = buildModelSettings(state)
+  const defaultActiveContext =
+    state.defaultContextTargets.length > 0 ? { targets: state.defaultContextTargets } : null
   if (state.isBuiltin) {
     return {
       azure_deployment: modelSelection.azure_deployment,
+      default_active_context: defaultActiveContext,
       instructions,
       is_active: state.isActive === "true",
       is_favorite: state.isFavorite === "true",
@@ -360,6 +368,7 @@ export function buildAgentPayload(
   const basePayload = {
     allowed_agent_ids: state.allowedAgentIds,
     azure_deployment: modelSelection.azure_deployment,
+    default_active_context: defaultActiveContext,
     description: optionalText(state.description),
     instructions,
     is_active: state.isActive === "true",
@@ -433,6 +442,8 @@ export function isAgentFormDirty(current: AgentFormState, initial: AgentFormStat
     current.isFavorite !== initial.isFavorite ||
     current.thinking !== initial.thinking ||
     current.identityColor !== initial.identityColor ||
+    activeContextTargetsKey(current.defaultContextTargets) !==
+      activeContextTargetsKey(initial.defaultContextTargets) ||
     !stringArraysEqual(current.allowedAgentIds, initial.allowedAgentIds) ||
     !toolModesEqual(current.toolModes, initial.toolModes) ||
     JSON.stringify(current.modelSettings) !== JSON.stringify(initial.modelSettings)

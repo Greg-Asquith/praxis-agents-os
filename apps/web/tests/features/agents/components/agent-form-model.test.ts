@@ -70,6 +70,7 @@ const agent: Agent = {
   azure_deployment: null,
   max_steps: 12,
   progress_reviews_enabled: false,
+  default_active_context: { targets: [{ provider_key: "gmail", type: "personal_provider" }] },
   is_active: false,
   is_favorite: true,
   last_used_at: null,
@@ -209,6 +210,7 @@ function validState(overrides: Partial<AgentFormState> = {}): AgentFormState {
     allowedAgentIds: ["agent-2"],
     azureDeployment: "",
     allTools: false,
+    defaultContextTargets: [],
     description: "  Helps plan launches.  ",
     identityColor: "Auto",
     instructions: "  Use the playbook.  ",
@@ -240,6 +242,7 @@ describe("initialAgentFormState", () => {
       allTools: false,
       allowedAgentIds: [],
       azureDeployment: "",
+      defaultContextTargets: [],
       description: "",
       identityColor: "Auto",
       instructions: "",
@@ -269,6 +272,7 @@ describe("initialAgentFormState", () => {
       allTools: false,
       allowedAgentIds: ["agent-2"],
       azureDeployment: "",
+      defaultContextTargets: [{ provider_key: "gmail", type: "personal_provider" }],
       description: "Plans work",
       identityColor: "Auto",
       instructions: "Plan the work carefully.",
@@ -329,6 +333,7 @@ describe("buildAgentPayload", () => {
       all_tools: false,
       allowed_agent_ids: ["agent-2"],
       azure_deployment: null,
+      default_active_context: null,
       description: "Helps plan launches.",
       excluded_tool_names: [],
       instructions: "Use the playbook.",
@@ -418,12 +423,18 @@ describe("buildAgentPayload", () => {
 
   it("sends only the built-in agent's editable settings, allowing empty instructions", () => {
     const payload = buildAgentPayload(
-      validState({ instructions: "  ", isBuiltin: true, name: "" }),
+      validState({
+        defaultContextTargets: [{ provider_key: "gmail", type: "personal_provider" }],
+        instructions: "  ",
+        isBuiltin: true,
+        name: "",
+      }),
       "edit"
     )
 
     expect(payload).toEqual({
       azure_deployment: null,
+      default_active_context: { targets: [{ provider_key: "gmail", type: "personal_provider" }] },
       instructions: "",
       is_active: true,
       is_favorite: false,

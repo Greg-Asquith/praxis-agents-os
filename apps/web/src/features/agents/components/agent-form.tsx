@@ -6,6 +6,7 @@ import { FormAlerts } from "@/components/forms/form-alerts"
 import { FormWizard, type FormWizardNavigation } from "@/components/forms/form-wizard"
 import { AgentAvailabilitySection } from "@/features/agents/components/agent-availability-section"
 import { AgentBuiltinInstructionsSection } from "@/features/agents/components/agent-builtin-instructions-section"
+import { AgentDefaultContextSection } from "@/features/agents/components/agent-default-context-section"
 import { AgentDelegationSection } from "@/features/agents/components/agent-delegation-section"
 import {
   buildAgentPayload,
@@ -227,16 +228,25 @@ export function AgentForm(props: AgentFormProps) {
                 />
               ) : null}
               {activeStepId === "tools" ? (
-                <AgentToolsSection
-                  locked={state.isBuiltin}
-                  onAllToolsChange={(enabled) => {
-                    setState((current) => setAllTools(current, toolCatalog.tools, enabled))
-                  }}
-                  onToolModeChange={setToolMode}
-                  onToolModesChange={setToolModes}
-                  state={state}
-                  toolCatalog={toolCatalog.tools}
-                />
+                <>
+                  <AgentToolsSection
+                    locked={state.isBuiltin}
+                    onAllToolsChange={(enabled) => {
+                      setState((current) => setAllTools(current, toolCatalog.tools, enabled))
+                    }}
+                    onToolModeChange={setToolMode}
+                    onToolModesChange={setToolModes}
+                    state={state}
+                    toolCatalog={toolCatalog.tools}
+                  />
+                  <AgentDefaultContextSection
+                    collapsible={props.mode === "create"}
+                    onChange={(targets) => {
+                      setField("defaultContextTargets", targets)
+                    }}
+                    targets={state.defaultContextTargets}
+                  />
+                </>
               ) : null}
               {activeStepId === "collaboration" ? (
                 <AgentDelegationSection

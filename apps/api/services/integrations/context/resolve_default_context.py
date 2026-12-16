@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from models.agent import Agent
 from models.integration_context import IntegrationContextGroup
 from models.integrations import IntegrationConnection, IntegrationResource
 from models.user import User
@@ -19,6 +20,7 @@ from models.workspace import Workspace, WorkspaceMembership
 from services.integrations.context.schemas import (
     ActiveContextSelectionValue,
     ActiveContextTargets,
+    DefaultContextSource,
     DefaultContextTarget,
     DefaultContextTargets,
     PersonalProviderTarget,
@@ -44,7 +46,7 @@ class ResolvedDefaultContext:
     targets: ActiveContextTargets = field(default_factory=lambda: ActiveContextTargets(targets=[]))
     missing_provider_keys: tuple[str, ...] = ()
     stale_targets: tuple[DefaultContextTarget, ...] = ()
-    from_member_default: bool = False
+    source: DefaultContextSource = "workspace"
 
 
 async def resolve_default_context_targets(
@@ -52,30 +54,43 @@ async def resolve_default_context_targets(
     *,
     actor: User,
     workspace: Workspace,
+    agent: Agent | None = None,
     targets: DefaultContextTargets | None = None,
 ) -> ResolvedDefaultContext:
     """Resolves a default into concrete targets for the actor, dropping stale ones.
 
-    A personal provider becomes the first usable resource on the actor's own connection
-    for it, and never reads another person's connection. Nothing here raises for a stale
-    target.
+    The first default that is set applies: the agent's, then the actor's own in a team
+    workspace, then the workspace's. A set default applies even when none of it resolves.
+    A personal provider becomes one usable resource on the actor's own connection for it,
+    and never reads another person's connection. Nothing here raises for a stale target.
 
     Args:
-        targets: The saved targets to resolve. Default: the actor's own default in a team
-            workspace when they saved one, otherwise the workspace's saved default.
+        agent: The agent whose default comes first. Default: no agent.
+        targets: The saved targets to resolve instead of choosing a default.
     """
-    from_member_default = False
+    source: DefaultContextSource = "workspace"
+    member_default = None
     if targets is not None:
         saved = targets
-    elif (
-        member_default := await _load_member_default(db, actor=actor, workspace=workspace)
-    ) is not None:
-        saved = member_default
-        from_member_default = True
     else:
-        saved = load_workspace_default(workspace)
+        agent_default = _load_agent_default(agent) if agent is not None else None
+        member_default = await load_member_default(db, actor=actor, workspace=workspace)
+        if agent_default is not None:
+            saved, source = agent_default, "agent"
+        elif member_default is not None:
+            saved, source = member_default, "member"
+        else:
+            saved = load_workspace_default(workspace)
     if not saved.targets:
-        return ResolvedDefaultContext(saved=saved, from_member_default=from_member_default)
+        return ResolvedDefaultContext(saved=saved, source=source)
+
+    # An agent default's personal provider prefers the account the actor saved as their own.
+    preferred_resource_ids = [
+        resource_id
+        for target in (member_default.targets if source == "agent" and member_default else [])
+        if not isinstance(target, PersonalProviderTarget)
+        and (resource_id := ActiveContextSelectionValue(target).integration_resource_id)
+    ]
 
     values = [
         ActiveContextSelectionValue(target)
@@ -105,7 +120,10 @@ async def resolve_default_context_targets(
                 stale.append(target)
                 continue
             resource_id = await _first_personal_resource_id(
-                db, provider_key=target.provider_key, actor=actor
+                db,
+                provider_key=target.provider_key,
+                actor=actor,
+                preferred_resource_ids=preferred_resource_ids,
             )
             if resource_id is None:
                 missing.append(target.provider_key)
@@ -125,11 +143,11 @@ async def resolve_default_context_targets(
         targets=ActiveContextTargets(targets=list(resolved.values())),
         missing_provider_keys=tuple(missing),
         stale_targets=tuple(stale),
-        from_member_default=from_member_default,
+        source=source,
     )
 
 
-async def _load_member_default(
+async def load_member_default(
     db: AsyncSession,
     *,
     actor: User,
@@ -170,6 +188,20 @@ def load_workspace_default(workspace: Workspace) -> DefaultContextTargets:
             extra={"workspace_id": str(workspace.id)},
         )
         return DefaultContextTargets(targets=[])
+
+
+def _load_agent_default(agent: Agent) -> DefaultContextTargets | None:
+    """Returns the agent's saved default, or `None` when it's unset or malformed."""
+    if agent.default_active_context is None:
+        return None
+    try:
+        return DefaultContextTargets.model_validate(agent.default_active_context)
+    except (ValidationError, TypeError, ValueError):
+        logger.warning(
+            "Ignoring malformed agent default active context",
+            extra={"agent_id": str(agent.id)},
+        )
+        return None
 
 
 def _target_state(
@@ -239,6 +271,7 @@ async def _first_personal_resource_id(
     *,
     provider_key: str,
     actor: User,
+    preferred_resource_ids: Sequence[UUID],
 ) -> UUID | None:
     return await db.scalar(
         select(IntegrationResource.id)
@@ -252,7 +285,8 @@ async def _first_personal_resource_id(
             *usable_resource_conditions(),
         )
         .order_by(
-            # False sorts first, so active connections come before degraded ones.
+            # False sorts first, so preferred resources lead, then active connections.
+            IntegrationResource.id.not_in(preferred_resource_ids),
             IntegrationConnection.status != CONNECTION_STATUS_ACTIVE,
             IntegrationConnection.created_at,
             IntegrationResource.display_name,

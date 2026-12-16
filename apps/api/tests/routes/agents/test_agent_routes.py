@@ -21,6 +21,8 @@ from tests.support.auth import bearer_headers
 
 pytestmark = pytest.mark.asyncio
 
+GMAIL_TARGET = {"type": "personal_provider", "provider_key": "gmail"}
+
 
 async def _authenticated_workspace(
     db: AsyncSession,
@@ -324,14 +326,93 @@ async def test_members_can_only_favorite_the_builtin_agent(
     denied = await db_async_client.patch(
         f"/api/v1/agents/{agent.id}", headers=headers, json={"instructions": "Be brief."}
     )
+    denied_default = await db_async_client.patch(
+        f"/api/v1/agents/{agent.id}",
+        headers=headers,
+        json={"default_active_context": {"targets": [GMAIL_TARGET]}},
+    )
     favorited = await db_async_client.patch(
         f"/api/v1/agents/{agent.id}", headers=headers, json={"is_favorite": True}
     )
 
     assert denied.status_code == 403
+    assert denied_default.status_code == 403
     assert favorited.status_code == 200
     await db_session.refresh(agent)
     assert (agent.instructions, agent.is_favorite) == ("", True)
+
+
+async def test_a_stale_default_context_blocks_only_changes_to_itself(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+) -> None:
+    user, workspace, headers = await _authenticated_workspace(db_session, role=WorkspaceRole.MEMBER)
+    removed = {"type": "resource", "integration_resource_id": str(uuid4())}
+    agent = Agent(
+        name="Client Agent",
+        slug="client-agent",
+        instructions="Help the client.",
+        workspace_id=workspace.id,
+        created_by=user.id,
+        default_active_context={"targets": [removed]},
+    )
+    db_session.add(agent)
+    await db_session.commit()
+
+    async def save(targets: list[dict[str, str]], **fields: str):
+        return await db_async_client.patch(
+            f"/api/v1/agents/{agent.id}",
+            headers=headers,
+            json={"default_active_context": {"targets": targets}, **fields},
+        )
+
+    renamed = await save([removed], name="Renamed")
+    still_stale = await save([removed, GMAIL_TARGET])
+    replaced = await save([GMAIL_TARGET])
+    default = await db_async_client.get(
+        f"/api/v1/integrations/context/default?agent_id={agent.id}", headers=headers
+    )
+    cleared = await save([])
+
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "Renamed"
+    assert still_stale.status_code == 400
+    assert still_stale.json()["field"] == "default_active_context"
+    assert replaced.json()["default_active_context"] == {"targets": [GMAIL_TARGET]}
+    assert default.json()["source"] == "agent"
+    assert default.json()["missing_provider_keys"] == ["gmail"]
+    assert cleared.json()["default_active_context"] is None
+    changes = [
+        event.details["default_active_context"]
+        for event in await db_session.scalars(
+            select(AuditEvent)
+            .where(
+                AuditEvent.resource_id == str(agent.id),
+                AuditEvent.action == AuditAction.UPDATE.value,
+            )
+            .order_by(AuditEvent.created_at)
+        )
+        if "default_active_context" in event.details
+    ]
+    assert changes == [
+        {"previous": [removed], "value": [GMAIL_TARGET]},
+        {"previous": [GMAIL_TARGET], "value": []},
+    ]
+
+
+async def test_default_context_refuses_another_workspaces_agent(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+) -> None:
+    _user, _workspace, headers = await _authenticated_workspace(db_session)
+    other_user, other_workspace, _headers = await _authenticated_workspace(db_session)
+    agent = await _builtin_agent(db_session, user=other_user, workspace=other_workspace)
+
+    response = await db_async_client.get(
+        f"/api/v1/integrations/context/default?agent_id={agent.id}", headers=headers
+    )
+
+    assert response.status_code == 404
 
 
 async def test_agent_search_matches_names_and_descriptions_literally(

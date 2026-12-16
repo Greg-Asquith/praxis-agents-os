@@ -8,10 +8,7 @@ import type {
   ScheduleType,
   ScheduleUpdateRequest,
 } from "@/features/schedules/types"
-import type {
-  ActiveContextSelectionValue,
-  ActiveContextTargets,
-} from "@/features/integrations/types"
+import type { ActiveContextTargets, DefaultContextRead } from "@/features/integrations/types"
 import { activeContextTargetsKey } from "@/features/integrations/active-context"
 import type { FormValidationEntry } from "@/lib/forms"
 
@@ -58,17 +55,9 @@ export type ScheduleFormFieldSetter = <K extends keyof ScheduleFormState>(
   value: ScheduleFormState[K]
 ) => void
 
-/** A new schedule starts from the caller's resolved default context; an existing one keeps its own. */
-export function initialScheduleFormState(
-  schedule: AgentSchedule | null,
-  defaultActiveContext: ActiveContextSelectionValue[] = []
-): ScheduleFormState {
+export function initialScheduleFormState(schedule: AgentSchedule | null): ScheduleFormState {
   return {
-    activeContext: schedule
-      ? schedule.active_context
-      : defaultActiveContext.length > 0
-        ? { targets: defaultActiveContext }
-        : null,
+    activeContext: schedule?.active_context ?? null,
     agentId: schedule?.agent_id ?? "",
     brandKitId: schedule?.brand_kit_id ?? null,
     completionCriteria: scheduleCompletionCriteria(schedule?.execution_params).join("\n"),
@@ -90,6 +79,15 @@ export function initialScheduleFormState(
     scheduleType: schedule?.schedule_type ?? "cron",
     timezone: schedule?.timezone ?? "UTC",
   }
+}
+
+/** Returns the state with the chosen agent's default context in place of its own. */
+export function withDefaultActiveContext(
+  state: ScheduleFormState,
+  defaultContext: DefaultContextRead | undefined
+): ScheduleFormState {
+  const targets = defaultContext?.resolved.targets ?? []
+  return { ...state, activeContext: targets.length > 0 ? { targets } : null }
 }
 
 export function validateScheduleFormState(state: ScheduleFormState): ScheduleFormValidationEntry[] {

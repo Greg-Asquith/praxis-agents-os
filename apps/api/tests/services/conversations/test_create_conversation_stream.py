@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from models.agent import Agent
 from models.audit_event import AuditEvent
 from models.integration_context import ActiveContextSelection
 from services.agents.runtime.sinks import StreamSink
@@ -78,10 +79,16 @@ async def test_new_conversation_applies_the_default_only_when_no_selection_is_se
     unset, cleared = (build_conversation(user=user, workspace=workspace) for _ in range(2))
     db_session.add_all([resource, unset, cleared])
     await db_session.flush()
-    workspace.default_active_context = {
-        "targets": [{"type": "resource", "integration_resource_id": str(resource.id)}]
-    }
-    await db_session.flush()
+    agent = Agent(
+        name="Client Agent",
+        slug="client-agent",
+        instructions="Help the client.",
+        workspace_id=workspace.id,
+        created_by=user.id,
+        default_active_context={
+            "targets": [{"type": "resource", "integration_resource_id": str(resource.id)}]
+        },
+    )
 
     for conversation, requested in (
         (unset, None),
@@ -92,6 +99,7 @@ async def test_new_conversation_applies_the_default_only_when_no_selection_is_se
             request=None,
             actor=user,
             workspace=workspace,
+            agent=agent,
             conversation_id=conversation.id,
             requested=requested,
         )
@@ -109,4 +117,4 @@ async def test_new_conversation_applies_the_default_only_when_no_selection_is_se
         select(AuditEvent).where(AuditEvent.resource_id == str(unset.id))
     )
     assert audit is not None
-    assert audit.details["source"] == "workspace_default"
+    assert audit.details["source"] == "agent_default"

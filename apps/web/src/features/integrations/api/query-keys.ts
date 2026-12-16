@@ -18,7 +18,10 @@ export const integrationsQueryKeys = {
     [...baseIntegrationQueryKeys.detail(connectionId), "resources", resourceId, "tables"] as const,
   enabledResources: () => [...baseIntegrationQueryKeys.workspace(), "enabled-resources"] as const,
   contextGroups: () => [...baseIntegrationQueryKeys.workspace(), "context-groups"] as const,
-  defaultContext: () => [...baseIntegrationQueryKeys.workspace(), "default-context"] as const,
+  defaultContexts: () => [...baseIntegrationQueryKeys.workspace(), "default-context"] as const,
+  // `null` is the default without an agent chosen.
+  defaultContext: (agentId: string | null) =>
+    [...baseIntegrationQueryKeys.workspace(), "default-context", agentId] as const,
   activeContexts: () => [...baseIntegrationQueryKeys.workspace(), "active-context"] as const,
   activeContext: (conversationId: string) =>
     [...baseIntegrationQueryKeys.workspace(), "active-context", conversationId] as const,

@@ -12,6 +12,7 @@ from models.agent import Agent
 from services.agents.builtin.identity import BUILTIN_AGENT_INSTRUCTIONS
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from services.agents.runtime.tools.workspace_tools import RESERVED_WORKSPACE_TOOL_PREFIXES
+from services.integrations.context.schemas import DefaultContextTargets
 from utils.pagination import OffsetPage
 from utils.validation import normalize_optional_text
 
@@ -44,6 +45,7 @@ class AgentRead(BaseModel):
     azure_deployment: str | None = None
     max_steps: int | None = None
     progress_reviews_enabled: bool
+    default_active_context: DefaultContextTargets | None = None
     is_active: bool
     is_favorite: bool
     last_used_at: datetime | None = None
@@ -106,6 +108,7 @@ class AgentCreateRequest(BaseModel):
     azure_deployment: str | None = Field(default=None, max_length=100)
     max_steps: int | None = Field(default=20, ge=1, le=100)
     progress_reviews_enabled: bool = True
+    default_active_context: DefaultContextTargets | None = None
     is_active: bool = True
     is_favorite: bool = False
     metadata_json: dict[str, Any] | None = Field(default=None, alias="metadata")
@@ -167,6 +170,8 @@ class AgentUpdateRequest(BaseModel):
     azure_deployment: str | None = Field(default=None, max_length=100)
     max_steps: int | None = Field(default=None, ge=1, le=100)
     progress_reviews_enabled: bool | None = None
+    # Null or no targets clears it.
+    default_active_context: DefaultContextTargets | None = None
     is_active: bool | None = None
     is_favorite: bool | None = None
     metadata_json: dict[str, Any] | None = Field(default=None, alias="metadata")

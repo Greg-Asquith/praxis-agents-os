@@ -122,8 +122,9 @@ export function ConversationComposer(props: ConversationComposerProps) {
     return null
   })
   const { workspace } = useActiveWorkspace()
+  const effectiveSelectedAgentId = selectedAgentId ?? activeAgents[0]?.id ?? ""
   const defaultContextQuery = useQuery({
-    ...defaultContextQueryOptions(),
+    ...defaultContextQueryOptions(effectiveSelectedAgentId || null),
     enabled: props.mode === "create",
   })
   const [activeContextDraft, setActiveContextDraft] = useState<NewConversationContextDraft>(null)
@@ -142,7 +143,6 @@ export function ConversationComposer(props: ConversationComposerProps) {
   const [error, setError] = useState<string | null>(null)
 
   const promptText = prompt.trim()
-  const effectiveSelectedAgentId = selectedAgentId ?? activeAgents[0]?.id ?? ""
   const selectedAgent = activeAgents.find((agent) => agent.id === effectiveSelectedAgentId)
   const composerAgent = props.mode === "create" ? selectedAgent : props.agent
   const selectedModelLabel = composerAgent
@@ -540,6 +540,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
                 <div className="**:data-[slot=popover-trigger]:max-w-none [&>div]:w-full">
                   {props.mode === "create" ? (
                     <NewConversationContextPicker
+                      defaultContext={defaultContextQuery.data}
                       disabled={isCurrentStreamBlocking}
                       onChange={handleActiveContextChange}
                       value={activeContext}
@@ -599,6 +600,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
           <div className="hidden min-w-0 items-center sm:flex">
             {props.mode === "create" ? (
               <NewConversationContextPicker
+                defaultContext={defaultContextQuery.data}
                 disabled={isCurrentStreamBlocking}
                 onChange={handleActiveContextChange}
                 value={activeContext}

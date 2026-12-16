@@ -16,6 +16,7 @@ from core.database import (
     get_async_db_session_factory,
     set_session_tenant_context,
 )
+from models.agent import Agent
 from models.conversation import CONVERSATION_SOURCE_DIRECT, Conversation
 from models.user import User
 from models.workspace import Workspace
@@ -113,6 +114,7 @@ async def create_conversation_stream(
         request=request,
         actor=actor,
         workspace=workspace,
+        agent=agent,
         conversation_id=conversation.id,
         requested=payload.active_context,
     )
@@ -187,19 +189,22 @@ async def _apply_initial_active_context(
     request: Request | None,
     actor: User,
     workspace: Workspace,
+    agent: Agent,
     conversation_id: UUID,
     requested: ActiveContextTargets | None,
 ) -> None:
-    """Applies the requested selection, or the actor's default when none was sent.
+    """Applies the requested selection, or the default for this agent and actor when none was sent.
 
     An explicit empty selection means none, so the default doesn't apply.
     """
     targets = requested
-    audit_source: Literal["workspace_default", "member_default"] | None = None
+    audit_source: Literal["agent_default", "member_default", "workspace_default"] | None = None
     if targets is None:
-        default = await resolve_default_context_targets(db, actor=actor, workspace=workspace)
+        default = await resolve_default_context_targets(
+            db, actor=actor, workspace=workspace, agent=agent
+        )
         targets = default.targets
-        audit_source = "member_default" if default.from_member_default else "workspace_default"
+        audit_source = f"{default.source}_default"
     if not targets.targets:
         return
     await set_active_context_selection(

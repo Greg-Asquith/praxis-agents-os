@@ -29,6 +29,7 @@ import type {
 export function ScheduleRunSection({
   agents,
   contextGroups,
+  contextLoading,
   fieldErrors,
   mode,
   selectedAgent,
@@ -38,6 +39,7 @@ export function ScheduleRunSection({
 }: {
   agents: Agent[]
   contextGroups: IntegrationContextGroup[]
+  contextLoading: boolean
   fieldErrors: Record<"agent" | "name" | "prompt", string | undefined>
   mode: "create" | "edit"
   selectedAgent: Agent | null
@@ -141,6 +143,7 @@ export function ScheduleRunSection({
 
         <ScheduleContextField
           contextGroups={contextGroups}
+          disabled={contextLoading}
           onChange={(value) => {
             setField("activeContext", value.length > 0 ? { targets: value } : null)
           }}

@@ -11,11 +11,13 @@ import { useActiveWorkspace } from "@/features/workspaces/components/use-active-
 
 export function ScheduleContextField({
   contextGroups,
+  disabled,
   onChange,
   resources,
   value,
 }: {
   contextGroups: IntegrationContextGroup[]
+  disabled: boolean
   onChange: (value: ActiveContextSelectionValue[]) => void
   resources: IntegrationResource[]
   value: ActiveContextSelectionValue[]
@@ -27,6 +29,7 @@ export function ScheduleContextField({
       <FieldLabel htmlFor="schedule-active-context">Active context</FieldLabel>
       <ContextSelect
         contextGroups={contextGroups}
+        disabled={disabled}
         id="schedule-active-context"
         onChange={onChange}
         resources={resources}

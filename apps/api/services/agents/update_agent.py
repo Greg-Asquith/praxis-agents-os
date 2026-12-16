@@ -31,6 +31,11 @@ from services.agents.utils import (
 )
 from services.audit_events import AuditAction, AuditResourceType
 from services.audit_events.workspace_events import record_workspace_audit_event
+from services.integrations.context.utils import (
+    default_context_audit_details,
+    default_context_column_value,
+    validate_default_context_targets,
+)
 from services.workspaces.utils import MANAGER_ROLES
 from utils.slugify import slugify
 
@@ -43,6 +48,7 @@ BUILTIN_MANAGER_FIELDS = frozenset(
         "model",
         "azure_deployment",
         "model_settings",
+        "default_active_context",
         "is_active",
     }
 )
@@ -180,6 +186,20 @@ async def update_agent(
         if field_name in payload.model_fields_set:
             _set_if_changed(agent, field_name, getattr(payload, field_name), changed_fields)
 
+    previous_default_context = agent.default_active_context
+    if "default_active_context" in payload.model_fields_set:
+        default_context = default_context_column_value(payload.default_active_context)
+        # An unchanged default isn't validated, so a deleted account can't block other edits.
+        if payload.default_active_context and default_context != previous_default_context:
+            await validate_default_context_targets(
+                db,
+                targets=payload.default_active_context,
+                actor=actor,
+                workspace=workspace,
+                field="default_active_context",
+            )
+        _set_if_changed(agent, "default_active_context", default_context, changed_fields)
+
     if changed_fields:
         try:
             await db.flush()
@@ -203,6 +223,15 @@ async def update_agent(
                 "fields": changed_fields,
                 "model_provider": agent.model_provider,
                 "model": agent.model,
+                **(
+                    {
+                        "default_active_context": default_context_audit_details(
+                            previous_default_context, agent.default_active_context
+                        )
+                    }
+                    if "default_active_context" in changed_fields
+                    else {}
+                ),
             },
         )
         await db.refresh(agent)
@@ -244,6 +273,8 @@ def _differs_from_stored(agent: Agent, payload: AgentUpdateRequest, field_name: 
         return [str(item) for item in value or []] != list(stored or [])
     if field_name in {"tool_names", "excluded_tool_names"}:
         return list(value or []) != list(stored or [])
+    if field_name == "default_active_context":
+        return default_context_column_value(value) != stored
     return value != stored
 
 

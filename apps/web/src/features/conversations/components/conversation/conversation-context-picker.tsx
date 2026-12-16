@@ -13,7 +13,6 @@ import {
 
 import { useClearActiveContextMutation } from "@/features/integrations/api/clear-active-context"
 import { activeContextQueryOptions } from "@/features/integrations/api/get-active-context"
-import { defaultContextQueryOptions } from "@/features/integrations/api/get-default-context"
 import { contextGroupsQueryOptions } from "@/features/integrations/api/list-context-groups"
 import { integrationResourcesQueryOptions } from "@/features/integrations/api/list-integration-resources"
 import { integrationProvidersQueryOptions } from "@/features/integrations/api/list-providers"
@@ -102,10 +101,12 @@ export function ConversationContextPicker({ conversationId }: { conversationId: 
 }
 
 export function NewConversationContextPicker({
+  defaultContext,
   disabled = false,
   onChange,
   value,
 }: {
+  defaultContext: DefaultContextRead | undefined
   disabled?: boolean
   onChange: (targets: ActiveContextSelectionValue[]) => void
   value: ActiveContextSelectionValue[]
@@ -113,7 +114,6 @@ export function NewConversationContextPicker({
   const { workspace } = useActiveWorkspace()
   const contextGroupsQuery = useQuery(contextGroupsQueryOptions())
   const resourcesQuery = useQuery(integrationResourcesQueryOptions())
-  const defaultContextQuery = useQuery(defaultContextQueryOptions())
   const providersQuery = useQuery(integrationProvidersQueryOptions())
   const queryUnavailable = contextGroupsQuery.isError || resourcesQuery.isError
   const pickerDisabled =
@@ -122,7 +122,7 @@ export function NewConversationContextPicker({
     queryUnavailable ||
     contextGroupsQuery.isPending ||
     resourcesQuery.isPending
-  const missingProviderKeys = defaultContextQuery.data?.missing_provider_keys ?? []
+  const missingProviderKeys = defaultContext?.missing_provider_keys ?? []
 
   return (
     <div
@@ -135,9 +135,9 @@ export function NewConversationContextPicker({
         contextGroups={contextGroupsQuery.data?.items ?? []}
         disabled={pickerDisabled}
         footer={
-          defaultContextQuery.data ? (
+          defaultContext ? (
             <NewConversationDefaultActions
-              defaultContext={defaultContextQuery.data}
+              defaultContext={defaultContext}
               providers={providersQuery.data ?? []}
               resources={resourcesQuery.data ?? []}
               value={value}
@@ -188,10 +188,14 @@ function NewConversationDefaultActions({
     target.type === "personal_provider" ? [providerDisplayName(target.provider_key, providers)] : []
   )
   const pending = workspaceMutation.isPending || memberMutation.isPending
+  // Neither default changes what an agent with its own default starts with.
+  const canSaveDefault = defaultContext.source !== "agent"
   const showWorkspaceAction =
+    canSaveDefault &&
     canManageWorkspace(workspace.current_user_role) &&
     activeContextTargetsKey(workspaceTargets) !== activeContextTargetsKey(defaultContext.targets)
   const showMemberAction =
+    canSaveDefault &&
     !workspace.is_personal &&
     workspace.current_user_role !== null &&
     selectionKey !== activeContextTargetsKey(defaultContext.resolved.targets)

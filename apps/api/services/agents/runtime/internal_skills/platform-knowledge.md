@@ -69,12 +69,12 @@ as "Alex's Agent", else "My Agent". Renaming the workspace renames it.
 The built-in agent can use every tool the workspace allows, including tools
 added later, uses helpers, and can hand work to any active agent.
 
-It has a **Built-in** badge, appears first in **Agents**, and is selected by
-default in a new conversation while it is active.
+It has a **Built-in** badge, appears first in **Agents**, and is the default
+in new conversations while it is active.
 
-Owners and admins can change its model, turn it off, choose which of its
-tools ask for approval, and add workspace instructions that it follows on top
-of its built-in instructions. To do this, open it from **Agents**. The form
+Owners and admins can change its model and **Default Context**, turn it off,
+choose which of its tools ask for approval, and add workspace instructions on
+top of its built-in ones. Open it from **Agents**. The form
 has the steps **Workspace instructions**, **How should it think?**, **Which
 actions need approval?**, and **Availability**. Members can only mark it as a
 favorite. Nobody can delete it or change its other settings. To remove a tool
@@ -94,8 +94,8 @@ To create a custom agent:
 3. In **How should it think?**, leave **Model type** on **Automatic
    (recommended)** to use the workspace default model, or choose another.
    **Advanced** holds a **Specific model**, **Thinking**, and **Max steps**.
-4. In **What can it use?**, choose its tools. A custom agent starts with no
-   tools.
+4. In **What can it use?**, choose its tools; it starts with none. Optional:
+   **Default Context** sets the accounts its conversations start with.
 5. Optional: In **Who can it work with?**, turn on **Use helpers for big
    tasks** or use **Can delegate to** to let it hand work to other agents.
 6. Click **Create Agent**.
@@ -106,12 +106,11 @@ In **What can it use?**, each tool has three settings:
 - **Auto**: the agent uses the tool without asking.
 - **Approval**: a person confirms each use before it runs.
 
-Some tools only offer **Approval**. To give the agent every tool the
-workspace allows, including tools added later, click **Enable all tools**.
-After that, turning a single tool **Off** leaves only that tool out, and
-**Disable all tools** clears the selection. To set every tool from one
-provider at once, use **Set All**, which offers **Off**, **Auto where
-possible**, and **Approval**.
+Some tools only offer **Approval**. To give the agent every allowed tool,
+including later ones, click **Enable all tools**. Turning one **Off** then
+leaves only that tool out, and **Disable all tools** clears the selection. To
+set all of one provider's tools, use **Set All**, which offers **Off**,
+**Auto where possible**, and **Approval**.
 
 Every agent can also use files, artifacts, memory, skills, and the
 Knowledge Base. These core abilities aren't tools to switch on.
@@ -161,7 +160,8 @@ is selected, the agent asks you to select it. With **Let Agents Select
 Accounts** on, it selects one you can use, or asks when several fit. It never
 changes your choice.
 
-A new conversation starts with the default context, if one is saved.
+A new conversation starts with the agent's default context, else yours, else
+the workspace's.
 
 To choose context in a conversation:
 
@@ -174,9 +174,9 @@ A change applies from the next message. To connect more accounts, click
 **Manage Integrations**. **Connect Your Gmail** there means the default uses
 a service you haven't connected.
 
-Before the first message, the picker can save its selection: **Set as
-Workspace Default** (owners and admins) or, in a team workspace, **Set as My
-Default**.
+Before the first message, unless the agent has its own default, the picker can
+save its selection: **Set as Workspace Default** (owners and admins) or, in a
+team workspace, **Set as My Default**.
 
 ### Approve actions
 
@@ -407,12 +407,12 @@ conversations with all members. Click **Save Changes**.
 
 ### Default context
 
-In **Default Context**, owners and admins choose what new conversations and
-schedules start with, then click **Save Default**. In a team workspace,
-**Personal Accounts** gives each person their own account for a service such
-as Gmail, and anyone can save **My Default**, which replaces the workspace
-default for them until they click **Use Workspace Default**. Owners and
-admins can turn on **Let Agents Select Accounts** here.
+Here, owners and admins choose what new conversations and schedules start
+with, then click **Save Default**, and can turn on **Let Agents Select
+Accounts**. In a team workspace, **Personal Accounts** gives each person their
+own account for a service such as Gmail, and anyone can save **My Default**,
+which replaces the workspace default for them until they click **Use
+Workspace Default**.
 
 ### Tools
 

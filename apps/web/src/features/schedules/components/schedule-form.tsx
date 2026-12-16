@@ -1,21 +1,20 @@
 // apps/web/src/features/schedules/components/schedule-form.tsx
 
 import { useId, useMemo, useRef, useState, type SyntheticEvent } from "react"
+import { useQuery } from "@tanstack/react-query"
 
 import { FormAlerts } from "@/components/forms/form-alerts"
 import { FormWizard, type FormWizardNavigation } from "@/components/forms/form-wizard"
 import type { Agent } from "@/features/agents/types"
 import { activeContextTargetsLabel } from "@/features/integrations/active-context"
-import type {
-  ActiveContextSelectionValue,
-  IntegrationContextGroup,
-  IntegrationResource,
-} from "@/features/integrations/types"
+import { defaultContextQueryOptions } from "@/features/integrations/api/get-default-context"
+import type { IntegrationContextGroup, IntegrationResource } from "@/features/integrations/types"
 import {
   buildSchedulePayload,
   initialScheduleFormState,
   isScheduleFormDirty,
   validateScheduleFormState,
+  withDefaultActiveContext,
   type ScheduleFormState,
 } from "@/features/schedules/components/schedule-form-model"
 import {
@@ -43,7 +42,6 @@ type ScheduleFormProps =
       agents: Agent[]
       contextGroups: IntegrationContextGroup[]
       cancelLabel: string
-      defaultActiveContext: ActiveContextSelectionValue[]
       isSubmitting: boolean
       mode: "create"
       onSubmit: (payload: ScheduleCreateRequest) => Promise<void>
@@ -64,12 +62,21 @@ export function ScheduleForm(props: ScheduleFormProps) {
   const formId = useId()
   const wizardNavigationRef = useRef<FormWizardNavigation<ScheduleWizardStepId>>(null)
   const schedule = props.mode === "edit" ? props.schedule : null
-  const defaultActiveContext = props.mode === "create" ? props.defaultActiveContext : undefined
-  const initialState = useMemo(
-    () => initialScheduleFormState(schedule, defaultActiveContext),
-    [schedule, defaultActiveContext]
+  const initialState = useMemo(() => initialScheduleFormState(schedule), [schedule])
+  const [draft, setDraft] = useState<ScheduleFormState>(() => initialState)
+  const [contextEdited, setContextEdited] = useState(false)
+  // A new schedule follows the chosen agent's default until the person edits the context.
+  const followsDefaultContext = props.mode === "create" && !contextEdited
+  const defaultContextQuery = useQuery({
+    ...defaultContextQueryOptions(draft.agentId || null),
+    enabled: followsDefaultContext,
+  })
+  const defaultContextLoading = followsDefaultContext && defaultContextQuery.isPending
+  const state = useMemo(
+    () =>
+      followsDefaultContext ? withDefaultActiveContext(draft, defaultContextQuery.data) : draft,
+    [defaultContextQuery.data, draft, followsDefaultContext]
   )
-  const [state, setState] = useState<ScheduleFormState>(() => initialState)
   const [formError, setFormError] = useState<string | null>(null)
   const [validationStep, setValidationStep] = useState<ScheduleWizardStepId | null>(null)
   const fullValidationEntries = useMemo(() => validateScheduleFormState(state), [state])
@@ -83,7 +90,10 @@ export function ScheduleForm(props: ScheduleFormProps) {
   )
 
   function setField<K extends keyof ScheduleFormState>(field: K, value: ScheduleFormState[K]) {
-    setState((current) => ({ ...current, [field]: value }))
+    if (field === "activeContext") {
+      setContextEdited(true)
+    }
+    setDraft((current) => ({ ...current, [field]: value }))
   }
 
   async function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
@@ -99,6 +109,15 @@ export function ScheduleForm(props: ScheduleFormProps) {
     }
 
     setValidationStep(null)
+
+    // Saving without the default would run the schedule with nothing selected.
+    if (followsDefaultContext && !defaultContextQuery.data) {
+      setFormError(
+        "This agent's default context didn't load. Try again, or choose the active context."
+      )
+      void defaultContextQuery.refetch()
+      return
+    }
 
     try {
       if (props.mode === "create") {
@@ -138,7 +157,7 @@ export function ScheduleForm(props: ScheduleFormProps) {
       <FormWizard
         cancelLabel={props.cancelLabel}
         cancelTo="/schedules"
-        disableSubmit={props.mode === "edit" && !isDirty}
+        disableSubmit={defaultContextLoading || (props.mode === "edit" && !isDirty)}
         isSubmitting={props.isSubmitting}
         navigationRef={wizardNavigationRef}
         pendingLabel={props.mode === "create" ? "Creating" : "Saving"}
@@ -163,6 +182,7 @@ export function ScheduleForm(props: ScheduleFormProps) {
               {activeStepId === "run" ? (
                 <ScheduleRunSection
                   agents={props.agents}
+                  contextLoading={defaultContextLoading}
                   contextGroups={props.contextGroups}
                   fieldErrors={{
                     agent: fieldErrors["schedule-agent"],

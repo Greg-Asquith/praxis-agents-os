@@ -1,5 +1,7 @@
 // apps/web/src/features/agents/types.ts
 
+import type { DefaultContextTargets } from "@/features/integrations/types"
+
 export type ToolPolicyValue = "auto" | "approval"
 
 export type Agent = {
@@ -27,6 +29,8 @@ export type Agent = {
   azure_deployment: string | null
   max_steps: number | null
   progress_reviews_enabled: boolean
+  // Null uses each person's default, then the workspace's.
+  default_active_context: DefaultContextTargets | null
   is_active: boolean
   is_favorite: boolean
   last_used_at: string | null
@@ -61,6 +65,7 @@ export type AgentCreateRequest = {
   azure_deployment?: string | null
   max_steps?: number | null
   progress_reviews_enabled?: boolean
+  default_active_context?: DefaultContextTargets | null
   is_active?: boolean
   is_favorite?: boolean
   metadata?: Record<string, unknown> | null

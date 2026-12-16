@@ -88,22 +88,27 @@ The following contracts apply in this area:
   write effects.
 - When creation sends `active_context: null`, the server resolves the
   actor's default with `resolve_default_context_targets` and saves the result
-  as ordinary selection rows. In a shared workspace the actor's own default
-  (`workspace_memberships.default_active_context`) wins when they saved one,
-  audited with `"source": "member_default"`; otherwise the workspace default
-  (`workspaces.default_active_context`) applies, audited with
-  `"source": "workspace_default"`. An explicit `{"targets": []}` means none
-  and skips the default. The web composer loads the resolved default
-  (`GET /integrations/context/default`) and sends what its picker shows; it
-  sends `null` only when the default hasn't loaded yet. A new schedule's form
-  starts from the same resolved default and saves concrete targets.
+  as ordinary selection rows. The first default that is set applies, and they
+  never merge: the agent's (`agents.default_active_context`), then, in a
+  shared workspace, the actor's own
+  (`workspace_memberships.default_active_context`), then the workspace's
+  (`workspaces.default_active_context`). The audit event's `source` is
+  `agent_default`, `member_default`, or `workspace_default`. An agent default
+  applies even when none of it resolves for the actor. An explicit
+  `{"targets": []}` means none and skips the default. The web composer loads
+  the resolved default for the chosen agent
+  (`GET /integrations/context/default?agent_id=`) and sends what its picker
+  shows; it sends `null` only when the default hasn't loaded yet. A new
+  schedule's form follows the chosen agent's default until the person edits
+  the context, and saves concrete targets.
   Resolution drops stale or unusable targets without warning, and turns each
   `personal_provider` target into the first usable resource on the actor's
   own connection for that provider: active before degraded, then the earliest
-  connection, then resource name and ID. It never reads another person's
-  connection. Changing the default never changes an existing conversation,
-  schedules don't fall back to it, and delegated runs keep the root run's
-  selection.
+  connection, then resource name and ID. For an agent default, a usable
+  account that the actor's own default names for that provider comes first. It
+  never reads another person's connection. Changing a default never changes an
+  existing conversation, saved schedules don't fall back to one, and delegated
+  runs keep the root run's selection, not the delegate's default.
 - Each run resolves its Brand Kit as it starts: the kit `use_brand_kit`
   recorded on the conversation, the schedule's `brand_kit_id`, or the
   automatic choice. See [Brand Kits](brand-kits.md#the-conversations-kit).

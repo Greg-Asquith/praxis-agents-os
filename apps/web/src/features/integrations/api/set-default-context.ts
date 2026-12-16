@@ -1,6 +1,6 @@
 // apps/web/src/features/integrations/api/set-default-context.ts
 
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { integrationsQueryKeys } from "@/features/integrations/api/query-keys"
 import type {
@@ -24,13 +24,20 @@ async function setMemberDefaultContext(targets: ActiveContextTargets | null) {
   })
 }
 
+// Agents without their own default show this one, so their cached reads are out of date too.
+async function cacheDefaultContext(queryClient: QueryClient, response: DefaultContextRead) {
+  queryClient.setQueryData(integrationsQueryKeys.defaultContext(null), response)
+  await queryClient.invalidateQueries({
+    predicate: (query) => query.queryKey.at(-1) !== null,
+    queryKey: integrationsQueryKeys.defaultContexts(),
+  })
+}
+
 export function useSetWorkspaceDefaultContextMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: setWorkspaceDefaultContext,
-    onSuccess: (response) => {
-      queryClient.setQueryData(integrationsQueryKeys.defaultContext(), response)
-    },
+    onSuccess: (response) => cacheDefaultContext(queryClient, response),
   })
 }
 
@@ -38,8 +45,6 @@ export function useSetMemberDefaultContextMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: setMemberDefaultContext,
-    onSuccess: (response) => {
-      queryClient.setQueryData(integrationsQueryKeys.defaultContext(), response)
-    },
+    onSuccess: (response) => cacheDefaultContext(queryClient, response),
   })
 }
