@@ -1,6 +1,7 @@
 // apps/web/src/integrations/google_ads/lib/performance-max.ts
 
 import type { EntityChoice } from "@/features/tools/types"
+import { collapseSpaces } from "@/integrations/ads/lib/keyword-notation"
 import { parseEach, text } from "@/integrations/google_ads/lib/create-ad-groups"
 import { characterCount } from "@/integrations/google_ads/lib/create-ads"
 import { googleAdsId, isGoogleAdsUrl } from "@/integrations/google_ads/lib/field-values"
@@ -76,7 +77,13 @@ type SignalAudienceKind = (typeof SIGNAL_AUDIENCE_KINDS)[number]
 /** An audience that guides Google; the group's signals read as people in any of them. */
 export type DraftAudienceSignal = { key: string; kind: SignalAudienceKind; name: string }
 
-export type DraftAssetGroup = {
+/** The business name and logos, on a campaign or on one asset group. */
+export type DraftBrand = { businessName: string; logos: DraftImage<LogoType>[] }
+
+/** Where a live campaign holds its brand, and the one its asset groups share, if any. */
+export type BrandPlacement = { onGroups: boolean; shared: DraftBrand | null }
+
+export type DraftAssetGroup = DraftBrand & {
   audienceSignals: DraftAudienceSignal[]
   customParameters: UrlParameter[]
   descriptions: string[]
@@ -94,15 +101,13 @@ export type DraftAssetGroup = {
 
 type DraftGoal = { category: string; origin: string }
 
-export type DraftPerformanceMax = {
-  businessName: string
+export type DraftPerformanceMax = DraftBrand & {
   // Null bids for the account's goals.
   conversionGoals: DraftGoal[] | null
   finalUrlExpansion: boolean
   languages: { key: string; name: string }[]
   // Pages Google may take videos from; none leaves that off.
   videoPages: string[]
-  logos: DraftImage<LogoType>[]
   merchant: { feedLabel: string; merchantId: string } | null
 }
 
@@ -113,6 +118,7 @@ type AccountGoal = DraftGoal & { biddable: boolean; name: string }
 type GroupProblem = {
   assetGroup: string
   content: string | null
+  fieldType: string
   kind: string
   message: string
 }
@@ -129,6 +135,13 @@ export type PerformanceMaxChecks = {
   unknownAudiences: Set<string>
   unknownImages: Set<string>
   unknownLanguages: Set<string>
+}
+
+type AssetGroupContext = {
+  // Only for a live campaign that has been read; a new campaign holds the brand itself.
+  brand?: BrandPlacement | null
+  checks: PerformanceMaxChecks | null
+  retail: boolean
 }
 
 export type AssetGroupRow = { group: DraftAssetGroup; index: number; problems: string[] }
@@ -170,6 +183,12 @@ export function parseAudienceSignal(value: unknown): DraftAudienceSignal | null 
   return { key, kind: kind as SignalAudienceKind, name: text(value["name"]) }
 }
 
+/** Reads a business name and logos; null when a logo is malformed. */
+export function parseBrand(value: Record<string, unknown>): DraftBrand | null {
+  const logos = parseEach(value["logos"] ?? [], (item) => parseImage(item, LOGO_TYPES, "LOGO"))
+  return logos && { businessName: text(value["business_name"]), logos }
+}
+
 export function parseAssetGroup(value: unknown): DraftAssetGroup | null {
   if (!isRecord(value) || typeof value["name"] !== "string") return null
   const headlines = strings(value["headlines"])
@@ -181,9 +200,11 @@ export function parseAssetGroup(value: unknown): DraftAssetGroup | null {
   const audienceSignals = parseEach(value["audience_signals"] ?? [], parseAudienceSignal)
   if (!headlines || !longHeadlines || !descriptions || !searchThemes || !images || !videos)
     return null
-  if (!audienceSignals) return null
+  const brand = parseBrand(value)
+  if (!audienceSignals || !brand) return null
   const urlOptions = requestedUrlOptions(value)
   return {
+    ...brand,
     audienceSignals,
     customParameters: urlOptions.custom_parameters ?? [],
     descriptions,
@@ -214,20 +235,19 @@ function parseLanguage(value: unknown): { key: string; name: string } | null {
 /** Reads the Performance Max fields of a campaign; null when malformed. */
 export function parsePerformanceMax(value: Record<string, unknown>): DraftPerformanceMax | null {
   const languages = parseEach(value["languages"], parseLanguage)
-  const logos = parseEach(value["logos"], (item) => parseImage(item, LOGO_TYPES, "LOGO"))
+  const brand = parseBrand(value)
   const goals = value["conversion_goals"]
   const conversionGoals = goals === undefined || goals === null ? null : parseEach(goals, parseGoal)
   const merchant = value["merchant"]
   const videoPages = parseVideoPages(value["video_pages"] ?? [])
-  if (languages === null || logos === null || videoPages === null) return null
+  if (languages === null || brand === null || videoPages === null) return null
   if (goals !== undefined && goals !== null && conversionGoals === null) return null
   if (merchant !== undefined && merchant !== null && !isRecord(merchant)) return null
   return {
-    businessName: text(value["business_name"]),
+    ...brand,
     conversionGoals,
     finalUrlExpansion: value["final_url_expansion"] !== false,
     languages,
-    logos,
     merchant: isRecord(merchant)
       ? { feedLabel: text(merchant["feed_label"]), merchantId: text(merchant["merchant_id"]) }
       : null,
@@ -243,6 +263,7 @@ function parseGroupProblems(value: unknown): GroupProblem[] {
           {
             assetGroup: text(item["asset_group"]),
             content: text(item["content"]) || null,
+            fieldType: text(item["field_type"]),
             kind: text(item["kind"]),
             message: item["message"],
           },
@@ -324,6 +345,9 @@ function serializeAssetGroup(group: DraftAssetGroup): Record<string, unknown> {
     long_headlines: lines(group.longHeadlines),
     descriptions: lines(group.descriptions),
     images: group.images.map(imageValue),
+    // Sent as typed, so a space typed mid-name survives; the server tidies it.
+    ...(group.businessName.trim() ? { business_name: group.businessName } : {}),
+    ...(group.logos.length > 0 ? { logos: group.logos.map(imageValue) } : {}),
     videos: group.videos,
     search_themes: lines(group.searchThemes),
     audience_signals: group.audienceSignals.map((signal) => ({
@@ -378,9 +402,14 @@ export function imageCount(group: DraftAssetGroup, fieldType: ImageType): number
   return group.images.filter((image) => image.fieldType === fieldType).length
 }
 
+export function hasBrand(brand: DraftBrand): boolean {
+  return brand.businessName.trim() !== "" || brand.logos.length > 0
+}
+
 /** True when the group links none of its own assets, so a retail campaign fills it from the feed. */
 export function isBare(group: DraftAssetGroup): boolean {
   return (
+    !hasBrand(group) &&
     textLines(group.headlines).length === 0 &&
     textLines(group.longHeadlines).length === 0 &&
     textLines(group.descriptions).length === 0 &&
@@ -457,6 +486,53 @@ function audienceProblems(group: DraftAssetGroup, checks: PerformanceMaxChecks |
   return problems
 }
 
+/** Problems any brand has, wherever it's held: its length, its size, and its logos' shapes. */
+function brandLimitProblems(brand: DraftBrand, checks: PerformanceMaxChecks | null): string[] {
+  const problems: string[] = []
+  if (characterCount(brand.businessName.trim()) > BUSINESS_NAME_LENGTH)
+    problems.push(`The business name is over ${String(BUSINESS_NAME_LENGTH)} characters.`)
+  if (brand.logos.length > MAX_LOGOS) problems.push(`Add at most ${String(MAX_LOGOS)} logos.`)
+  for (const logo of brand.logos) {
+    const problem = imageProblem(logo, checks)
+    if (problem) problems.push(problem)
+  }
+  return problems
+}
+
+export function missesSquareLogo(brand: DraftBrand): boolean {
+  return !brand.logos.some((logo) => logo.fieldType === "LOGO")
+}
+
+const BRAND_TYPES = new Set<string>(["BUSINESS_NAME", ...LOGO_TYPES])
+
+/** What the group's own business name and logos need, and Google's answers about them. */
+export function groupBrandProblems(
+  group: DraftAssetGroup,
+  { brand, checks, retail }: AssetGroupContext
+): string[] {
+  const problems: string[] = []
+  if (brand && !brand.onGroups && hasBrand(group))
+    problems.push(
+      "This campaign sets one business name and set of logos for every asset group. Remove them from this one."
+    )
+  if (brand?.onGroups && !(retail && isBare(group))) {
+    if (!group.businessName.trim())
+      problems.push("Add the business name, as it should appear in the ads.")
+    if (missesSquareLogo(group)) problems.push("Add at least one square logo.")
+  }
+  problems.push(...brandLimitProblems(group, checks))
+  for (const { assetGroup, content, fieldType, message } of checks?.groupProblems ?? []) {
+    if (assetGroup !== group.name) continue
+    if (fieldType === "BUSINESS_NAME" && content === collapseSpaces(group.businessName))
+      problems.push(`Business name: ${message}`)
+    const logo = group.logos.find(
+      (item) => item.fieldType === fieldType && item.assetId === content
+    )
+    if (logo) problems.push(`${logo.label}: ${message}`)
+  }
+  return problems
+}
+
 const SIGNAL_KINDS = new Set(["audience", "audience_signal"])
 
 /** Google's dry run answers for the group, while what it rejected is still there. */
@@ -477,6 +553,7 @@ function googleGroupProblems(
     .filter(
       (problem) =>
         problem.assetGroup === group.name &&
+        !BRAND_TYPES.has(problem.fieldType) &&
         (problem.content === null || present.has(problem.content)) &&
         (!SIGNAL_KINDS.has(problem.kind) || group.audienceSignals.length > 0)
     )
@@ -489,8 +566,9 @@ function googleGroupProblems(
 function assetGroupProblems(
   group: DraftAssetGroup,
   groups: readonly DraftAssetGroup[],
-  { checks, retail }: { checks: PerformanceMaxChecks | null; retail: boolean }
+  context: AssetGroupContext
 ): string[] {
+  const { checks, retail } = context
   const retailBare = retail && isBare(group)
   const problems: string[] = []
   const name = group.name.trim()
@@ -515,12 +593,17 @@ function assetGroupProblems(
     problems.push(`A search theme is over ${String(SEARCH_THEME_LENGTH)} characters.`)
   const parameters = parametersProblem(group.customParameters)
   if (parameters) problems.push(parameters)
-  return [...problems, ...audienceProblems(group, checks), ...googleGroupProblems(group, checks)]
+  return [
+    ...problems,
+    ...groupBrandProblems(group, context),
+    ...audienceProblems(group, checks),
+    ...googleGroupProblems(group, checks),
+  ]
 }
 
 export function assetGroupRows(
   groups: readonly DraftAssetGroup[],
-  context: { checks: PerformanceMaxChecks | null; retail: boolean }
+  context: AssetGroupContext
 ): AssetGroupRow[] {
   return groups.map((group, index) => ({
     group,
@@ -536,20 +619,13 @@ export function performanceMaxProblems(
   checks: PerformanceMaxChecks | null
 ): string[] {
   const problems: string[] = []
-  const name = fields.businessName.trim()
   const retailOnly = fields.merchant !== null && groups.every(isBare)
-  if (!(retailOnly && !name && fields.logos.length === 0)) {
-    if (!name) problems.push("Add the business name, as it should appear in the ads.")
-    if (!fields.logos.some((logo) => logo.fieldType === "LOGO"))
-      problems.push("Add at least one square logo.")
+  if (!retailOnly || hasBrand(fields)) {
+    if (!fields.businessName.trim())
+      problems.push("Add the business name, as it should appear in the ads.")
+    if (missesSquareLogo(fields)) problems.push("Add at least one square logo.")
   }
-  if (characterCount(name) > BUSINESS_NAME_LENGTH)
-    problems.push(`The business name is over ${String(BUSINESS_NAME_LENGTH)} characters.`)
-  if (fields.logos.length > MAX_LOGOS) problems.push(`Add at most ${String(MAX_LOGOS)} logos.`)
-  for (const logo of fields.logos) {
-    const problem = imageProblem(logo, checks)
-    if (problem) problems.push(problem)
-  }
+  problems.push(...brandLimitProblems(fields, checks))
   if (fields.conversionGoals?.length === 0)
     problems.push("Choose at least one conversion goal, or use the account's goals.")
   const merchant = fields.merchant
@@ -585,12 +661,11 @@ export function goalsSummary(
   return names.length > 0 ? `${names.join(", ")} · this campaign only` : "No goals chosen"
 }
 
-export function brandSummary(fields: DraftPerformanceMax): string {
-  const logos = fields.logos.length
+export function brandSummary(brand: DraftBrand): string {
+  const logos = brand.logos.length
   return [
-    fields.businessName.trim() || "No business name",
+    brand.businessName.trim() || "No business name",
     `${String(logos)} logo${logos === 1 ? "" : "s"}`,
-    "brand guidelines on",
   ].join(" · ")
 }
 
@@ -605,6 +680,8 @@ export function assetGroupsObjectCount(groups: readonly DraftAssetGroup[]): numb
           textLines(group.descriptions).length) +
       group.images.length +
       group.videos.length +
+      (group.businessName.trim() ? 2 : 0) +
+      group.logos.length +
       textLines(group.searchThemes).length +
       // One audience and one signal, however many audiences it holds.
       (group.audienceSignals.length > 0 ? 2 : 0),
@@ -628,12 +705,14 @@ export function blankAssetGroup(groups: readonly DraftAssetGroup[]): DraftAssetG
   const finalUrl = groups[0]?.finalUrl ?? ""
   return {
     audienceSignals: [],
+    businessName: "",
     customParameters: [],
     descriptions: [],
     finalUrl,
     finalUrlSuffix: "",
     headlines: [],
     images: [],
+    logos: [],
     longHeadlines: [],
     name: `Asset Group ${String(groups.length + 1)}`,
     searchThemes: [],

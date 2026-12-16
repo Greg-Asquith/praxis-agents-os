@@ -65,9 +65,9 @@ MEDIA_FROM_ANOTHER_ACCOUNT = "Choose images and videos from the account the camp
 
 
 def group_media(groups: Sequence["GoogleAdsNewAssetGroup"]) -> list[Any]:
-    """The asset groups' image and video references."""
+    """The asset groups' image, logo, and video references."""
     return [
-        *(image.asset for group in groups for image in group.images),
+        *(picture.asset for group in groups for picture in group.pictures),
         *(video for group in groups for video in group.videos),
     ]
 
@@ -293,8 +293,8 @@ def dry_run_ready(group: "GoogleAdsNewAssetGroup", known: dict[str, Any]) -> boo
     """True when the card faults none of the group's images or audiences, so Google checks it."""
     images, audiences = known["images"], known["audiences"]
     return all(
-        image.field_type in images.get(image.asset.asset_id, {}).get("fits", ())
-        for image in group.images
+        picture.field_type in images.get(picture.asset.asset_id, {}).get("fits", ())
+        for picture in group.pictures
     ) and all(
         audience_id(audience.kind, audience.key) in audiences for audience in group.audience_signals
     )

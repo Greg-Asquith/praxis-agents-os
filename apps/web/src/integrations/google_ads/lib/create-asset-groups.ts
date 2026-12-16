@@ -17,9 +17,11 @@ import {
   assetGroupRows,
   assetGroupsObjectCount,
   parseAssetGroup,
+  parseBrand,
   parsePerformanceMaxChecks,
   serializeAssetGroups,
   type AssetGroupRow,
+  type BrandPlacement,
   type DraftAssetGroup,
   type PerformanceMaxChecks,
 } from "@/integrations/google_ads/lib/performance-max"
@@ -27,7 +29,13 @@ import { isRecord } from "@/lib/guards"
 
 const MAX_OBJECTS = 2_500
 
-type CampaignCheck = { key: string; name: string; problem: string | null; retail: boolean }
+type CampaignCheck = {
+  brand: BrandPlacement
+  key: string
+  name: string
+  problem: string | null
+  retail: boolean
+}
 
 type AssetGroupChecks =
   | { unavailable: true }
@@ -60,6 +68,10 @@ function parseChecks(value: unknown): AssetGroupChecks {
   return {
     unavailable: false,
     campaign: {
+      brand: {
+        onGroups: campaign["brand_on_groups"] === true,
+        shared: isRecord(campaign["shared_brand"]) ? parseBrand(campaign["shared_brand"]) : null,
+      },
       key: text(campaign["key"]),
       name: text(campaign["name"]),
       problem: text(campaign["problem"]) || null,
@@ -103,6 +115,7 @@ export function createAssetGroupRows(args: CreateAssetGroupsArgs): AssetGroupRow
   const check = campaignCheck(args)
   const existing = check && !args.checks.unavailable ? args.checks.existingNames : new Set()
   return assetGroupRows(args.assetGroups, {
+    brand: check?.brand ?? null,
     checks: assetGroupChecks(args),
     retail: check?.retail ?? false,
   }).map((row) =>
@@ -143,7 +156,7 @@ export function canCheckAssetGroups(args: CreateAssetGroupsArgs): boolean {
   return (
     args.assetGroups.length > 0 &&
     assetGroupsObjectCount(args.assetGroups) <= MAX_OBJECTS &&
-    // Image shapes and whether the campaign has a feed need Google's read, so they don't count.
+    // Image shapes, the feed, and where the brand goes need Google's read, so they don't count.
     assetGroupRows(args.assetGroups, { checks: null, retail: true }).every(
       (row) => row.problems.length === 0
     )

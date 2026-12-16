@@ -385,8 +385,10 @@ minor release. Patch releases contain backward-compatible fixes only.
   `google_ads_create_asset_groups` adds up to five complete asset groups to
   a campaign in one approval, all created or none. The card lists the
   campaign first, counts each asset type against Google's minimum, and
-  refuses a campaign that isn't Performance Max or keeps its brand on each
-  asset group, and a name the campaign already uses. New asset groups, here
+  refuses a campaign that isn't Performance Max and a name the campaign
+  already uses. When a campaign sets its business name and logos on each
+  asset group, the card asks for them, and offers the ones its other asset
+  groups share. New asset groups, here
   and on Create Campaign, take audience signals: your own lists, interests,
   and custom audiences, which guide Google without limiting who sees the ads.
 - Google Ads Performance Max campaigns: `google_ads_create_campaign` with

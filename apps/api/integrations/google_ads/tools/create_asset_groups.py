@@ -42,18 +42,20 @@ from services.integrations.operations import (
 from ..client import GoogleAdsClient
 from ..operations.build import BuildResult, BuildStep, CampaignBuild, dry_run_build, send_build
 from ..operations.performance_max import (
+    AssetGroupBrand,
     AssetGroupItem,
     PerformanceMaxCampaignFacts,
     add_asset_group,
     read_performance_max_campaign,
 )
-from ..references import GoogleAdsCampaignReference
+from ..references import GoogleAdsAssetReference, GoogleAdsCampaignReference
 from .schemas.ad_groups import MAX_RESULT_PROBLEMS
 from .schemas.performance_max import (
+    MAX_LOGOS,
     MAX_NEW_ASSET_GROUPS,
     GoogleAdsCreateAssetGroupsOutput,
     GoogleAdsCreateAssetGroupsRequest,
-    GoogleAdsNewAssetGroup,
+    GoogleAdsNewBrandedAssetGroup,
     asset_group_problems,
 )
 from .utils.accounts import approval_accounts, writable_entry
@@ -94,10 +96,11 @@ _KINDS = (
 _MAX_CAMPAIGN_ASSET_GROUPS = 100
 _MISSING = "This campaign is removed, or no longer exists in Google Ads."
 _NOT_PERFORMANCE_MAX = "New asset groups only go in Performance Max campaigns."
-_NO_BRAND_GUIDELINES = (
-    "This campaign keeps its business name and logos on each asset group, which this tool "
-    "can't add. Turn on brand guidelines for the campaign in Google Ads, then try again."
+_CAMPAIGN_BRAND = (
+    "{name}: this campaign sets one business name and set of logos for every asset group, so "
+    "remove them from this one."
 )
+_NEEDS_BRAND = "{name}: needs {missing}, because this campaign sets them on each asset group."
 
 
 def _campaign_name(reference: GoogleAdsCampaignReference) -> str:
@@ -111,7 +114,7 @@ async def google_ads_create_asset_groups(
         Field(description="The live Performance Max campaign to add the asset groups to."),
     ],
     asset_groups: Annotated[
-        list[GoogleAdsNewAssetGroup],
+        list[GoogleAdsNewBrandedAssetGroup],
         Field(
             min_length=1,
             max_length=MAX_NEW_ASSET_GROUPS,
@@ -213,8 +216,6 @@ def _campaign_problem(
         return _MISSING
     if facts.channel != "PERFORMANCE_MAX":
         return _NOT_PERFORMANCE_MAX
-    if not facts.brand_guidelines:
-        return _NO_BRAND_GUIDELINES
     room = _MAX_CAMPAIGN_ASSET_GROUPS - len(facts.asset_group_names)
     if len(request.asset_groups) > room:
         return (
@@ -233,15 +234,55 @@ def _problems(
         return [problem or _MISSING]
     problems = []
     existing = {name.casefold() for name in facts.asset_group_names}
-    retail = facts.merchant_id is not None
     for group in request.asset_groups:
         if group.name.casefold() in existing:
             problems.append(f"{group.name}: the campaign already has an asset group by this name.")
-        problems.extend(asset_group_problems(group, retail=retail))
+        problems.extend(asset_group_problems(group, retail=facts.retail))
+    problems.extend(_brand_problems(request, facts))
     customer_id = request.campaign.customer_id
     if any(reference.customer_id != customer_id for reference in group_media(request.asset_groups)):
         problems.append(MEDIA_FROM_ANOTHER_ACCOUNT)
     return problems
+
+
+def _brand_problems(
+    request: GoogleAdsCreateAssetGroupsRequest, facts: PerformanceMaxCampaignFacts
+) -> list[str]:
+    """Says which groups lack the brand this campaign needs on them, or hold one it refuses."""
+    if not facts.brand_on_groups:
+        return [
+            _CAMPAIGN_BRAND.format(name=group.name)
+            for group in request.asset_groups
+            if group.has_brand
+        ]
+    problems = []
+    for group in request.asset_groups:
+        missing = [] if group.business_name else ["a business name"]
+        if not any(logo.field_type == "LOGO" for logo in group.logos):
+            missing.append("a square logo")
+        # Google makes a group's assets from the feed when it links none of its own.
+        if missing and (group.has_assets or not facts.retail):
+            problems.append(_NEEDS_BRAND.format(name=group.name, missing=" and ".join(missing)))
+    if problems and (brand := _shared_brand(facts)) is not None:
+        logos = ", ".join(
+            f"{logo.label} ({logo.field_type} {logo.asset_id})" for logo in brand.logos
+        )
+        problems.append(
+            f'The campaign\'s other asset groups use the name "{brand.business_name}" and the '
+            f"logos {logos}."
+        )
+    elif problems and len(facts.group_brands) > 1:
+        problems.append("The campaign's other asset groups use different names or logos.")
+    return problems
+
+
+def _shared_brand(facts: PerformanceMaxCampaignFacts) -> AssetGroupBrand | None:
+    """The one complete brand every live asset group with a brand uses, or None."""
+    if len(facts.group_brands) != 1:
+        return None
+    [brand] = facts.group_brands
+    square = any(logo.field_type == "LOGO" for logo in brand.logos)
+    return brand if brand.business_name and square and len(brand.logos) <= MAX_LOGOS else None
 
 
 def _compile(
@@ -251,13 +292,16 @@ def _compile(
     indexes: Sequence[int],
 ) -> None:
     for index in indexes:
+        group = request.asset_groups[index]
         add_asset_group(
             build,
-            request.asset_groups[index],
+            group,
             index=index,
             campaign=_campaign_name(request.campaign),
             status=request.status,
-            retail=facts.merchant_id is not None,
+            retail=facts.retail,
+            business_name=group.business_name,
+            logos=group.logos,
         )
 
 
@@ -377,13 +421,15 @@ async def _checks(
         )
         facts = await _read_facts(client, entry, request)
         groups = request.asset_groups
-        image_ids = sorted({image.asset.asset_id for group in groups for image in group.images})
+        image_ids = {picture.asset.asset_id for group in groups for picture in group.pictures}
+        shared = _shared_brand(facts) if facts is not None else None
+        shared_ids = {logo.asset_id for logo in shared.logos} if shared else set()
         known: dict[str, Any] = {
             "images": await read_images(
                 client,
                 customer_id=entry.external_id,
                 login_customer_id=login_customer_id(entry),
-                asset_ids=image_ids,
+                asset_ids=sorted(image_ids | shared_ids),
             ),
             "audiences": await read_signal_audiences(
                 client,
@@ -400,16 +446,39 @@ async def _checks(
         "campaign": {
             "key": _campaign_name(request.campaign),
             "name": facts.name if facts else request.campaign.label,
-            "retail": facts is not None and facts.merchant_id is not None,
+            "retail": facts is not None and facts.retail,
+            "brand_on_groups": facts is not None and facts.brand_on_groups,
+            "shared_brand": _brand_args(shared, request.campaign.customer_id),
             "problem": _campaign_problem(facts, request),
         },
         "existing_names": list(facts.asset_group_names) if facts else [],
         "images": known["images"],
-        "unknown_images": [asset_id for asset_id in image_ids if asset_id not in known["images"]],
+        "unknown_images": sorted(image_ids - known["images"].keys()),
         "audiences": known["audiences"],
         "unknown_audiences": unknown_audiences(groups, known["audiences"]),
         "problems": problems,
         "request_problems": request_problems,
+    }
+
+
+def _brand_args(brand: AssetGroupBrand | None, customer_id: str) -> dict[str, Any] | None:
+    """The shared brand as the tool's own arguments, so the card can put it on a group."""
+    if brand is None:
+        return None
+    return {
+        "business_name": brand.business_name,
+        "logos": [
+            {
+                "asset": GoogleAdsAssetReference(
+                    customer_id=customer_id,
+                    asset_id=logo.asset_id,
+                    asset_type="IMAGE",
+                    label=logo.label[:500],
+                ).model_dump(mode="json"),
+                "field_type": logo.field_type,
+            }
+            for logo in brand.logos
+        ],
     }
 
 
@@ -465,9 +534,14 @@ DEFINITION = RuntimeToolDefinition(
         "user_interest, or custom_audience from google_ads_search_targeting), which guide Google "
         "without limiting reach. Images and videos come from google_ads_upload_media; use a "
         "field_type its fits lists. In a campaign with a Merchant Center feed, an asset group "
-        "may link no assets, and Google makes them from the feed. The campaign's business name "
-        "and logos cover every asset group. Asset groups are created paused unless status is "
-        "ENABLED. Google creates everything or nothing, and reviews new assets for policy."
+        "may link no assets, and Google makes them from the feed. First read "
+        "campaign.brand_guidelines_enabled with google_ads_run_report. When it's true, the "
+        "campaign's business name and logos cover every asset group: leave business_name and "
+        "logos out. When it's false, each asset group with assets needs its own business_name "
+        "(25 characters) and 1 to 5 logos [{asset, field_type}], at least one a square LOGO; "
+        "never invent them, and ask when the campaign's other asset groups differ. Asset groups "
+        "are created paused unless status is ENABLED. Google creates everything or nothing, and "
+        "reviews new assets for policy."
     )
     + GOOGLE_ADS_WRITE_GUIDANCE,
     provider="google_ads",

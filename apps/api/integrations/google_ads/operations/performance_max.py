@@ -2,8 +2,9 @@
 
 """Compiles Performance Max campaigns and asset groups for the build seam, and reads live ones."""
 
+from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -11,7 +12,7 @@ from services.integrations.http import IntegrationRequestPolicy
 
 from ..client import GoogleAdsClient, normalize_customer_id
 from .asset_automation import FINAL_URL_EXPANSION, video_crawl_setting
-from .asset_group_state import URL_OPTION_PATHS
+from .asset_group_state import URL_OPTION_PATHS, LiveGroupLink, group_link
 from .build import CampaignBuild
 from .campaign_settings import api_value
 from .conversion_settings import LiveAccountGoal
@@ -26,7 +27,7 @@ from .utils import stream_rows
 
 if TYPE_CHECKING:
     from ..tools.schemas.campaigns import GoogleAdsNewPerformanceMaxCampaign
-    from ..tools.schemas.performance_max import GoogleAdsNewAssetGroup
+    from ..tools.schemas.performance_max import GoogleAdsCampaignLogo, GoogleAdsNewAssetGroup
 
 type AssetGroupItemKind = Literal[
     "asset_group",
@@ -42,6 +43,8 @@ type AssetGroupItemKind = Literal[
 _MAX_MERCHANT_LINKS = 1_000
 # Google allows 100 asset groups in a campaign, so one more shows the read is whole.
 _MAX_ASSET_GROUPS_READ = 101
+# Google allows one business name, 5 square logos, and 5 landscape logos in an asset group.
+_MAX_BRAND_LINKS = 1_100
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,12 +171,17 @@ def add_asset_group(
     campaign: str,
     status: str,
     retail: bool,
+    business_name: str | None = None,
+    logos: Sequence["GoogleAdsCampaignLogo"] = (),
 ) -> None:
     """Adds an asset group with its URL options, text, images, videos, and search themes.
 
     Args:
         retail: True for a campaign with a Merchant Center feed, whose groups show every
             product in the feed until listing filters narrow them.
+        business_name: The group's own business name, only in a campaign with brand
+            guidelines off. Google refuses it on the group when they're on.
+        logos: The group's own logos, under the same rule as `business_name`.
     """
     body: dict[str, Any] = {
         "name": group.name,
@@ -231,6 +239,29 @@ def add_asset_group(
             "YOUTUBE_VIDEO",
             video.label or video.asset_id,
             AssetGroupItem("asset_group_link", index, "YOUTUBE_VIDEO", video.asset_id),
+        )
+    if business_name:
+        asset = text_asset(
+            build,
+            business_name,
+            AssetGroupItem("text_asset", index, "BUSINESS_NAME", business_name),
+        )
+        _link(
+            build,
+            name,
+            asset,
+            "BUSINESS_NAME",
+            business_name,
+            AssetGroupItem("asset_group_link", index, "BUSINESS_NAME", business_name),
+        )
+    for logo in logos:
+        _link(
+            build,
+            name,
+            logo.asset.resource_name,
+            logo.field_type,
+            logo.asset.label or logo.asset.asset_id,
+            AssetGroupItem("asset_group_link", index, logo.field_type, logo.asset.asset_id),
         )
     for theme in group.search_themes:
         build.create(
@@ -317,8 +348,23 @@ async def read_merchant_center_ids(
 
 
 @dataclass(frozen=True, slots=True)
+class BrandLogo:
+    asset_id: str
+    field_type: str
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
+class AssetGroupBrand:
+    """The business name and logos live asset groups hold, in an order that compares equal."""
+
+    business_name: str | None
+    logos: tuple[BrandLogo, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class PerformanceMaxCampaignFacts:
-    """A live campaign's channel, brand placement, feed, and the names of its asset groups."""
+    """A live campaign's channel, brand placement, feed, and its asset groups' names and brands."""
 
     name: str
     channel: str
@@ -326,6 +372,16 @@ class PerformanceMaxCampaignFacts:
     brand_guidelines: bool
     merchant_id: str | None
     asset_group_names: tuple[str, ...]
+    # Each different brand the asset groups hold; only read when the campaign holds none.
+    group_brands: tuple[AssetGroupBrand, ...] = ()
+
+    @property
+    def retail(self) -> bool:
+        return self.merchant_id is not None
+
+    @property
+    def brand_on_groups(self) -> bool:
+        return self.channel == "PERFORMANCE_MAX" and not self.brand_guidelines
 
 
 async def read_performance_max_campaign(
@@ -366,7 +422,7 @@ async def read_performance_max_campaign(
         },
     )
     merchant = str((campaign.get("shoppingSetting") or {}).get("merchantId") or "")
-    return PerformanceMaxCampaignFacts(
+    facts = PerformanceMaxCampaignFacts(
         name=str(campaign.get("name") or f"Campaign {campaign_id}"),
         channel=str(campaign.get("advertisingChannelType") or ""),
         brand_guidelines=campaign.get("brandGuidelinesEnabled") is True,
@@ -377,3 +433,47 @@ async def read_performance_max_campaign(
             if isinstance(row.get("assetGroup"), dict) and row["assetGroup"].get("name")
         ),
     )
+    if not facts.brand_on_groups:
+        return facts
+    links = await client.post(
+        path,
+        operation="read_performance_max_campaign",
+        policy=IntegrationRequestPolicy.READ,
+        login_customer_id=login_customer_id,
+        json={
+            "query": (
+                "SELECT campaign.id, asset_group.id, asset_group.status, "  # noqa: S608 -- digit-only id
+                "asset_group_asset.resource_name, asset_group_asset.field_type, "
+                "asset_group_asset.source, asset_group_asset.status, asset.id, asset.name, "
+                "asset.text_asset.text FROM asset_group_asset "
+                f"WHERE campaign.id = {campaign_id} AND asset_group.status != 'REMOVED' "
+                "AND asset_group_asset.status != 'REMOVED' "
+                "AND asset_group_asset.field_type IN ('BUSINESS_NAME', 'LOGO', 'LANDSCAPE_LOGO')"
+            )
+        },
+    )
+    return replace(facts, group_brands=_group_brands(stream_rows(links, max_rows=_MAX_BRAND_LINKS)))
+
+
+def _group_brands(rows: Sequence[dict[str, Any]]) -> tuple[AssetGroupBrand, ...]:
+    """Returns each different brand, leaving out groups that hold none, such as feed groups."""
+    held: dict[str, list[LiveGroupLink]] = defaultdict(list)
+    for row in rows:
+        link = group_link(row)
+        if link is not None and link.advertiser:
+            held[str((row.get("assetGroup") or {}).get("id"))].append(link)
+    brands = [
+        AssetGroupBrand(
+            business_name=next((link.text for link in links if link.text), None),
+            logos=tuple(
+                BrandLogo(link.asset_id, link.field_type, link.label)
+                # Square logos first, as the card lists them.
+                for link in sorted(
+                    links, key=lambda item: (item.field_type != "LOGO", item.asset_id)
+                )
+                if link.field_type != "BUSINESS_NAME"
+            ),
+        )
+        for links in held.values()
+    ]
+    return tuple(dict.fromkeys(brands))

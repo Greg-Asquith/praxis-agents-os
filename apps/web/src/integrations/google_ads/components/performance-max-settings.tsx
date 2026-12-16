@@ -17,6 +17,7 @@ import { ImageTiles } from "@/integrations/google_ads/components/image-tiles"
 import {
   LOGO_TYPES,
   logoShapeFor,
+  type DraftBrand,
   type DraftPerformanceMax,
   type PerformanceMaxChecks,
 } from "@/integrations/google_ads/lib/performance-max"
@@ -113,17 +114,24 @@ export function GoalsFields({
   )
 }
 
-/** The business name and logos Google shows across the campaign's ads. */
+/** The business name and logos Google shows in the ads, for a campaign or one asset group. */
 export function BrandFields({
+  brand,
   checks,
   disabled,
-  fields,
+  fieldKey,
+  note,
   onEdit,
+  toolName,
 }: {
+  brand: DraftBrand
   checks: PerformanceMaxChecks | null
   disabled: boolean
-  fields: DraftPerformanceMax
-  onEdit: Edit
+  // The tool and its argument whose approval runs the logo search.
+  fieldKey: string
+  note: string
+  onEdit: (patch: Partial<DraftBrand>) => void
+  toolName: string
 }) {
   return (
     <div className="grid min-w-0 gap-3">
@@ -133,7 +141,7 @@ export function BrandFields({
         onChange={(businessName) => {
           onEdit({ businessName })
         }}
-        value={fields.businessName}
+        value={brand.businessName}
       />
       <div className="grid min-w-0 gap-1.5">
         <p className="text-sm font-medium">Logos</p>
@@ -141,19 +149,17 @@ export function BrandFields({
           addLabel="Add Logo"
           checks={checks}
           disabled={disabled}
-          fieldKey="campaign"
-          images={fields.logos}
+          fieldKey={fieldKey}
+          images={brand.logos}
           onChange={(logos) => {
             onEdit({ logos })
           }}
           shapeFor={logoShapeFor}
           shapes={LOGO_TYPES}
-          toolName={TOOL_NAME}
+          toolName={toolName}
         />
       </div>
-      <p className="text-muted-foreground text-xs">
-        Brand guidelines are on, so the name and logos apply to every asset group.
-      </p>
+      <p className="text-muted-foreground text-xs">{note}</p>
     </div>
   )
 }

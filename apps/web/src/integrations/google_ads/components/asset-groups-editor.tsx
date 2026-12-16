@@ -11,11 +11,15 @@ import { FormField, TextField } from "@/integrations/ads/components/controls"
 import { EntitySearch } from "@/integrations/ads/components/entity-search"
 import { SettingLine, SettingRow, SettingRows } from "@/integrations/ads/components/setting-rows"
 import { ImageTiles } from "@/integrations/google_ads/components/image-tiles"
+import { BrandFields } from "@/integrations/google_ads/components/performance-max-settings"
 import { TextAssetList } from "@/integrations/google_ads/components/text-asset-list"
 import {
   audienceSignalId,
   audienceSignalName,
   blankAssetGroup,
+  brandSummary,
+  groupBrandProblems,
+  hasBrand,
   IMAGE_LIMITS,
   IMAGE_TYPE_LABELS,
   IMAGE_TYPES,
@@ -24,13 +28,16 @@ import {
   imageShapeFor,
   isBare,
   MAX_AUDIENCE_SIGNALS,
+  missesSquareLogo,
   parseAudienceSignal,
   TEXT_LIMITS,
   SEARCH_THEME_LIMITS,
   textLines,
   type AssetGroupRow,
+  type BrandPlacement,
   type DraftAssetGroup,
   type DraftAudienceSignal,
+  type DraftBrand,
   type PerformanceMaxChecks,
   type TextKind,
   urlOptionsSummary,
@@ -69,6 +76,7 @@ const TEXT_TITLES: Record<TextKind, string> = {
 
 /** Performance Max asset groups: a table of counts against Google's minimums, and the open one. */
 export function AssetGroupsEditor({
+  brand = null,
   checks,
   disabled,
   onCancel,
@@ -77,6 +85,8 @@ export function AssetGroupsEditor({
   rows,
   toolName,
 }: {
+  // Where a live campaign holds its brand; null when a new campaign holds it.
+  brand?: BrandPlacement | null
   checks: PerformanceMaxChecks | null
   disabled: boolean
   onCancel: (indexes: ReadonlySet<number>) => void
@@ -193,6 +203,7 @@ export function AssetGroupsEditor({
       {openRow ? (
         <AssetGroupFields
           key={openRow.index}
+          brand={brand}
           checks={checks}
           disabled={disabled}
           onEdit={(patch) => {
@@ -251,6 +262,7 @@ function minimumSummary(count: number, min: number, max: number): string {
 }
 
 function AssetGroupFields({
+  brand,
   checks,
   disabled,
   onEdit,
@@ -258,6 +270,7 @@ function AssetGroupFields({
   row,
   toolName,
 }: {
+  brand: BrandPlacement | null
   checks: PerformanceMaxChecks | null
   disabled: boolean
   onEdit: (patch: Partial<DraftAssetGroup>) => void
@@ -332,6 +345,33 @@ function AssetGroupFields({
             toolName={toolName}
           />
         </SettingRow>
+        {brand ? (
+          <SettingRow
+            rowKey="brand"
+            summary={
+              !brand.onGroups && !hasBrand(group)
+                ? "Set by the campaign"
+                : bare
+                  ? "None · optional"
+                  : brandSummary(group)
+            }
+            title="Business Name and Logos"
+            tone={
+              groupBrandProblems(group, { brand, checks, retail }).length > 0 ? "error" : "neutral"
+            }
+          >
+            <GroupBrand
+              checks={checks}
+              disabled={disabled}
+              group={group}
+              onEdit={onEdit}
+              onGroups={brand.onGroups}
+              // A name and logos would stop the feed filling the group's other assets.
+              shared={bare ? null : brand.shared}
+              toolName={toolName}
+            />
+          </SettingRow>
+        ) : null}
         {group.videos.length > 0 ? (
           <SettingRow
             rowKey="videos"
@@ -453,6 +493,80 @@ function AssetGroupFields({
         </ul>
       ) : null}
     </div>
+  )
+}
+
+/** One group's own business name and logos, or a way to clear them where the campaign holds them. */
+function GroupBrand({
+  checks,
+  disabled,
+  group,
+  onEdit,
+  onGroups,
+  shared,
+  toolName,
+}: {
+  checks: PerformanceMaxChecks | null
+  disabled: boolean
+  group: DraftAssetGroup
+  onEdit: (patch: Partial<DraftAssetGroup>) => void
+  onGroups: boolean
+  // The brand the campaign's other asset groups share, offered while this one is incomplete.
+  shared: DraftBrand | null
+  toolName: string
+}) {
+  if (!onGroups)
+    return (
+      <>
+        <p className="text-muted-foreground text-sm">
+          This campaign sets one business name and set of logos for every asset group.
+        </p>
+        {hasBrand(group) ? (
+          <Button
+            className="w-fit"
+            disabled={disabled}
+            onClick={() => {
+              onEdit({ businessName: "", logos: [] })
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Remove Business Name and Logos
+          </Button>
+        ) : null}
+      </>
+    )
+  return (
+    <>
+      {shared && (!group.businessName.trim() || missesSquareLogo(group)) ? (
+        <div className="grid justify-items-start gap-1.5">
+          <Button
+            disabled={disabled}
+            onClick={() => {
+              onEdit(shared)
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Use This Campaign's Business Name and Logos
+          </Button>
+          <p className="text-muted-foreground text-xs">
+            Its other asset groups use {brandSummary(shared)}.
+          </p>
+        </div>
+      ) : null}
+      <BrandFields
+        brand={group}
+        checks={checks}
+        disabled={disabled}
+        fieldKey="asset_groups"
+        note="This campaign sets its business name and logos on each asset group."
+        onEdit={onEdit}
+        toolName={toolName}
+      />
+    </>
   )
 }
 

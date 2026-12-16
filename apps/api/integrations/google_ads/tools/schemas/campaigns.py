@@ -30,6 +30,7 @@ from .performance_max import (
     GoogleAdsCreatedAssetGroup,
     GoogleAdsNewAssetGroup,
     GoogleAdsVideoPages,
+    tidy_business_name,
 )
 
 MAX_CAMPAIGN_LOCATIONS = 1_000
@@ -275,7 +276,7 @@ class GoogleAdsNewPerformanceMaxCampaign(NewCampaign):
     @field_validator("business_name", mode="before")
     @classmethod
     def _tidy_business_name(cls, value: object) -> object:
-        return _blank_is_none(" ".join(value.split()) if isinstance(value, str) else value)
+        return tidy_business_name(value)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

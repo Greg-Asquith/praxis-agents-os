@@ -14,7 +14,9 @@ from pydantic_ai import ModelRetry
 
 from integrations.google_ads.references import (
     GoogleAdsAdGroupReference,
+    GoogleAdsAssetGroupReference,
     GoogleAdsCampaignBudgetReference,
+    GoogleAdsCampaignReference,
     GoogleAdsKeywordReference,
 )
 from integrations.google_ads.tools import remove_objects as tool_module
@@ -29,6 +31,7 @@ _CAMPAIGN = f"{_C}/campaigns/10"
 _AD_GROUP = f"{_C}/adGroups/20"
 _OTHER_AD_GROUP = f"{_C}/adGroups/21"
 _KEYWORD = f"{_C}/adGroupCriteria/21~40"
+_ASSET_GROUP = f"{_C}/assetGroups/50"
 _UNUSED_BUDGET = f"{_C}/campaignBudgets/7"
 _USED_BUDGET = f"{_C}/campaignBudgets/8"
 # Each GAQL resource's row key in Google's replies.
@@ -38,6 +41,7 @@ _ROW_KEYS = {
     "ad_group_ad": "adGroupAd",
     "ad_group_criterion": "adGroupCriterion",
     "campaign_budget": "campaignBudget",
+    "asset_group": "assetGroup",
 }
 
 
@@ -58,6 +62,7 @@ class _Account:
                 "parent": _OTHER_AD_GROUP,
                 "name": "walking sandals sale",
             },
+            _ASSET_GROUP: {"resource": "asset_group", "name": "Spring"},
             _UNUSED_BUDGET: {"resource": "campaign_budget", "name": "Spring Promo Shared"},
             _USED_BUDGET: {"resource": "campaign_budget", "name": "Brand Shared"},
         }
@@ -77,8 +82,8 @@ class _Account:
         if item["resource"] == "ad_group_criterion":
             body.update(type="KEYWORD", negative=False, keyword={"text": item.get("name")})
         row = {
-            _ROW_KEYS[item["resource"]]: body,
             "campaign": {"id": "10", "name": "Trail Running Shoes", "status": "ENABLED"},
+            _ROW_KEYS[item["resource"]]: body,
         }
         if "parent" in item:
             row["adGroup"] = {"id": item["parent"].rsplit("/", 1)[-1], "name": "Hiking Boots"}
@@ -115,6 +120,8 @@ class _Account:
         responses, errors = [], []
         for index, operation in enumerate(body["mutateOperations"]):
             ((key, value),) = operation.items()
+            if key == "assetGroupOperation" and body["partialFailure"]:
+                raise AssertionError("Google refuses asset group operations with partial failure")
             name = value["remove"]
             if name in self.rejected and not body["validateOnly"]:
                 responses.append({})
@@ -153,6 +160,12 @@ def _items(*kinds: tuple[str, str]) -> list[Any]:
             match_type="PHRASE",
             status="ENABLED",
             label="walking sandals sale",
+        ),
+        "campaign": GoogleAdsCampaignReference(
+            customer_id="111", campaign_id="10", label="Trail Running Shoes"
+        ),
+        "asset_group": GoogleAdsAssetGroupReference(
+            customer_id="111", campaign_id="10", asset_group_id="50", label="Spring"
         ),
         "unused_budget": GoogleAdsCampaignBudgetReference(
             customer_id="111", budget_id="7", label="Spring Promo Shared"
@@ -243,6 +256,28 @@ async def test_one_request_removes_children_first_and_records_each_outcome(monke
     ]
     assert data.objects[2].message == "The keyword can't be removed."
     assert audit.await_args.kwargs["status"] == AuditStatus.PARTIAL
+
+
+async def test_an_asset_group_goes_in_its_own_request_before_its_campaign(monkeypatch) -> None:
+    account = _Account()
+    items = _items(("campaign", "campaign"), ("keyword", "keyword"), ("asset_group", "asset_group"))
+    display = await _display(monkeypatch, account, items)
+
+    data, _audit = await _run(monkeypatch, account, items, display)
+
+    assert {check["problem"] for check in display["_checks"].values()} == {None}
+    sent = [body for body in account.mutates if not body["validateOnly"]]
+    assert [(body["mutateOperations"], body["partialFailure"]) for body in sent] == [
+        ([{"assetGroupOperation": {"remove": _ASSET_GROUP}}], False),
+        (
+            [
+                {"adGroupCriterionOperation": {"remove": _KEYWORD}},
+                {"campaignOperation": {"remove": _CAMPAIGN}},
+            ],
+            True,
+        ),
+    ]
+    assert {row.outcome for row in data.objects} == {"removed"}
 
 
 async def test_a_budget_a_campaign_still_uses_is_refused_on_the_card_and_never_sent(

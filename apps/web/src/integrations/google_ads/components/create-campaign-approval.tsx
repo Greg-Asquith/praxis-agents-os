@@ -386,10 +386,13 @@ function CampaignSettings({
           tone={brandIncomplete(performanceMax) ? "error" : "neutral"}
         >
           <BrandFields
+            brand={performanceMax}
             checks={checks}
             disabled={disabled}
-            fields={performanceMax}
+            fieldKey="campaign"
+            note="The name and logos apply to every asset group."
             onEdit={editPerformanceMax}
+            toolName={TOOL_NAME}
           />
         </SettingRow>
       ) : null}

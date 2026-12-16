@@ -118,6 +118,52 @@ describe("Google Ads add asset groups arguments", () => {
     expect(createAssetGroupRows(removed)[0]?.problems).toEqual([])
   })
 
+  it("needs a brand on each group only where the campaign keeps it there, and not on feed groups", () => {
+    const branded = { business_name: "Summit", logos: [image("303", "LOGO")] }
+    const feedOnly = { name: "All Products", final_url: "https://shop.test/" }
+    const groups = [assetGroup(), assetGroup({ name: "Fleeces", ...branded }), feedOnly].map(
+      (group) => ({ images: [], videos: [], ...group })
+    )
+    const rows = (onGroups: boolean) => {
+      const campaign = {
+        ...args()._checks.campaign,
+        retail: true,
+        brand_on_groups: onGroups,
+      }
+      return createAssetGroupRows(parsed(args(groups, { campaign }))).map((row) => row.problems)
+    }
+    expect(rows(true)).toEqual([
+      ["Add the business name, as it should appear in the ads.", "Add at least one square logo."],
+      [],
+      [],
+    ])
+    const [plain, refused, feed] = rows(false)
+    expect([plain, refused?.length, feed]).toEqual([[], 1, []])
+  })
+
+  it("keeps Google's answer about a logo only while the group still has it", () => {
+    const rejected = {
+      problems: [
+        {
+          asset_group: "Rain Jackets",
+          kind: "asset_group_link",
+          field_type: "LOGO",
+          content: "302",
+          message: "Google says: This logo can't be used.",
+        },
+      ],
+    }
+    const answers = (fieldType: string) => {
+      const group = assetGroup({ business_name: "Summit", logos: [image("302", fieldType)] })
+      const campaign = { ...args()._checks.campaign, brand_on_groups: true }
+      const [row] = createAssetGroupRows(parsed(args([group], { ...rejected, campaign })))
+      return row?.problems.filter((problem) => problem.includes("Google says"))
+    }
+    expect(answers("LOGO")).toEqual(["Image 302: Google says: This logo can't be used."])
+    // Asset 302 is also the group's square image, which Google didn't refuse.
+    expect(answers("LANDSCAPE_LOGO")).toEqual([])
+  })
+
   it("sends only the URL options a new group has", () => {
     const options = { final_url_suffix: " utm_source=google ", tracking_template: "" }
     const groups = parsed(args([assetGroup({ url_options: options }), assetGroup()])).assetGroups
@@ -146,7 +192,9 @@ describe("Google Ads add asset groups card", () => {
             kind: "approval",
             name: "google_ads_create_asset_groups",
             status: "awaiting_approval",
-            args: args(),
+            args: args(undefined, {
+              campaign: { ...args()._checks.campaign, brand_on_groups: true },
+            }),
           },
           approvalDecision: {
             decision: { decision: "pending", edits: {}, message: "" },
@@ -165,5 +213,6 @@ describe("Google Ads add asset groups card", () => {
     )
     expect(html).toContain("PMax Hiking UK")
     expect(html).toContain("Add 1 Asset Group")
+    expect(html).toContain("Business Name and Logos")
   })
 })

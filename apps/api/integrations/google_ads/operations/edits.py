@@ -64,7 +64,9 @@ _CRITERION_COLLECTIONS = {
     "adGroupAsset": "adGroupAssets",
 }
 # Google refuses these in a partial-failure request, so they always go in an atomic group.
-_NO_PARTIAL_FAILURE = frozenset({"campaignConversionGoal", "conversionGoalCampaignConfig"})
+_NO_PARTIAL_FAILURE = frozenset(
+    {"assetGroup", "campaignConversionGoal", "conversionGoalCampaignConfig"}
+)
 _CREATED_SUFFIX = re.compile(r"\d+(?:~[A-Z_]+)?")
 
 
@@ -217,6 +219,11 @@ class Removal:
 
 
 type Edit = FieldChange | CriterionChange | Removal
+
+
+def own_group(resource: str, resource_name: str) -> str | None:
+    """The atomic group for a standalone edit, or None when it can share a request."""
+    return resource_name if resource in _NO_PARTIAL_FAILURE else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -420,9 +427,8 @@ async def _send_request(
         }
         code = exc.error_code or ("UNCLEAR_REPLY" if unclear else "REQUEST_REJECTED")
         # Google's whole-request rejection doesn't say which operation caused it.
-        message = (
-            f"{_GROUP_REJECTED} {exc.user_message}" if atomic and not unclear else exc.user_message
-        )
+        together = atomic and len(sent) > 1 and not unclear
+        message = f"{_GROUP_REJECTED} {exc.user_message}" if together else exc.user_message
         return [("unverified" if unclear else "failed", None, code, message)] * len(sent)
     return reconcile_mutation_outcomes(
         response.results,
@@ -515,7 +521,7 @@ def _require_unique(edits: Sequence[Edit]) -> None:
     if len(set(keys)) != len(keys):
         raise ValueError("Google Ads edits must name each object once")
     if any(edit.resource in _NO_PARTIAL_FAILURE and edit.atomic_group is None for edit in edits):
-        raise ValueError("Google Ads conversion goal edits need an atomic group")
+        raise ValueError("Google Ads refuses these edits outside an atomic group")
 
 
 def _set_path(body: dict[str, Any], path: str, value: Any) -> None:

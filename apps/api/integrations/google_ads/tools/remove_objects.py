@@ -38,6 +38,7 @@ from ..operations.edits import (
     EditResult,
     Removal,
     SettingValues,
+    own_group,
     prepare_edits,
 )
 from ..operations.read_removals import RemovalTarget, read_removal_targets
@@ -60,14 +61,15 @@ from .utils.routing import login_customer_id
 _OPERATION = "remove_objects"
 _OUTCOMES = {"applied": "removed", "failed": "failed", "unverified": "unverified"}
 # Children go before their parents, so removing an ad group doesn't fail the keywords in it.
+# Asset groups go first, because each has its own request and the rest share one.
 _SEND_ORDER = {
     kind: rank
     for rank, kind in enumerate(
         (
+            "asset_group",
             "keyword",
             "ad",
             "ad_group",
-            "asset_group",
             "campaign",
             "budget",
             "bidding_strategy",
@@ -151,12 +153,20 @@ def _require_proposed(proposed: Mapping[str, Any], request: GoogleAdsRemoveObjec
         )
 
 
+def _removal(item: GoogleAdsRemoval) -> Removal:
+    return Removal(
+        resource=item.resource,
+        resource_name=item.resource_name,
+        atomic_group=own_group(item.resource, item.resource_name),
+    )
+
+
 def _approved_edit(item: GoogleAdsRemoval, check: Any) -> Removal:
     """Builds the removal against what the approver saw, so `apply_edits` refuses stale ones.
 
     An item the card showed as already removed is skipped; any problem the card showed stands.
     """
-    edit = Removal(resource=item.resource, resource_name=item.resource_name)
+    edit = _removal(item)
     if not isinstance(check, Mapping) or check.get("unavailable") is not False:
         return replace(edit, refused=NOT_SHOWN)
     if check.get("problem"):
@@ -339,7 +349,7 @@ async def _dry_run(
 ) -> dict[str, str]:
     """Returns Google's rejection per item, asking only about live items with no problem yet."""
     checked = [
-        Removal(resource=item.resource, resource_name=item.resource_name)
+        _removal(item)
         for item in sorted(items, key=lambda item: _SEND_ORDER[item.kind])
         if problems[item.resource_name] is None and live[item.resource_name].status != "REMOVED"
     ]

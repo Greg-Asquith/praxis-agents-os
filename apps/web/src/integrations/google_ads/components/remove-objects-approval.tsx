@@ -265,7 +265,7 @@ function removalTabs(byKey: ReadonlyMap<string, RemovalRow>): DataTableTab[] {
 function ItemCell({ row }: { row: RemovalRow }) {
   const showsGroup = row.item.kind === "ad" || row.item.kind === "keyword"
   return (
-    <div className="grid min-w-0 gap-0.5 text-sm">
+    <div className="grid min-w-0 gap-0.5 text-sm whitespace-normal">
       <span className="font-medium wrap-anywhere">{row.name}</span>
       {showsGroup && row.groupName ? (
         <span className="text-muted-foreground text-xs wrap-anywhere">{row.groupName}</span>

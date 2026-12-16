@@ -159,7 +159,10 @@ endpoint per resource type. Two seams build on it:
   **After** is empty. Google keeps a removed object readable, so only a
   `REMOVED` status settles an unclear removal; a missing row leaves it
   unverified. A cancel during the read-back keeps Google's reply as the
-  evidence. A cancel between requests keeps the replies of the requests that
+  evidence. Google refuses an asset group or conversion goal edit in a
+  partial-failure request, so these always need an `atomic_group`. `own_group`
+  gives a status change or removal of an asset group a group of its own. A
+  cancel between requests keeps the replies of the requests that
   finished, leaves the request in flight unverified, and records the requests
   never sent as failed with `NOT_SENT`.
 - Partial-failure parsing (`grouped_partial_failure_errors`) replaces
@@ -250,8 +253,8 @@ The agent receives `counts` and only the failed and unverified objects, up to
 
 `google_ads_update_campaigns` changes up to 50 live campaigns of any type in
 one approval. Each entry names one campaign and only the settings that change.
-Shopping settings, turning on brand guidelines for a Performance Max campaign,
-and custom conversion goals are pending. The fields are as follows:
+Shopping settings and custom conversion goals are pending. The tool doesn't turn
+on brand guidelines for a Performance Max campaign. The fields are as follows:
 
 | Field | What it does |
 | --- | --- |
@@ -597,10 +600,10 @@ keyed by resource name, holds the name, `status`, `campaign_name`,
 `truncated`), and `problem`. The card can only cancel items: the tool refuses
 an item that wasn't in the proposal.
 
-After approval, each account's removals go in one partial-failure request,
-children before parents (keywords, ads, ad groups, asset groups, campaigns,
-then budgets, strategies, lists, and labels), so removing an ad group never
-fails a keyword in it. A removal counts as removed when Google confirms it, or
+After approval, each asset group is removed first, in its own request. The
+rest of the account's removals go in one partial-failure request, children
+before parents (keywords, ads, ad groups, campaigns, then budgets, strategies,
+lists, and labels), so removing an ad group never fails a keyword in it. A removal counts as removed when Google confirms it, or
 when an unclear reply is followed by a `REMOVED` status in the read-back. Each result row has the kind, name,
 campaign, the dependants the card showed, and `removed`, `already_removed`,
 `failed`, or `unverified`. Audit intents are grouped by entity kind, one per
@@ -931,31 +934,53 @@ Cancel and Restore work as for ad groups.
 
 `google_ads_create_asset_groups` adds 1 to 5 asset groups to one live Performance Max
 campaign in one approval, created paused unless `status` is `ENABLED`. Each group takes
-`GoogleAdsNewAssetGroup`, as Performance Max creation does, and compiles with the same
-`add_asset_group`, so its text assets, image and video links, search themes, audience
+`GoogleAdsNewBrandedAssetGroup`: the `GoogleAdsNewAssetGroup` that Performance Max creation
+takes, with an optional `business_name` and `logos`. It compiles with the same
+`add_asset_group`, so its text assets, image and video links, brand, search themes, audience
 signal, and (in a campaign with a feed) root listing filter go in one atomic request.
+
+`campaign.brand_guidelines_enabled` decides where the brand goes, and Google doesn't let it
+change on a live campaign through this field:
+
+- When it's true, the campaign holds one business name and its logos. A group with a
+  `business_name` or `logos` is refused.
+- When it's false, each asset group needs its own `business_name` (up to 25 characters) and
+  1 to 5 `logos`, at least one a square `LOGO`. They're linked with `assetGroupAsset`, never
+  with `campaignAsset`.
 
 `read_performance_max_campaign` in `operations/performance_max.py` reads the campaign's
 channel, `brand_guidelines_enabled`, `shopping_setting.merchant_id`, and the names of its
-live asset groups. Before the dry run, and again after approval with nothing sent, the
+live asset groups. When brand guidelines are off, it also reads the business name and logos
+those groups hold, counting only assets the advertiser added. Before the dry run, and again after approval with nothing sent, the
 tool refuses:
 
 - a campaign that is removed or isn't Performance Max
-- a campaign with brand guidelines off, whose business name and logos belong to each
-  asset group; adding those per group is pending, so the refusal asks the operator to
-  turn brand guidelines on in Google Ads
+- a group with a brand in a campaign that holds its own, or a group without a complete
+  brand in a campaign that doesn't. The second refusal names the brand the campaign's other
+  asset groups use when they all use the same one, so the agent can propose it.
 - more asset groups than the campaign has room for (Google allows 100)
 - a name the campaign already uses, compared without case
 - a group under a minimum (a group with no assets of its own is exempt in a campaign with
-  a feed), and an image or video from another account
+  a feed, and a business name or logo counts as an asset), and an image, logo, or video from
+  another account
 
 While preparing the approval, `_checks` holds the campaign (`key`, `name`, `retail`,
-`problem`), `existing_names`, `images`, `unknown_images`, `audiences`, `unknown_audiences`,
+`brand_on_groups`, `shared_brand`, `problem`), `existing_names`, `images`, `unknown_images`, `audiences`, `unknown_audiences`,
 Google's rejections by group, and whole-request problems. The dry run sends
 `partialFailure: false`, as Performance Max creation does. The result has the campaign
 name, kinds, and each group's outcome, reference, and counts. Audit intents are grouped by
 asset group, keyed by build step. `campaign` leads the review, with `google_ads_asset` and
 `google_ads_audience` searches on `asset_groups`.
+
+Each group's editor has a **Business Name and Logos** row. When `brand_on_groups` is true,
+it holds the same `BrandFields` as the Create Campaign card's **Brand** row. While the
+group's brand is incomplete and the other asset groups share one (`shared_brand`), the row
+offers **Use This Campaign's Business Name and Logos**. Nothing is filled in unasked. When
+the campaign holds the brand, the row reads "Set by the campaign", and a group that has its
+own brand gets **Remove Business Name and Logos**.
+
+Creating a campaign with brand guidelines off, and changing the brand of a live asset group,
+are pending.
 
 ### Asset group changes
 

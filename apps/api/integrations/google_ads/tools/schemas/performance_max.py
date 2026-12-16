@@ -79,6 +79,11 @@ def tidy_texts(value: object) -> object:
     return [single_spaced(item) for item in value if not isinstance(item, str) or item.strip()]
 
 
+def tidy_business_name(value: object) -> object:
+    """Collapses spaces, and reads a blank name as none."""
+    return single_spaced(value) or None
+
+
 type AssetGroupHeadline = Annotated[str, Field(min_length=1, max_length=30)]
 type AssetGroupLongText = Annotated[str, Field(min_length=1, max_length=90)]
 type SearchThemeText = Annotated[str, Field(min_length=1, max_length=80)]
@@ -228,6 +233,11 @@ class GoogleAdsNewAssetGroup(GoogleAdsStrictModel):
         return any(self.counts.values())
 
     @property
+    def pictures(self) -> list[GoogleAdsAssetGroupImage | GoogleAdsCampaignLogo]:
+        """Every image the group links, each with the shape it must fit."""
+        return [*self.images]
+
+    @property
     def object_count(self) -> int:
         """The group, its filter, and at most an asset and a link for each text, plus the rest.
 
@@ -238,6 +248,55 @@ class GoogleAdsNewAssetGroup(GoogleAdsStrictModel):
         return (
             2 + 2 * texts + len(self.images) + len(self.videos) + len(self.search_themes) + signal
         )
+
+
+class GoogleAdsNewBrandedAssetGroup(GoogleAdsNewAssetGroup):
+    """An asset group for a live campaign, which can keep its brand on each asset group."""
+
+    business_name: str | None = Field(
+        default=None,
+        max_length=25,
+        description=(
+            "Only when campaign.brand_guidelines_enabled is false: the business name as it "
+            "shows in this group's ads."
+        ),
+    )
+    logos: list[GoogleAdsCampaignLogo] = Field(
+        default_factory=list,
+        max_length=MAX_LOGOS,
+        description=(
+            "Only when campaign.brand_guidelines_enabled is false: this group's logos, at least "
+            "one a square LOGO."
+        ),
+    )
+
+    @field_validator("business_name", mode="before")
+    @classmethod
+    def _tidy_business_name(cls, value: object) -> object:
+        return tidy_business_name(value)
+
+    @model_validator(mode="after")
+    def _distinct_logos(self) -> Self:
+        if len({item.asset.asset_id for item in self.logos}) != len(self.logos):
+            raise ValueError(f"{self.name}: list each logo once.")
+        return self
+
+    @property
+    def has_brand(self) -> bool:
+        return bool(self.business_name or self.logos)
+
+    @property
+    def has_assets(self) -> bool:
+        # A brand is the group's own assets, so Google no longer fills the rest from a feed.
+        return self.has_brand or super().has_assets
+
+    @property
+    def pictures(self) -> list[GoogleAdsAssetGroupImage | GoogleAdsCampaignLogo]:
+        return [*self.images, *self.logos]
+
+    @property
+    def object_count(self) -> int:
+        return super().object_count + (2 if self.business_name else 0) + len(self.logos)
 
 
 def asset_group_problems(group: GoogleAdsNewAssetGroup, *, retail: bool) -> list[str]:
@@ -288,7 +347,7 @@ class GoogleAdsCreateAssetGroupsRequest(GoogleAdsStrictModel):
     """Every argument of an asset group creation, so an edited approval is checked whole."""
 
     campaign: GoogleAdsCampaignReference
-    asset_groups: list[GoogleAdsNewAssetGroup] = Field(
+    asset_groups: list[GoogleAdsNewBrandedAssetGroup] = Field(
         min_length=1, max_length=MAX_NEW_ASSET_GROUPS
     )
     status: Literal["PAUSED", "ENABLED"] = "PAUSED"

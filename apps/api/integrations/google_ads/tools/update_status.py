@@ -33,7 +33,7 @@ from services.integrations.context.targeted import run_context_targets
 from services.integrations.entity_references import ScopedEntityReference
 
 from ..client import GoogleAdsClient
-from ..operations.edits import Edit, EditResult, FieldChange, prepare_edits
+from ..operations.edits import Edit, EditResult, FieldChange, own_group, prepare_edits
 from ..operations.read_status import LiveStatus, read_statuses
 from .schemas.status import (
     MAX_STATUS_CHANGES,
@@ -128,13 +128,18 @@ def _require_proposed(proposed: Mapping[str, Any], request: GoogleAdsUpdateStatu
         )
 
 
-def _approved_edit(change: GoogleAdsStatusChange, check: Any) -> FieldChange:
-    """Builds the edit against the status the approver saw, so `apply_edits` refuses stale ones."""
-    edit = FieldChange(
+def _status_edit(change: GoogleAdsStatusChange) -> FieldChange:
+    return FieldChange(
         resource=change.resource,
         resource_name=change.resource_name,
         requested={"status": change.status},
+        atomic_group=own_group(change.resource, change.resource_name),
     )
+
+
+def _approved_edit(change: GoogleAdsStatusChange, check: Any) -> FieldChange:
+    """Builds the edit against the status the approver saw, so `apply_edits` refuses stale ones."""
+    edit = _status_edit(change)
     if not isinstance(check, Mapping) or check.get("unavailable") is not False:
         return replace(edit, refused=NOT_SHOWN)
     before = check.get("status")
@@ -302,11 +307,7 @@ async def _dry_run(
 ) -> dict[str, str]:
     """Returns Google's rejection per object, checking only objects that exist and aren't removed."""
     checked = [
-        FieldChange(
-            resource=change.resource,
-            resource_name=change.resource_name,
-            requested={"status": change.status},
-        )
+        _status_edit(change)
         for change in changes
         if (item := live.get(change.resource_name)) is not None and item.status != "REMOVED"
     ]

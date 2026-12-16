@@ -58,6 +58,8 @@ class _Account:
         responses, errors = [], []
         for index, operation in enumerate(body["mutateOperations"]):
             ((key, value),) = operation.items()
+            if key == "assetGroupOperation" and body["partialFailure"]:
+                raise AssertionError("Google refuses asset group operations with partial failure")
             name = value["update"]["resourceName"]
             if name in self.rejected:
                 responses.append({})
@@ -176,7 +178,7 @@ async def _run(
     return await tool_module.google_ads_update_status(ctx, changes), audit
 
 
-async def test_one_request_turns_off_every_kind_and_reports_an_equal_status_as_already_set(
+async def test_turns_off_every_kind_and_reports_an_equal_status_as_already_set(
     monkeypatch,
 ) -> None:
     account = _Account(
@@ -184,8 +186,8 @@ async def test_one_request_turns_off_every_kind_and_reports_an_equal_status_as_a
             _CAMPAIGN: "ENABLED",
             _AD_GROUP: "ENABLED",
             _AD: "ENABLED",
-            _KEYWORD: "ENABLED",
-            _ASSET_GROUP: "PAUSED",
+            _KEYWORD: "PAUSED",
+            _ASSET_GROUP: "ENABLED",
         }
     )
     changes = _changes(
@@ -195,20 +197,24 @@ async def test_one_request_turns_off_every_kind_and_reports_an_equal_status_as_a
 
     result, audit = await _run(monkeypatch, account, changes, display)
 
-    sent = account.mutates[-1]
-    assert sent["validateOnly"] is False and sent["partialFailure"] is True
-    assert sent["mutateOperations"] == [
-        {
-            f"{resource}Operation": {
-                "update": {"resourceName": name, "status": "PAUSED"},
-                "updateMask": "status",
-            }
-        }
-        for resource, name in (
-            ("campaign", _CAMPAIGN),
-            ("adGroup", _AD_GROUP),
-            ("adGroupAd", _AD),
-            ("adGroupCriterion", _KEYWORD),
+    sent = [body for body in account.mutates if not body["validateOnly"]]
+    # Google refuses an asset group in a partial-failure request, so it goes in its own.
+    assert [(body["partialFailure"], body["mutateOperations"]) for body in sent] == [
+        (
+            partial_failure,
+            [
+                {
+                    f"{resource}Operation": {
+                        "update": {"resourceName": name, "status": "PAUSED"},
+                        "updateMask": "status",
+                    }
+                }
+                for resource, name in objects
+            ],
+        )
+        for partial_failure, objects in (
+            (True, [("campaign", _CAMPAIGN), ("adGroup", _AD_GROUP), ("adGroupAd", _AD)]),
+            (False, [("assetGroup", _ASSET_GROUP)]),
         )
     ]
     shown = GoogleAdsUpdateStatusOutput.model_validate(result.metadata["public_result"])
@@ -217,8 +223,8 @@ async def test_one_request_turns_off_every_kind_and_reports_an_equal_status_as_a
         ("Trail", "ENABLED", "PAUSED", "updated"),
         ("Shoes", "ENABLED", "PAUSED", "updated"),
         ("Grip Any Trail", "ENABLED", "PAUSED", "updated"),
-        ("trail shoes", "ENABLED", "PAUSED", "updated"),
-        ("Spring", "PAUSED", "PAUSED", "already_set"),
+        ("trail shoes", "PAUSED", "PAUSED", "already_set"),
+        ("Spring", "ENABLED", "PAUSED", "updated"),
     ]
     # The agent gets the counts and only what didn't change, so a 500 row result stays small.
     told = result.return_value["results"][0]["data"]

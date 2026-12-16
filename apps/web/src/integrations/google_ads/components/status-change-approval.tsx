@@ -332,7 +332,7 @@ function statusTabs(byKey: ReadonlyMap<string, StatusRow>): DataTableTab[] {
 function ItemCell({ row }: { row: StatusRow }) {
   const showsGroup = row.item.kind === "ad" || row.item.kind === "keyword"
   return (
-    <div className="grid min-w-0 gap-0.5 text-sm">
+    <div className="grid min-w-0 gap-0.5 text-sm whitespace-normal">
       <span className="font-medium wrap-anywhere">{row.item.label}</span>
       {showsGroup && row.groupName ? (
         <span className="text-muted-foreground text-xs wrap-anywhere">{row.groupName}</span>

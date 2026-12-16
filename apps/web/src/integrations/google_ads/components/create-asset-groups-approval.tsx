@@ -136,6 +136,7 @@ export function CreateAssetGroupsApproval({
       <ProblemList problems={wholeRequest} />
       {rows.length > 0 ? (
         <AssetGroupsEditor
+          brand={campaignCheck(args)?.brand ?? null}
           checks={assetGroupChecks(args)}
           disabled={disabled}
           onCancel={cancel}

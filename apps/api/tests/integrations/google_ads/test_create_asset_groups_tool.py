@@ -24,6 +24,7 @@ _C = "customers/111"
 _IMAGES = {
     "301": {"widthPixels": 1200, "heightPixels": 628},
     "302": {"widthPixels": 1200, "heightPixels": 1200},
+    "303": {"widthPixels": 1200, "heightPixels": 300},
 }
 
 
@@ -37,11 +38,14 @@ class _Account:
         brand_guidelines: bool = True,
         merchant_id: str | None = None,
         names: tuple[str, ...] = ("Existing",),
+        brands: tuple[tuple[str, str], ...] = (),
     ):
         self.channel = channel
         self.brand_guidelines = brand_guidelines
         self.merchant_id = merchant_id
         self.names = names
+        # Each live asset group's business name and square logo.
+        self.brands = brands
         self.mutates: list[dict[str, Any]] = []
 
     async def post(self, _path: str, **kwargs: Any) -> Any:
@@ -74,6 +78,23 @@ class _Account:
             if self.merchant_id:
                 campaign["shoppingSetting"] = {"merchantId": self.merchant_id}
             return [{"campaign": campaign}]
+        if "FROM asset_group_asset " in query:
+            return [
+                {
+                    "assetGroup": {"id": str(group)},
+                    "assetGroupAsset": {
+                        "resourceName": f"{_C}/assetGroupAssets/{group}~{field_type}",
+                        "fieldType": field_type,
+                        "source": "ADVERTISER",
+                    },
+                    "asset": asset,
+                }
+                for group, (name, logo) in enumerate(self.brands)
+                for field_type, asset in (
+                    ("BUSINESS_NAME", {"id": "900", "textAsset": {"text": name}}),
+                    ("LOGO", {"id": logo, "name": "Summit logo"}),
+                )
+            ]
         if "FROM asset_group " in query:
             return [{"assetGroup": {"id": "1", "name": name}} for name in self.names]
         if "FROM asset " in query:
@@ -221,18 +242,73 @@ async def test_one_atomic_request_adds_a_group_with_one_audience_signal_holding_
     assert audit.await_args.kwargs["status"] == AuditStatus.SUCCESS
 
 
+async def test_a_campaign_with_brand_guidelines_off_gets_the_brand_linked_to_the_asset_group(
+    monkeypatch,
+) -> None:
+    account = _Account(brand_guidelines=False)
+    logos = [_image("302", "LOGO"), _image("303", "LANDSCAPE_LOGO")]
+    args = _args(_asset_group(business_name="  Summit   Outdoor ", logos=logos))
+
+    entry, _audit = await _run(monkeypatch, account, args)
+
+    [sent] = account.mutates
+    assert sent["partialFailure"] is False
+    created = [(next(iter(op)), op[next(iter(op))]["create"]) for op in sent["mutateOperations"]]
+    name = next(
+        body["resourceName"]
+        for kind, body in created
+        if kind == "assetOperation" and body["textAsset"]["text"] == "Summit Outdoor"
+    )
+    group = f"{_C}/assetGroups/-1"
+    assert [
+        body
+        for kind, body in created
+        if kind == "assetGroupAssetOperation"
+        and body["fieldType"] in {"BUSINESS_NAME", "LOGO", "LANDSCAPE_LOGO"}
+    ] == [
+        {"assetGroup": group, "asset": name, "fieldType": "BUSINESS_NAME"},
+        {"assetGroup": group, "asset": f"{_C}/assets/302", "fieldType": "LOGO"},
+        {"assetGroup": group, "asset": f"{_C}/assets/303", "fieldType": "LANDSCAPE_LOGO"},
+    ]
+    # The campaign holds no brand, so nothing is linked to it.
+    assert "campaignAssetOperation" not in [kind for kind, _ in created]
+    assert entry.data.asset_groups[0].outcome == "created"
+
+
+_BRAND = {"business_name": "Summit Outdoor", "logos": [_image("302", "LOGO")]}
+
+
 @pytest.mark.parametrize(
-    ("account", "reason"),
+    ("account", "group", "reason"),
     [
-        (_Account(channel="SEARCH"), "only go in Performance Max campaigns"),
-        (_Account(brand_guidelines=False), "Turn on brand guidelines"),
-        (_Account(names=("rain jackets",)), "already has an asset group by this name"),
+        (_Account(channel="SEARCH"), _asset_group(), "only go in Performance Max campaigns"),
+        (
+            _Account(names=("rain jackets",)),
+            _asset_group(),
+            "already has an asset group by this name",
+        ),
+        (
+            _Account(brand_guidelines=False),
+            _asset_group(business_name="Summit", logos=[_image("303", "LANDSCAPE_LOGO")]),
+            "needs a square logo",
+        ),
+        # The feed only fills a group with no assets, and a brand is one.
+        (
+            _Account(brand_guidelines=False, merchant_id="5551234"),
+            {"name": "All Products", "final_url": "https://shop.test/", **_BRAND},
+            "needs at least 3 headlines",
+        ),
+        (
+            _Account(brand_guidelines=False),
+            _asset_group(business_name="Summit", logos=[_image("302", "LOGO", "222")]),
+            "from the account the campaign is in",
+        ),
     ],
 )
 async def test_a_campaign_that_cant_take_the_groups_is_refused_after_approval_with_nothing_sent(
-    monkeypatch, account: _Account, reason: str
+    monkeypatch, account: _Account, group: dict[str, Any], reason: str
 ) -> None:
-    entry, _audit = await _run(monkeypatch, account, _args(_asset_group()))
+    entry, _audit = await _run(monkeypatch, account, _args(group))
 
     assert entry.status == "error" and reason in entry.error_message
     assert account.mutates == []
@@ -264,3 +340,57 @@ async def test_approval_names_audiences_and_keeps_groups_the_card_faults_out_of_
         for op in sent["mutateOperations"]
         if "assetGroupOperation" in op
     ] == ["All Products", "Rain Jackets"]
+
+
+async def test_brand_guidelines_turned_on_after_the_check_refuse_the_brand_with_nothing_sent(
+    monkeypatch,
+) -> None:
+    account = _Account(brand_guidelines=False)
+    args = _args(_asset_group(**_BRAND))
+    checks = (await _display(monkeypatch, account, args))["_checks"]
+    assert checks["campaign"]["brand_on_groups"] is True and checks["problems"] == []
+    account.mutates.clear()
+    account.brand_guidelines = True
+
+    entry, _audit = await _run(monkeypatch, account, args)
+
+    assert entry.status == "error" and "remove them from this one" in entry.error_message
+    assert account.mutates == []
+
+
+async def test_approval_offers_the_brand_only_when_every_live_group_with_one_shares_it(
+    monkeypatch,
+) -> None:
+    account = _Account(
+        brand_guidelines=False, brands=(("Summit Outdoor", "302"), ("Summit Outdoor", "302"))
+    )
+    args = _args(_asset_group())
+
+    checks = (await _display(monkeypatch, account, args))["_checks"]
+
+    shared = checks["campaign"]["shared_brand"]
+    assert shared["business_name"] == "Summit Outdoor"
+    assert [(logo["asset"]["asset_id"], logo["field_type"]) for logo in shared["logos"]] == [
+        ("302", "LOGO")
+    ]
+    # The offered arguments are ones the tool takes as they are, and are never filled in unasked.
+    GoogleAdsCreateAssetGroupsRequest.model_validate(_args(_asset_group(**shared)))
+    assert account.mutates == []
+    entry, _audit = await _run(monkeypatch, account, args)
+    assert "Summit logo (LOGO 302)" in entry.error_message
+
+    account.brands = (("Summit Outdoor", "302"), ("Summit Kids", "302"))
+    checks = (await _display(monkeypatch, account, args))["_checks"]
+    assert checks["campaign"]["shared_brand"] is None
+
+
+async def test_a_logo_that_doesnt_fit_its_shape_keeps_the_group_out_of_the_dry_run(
+    monkeypatch,
+) -> None:
+    account = _Account(brand_guidelines=False)
+    args = _args(_asset_group(business_name="Summit", logos=[_image("303", "LOGO")]))
+
+    checks = (await _display(monkeypatch, account, args))["_checks"]
+
+    assert checks["images"]["303"]["fits"] == ["LANDSCAPE_LOGO"]
+    assert account.mutates == []

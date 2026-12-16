@@ -65,7 +65,7 @@ export function StatusChangeOutcome({ result }: { result: StatusChangeResult }) 
           )
         if (column.key === "item" && row["token"] === "failed" && cellText(row["details"]))
           return (
-            <span className="grid gap-0.5">
+            <span className="grid gap-0.5 whitespace-normal">
               <span className="wrap-anywhere">{cellText(row["item"])}</span>
               <span className="text-destructive text-xs wrap-anywhere">
                 {cellText(row["details"])}

@@ -90,7 +90,7 @@ export function CreateAdsOutcome({ result }: { result: CreateAdsResult }) {
             )
           if (column.key === "headline" && row["token"] !== "created" && !nothingCreated)
             return (
-              <span className="grid gap-0.5">
+              <span className="grid gap-0.5 whitespace-normal">
                 <span className="wrap-anywhere">{String(row["headline"])}</span>
                 <span className="text-destructive text-xs wrap-anywhere">
                   {String(row["details"])}

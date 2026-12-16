@@ -155,7 +155,7 @@ async def _assemble(
     prefix = f"customers/{reader.customer_id}"
     linked: dict[str, list[LiveGroupLink]] = defaultdict(list)
     for row in links:
-        link = _link(row)
+        link = group_link(row)
         if link is not None:
             linked[f"{prefix}/assetGroups/{(row.get('assetGroup') or {}).get('id')}"].append(link)
     themes: dict[str, list[tuple[str, str]]] = defaultdict(list)
@@ -196,7 +196,8 @@ async def _assemble(
     return LiveAssetGroups(groups=live, audiences=await _audiences(reader, named))
 
 
-def _link(row: Mapping[str, Any]) -> LiveGroupLink | None:
+def group_link(row: Mapping[str, Any]) -> LiveGroupLink | None:
+    """Reads one `asset_group_asset` row, or returns None when it names no asset."""
     link, asset = row.get("assetGroupAsset") or {}, row.get("asset") or {}
     name, field_type = link.get("resourceName"), link.get("fieldType")
     asset_id = str(asset.get("id") or "")
