@@ -1107,6 +1107,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- Google Ads changes that only work together, such as a location added with
+  the campaign's EU political answer, are checked together before approval.
+  The card could show Google's refusal of one part on its own.
 - Sitelink and callout edits and removals on Google Ads can be checked before
   approval again.
 - Google Ads location search marks the places that need a campaign's EU

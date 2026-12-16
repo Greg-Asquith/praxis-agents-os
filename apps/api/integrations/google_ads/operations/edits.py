@@ -240,7 +240,8 @@ async def prepare_edits(
 
     An edit whose object is gone, or that Google rejects, comes back with `refused` set, so
     the approval card can show it as a problem. Edits already at their requested values
-    aren't checked.
+    aren't checked. Ungrouped edits are checked in one request and each atomic group in its
+    own. When Google doesn't name the edit it rejects in a group, the whole group is refused.
     """
     _require_unique(edits)
     live = await read(edits)
@@ -254,13 +255,11 @@ async def prepare_edits(
             prepared.append(replace(edit, before=edit.live(values) or {}))
         else:
             prepared.append(replace(edit, before=edit.live(values)))
-    # One request names the edit Google rejects, so only the resources that can't take
-    # partial failure are checked apart, each atomic group on its own, as they're sent.
+    # Each atomic group is checked as it's sent, because one of its edits can depend on another.
     requests: dict[str | None, list[int]] = {}
     for index, edit in enumerate(prepared):
         if edit.refused is None and not edit.unchanged:
-            group = edit.atomic_group if edit.resource in _NO_PARTIAL_FAILURE else None
-            requests.setdefault(group, []).append(index)
+            requests.setdefault(edit.atomic_group, []).append(index)
     for group, checked in requests.items():
         try:
             response = await google_ads_mutate(

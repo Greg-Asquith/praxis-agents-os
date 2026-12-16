@@ -3,6 +3,7 @@
 """The Google Ads edit and build seams that every task-shaped write tool reuses."""
 
 import asyncio
+import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -78,7 +79,9 @@ def _partial_failure(index: int, message: str) -> dict[str, Any]:
     }
 
 
-async def _prepared(client: _MutateClient, read: _LiveState, edits: Sequence[Edit]) -> list[Edit]:
+async def _prepared(
+    client: _MutateClient | GoogleAdsClient, read: _LiveState, edits: Sequence[Edit]
+) -> list[Edit]:
     return await prepare_edits(
         client,
         customer_id="333",
@@ -343,6 +346,8 @@ async def test_an_atomic_group_is_sent_on_its_own_without_partial_failure() -> N
         {_CAMPAIGN: {"status": "PAUSED"}, add.key: {"resourceName": leeds}},
     )
     client = _MutateClient(
+        # The check asks about the ungrouped edit, then the group.
+        {},
         {},
         {"mutateOperationResponses": [{"campaignResult": {"resourceName": _CAMPAIGN}}]},
         {
@@ -355,7 +360,7 @@ async def test_an_atomic_group_is_sent_on_its_own_without_partial_failure() -> N
     edits = [FieldChange("campaign", _CAMPAIGN, {"status": "PAUSED"}), removal, add]
     result = await _applied(client, read, await _prepared(client, read, edits))
 
-    assert [(body["partialFailure"], body["mutateOperations"]) for body in client.bodies[1:]] == [
+    assert [(body["partialFailure"], body["mutateOperations"]) for body in client.bodies[2:]] == [
         (
             True,
             [
@@ -387,6 +392,48 @@ async def test_an_atomic_group_is_sent_on_its_own_without_partial_failure() -> N
         "applied",
         "applied",
     ]
+
+
+async def test_an_atomic_group_is_checked_on_its_own_and_its_rejection_names_the_edit() -> None:
+    status = FieldChange("adGroup", _AD_GROUP, {"status": "PAUSED"})
+    answer = FieldChange(
+        "campaign",
+        _CAMPAIGN,
+        {"containsEuPoliticalAdvertising": "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING"},
+        atomic_group=_CAMPAIGN,
+    )
+    place = CriterionChange(
+        "campaignCriterion",
+        "add",
+        key="campaigns/10/location/2250",
+        owner=_CAMPAIGN,
+        criterion={
+            "campaign": _CAMPAIGN,
+            "location": {"geoTargetConstant": "geoTargetConstants/2250"},
+        },
+        atomic_group=_CAMPAIGN,
+    )
+    read = _LiveState({_CAMPAIGN: {}, _AD_GROUP: {"status": "ENABLED"}})
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body["partialFailure"]:
+            return httpx2.Response(200, json={}, request=request)
+        error = {"message": "Request contains an invalid argument.", **_partial_failure(1, "Taken")}
+        return httpx2.Response(400, json={"error": error}, request=request)
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http_client:
+        prepared = await _prepared(
+            GoogleAdsClient(_static_token, client=http_client), read, [status, answer, place]
+        )
+
+    assert [
+        (body["validateOnly"], body["partialFailure"], len(body["mutateOperations"]))
+        for body in bodies
+    ] == [(True, True, 1), (True, False, 2)]
+    assert [edit.refused for edit in prepared] == [None, None, "Taken"]
 
 
 async def test_a_stale_edit_stops_the_rest_of_its_atomic_group() -> None:

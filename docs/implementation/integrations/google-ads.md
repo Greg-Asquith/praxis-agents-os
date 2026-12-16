@@ -135,19 +135,25 @@ endpoint per resource type. Two seams build on it:
   criteria are criteria here, and so is a campaign's use of a shared list
   (`campaignSharedSet`). The tool supplies a read function
   that returns each object's live values. `prepare_edits` fills the
-  **Before** values, then dry runs the real changes with `validateOnly`
-  and partial failure. A missing object or Google's rejection comes back as
+  **Before** values, then dry runs the real changes with `validateOnly`,
+  split into the requests the send makes: ungrouped edits in one
+  partial-failure request, and each atomic group in its own request with
+  `partialFailure: false`, so an edit is checked together with the edits in its
+  group that it depends on. A missing object or Google's rejection comes back as
   the edit's `refused` reason, for the approval card to show as a problem.
+  When Google names the operation it rejects in a group, only that edit is
+  refused; otherwise every edit in the group is. The requests go one after
+  another, so a change with many groups takes as many dry runs as sends.
   `apply_edits` reads again and refuses any object whose live values differ
   from **Before** as `CHANGED_SINCE_APPROVAL`. It skips edits already at
   their values as `already_set` without sending them, sends the rest in one
   partial-failure request, and reads each object back. Edits that share an
   `atomic_group` go in their own request with `partialFailure: false`, so
-  Google applies all of them or none. Google's rejection of a whole request
-  doesn't name the operation that caused it, so every edit in the group
-  fails with Google's message. A group happens whole or not at all, so an
-  edit refused at approval or as changed since approval refuses the rest of
-  its group without a request, with the same error code. The read-back settles
+  Google applies all of them or none. If Google rejects a group at the send,
+  none of it applies, so every edit in the group fails with Google's message.
+  A group happens whole or not at all, so an edit refused at approval or as
+  changed since approval refuses the rest of its group without a request,
+  with the same error code. The read-back settles
   an unclear reply and fails a change Google accepted but didn't keep. If
   the read-back fails or doesn't return the object, Google's reply stands and
   **After** is empty. Google keeps a removed object readable, so only a
@@ -338,10 +344,8 @@ campaign would move to its own goals and might bid for one the approver never sa
 it, the group is refused as changed since approval.
 
 Google refuses goal operations in a partial-failure request ("This operation cannot be
-used with partial_failure"). The edit seam's dry run normally checks every edit in one
-partial-failure request, so it can name the edit Google rejects; `prepare_edits` checks
-these two resources (`_NO_PARTIAL_FAILURE` in `operations/edits.py`) apart, each atomic
-group in its own request without partial failure, as they're sent.
+used with partial_failure"), so the edit seam requires an atomic group on an edit to
+either of these two resources (`_NO_PARTIAL_FAILURE` in `operations/edits.py`).
 
 Before Google sees it, the tool refuses a goal the campaign doesn't have, any change on a
 campaign that bids for a custom goal, and an empty list. Each goal edit has its own audit
@@ -1094,9 +1098,9 @@ tool declares that the ads aren't political, as the card's switch shows. A yes i
 entry is also sent for a campaign with no declaration, whatever it adds. A campaign
 that already holds a declaration is never asked, and the tool never changes one: a yes
 for a campaign that has answered no is refused before approval. The
-result reports the declaration as a `contains_eu_political_advertising` row. Whether
-Google's dry run accepts the add after the declaration in one request is unverified
-live.
+result reports the declaration as a `contains_eu_political_advertising` row. The dry run
+sends the group in the same atomic request as the send does. Google accepts a
+location or a radius after the declaration in that dry run.
 
 A device is a criterion with a fixed ID per device. A device with a criterion gets a
 `bidModifier` update; one without gets a create, unless the request asks for no

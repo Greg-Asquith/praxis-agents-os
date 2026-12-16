@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 from pydantic_ai import ModelRetry
 
-from core.exceptions.integration import IntegrationFailureDisposition, IntegrationValidationError
+from integrations.google_ads.client import GoogleAdsRequestRejectedError
 from integrations.google_ads.entity_resolvers.targeting import search_location_options
 from integrations.google_ads.tools import (
     search_targeting as search_module,
@@ -38,6 +38,7 @@ _LOCATIONS = {
 # The locations Google wants a campaign's EU political answer for.
 _EU_LOCATIONS = {"2250"}
 _NOT_POLITICAL = "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING"
+_NO_ANSWER = "The campaign is missing its EU political advertising declaration."
 _LANGUAGES = {"1000": "English", "1039": "Welsh"}
 
 
@@ -228,32 +229,38 @@ class _Account:
             next((m for text, m in rejected.items() if text in str(operation)), None)
             for operation in body["mutateOperations"]
         ]
-        if not body["partialFailure"] and any(problems):
+        if self.eu_political is None and (
+            body["partialFailure"]
+            or "containsEuPoliticalAdvertising" not in str(body["mutateOperations"])
+        ):
+            # The strict case: an EU location passes only with the answer in its atomic request.
+            problems = [
+                problem or (_NO_ANSWER if _is_eu_location(operation) else None)
+                for operation, problem in zip(body["mutateOperations"], problems, strict=True)
+            ]
+        errors = [
+            {
+                "message": problem,
+                "errorCode": {"criterionError": "INVALID"},
+                "location": {
+                    "fieldPathElements": [{"fieldName": "mutate_operations", "index": index}]
+                },
+            }
+            for index, problem in enumerate(problems)
+            if problem
+        ]
+        if not body["partialFailure"] and errors:
             # Google rejects a whole request sent without partial failure and changes nothing.
-            raise IntegrationValidationError(
-                f"Google Ads rejected the request: {next(filter(None, problems))}",
-                provider_key="google_ads",
-                failure_disposition=IntegrationFailureDisposition.REJECTED,
+            raise GoogleAdsRequestRejectedError(
+                f"Google Ads rejected the request: {errors[0]['message']}",
+                failure={"details": [{"errors": errors}]},
+                operation="update_targeting",
             )
         responses: list[dict[str, Any]] = []
-        errors: list[dict[str, Any]] = []
-        for index, (operation, problem) in enumerate(
-            zip(body["mutateOperations"], problems, strict=True)
-        ):
+        for operation, problem in zip(body["mutateOperations"], problems, strict=True):
             ((key, value),) = operation.items()
             if problem:
                 responses.append({})
-                errors.append(
-                    {
-                        "message": problem,
-                        "errorCode": {"criterionError": "INVALID"},
-                        "location": {
-                            "fieldPathElements": [
-                                {"fieldName": "mutate_operations", "index": index}
-                            ]
-                        },
-                    }
-                )
                 continue
             name = self._apply(value, apply=not body["validateOnly"])
             responses.append({key.replace("Operation", "Result"): {"resourceName": name}})
@@ -309,6 +316,12 @@ class _Account:
                 }
             )
         return name
+
+
+def _is_eu_location(operation: dict[str, Any]) -> bool:
+    created = operation.get("campaignCriterionOperation", {}).get("create", {})
+    constant = created.get("location", {}).get("geoTargetConstant", "")
+    return constant.removeprefix("geoTargetConstants/") in _EU_LOCATIONS
 
 
 def _owner_id(resource_name: str) -> str:
