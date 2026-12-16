@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
 import { Button } from "@/components/ui/button"
+import { useUpdateAgentMutation } from "@/features/agents/api/update-agent"
+import type { Agent } from "@/features/agents/types"
 import {
   activeContextTargetsKey,
   providerDisplayName,
@@ -30,7 +32,7 @@ import type {
   IntegrationResource,
 } from "@/features/integrations/types"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
-import { canManageWorkspace } from "@/features/workspaces/permissions"
+import { canEditWorkspace, canManageWorkspace } from "@/features/workspaces/permissions"
 import { getErrorMessage } from "@/lib/api/errors"
 import { cn } from "@/lib/utils"
 
@@ -101,11 +103,13 @@ export function ConversationContextPicker({ conversationId }: { conversationId: 
 }
 
 export function NewConversationContextPicker({
+  agent,
   defaultContext,
   disabled = false,
   onChange,
   value,
 }: {
+  agent: Agent | undefined
   defaultContext: DefaultContextRead | undefined
   disabled?: boolean
   onChange: (targets: ActiveContextSelectionValue[]) => void
@@ -137,7 +141,10 @@ export function NewConversationContextPicker({
         footer={
           defaultContext ? (
             <NewConversationDefaultActions
+              agent={agent}
               defaultContext={defaultContext}
+              // Feedback about one agent's default doesn't carry over to the next.
+              key={agent?.id}
               providers={providersQuery.data ?? []}
               resources={resourcesQuery.data ?? []}
               value={value}
@@ -158,12 +165,20 @@ export function NewConversationContextPicker({
   )
 }
 
+const SAVED_FEEDBACK = {
+  agent: "Saved as Agent Default",
+  member: "Saved as My Default",
+  workspace: "Saved as Workspace Default",
+}
+
 function NewConversationDefaultActions({
+  agent,
   defaultContext,
   providers,
   resources,
   value,
 }: {
+  agent: Agent | undefined
   defaultContext: DefaultContextRead
   providers: IntegrationProvider[]
   resources: IntegrationResource[]
@@ -172,6 +187,7 @@ function NewConversationDefaultActions({
   const { workspace } = useActiveWorkspace()
   const workspaceMutation = useSetWorkspaceDefaultContextMutation()
   const memberMutation = useSetMemberDefaultContextMutation()
+  const agentMutation = useUpdateAgentMutation()
   // Tied to the selection it describes, so it clears when the selection changes.
   const [feedback, setFeedback] = useState<{
     isError: boolean
@@ -179,41 +195,54 @@ function NewConversationDefaultActions({
     text: string
   } | null>(null)
   const selectionKey = activeContextTargetsKey(value)
-  const workspaceTargets = workspaceDefaultTargetsFromSelection(
+  // Agent and workspace defaults follow the same rules for whose accounts they can name.
+  const sharedTargets = workspaceDefaultTargetsFromSelection(
     value,
     resources,
     workspace.is_personal
   )
-  const sharedProviderNames = workspaceTargets.flatMap((target) =>
+  const sharedProviderNames = sharedTargets.flatMap((target) =>
     target.type === "personal_provider" ? [providerDisplayName(target.provider_key, providers)] : []
   )
-  const pending = workspaceMutation.isPending || memberMutation.isPending
+  const pending = workspaceMutation.isPending || memberMutation.isPending || agentMutation.isPending
+  const selectionChanged = selectionKey !== activeContextTargetsKey(defaultContext.resolved.targets)
+  const differsFromSaved =
+    activeContextTargetsKey(sharedTargets) !== activeContextTargetsKey(defaultContext.targets)
+  const canEditAgent = agent?.is_builtin
+    ? canManageWorkspace(workspace.current_user_role)
+    : canEditWorkspace(workspace.current_user_role)
+  // Saving no targets would clear the agent's default, so the agent's form handles that.
+  const showAgentAction =
+    agent !== undefined &&
+    canEditAgent &&
+    value.length > 0 &&
+    selectionChanged &&
+    (defaultContext.source !== "agent" || differsFromSaved)
   // Neither default changes what an agent with its own default starts with.
   const canSaveDefault = defaultContext.source !== "agent"
   const showWorkspaceAction =
-    canSaveDefault &&
-    canManageWorkspace(workspace.current_user_role) &&
-    activeContextTargetsKey(workspaceTargets) !== activeContextTargetsKey(defaultContext.targets)
+    canSaveDefault && canManageWorkspace(workspace.current_user_role) && differsFromSaved
   const showMemberAction =
     canSaveDefault &&
     !workspace.is_personal &&
     workspace.current_user_role !== null &&
-    selectionKey !== activeContextTargetsKey(defaultContext.resolved.targets)
+    selectionChanged
   const visibleFeedback = feedback?.selectionKey === selectionKey ? feedback : null
 
-  async function save(action: "workspace" | "member") {
+  async function save(action: keyof typeof SAVED_FEEDBACK) {
     setFeedback(null)
     try {
       if (action === "workspace") {
-        await workspaceMutation.mutateAsync({ targets: workspaceTargets })
-      } else {
+        await workspaceMutation.mutateAsync({ targets: sharedTargets })
+      } else if (action === "member") {
         await memberMutation.mutateAsync({ targets: value })
+      } else if (agent) {
+        await agentMutation.mutateAsync({
+          agentId: agent.id,
+          payload: { default_active_context: { targets: sharedTargets } },
+        })
       }
-      setFeedback({
-        isError: false,
-        selectionKey,
-        text: action === "workspace" ? "Saved as Workspace Default" : "Saved as My Default",
-      })
+      setFeedback({ isError: false, selectionKey, text: SAVED_FEEDBACK[action] })
     } catch (mutationError) {
       setFeedback({ isError: true, selectionKey, text: getErrorMessage(mutationError) })
     }
@@ -223,6 +252,7 @@ function NewConversationDefaultActions({
     defaultContext.missing_provider_keys.length === 0 &&
     !showWorkspaceAction &&
     !showMemberAction &&
+    !showAgentAction &&
     !visibleFeedback
   ) {
     return null
@@ -242,7 +272,7 @@ function NewConversationDefaultActions({
           Connect Your {providerDisplayName(providerKey, providers)}
         </Button>
       ))}
-      {showWorkspaceAction || showMemberAction ? (
+      {showWorkspaceAction || showMemberAction || showAgentAction ? (
         <div className="flex flex-wrap items-center gap-1">
           {showWorkspaceAction ? (
             <Button
@@ -270,9 +300,24 @@ function NewConversationDefaultActions({
               Set as My Default
             </Button>
           ) : null}
+          {showAgentAction ? (
+            <Button
+              disabled={pending}
+              onClick={() => {
+                void save("agent")
+              }}
+              size="xs"
+              type="button"
+              variant="ghost"
+            >
+              Set as Agent Default
+            </Button>
+          ) : null}
         </div>
       ) : null}
-      {showWorkspaceAction && !workspace.is_personal && sharedProviderNames.length > 0 ? (
+      {(showWorkspaceAction || showAgentAction) &&
+      !workspace.is_personal &&
+      sharedProviderNames.length > 0 ? (
         <p className="text-muted-foreground px-2 text-xs">
           Everyone gets their own {listFormatter.format(sharedProviderNames)}.
         </p>

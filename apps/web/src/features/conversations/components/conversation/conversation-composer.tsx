@@ -540,6 +540,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
                 <div className="**:data-[slot=popover-trigger]:max-w-none [&>div]:w-full">
                   {props.mode === "create" ? (
                     <NewConversationContextPicker
+                      agent={selectedAgent}
                       defaultContext={defaultContextQuery.data}
                       disabled={isCurrentStreamBlocking}
                       onChange={handleActiveContextChange}
@@ -600,6 +601,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
           <div className="hidden min-w-0 items-center sm:flex">
             {props.mode === "create" ? (
               <NewConversationContextPicker
+                agent={selectedAgent}
                 defaultContext={defaultContextQuery.data}
                 disabled={isCurrentStreamBlocking}
                 onChange={handleActiveContextChange}
