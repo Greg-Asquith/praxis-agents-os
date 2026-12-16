@@ -2,6 +2,7 @@
 
 import type { IntegrationUiModule } from "@/integrations/contract"
 import { MicrosoftConnectHelp } from "@/integrations/microsoft-connect-help"
+import { AddSharedMailbox } from "@/integrations/outlook_mail/components/add-shared-mailbox"
 import { OutlookMailLogo } from "@/integrations/outlook_mail/components/logo"
 import { outlookMailAttachmentPresenter } from "@/integrations/outlook_mail/presenters/attachment"
 import { outlookMailFindInAttachmentPresenter } from "@/integrations/outlook_mail/presenters/find-in-attachment"
@@ -22,6 +23,7 @@ export default {
   catalogDescription: "Let agents read and manage your Outlook email.",
   ConnectHelp: MicrosoftConnectHelp,
   Logo: OutlookMailLogo,
+  ResourceLookup: AddSharedMailbox,
   providerKey: "outlook_mail",
   toolRowPresenters: [
     outlookMailSearchPresenter,

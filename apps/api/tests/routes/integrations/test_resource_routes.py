@@ -246,3 +246,72 @@ async def test_resource_route_rbac_and_user_connection_owner_rule(
         json={"enabled_resource_ids": [str(user_resource.id)]},
     )
     assert hidden_user_connection.status_code == 404
+
+
+async def test_add_shared_mailbox_requires_consent_and_survives_discovery(
+    db_session, db_async_client, integration_identity, monkeypatch
+):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from integrations.outlook_mail import PROVIDER, shared_mailbox
+    from services.integrations.discovery.run_discovery import _reconcile_resources
+    from services.integrations.plugin import DiscoveredIntegrationResource
+
+    register_provider_plugin(PROVIDER)
+    register_provider_manifest(PROVIDER.manifest)
+    user = integration_identity["user"]
+    credential = build_external_credential(
+        provider_key="outlook_mail", granted_scopes=["Mail.ReadWrite"]
+    )
+    connection = build_integration_connection(
+        credential=credential, user=user, owner_user_id=user.id, status="active"
+    )
+    primary = build_integration_resource(
+        connection=connection, resource_type="outlook_mailbox", enabled=True, external_id="primary"
+    )
+    db_session.add_all(
+        [credential, connection, primary, build_integration_discovery_run(connection=connection)]
+    )
+    await db_session.commit()
+    url = f"/api/v1/integrations/connections/{connection.id}/resources/selection"
+    headers = integration_identity["headers"]
+    selection = {"enabled_resource_ids": [str(primary.id)], "resource_address": "team@example.com"}
+    get = AsyncMock(return_value={"id": "inbox", "mail": "dana@example.com"})
+    monkeypatch.setattr(
+        shared_mailbox, "graph_client_for_connection", lambda *a, **kw: SimpleNamespace(get=get)
+    )
+
+    denied = await db_async_client.put(url, headers=headers, json=selection)
+    assert denied.status_code == 400
+    get.assert_not_awaited()
+
+    credential.granted_scopes = ["Mail.ReadWrite", "Mail.Read.Shared"]
+    await db_session.commit()
+    added = await db_async_client.put(url, headers=headers, json=selection)
+    assert added.status_code == 200, added.text
+    repeated = await db_async_client.put(url, headers=headers, json=selection)
+    assert repeated.json() == added.json()
+    assert str(primary.id) in added.json()["enabled_resource_ids"]
+    assert len(added.json()["enabled_resource_ids"]) == 2
+
+    await _reconcile_resources(
+        db_session,
+        connection=connection,
+        resources=(
+            DiscoveredIntegrationResource("outlook_mailbox", "primary", "dana@example.com"),
+        ),
+        preserved_parent_external_ids=frozenset(),
+        now=datetime.now(UTC),
+    )
+    await db_session.flush()
+    shared = (
+        await db_session.scalars(
+            select(IntegrationResource).where(
+                IntegrationResource.connection_id == connection.id,
+                IntegrationResource.resource_type == "outlook_shared_mailbox",
+            )
+        )
+    ).one()
+    assert shared.enabled and not shared.writable and shared.availability == "available"
+    assert shared.external_id == "team@example.com"

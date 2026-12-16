@@ -239,6 +239,7 @@ class IntegrationResourceRead(BaseModel):
 
 class ResourceSelectionRequest(BaseModel):
     enabled_resource_ids: list[UUID]
+    resource_address: str | None = Field(default=None, min_length=1, max_length=254)
 
 
 class ResourceSelectionResponse(BaseModel):

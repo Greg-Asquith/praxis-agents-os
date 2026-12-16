@@ -127,8 +127,14 @@ tenant role that can manage applications and grant administrator consent.
 With either credential, the script sets each application's permissions to the
 service's exact declared set. A second run compares the application before
 making changes. When you add a permission, rerun the script, grant consent, and
-deploy the matching code. Existing connections receive the permission on token
-refresh.
+deploy the matching code. Reconnect accounts that need the added permission so
+Praxis records the updated grant.
+
+For shared Outlook mailboxes, add the delegated Microsoft Graph permission
+`Mail.Read.Shared` to the **Outlook Mail** application. Grant consent and
+reconnect the primary Microsoft account in Praxis. The account must already
+have access to the shared Inbox in Exchange. Praxis requests no shared write
+or send permissions. See [Add a shared Outlook mailbox](../implementation/integrations/microsoft-graph.md#add-a-shared-outlook-mailbox).
 
 For SharePoint writes, grant administrator consent for `Files.ReadWrite.All`
 and `Sites.ReadWrite.All` before deploying code that requests them. Reconnect
@@ -225,7 +231,8 @@ Microsoft Entra admin center.
    Microsoft Graph permissions:
 
    - Outlook Mail: `openid`, `profile`, `email`, `offline_access`, `User.Read`,
-     `Mail.ReadWrite`, `Mail.Send`, `MailboxSettings.Read`, and `People.Read`.
+     `Mail.ReadWrite`, `Mail.Read.Shared`, `Mail.Send`, `MailboxSettings.Read`, and
+     `People.Read`.
    - Outlook Calendar: `openid`, `profile`, `email`, `offline_access`,
      `User.Read`, `Calendars.ReadWrite`, `Calendars.Read.Shared`,
      `MailboxSettings.Read`, and `People.Read`.

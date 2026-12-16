@@ -91,15 +91,21 @@ export function ConnectionRow({
   const [replacementOpen, setReplacementOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const discoveryStalled = discoveryNeedsRecovery(connection)
+  // Members can reconnect personal accounts even when credential metadata is hidden.
+  const authMode =
+    connection.credential?.auth_mode ??
+    (connection.owner_scope === "user" && provider.auth_modes.length === 1
+      ? provider.auth_modes[0]
+      : undefined)
   const status = connectionStatusPresentation({
-    authMode: connection.credential?.auth_mode,
+    authMode,
     credentialLabel,
     discoveryStalled,
     status: connection.status,
     supportsDiscovery: provider.requires_discovery,
   })
   const canUseLifecycleActions = canEdit && connection.status !== "revoked"
-  const isOAuth = connection.credential?.auth_mode === "oauth"
+  const isOAuth = authMode === "oauth"
   const needsSignIn = status.action === "reauthenticate" && canEdit && isOAuth
   const canReconnectFromMenu = isOAuth && RECONNECTABLE_STATUSES.has(connection.status)
   const canEditResources = connectionResourcesAreEditable(canEdit, connection.status)

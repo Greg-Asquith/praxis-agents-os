@@ -148,7 +148,7 @@ provider_prefix() {
 provider_scopes() {
   case "$1" in
     outlook_mail)
-      printf '%s\n' openid profile email offline_access User.Read Mail.ReadWrite Mail.Send MailboxSettings.Read People.Read
+      printf '%s\n' openid profile email offline_access User.Read Mail.ReadWrite Mail.Read.Shared Mail.Send MailboxSettings.Read People.Read
       ;;
     outlook_calendar)
       printf '%s\n' openid profile email offline_access User.Read Calendars.ReadWrite Calendars.Read.Shared MailboxSettings.Read People.Read

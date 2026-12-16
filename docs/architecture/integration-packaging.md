@@ -813,8 +813,11 @@ find text in it, and get who attended, with a `teams_meeting` resolver.
 Outlook Mail contributes six
 bounded read tools, a tool that saves an attachment to Files, scoped message
 and attachment resolvers, an `outlook_message` preview, and an
-`outlook_attachment` file source. Seven approval-gated mail writes require one selected
-mailbox and retain immutable message references and terminal evidence. Move
+`outlook_attachment` file source. Outlook Mail supplies a `ReadOnlyResourceLookup`
+and a `ResourceLookup` form for shared mailboxes that Graph cannot enumerate.
+The selection service verifies the address through the provider before it
+persists a read-only resource. Discovery leaves that resource type alone.
+Seven approval-gated mail writes require one selected personal mailbox and retain immutable message references and terminal evidence. Move
 and update also support operator-configured automatic execution. Real-tenant
 reply rendering verification remains pending. SharePoint contributes bounded
 folder listing, drive-root search, and exact-ID reference resolution within

@@ -9,16 +9,18 @@ import { apiRequest } from "@/lib/api/client"
 type UpdateResourceSelectionInput = {
   connectionId: string
   enabledResourceIds: string[]
+  resourceAddress?: string | undefined
 }
 
 async function updateResourceSelection({
   connectionId,
   enabledResourceIds,
+  resourceAddress,
 }: UpdateResourceSelectionInput) {
   return apiRequest<ResourceSelectionResponse>(
     `/integrations/connections/${connectionId}/resources/selection`,
     {
-      body: { enabled_resource_ids: enabledResourceIds },
+      body: { enabled_resource_ids: enabledResourceIds, resource_address: resourceAddress },
       method: "PUT",
     }
   )

@@ -6,6 +6,7 @@ from services.integrations.http import IntegrationRequestPolicy
 from services.integrations.microsoft_graph import graph_client_for_connection
 from services.integrations.plugin import IntegrationPreviewPayload, IntegrationPreviewRequest
 
+from ..shared_mailbox import SHARED_MAILBOX, SharedMailboxClient
 from .utils import message_path, object_payload, text
 
 
@@ -14,6 +15,8 @@ async def fetch_message_preview(
 ) -> IntegrationPreviewPayload:
     ref = request.ref
     client = graph_client_for_connection(db, connection, expected_provider_key="outlook_mail")
+    if request.scope is not None and request.scope.resource_type == SHARED_MAILBOX:
+        client = SharedMailboxClient(client, request.scope.external_id)
     payload = object_payload(
         await client.get(
             message_path(ref),

@@ -40,7 +40,8 @@ merge from them rather than reading the file again.
 ## Choose the mailbox
 
 A merge sends from exactly one mailbox: the person's own, selected for the
-conversation, with send access. If none is selected, or more than one,
+conversation, with send access. Shared Outlook mailboxes are read-only.
+If no sending mailbox is selected, or more than one,
 ask which to use. Merges are meant for Google Workspace and Microsoft 365
 mailboxes. Personal Gmail and Outlook.com accounts have much lower daily
 limits.

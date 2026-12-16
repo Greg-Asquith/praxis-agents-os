@@ -249,3 +249,89 @@ async def test_hostile_body_retains_provenance():
         result = await get_message(client, message_id="message")
     assert result["body"].content == hostile
     assert result["body"].source_kind == "outlook_message"
+
+
+async def test_shared_mailbox_verifies_inbox_and_rejects_inaccessible_address(monkeypatch):
+    from integrations.outlook_mail import shared_mailbox
+
+    def handler(request):
+        if request.url.path == "/v1.0/me":
+            return httpx2.Response(200, json={"userPrincipalName": "dana@example.com"})
+        assert request.url.params["$select"] == "id"
+        if request.url.path == "/v1.0/users/team@example.com/mailFolders/inbox":
+            return httpx2.Response(200, json={"id": "team-inbox"})
+        assert request.url.path == "/v1.0/users/private@example.com/mailFolders/inbox"
+        return httpx2.Response(403, json={"error": {"code": "ErrorAccessDenied"}})
+
+    async with graph(handler) as client:
+        monkeypatch.setattr(shared_mailbox, "graph_client_for_connection", lambda *a, **kw: client)
+        verify = shared_mailbox.verify_shared_mailbox
+        assert await verify(None, None, " Team@Example.com ") == "team@example.com"
+        with pytest.raises(IntegrationValidationError):
+            await verify(None, None, "private@example.com")
+        with pytest.raises(IntegrationValidationError):
+            await verify(None, None, "dana@example.com")
+
+
+async def test_selected_shared_mailbox_routes_messages_previews_and_downloads(monkeypatch):
+    from dataclasses import replace
+
+    from integrations.outlook_mail.operations import preview_message
+    from integrations.outlook_mail.operations.copy_attachment import copy_attachment
+    from integrations.outlook_mail.tools import utils
+    from services.integrations.plugin import IntegrationPreviewRequest
+    from tests.integrations.outlook_mail.support import entry
+
+    shared = replace(
+        entry("team@example.com"), resource_type="outlook_shared_mailbox", write_allowed=False
+    )
+    attachment = {
+        "@odata.type": "#microsoft.graph.fileAttachment",
+        "id": "file",
+        "name": "note.txt",
+        "size": 4,
+        "contentType": "text/plain",
+    }
+
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.path.startswith("/v1.0/users/team@example.com/")
+        path = request.url.path.removeprefix("/v1.0/users/team@example.com")
+        if path == "/messages/message/attachments/file/$value":
+            return httpx2.Response(200, content=b"note")
+        return httpx2.Response(
+            200,
+            json={
+                "/mailFolders/inbox/messages": {"value": [{"id": "message"}]},
+                "/messages/message": {"body": {"content": "Team update"}},
+                "/messages/message/attachments": {"value": [attachment]},
+                "/messages/message/attachments/file": attachment,
+            }[path],
+        )
+
+    async with graph(handler) as client:
+        monkeypatch.setattr(utils, "graph_client_for_principal", lambda *a, **kw: client)
+        monkeypatch.setattr(preview_message, "graph_client_for_connection", lambda *a, **kw: client)
+        mailbox = await utils.mailbox_client_for_principal(
+            None, actor=None, workspace=None, entry=shared
+        )
+        messages = await search_messages(mailbox, query="update")
+        message_id = messages[0]["message_id"]
+        message = await get_message(mailbox, message_id=message_id)
+        assert message["body"].content == "Team update"
+        copied = await copy_attachment(
+            mailbox, message_id=message_id, attachment_id=message["attachments"][0]["attachment_id"]
+        )
+        assert copied.content == b"note"
+        preview = await preview_message.fetch_message_preview(
+            None,
+            None,
+            IntegrationPreviewRequest(
+                ref=message_id,
+                scope=shared,
+                scope_id=shared.external_id,
+                actor=None,
+                workspace=None,
+            ),
+        )
+        assert preview.content == "Team update"

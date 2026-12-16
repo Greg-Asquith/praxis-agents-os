@@ -35,7 +35,15 @@ export type ToolRowPresenter = {
   renderVendorSummary?: (activity: ToolActivity) => ReactNode
 }
 
+export type ResourceLookupProps = {
+  disabled: boolean
+  grantedScopes: readonly string[] | null
+  onAdd: (address: string) => Promise<boolean>
+  selectionChanged: boolean
+}
+
 export type IntegrationUiModule = {
+  ResourceLookup?: ComponentType<ResourceLookupProps>
   catalogDescription?: string
   ConnectHelp?: ComponentType<{ provider: IntegrationProvider }>
   credentialLabel?: string

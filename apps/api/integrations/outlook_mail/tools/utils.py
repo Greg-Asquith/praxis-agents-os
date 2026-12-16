@@ -42,13 +42,18 @@ from services.integrations.write_lifecycle import (
 from ..operations.utils import MailWriteState, untrusted
 from ..references import OutlookMessageReference
 from ..settings import outlook_mail_settings
+from ..shared_mailbox import SHARED_MAILBOX, SharedMailboxClient
 
-OUTLOOK_MAIL_BINDING = IntegrationToolBinding(
+PERSONAL_MAIL_BINDING = IntegrationToolBinding(
     provider_keys=frozenset({"outlook_mail"}), resource_types=frozenset({"outlook_mailbox"})
+)
+OUTLOOK_MAIL_BINDING = IntegrationToolBinding(
+    provider_keys=PERSONAL_MAIL_BINDING.provider_keys,
+    resource_types=PERSONAL_MAIL_BINDING.resource_types | {SHARED_MAILBOX},
 )
 OUTLOOK_MAIL_WRITE_BINDING = IntegrationToolBinding(
     provider_keys=OUTLOOK_MAIL_BINDING.provider_keys,
-    resource_types=OUTLOOK_MAIL_BINDING.resource_types,
+    resource_types=PERSONAL_MAIL_BINDING.resource_types,
     requires_write=True,
 )
 RESULTS_FIELD = (ToolFieldPresentation(key="results", label="Mailboxes", format="list"),)
@@ -73,7 +78,7 @@ def bounded_output(results) -> dict:
     return output
 
 
-async def mailbox_client(ctx, entry) -> MicrosoftGraphClient:
+async def mailbox_client(ctx, entry) -> MicrosoftGraphClient | SharedMailboxClient:
     return await mailbox_client_for_principal(
         ctx.deps.db, actor=ctx.deps.user, workspace=ctx.deps.workspace, entry=entry
     )
@@ -81,8 +86,8 @@ async def mailbox_client(ctx, entry) -> MicrosoftGraphClient:
 
 async def mailbox_client_for_principal(
     db, *, actor, workspace, entry, send_errors: bool = False
-) -> MicrosoftGraphClient:
-    return graph_client_for_principal(
+) -> MicrosoftGraphClient | SharedMailboxClient:
+    client = graph_client_for_principal(
         db,
         actor=actor,
         workspace=workspace,
@@ -91,6 +96,9 @@ async def mailbox_client_for_principal(
         reconnect_message="The Outlook connection needs to be reconnected.",
         send_errors=send_errors,
     )
+    if entry.resource_type == SHARED_MAILBOX:
+        return SharedMailboxClient(client, entry.external_id)
+    return client
 
 
 def outlook_mail_available() -> bool:
@@ -117,6 +125,10 @@ def single_mailbox_entry(deps, reference: OutlookMessageReference | None = None)
     if len(entries) != 1:
         raise ModelRetry("Select exactly one Outlook mailbox before changing or sending email.")
     entry = entries[0]
+    if entry.resource_type == SHARED_MAILBOX:
+        raise ModelRetry(
+            "Shared Outlook mailboxes are read-only. Select your own mailbox to make changes."
+        )
     if reference is not None and reference.mailbox_id != entry.external_id:
         raise ModelRetry("The message must belong to the selected Outlook mailbox.")
     return entry

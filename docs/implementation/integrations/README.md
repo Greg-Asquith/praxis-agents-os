@@ -269,6 +269,12 @@ never both; see
   the run is recorded with `error_code="auth"`. A caller of
   `ensure_fresh_credential` must not hold an uncommitted write or lock on the
   connection row.
+- A personal provider can contribute a `ReadOnlyResourceLookup` and a web
+  `ResourceLookup` form for resources that discovery cannot list. The selection
+  request accepts one optional `resource_address`. The server checks the
+  delegated scope and asks the provider to verify the address before locking
+  the connection. It checks the credential again before adding the resource
+  to the enabled set. Discovery skips removal of this separate resource type.
 - **Reconnect** signs an OAuth connection in again. It's the button on a
   connection in `needs_reauth` and a menu item on one in `active`,
   `degraded`, or `needs_resource_selection`. `POST

@@ -30,6 +30,7 @@ import {
 } from "@/features/integrations/components/resource-selection-model"
 import { integrationResourceTypeLabel } from "@/features/integrations/format"
 import type { IntegrationConnection, IntegrationResource } from "@/features/integrations/types"
+import { useIntegrationUiModule } from "@/integrations/registry"
 import { getErrorMessage } from "@/lib/api/errors"
 import { formatDateTime } from "@/lib/format"
 
@@ -99,6 +100,7 @@ function ResourceSelectionForm({
   resources: IntegrationResource[]
   rowFilters: TableScopeRowFiltersController | null
 }) {
+  const ResourceLookup = useIntegrationUiModule(connection.provider_key)?.ResourceLookup
   const saveMutation = useUpdateResourceSelectionMutation()
   const discoveryMutation = useRetryDiscoveryMutation()
   const [selected, setSelected] = useState(() => new Set(enabledSelectableResourceIds(resources)))
@@ -113,15 +115,18 @@ function ResourceSelectionForm({
   const discoveryStalled = discoveryNeedsRecovery(connection)
   const filterFootnoteId = `table-scope-filter-note-${connection.id}`
 
-  async function save() {
+  async function save(resourceAddress?: string) {
     setError(null)
     try {
       await saveMutation.mutateAsync({
         connectionId: connection.id,
         enabledResourceIds: pending,
+        resourceAddress,
       })
+      return true
     } catch (mutationError) {
       setError(getErrorMessage(mutationError))
+      return false
     }
   }
 
@@ -186,7 +191,7 @@ function ResourceSelectionForm({
                           </Button>
                         ) : null
                       }
-                      canEdit={canEdit}
+                      canEdit={canEdit && !saveMutation.isPending}
                       checked={selected.has(resource.id)}
                       collapsed={collapsedManagers.has(resource.external_id)}
                       key={resource.id}
@@ -244,6 +249,16 @@ function ResourceSelectionForm({
           </p>
         )}
       </div>
+      {ResourceLookup &&
+      canEdit &&
+      (connection.status === "active" || connection.status === "needs_resource_selection") ? (
+        <ResourceLookup
+          disabled={saveMutation.isPending || discoveryMutation.isPending || discoveryPending}
+          grantedScopes={connection.credential?.granted_scopes ?? null}
+          onAdd={save}
+          selectionChanged={changed}
+        />
+      ) : null}
       {rowFilters && rowFilters.rules.length > 0 ? (
         <TableScopeFilterFootnote id={filterFootnoteId} />
       ) : null}
@@ -271,7 +286,7 @@ function ResourceSelectionForm({
         {canEdit ? (
           <div className="flex items-center gap-2">
             <Button
-              disabled={discoveryMutation.isPending || discoveryPending}
+              disabled={saveMutation.isPending || discoveryMutation.isPending || discoveryPending}
               onClick={() => void rediscover()}
               size="sm"
               type="button"

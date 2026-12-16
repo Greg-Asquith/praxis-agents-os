@@ -19,6 +19,7 @@ from .file_sources import ATTACHMENT_FILE_SOURCE
 from .operations.preview_message import fetch_message_preview
 from .operations.send_merge_message import open_merge_sender
 from .settings import outlook_mail_settings
+from .shared_mailbox import SHARED_MAILBOX, SHARED_MAILBOX_LOOKUP
 from .tools import TOOL_DEFINITIONS
 
 OUTLOOK_MAIL_OAUTH_SCOPES = (
@@ -28,6 +29,7 @@ OUTLOOK_MAIL_OAUTH_SCOPES = (
     "offline_access",
     "User.Read",
     "Mail.ReadWrite",
+    SHARED_MAILBOX_LOOKUP.required_scope,
     "Mail.Send",
     "MailboxSettings.Read",
     "People.Read",
@@ -52,7 +54,7 @@ PROVIDER = IntegrationProviderPlugin(
         oauth_account_name="Microsoft",
         owner_scope="user",
         oauth_scopes=OUTLOOK_MAIL_OAUTH_SCOPES,
-        resource_types=("outlook_mailbox",),
+        resource_types=("outlook_mailbox", SHARED_MAILBOX),
         requires_discovery=True,
         connect_help=(
             "Your organization's administrator must configure and approve Outlook Mail before "
@@ -62,6 +64,7 @@ PROVIDER = IntegrationProviderPlugin(
         event_delivery="none",
     ),
     discover_resources=discover_resources,
+    resource_lookup=SHARED_MAILBOX_LOOKUP,
     oauth_config=oauth_config,
     tool_definitions=TOOL_DEFINITIONS,
     entity_resolvers=(OUTLOOK_MESSAGE_RESOLVER, OUTLOOK_ATTACHMENT_RESOLVER),

@@ -25,7 +25,7 @@ from services.integrations.operations import (
 
 from .schemas import PeopleOutput
 from .utils import (
-    OUTLOOK_MAIL_BINDING,
+    PERSONAL_MAIL_BINDING,
     RESULTS_FIELD,
     bounded_output,
     mailbox_client,
@@ -57,7 +57,7 @@ async def outlook_mail_search_people(
         )
 
     return bounded_output(
-        await run_context_fan_out(ctx, binding=OUTLOOK_MAIL_BINDING, operation=operation)
+        await run_context_fan_out(ctx, binding=PERSONAL_MAIL_BINDING, operation=operation)
     )
 
 
@@ -65,7 +65,7 @@ DEFINITION = RuntimeToolDefinition(
     name="outlook_mail_search_people",
     function=outlook_mail_search_people,
     description=(
-        "Finds people by name in the selected Outlook mailboxes. Returns up to 25 people per "
+        "Finds people by name in the selected personal Outlook mailboxes. Returns up to 25 people per "
         "mailbox, including email addresses, job titles, and departments."
     ),
     provider="outlook_mail",
@@ -77,7 +77,7 @@ DEFINITION = RuntimeToolDefinition(
     takes_ctx=True,
     timeout=60,
     output_model=PeopleOutput,
-    integration_binding=OUTLOOK_MAIL_BINDING,
+    integration_binding=PERSONAL_MAIL_BINDING,
     availability_check=outlook_mail_available,
     presentation=ToolPresentation(
         icon="outlook_mail",

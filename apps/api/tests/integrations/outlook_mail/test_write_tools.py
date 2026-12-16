@@ -441,3 +441,14 @@ async def test_generated_draft_attachment_rejection_preserves_effects(provider, 
         ("applied", "patch"),
         ("failed", "check_attachments"),
     ]
+
+
+async def test_shared_mailbox_cannot_send_through_the_primary_account(provider):
+    from dataclasses import replace
+
+    shared = replace(
+        entry("team@example.com"), resource_type="outlook_shared_mailbox", write_allowed=False
+    )
+    with pytest.raises(ModelRetry):
+        await invoke("send_message", entries=[shared])
+    provider.factory.assert_not_awaited()

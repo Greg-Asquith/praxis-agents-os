@@ -76,6 +76,35 @@ with null for what an update leaves alone. Event lists, the event view,
 availability, meeting times, people, and each write have a registered
 presenter.
 
+## Add a shared Outlook mailbox
+
+Use the Microsoft account you use to open the other mailbox in Outlook.
+Your administrator must grant the Outlook Mail application
+[`Mail.Read.Shared`](../../guides/microsoft-entra-app-registration.md#permissions-and-consent).
+You don't need a separate password.
+
+1. In **Integrations**, open **Outlook Mail**. For an existing connection,
+   open the account menu and click **Reconnect** to grant shared read access.
+2. Expand the primary account and click **Add shared mailbox**.
+3. Enter the shared mailbox's Microsoft sign-in address, also called its
+   user principal name. This can differ from an email alias.
+4. Click **Verify and add**. If you've changed other selections, click
+   **Add and save selection** to save them together.
+5. In **Active Context**, select the shared mailbox, your own mailbox, or both.
+
+To disable the mailbox, clear its checkbox and click **Save Selection**.
+
+Microsoft Graph doesn't list all delegated mailboxes. Praxis verifies the
+Inbox and stores the address as a separate read-only `outlook_shared_mailbox`
+on the personal connection. Discovery keeps it across refreshes. Microsoft
+checks access on each read. A revoked mailbox can remain listed but reads
+fail. If the address changes, disable it and add the replacement.
+
+Message searches, folder lists, previews, and attachments use
+`/users/{userPrincipalName}` with the signed-in person's delegated access.
+People searches and all mailbox changes, including drafts and sends, use
+personal mailboxes only. Shared mailboxes have no mailbox time zone in Praxis.
+
 ## Outlook Mail reads
 
 Select an Outlook mailbox in Active Context to use these tools:
@@ -745,7 +774,7 @@ format preservation and live tenant behaviour remain unverified here.
 
 ## Outlook Mail writes
 
-Select exactly one Outlook mailbox to use these write tools:
+Select only your personal Outlook mailbox to use these write tools:
 
 - `outlook_mail_send_message` creates a draft and submits it for sending.
 - `outlook_mail_send_draft` submits an existing unsent draft by its message

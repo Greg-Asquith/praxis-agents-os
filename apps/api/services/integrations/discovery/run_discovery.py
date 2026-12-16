@@ -462,10 +462,14 @@ async def _reconcile_resources(
         row.removed_at = None
         unchanged += 1
 
+    # Addressed resources are verified on addition and never appear in discovery.
+    plugin = PROVIDER_PLUGINS.get(connection.provider_key)
+    lookup = plugin.resource_lookup if plugin else None
     removed = 0
     for key, row in by_key.items():
         if (
             key in seen
+            or (lookup is not None and row.resource_type == lookup.resource_type)
             or row.deleted
             or row.availability == "removed"
             or row.parent_external_id in preserved_parent_external_ids

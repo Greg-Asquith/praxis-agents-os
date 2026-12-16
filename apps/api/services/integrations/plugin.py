@@ -456,9 +456,19 @@ class IntegrationMailMergeDefinition:
 
 
 @dataclass(frozen=True)
+class ReadOnlyResourceLookup:
+    """Verifies an address for a resource that discovery cannot enumerate."""
+
+    resource_type: str
+    required_scope: str
+    verify: Callable[["AsyncSession", "IntegrationConnection", str], Awaitable[str]]
+
+
+@dataclass(frozen=True)
 class IntegrationProviderPlugin:
     manifest: IntegrationProviderManifest
     discover_resources: DiscoverResourcesFn | None
+    resource_lookup: ReadOnlyResourceLookup | None = None
     metadata_sync_job_kind: str | None = None
     oauth_config: OAuthConfigFn | None = None
     tool_definitions: tuple["RuntimeToolDefinition", ...] = ()

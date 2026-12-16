@@ -116,8 +116,12 @@ export function ResourceRow({
               {removed ? <Badge variant="outline">No longer available</Badge> : null}
             </span>
             <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
-              <span className="truncate font-mono">{externalId}</span>
-              {!resource.writable ? <span className="shrink-0">· Read Only</span> : null}
+              {externalId !== displayName ? (
+                <span className="truncate font-mono">{externalId}</span>
+              ) : null}
+              {!resource.writable ? (
+                <span className="shrink-0">{externalId !== displayName ? "· " : ""}Read Only</span>
+              ) : null}
             </span>
           </span>
         </label>
