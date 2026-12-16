@@ -16,6 +16,7 @@ import {
   agentStreamReducer,
   initialAgentStreamState,
   type AgentStreamAction,
+  type AgentStreamState,
 } from "@/features/conversations/stream/reducer"
 import { parseSseStream } from "@/features/conversations/stream/sse"
 import {
@@ -37,6 +38,7 @@ type SendTurnInput = {
 }
 
 type ResumeRunInput = {
+  conversationId: string
   runId: string
   payload: AgentRunResumeRequest
 }
@@ -67,19 +69,20 @@ export function useAgentStream({ onConversationCreated }: UseAgentStreamOptions 
   }, [])
 
   const runStream = useCallback(
-    async (request: StreamRequest) => {
+    async (targetConversationId: string | null, request: StreamRequest) => {
       if (abortControllerRef.current !== null) {
-        if (stateRef.current.status !== "awaiting_approval") {
+        if (blocksNewStream(stateRef.current, targetConversationId)) {
           throw new Error("An agent stream is already running.")
         }
 
+        // Detaching only closes this tab's connection; the server run carries on.
         abortControllerRef.current.abort()
         abortControllerRef.current = null
       }
 
       const abortController = new AbortController()
       abortControllerRef.current = abortController
-      dispatch({ type: "start" })
+      dispatch({ type: "start", conversationId: targetConversationId })
 
       let observedConversationId: string | null = null
       let observedDoneStatus: AgentRunStatus | null = null
@@ -93,6 +96,7 @@ export function useAgentStream({ onConversationCreated }: UseAgentStreamOptions 
         dispatch({ type: "connect" })
 
         for await (const streamEvent of parseSseStream(response.body)) {
+          if (abortController.signal.aborted) break
           observedConversationId = streamEvent.data.conversation_id
           if (streamEvent.event === "done") {
             observedDoneStatus = streamEvent.data.status
@@ -139,19 +143,21 @@ export function useAgentStream({ onConversationCreated }: UseAgentStreamOptions 
 
   const sendFirstMessage = useCallback(
     (payload: ConversationCreateRequest) =>
-      runStream((signal) => createConversationStream(payload, { signal })),
+      runStream(null, (signal) => createConversationStream(payload, { signal })),
     [runStream]
   )
 
   const sendTurn = useCallback(
     ({ conversationId, payload }: SendTurnInput) =>
-      runStream((signal) => createTurnStream({ conversationId, payload }, { signal })),
+      runStream(conversationId, (signal) =>
+        createTurnStream({ conversationId, payload }, { signal })
+      ),
     [runStream]
   )
 
   const resumeRun = useCallback(
-    ({ runId, payload }: ResumeRunInput) =>
-      runStream((signal) => resumeRunStream({ runId, payload }, { signal })),
+    ({ conversationId, runId, payload }: ResumeRunInput) =>
+      runStream(conversationId, (signal) => resumeRunStream({ runId, payload }, { signal })),
     [runStream]
   )
 
@@ -164,15 +170,26 @@ export function useAgentStream({ onConversationCreated }: UseAgentStreamOptions 
     dispatch({ type: "reset" })
   }, [dispatch])
 
+  const isStreaming = !state.done && STREAMING_STATUSES.has(state.status)
+
   return {
     ...state,
     abort,
-    isStreaming: !state.done && STREAMING_STATUSES.has(state.status),
+    isCreatingConversation: isStreaming && state.conversationId === null,
+    isStreaming,
     reset,
     resumeRun,
     sendFirstMessage,
     sendTurn,
   }
+}
+
+export function blocksNewStream(
+  current: Pick<AgentStreamState, "conversationId" | "status">,
+  targetConversationId: string | null
+) {
+  if (current.status === "awaiting_approval") return false
+  return current.conversationId === null || current.conversationId === targetConversationId
 }
 
 async function assertStreamResponse(response: Response) {

@@ -43,7 +43,7 @@ export function NewConversationRoute() {
         <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col items-center justify-center px-4 py-8 text-center">
           {activeAgents.length === 0 ? (
             <NoActiveAgentsAlert />
-          ) : stream.isStreaming ? (
+          ) : stream.isCreatingConversation ? (
             <ConversationStartingNotice />
           ) : (
             <>

@@ -50,8 +50,11 @@ describe("agentStreamReducer", () => {
       lastSeq: 10,
     }
 
-    expect(agentStreamReducer(dirtyState, { type: "start" })).toEqual({
+    expect(
+      agentStreamReducer(dirtyState, { type: "start", conversationId: "conversation-2" })
+    ).toEqual({
       ...initialAgentStreamState,
+      conversationId: "conversation-2",
       status: "pending",
     })
   })

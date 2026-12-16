@@ -279,6 +279,7 @@ function ConversationDetail({
       await reconcileApprovalSubmission(
         () =>
           stream.resumeRun({
+            conversationId: conversation.id,
             runId,
             payload: { decisions, approval_revision: revision },
           }),

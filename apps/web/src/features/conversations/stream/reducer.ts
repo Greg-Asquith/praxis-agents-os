@@ -85,7 +85,7 @@ export type LiveTimelineItem =
   | { kind: "progress_review"; review: ProgressReviewState; sequence: number }
 
 export type AgentStreamAction =
-  | { type: "start" }
+  | { type: "start"; conversationId: string | null }
   | { type: "connect" }
   | { type: "disconnect" }
   | { type: "abort" }
@@ -117,7 +117,11 @@ export function agentStreamReducer(
 ): AgentStreamState {
   switch (action.type) {
     case "start":
-      return { ...initialAgentStreamState, status: "pending" }
+      return {
+        ...initialAgentStreamState,
+        conversationId: action.conversationId,
+        status: "pending",
+      }
     case "connect":
       return { ...state, isConnected: true }
     case "disconnect":

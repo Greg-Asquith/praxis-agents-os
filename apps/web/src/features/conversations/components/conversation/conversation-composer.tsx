@@ -152,7 +152,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
   const videoToolsAvailable = props.modelCatalog.video_tools_available
   const isCurrentStreamBlocking =
     props.mode === "create"
-      ? stream.isStreaming
+      ? stream.isCreatingConversation
       : stream.isStreaming && stream.conversationId === props.conversationId
   const hasUploadingAttachments = attachments.some(
     (attachment) => attachment.status === "uploading"
@@ -172,7 +172,9 @@ export function ConversationComposer(props: ConversationComposerProps) {
     stream.isStreaming &&
     stream.runId !== null &&
     (stream.status === "queued" || stream.status === "running") &&
-    (props.mode === "create" || stream.conversationId === props.conversationId)
+    (props.mode === "create"
+      ? stream.isCreatingConversation
+      : stream.conversationId === props.conversationId)
 
   function handleActiveContextChange(targets: ActiveContextSelectionValue[]) {
     setActiveContextDraft({ targets, workspaceId: workspace.id })
@@ -202,7 +204,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
     const pendingMessage: PendingUserMessage = {
       attachments: readyAttachments,
       clientMessageId,
-      conversationId: props.mode === "turn" ? props.conversationId : stream.conversationId,
+      conversationId: props.mode === "turn" ? props.conversationId : null,
       createdAt: new Date().toISOString(),
       text: promptText,
     }
