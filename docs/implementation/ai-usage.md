@@ -18,13 +18,19 @@ keeps raw IDs searchable. Historical and future rates, long-context and
 regional premiums, and image output charges are outside the table; past
 usage keeps its effective-dated estimates.
 
-Standard rates apply from release for [GPT-6.2 Astra and Sol](model-providers.md#gpt-62-astra-and-sol)
-on 17 November 2026 and [Gemini 4 Neon](model-providers.md#gemini-4-neon)
-on 18 November 2026. OpenAI estimates use input, cached input,
+Standard rates apply from release for [GPT-6.3 Astra](model-providers.md#gpt-63-astra)
+on 11 December 2026, [GPT-6.2 Astra and Sol](model-providers.md#gpt-62-astra-and-sol)
+on 17 November 2026, and [Gemini 4 Neon](model-providers.md#gemini-4-neon)
+on 18 November 2026. Direct Meta Muse Wonder ($4 input, $0.20 cached input, $20
+output) and Muse Spark 1.3 ($1.25 input, $0.15 cached input, $4.25 output)
+rates apply from 16 December 2026, with no separate cache-write fee listed;
+cache writes use the input rate. OpenAI estimates use input, cached input,
 30-minute cache writes, and output, at the longer-prompt rates for requests
-over 272,000 tokens. Neon uses Gemini API implicit-cache rates. Historical GPT-5.6 Sol usage
-uses promotional rates from 21 August 2026. OpenAI lists 30 November 2026
-as the promotion end. The post-promotion estimate needs confirmation.
+over 272,000 tokens. Neon uses Gemini API implicit-cache rates, with cache
+writes priced from 12 January 2027. Historical GPT-5.6 Sol usage uses
+promotional rates from 21 August 2026 through 30 November 2026, returning to
+standard rates ($5 input, $0.50 cached input, $6.25 cache write, and $30
+output) from 1 December 2026.
 See the [GPT-5.6 Sol model card](https://developers.openai.com/api/docs/models/gpt-5.6-sol).
 
 Gemini 4 Argon rates apply from 13 October 2026: $2 input, $0.10 cached input,
@@ -36,11 +42,12 @@ or `eu`. Billing-credit reconciliation is pending. See
 [Argon retirement](model-providers.md#gemini-4-argon-retirement).
 
 Gemini 4 Carbon rates apply from 10 November 2026: $2 input, $0.10 cached
-input, and $10 output per million tokens. From 1 December 2026, these become
-$4, $0.20, and $20. Thinking counts as output, and implicit caching has no
-separate write charge. Estimates use Gemini API and Vertex `global` rates,
-plus 10% for usage on Vertex `us` or `eu`. Vertex promotional-credit
-reconciliation remains pending.
+input, and $10 output per million tokens. From 1 December 2026, these rates
+become $4, $0.20, and $20. From 12 January 2027, cache writes cost $5 globally
+(1.25 times base input), matching the rest of Gemini 4. Thinking counts as
+output. Estimates use Gemini API and Vertex `global` rates, plus 10% for usage
+on Vertex `us` or `eu`. Vertex promotional-credit reconciliation remains
+pending.
 See [Carbon pricing and transport limits](model-providers.md#gemini-4-carbon).
 
 Claude Fable 5.2 rates apply from 9 November 2026: $8 input, $0.20 cache read,
@@ -70,8 +77,8 @@ Two more details keys select a price the same way:
 - `details.context_tier` is `standard` or `long`. A `long` row holds the
   requests whose prompt was over the model's long-context threshold, and
   prices at the model's long-context rates. The thresholds are over 100,000
-  input tokens for Claude Haiku 5.5, over 272,000 for GPT-6.2, 6.1, 6, 5.6,
-  5.5, and 5.4, and over 200,000 for Gemini 3.1 Pro and Grok 4.20. Other
+  input tokens for Claude Haiku 5.5, over 272,000 for GPT-6.3, 6.2, 6.1, 6,
+  5.6, 5.5, and 5.4, and over 200,000 for Gemini 3.1 Pro and Grok 4.20. Other
   models have no long-context tier.
 - `details.region` is the region that served the request: the Vertex
   location for Gemini, Claude, and partner models on Google Cloud, or the
@@ -197,7 +204,11 @@ The following contracts apply in this area:
   charge in `details.billed_usd`; reads add the summed `billed_usd` to the
   bucket's cost and count the row as a priced image or video generation. A
   refused or failed task Runway charged is recorded the same way, and a
-  Runway video row without a reported charge counts as unmeasured. Any provider that reports its own charge
+  Runway video row without a reported charge counts as unmeasured. Meta media
+  calls use the same detail: Muse Image 2 (`muse-image-2.0`) records $0.01 on
+  successful calls (refused or failed calls aren't billed), and Muse Video 2
+  (`muse-video-2.0`) records $0.08 per output second plus $0.08 per input
+  video second on completed clips. Any provider that reports its own charge
   can use the same detail.
 - Platform usage reads are confined to `services/ai_usage/platform_queries.py`,
   use the sanctioned maintenance session, and set each transaction read-only

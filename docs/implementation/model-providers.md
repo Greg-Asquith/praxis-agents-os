@@ -22,6 +22,67 @@ so loading them at import time slows every cold start, and a deployment should
 load only the providers it calls. The clean-process test in
 `tests/contract/test_entrypoint_imports.py` fails if startup loads any of them.
 
+### Meta Model API (`META_AI_API_KEY`) and Muse models
+
+Meta can run directly through the Meta Model API (`https://api.meta.ai/v1`)
+using `META_AI_API_KEY`, or through Google Cloud Vertex AI when
+`VERTEX_PARTNER_MODELS_ENABLED=true` lists one or more `meta:*` aliases. Explicit
+Vertex Meta listings take precedence over `META_AI_API_KEY`, matching Google
+and Anthropic. Direct Meta works alongside Vertex partner models from other
+providers (such as Mistral or xAI) when `VERTEX_PARTNER_MODELS` omits `meta:*`.
+
+Direct Meta serves the Muse text models through Pydantic AI's `MetaProvider`
+and `OpenAIResponsesModel` on the shared retrying HTTP transport. Vertex-only
+Llama 4 MaaS entries (`llama-4-maverick` and `llama-4-scout`) set
+`supports_direct=False` so they stay hidden on direct Meta and fail resolution
+if named explicitly.
+
+The following specifications and list rates come from
+[dev.meta.ai](https://dev.meta.ai/docs/models), checked on 16 December 2026
+(USD per million tokens):
+
+| Model and API ID | Type | Context | Input / cached input / output |
+| --- | --- | --- | --- |
+| Muse Wonder, `muse-wonder-1.0` | Powerful | 1,048,576 | $4 / $0.20 / $20 |
+| Muse Spark 1.3, `muse-spark-1.3` | Standard | 1,048,576 | $1.25 / $0.15 / $4.25 |
+| Muse Ember 1.1, `muse-ember-1.1` | Light | 1,048,576 | $0.07 / $0.002 / $0.35 |
+
+All three accept text and images, return text, support streaming, tools, and
+structured output, and keep reasoning always on (`minimal` through `max`;
+disabled thinking sends `minimal`). `api.meta.ai` accepts `tool_choice="auto"`
+only. Pydantic AI 2.82 profiles `muse-wonder-1.0`, `muse-spark-1.3`, and
+`muse-ember-1.1` natively; `provider_model_profile` adds `store=false` and
+empty native tools only when running Muse on Vertex. `META_AI_API_KEY` also
+exposes **Muse Image 2** (`muse-image-2.0`, $0.01 per successful image, see
+[Native tools](native-tools.md#media-model-catalogue)) and **Muse Video 2**
+(`muse-video-2.0`, $0.08 per second output and input, see
+[Video tools](video-tools.md#generation)) on the `meta` media route. Live calls
+against `api.meta.ai` remain unverified with a Praxis key.
+
+### GPT-6.3 Astra
+
+OpenAI released `gpt-6.3-astra` on 11 December 2026. It is the OpenAI **Max**
+default, with `gpt-6.2-astra` and `gpt-6-astra` remaining selectable. It
+has a 1,050,000-token context, with up to 922,000 input and 128,000 output
+tokens, and an 18 May 2026 knowledge cutoff. It accepts text, images, audio,
+and video inputs, returns text, and supports streaming, function calls, and
+structured output through the Responses API. See the
+[GPT-6.3 Astra model card](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+and [OpenAI pricing](https://developers.openai.com/api/docs/pricing), checked
+on 16 December 2026.
+
+Standard prices match `gpt-6.2-astra` for prompts up to 272,000 input tokens:
+$8 input, $0.40 cached input, $10 30-minute cache write, and $40 output per
+million tokens. Above 272,000 input tokens, input and cache rates double and
+output costs 1.5 times the base rate for the whole request. Usage estimates
+apply these rates per request.
+
+`gpt-6.3-astra` keeps reasoning always on, accepts `low` through `max`, and
+rejects `none` and `minimal`. Pydantic AI 2.82 profiles `gpt-6.3-astra`
+natively, including always-on reasoning, `phase`, prompt cache breakpoints, and
+native `tool_search`. Persistent reasoning mode and live account access remain
+unverified with a Praxis key.
+
 ### Muse Ember 1.1
 
 Google Cloud lists Meta's `muse-ember-1.1` as a partner model in Preview from
@@ -42,12 +103,11 @@ effort accepts `minimal` through `max`, and the provider default is `max`.
 Disabled thinking sends `minimal`.
 
 Praxis uses Pydantic AI's `MetaProvider` and `OpenAIResponsesModel` with the
-shared partner credentials. Pydantic AI 2.80 profiles Muse Spark and Wonder
-only, so `provider_model_profile` supplies Ember's reasoning efforts,
-encrypted reasoning, and `store=false`. The profile also lists no native
-tools: Vertex rejects OpenAI's `tool_search` tool with HTTP 400, so tool
-search runs locally. Praxis keeps the provider's built-in tools and MCP
-support outside its governed tool catalogue.
+shared partner credentials. Pydantic AI 2.82 profiles Muse Spark, Wonder, and
+Ember natively, and `provider_model_profile` adds `store=false` and empty
+native tools on Vertex: Vertex rejects OpenAI's `tool_search` tool with HTTP
+400, so tool search runs locally. Praxis keeps the provider's built-in tools and
+MCP support outside its governed tool catalogue.
 
 Usage estimates use Meta's list rates of $0.07 input, $0.002 cached input,
 and $0.35 output per million tokens, with no long-prompt premium. See
@@ -62,7 +122,7 @@ it in Model Garden and add `meta:muse-ember-1.1` to `VERTEX_PARTNER_MODELS`.
 ### GPT-6.2 Astra and Sol
 
 OpenAI released both models on 17 November 2026. Astra is a **Max** option and
-Sol is **Powerful**. Both accept text and images, return text, and support
+Sol is the OpenAI **Powerful** default. Both accept text and images, return text, and support
 streaming, function calls, and structured output through the Responses API.
 Each has a 1,050,000-token context, with up to 922,000 input and 128,000
 output tokens. See the [Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra)
@@ -261,10 +321,12 @@ checked on 10 November 2026, list these standard prices in USD per million token
 | Gemini API and Vertex `global` | $2 / $0.10 / $10 | $4 / $0.20 / $20 |
 | Vertex `us` and `eu` | $2.20 / $0.11 / $11 | $4.40 / $0.22 / $22 |
 
-Thinking tokens count as output. Implicit caching has no separate write
-charge. Usage estimates use Gemini API and Vertex `global` rates, plus 10%
-for usage on Vertex `us` or `eu`. Vertex promotional-credit
-reconciliation remains pending. Flex, Priority, and
+Thinking tokens count as output. Implicit caching has no separate write charge
+until 12 January 2027, when all Gemini 4 models charge 1.25 times the base
+input rate for cache writes ($5 globally and $5.50 regionally for Carbon).
+Usage estimates use Gemini API and Vertex `global` rates, plus 10% for usage on
+Vertex `us` or `eu`, and apply the cache-write rate from 12 January 2027.
+Vertex promotional-credit reconciliation remains pending. Flex, Priority, and
 grounding charges remain outside standard token estimates.
 
 ### Gemini 4 Argon retirement
@@ -426,9 +488,9 @@ SDK retries once with its documented stale-block recovery and emits a warning.
 Explicit forced tool choice fails locally. Provider computer-use tools remain
 outside Praxis's governed tool catalogue.
 
-The provider type defaults are GPT-6.1 Sol for OpenAI **Powerful**, Luna for
-OpenAI **Standard**, Opus 5.5 for Anthropic **Powerful**, and Sonnet 5.5 for
-Anthropic **Standard**. OpenAI has no **Light** model. Existing saved agent
+The provider type defaults are GPT-6.3 Astra for OpenAI **Max**, GPT-6.2 Sol
+for OpenAI **Powerful**, Luna for OpenAI **Standard**, Opus 5.5 for Anthropic
+**Powerful**, and Sonnet 5.5 for Anthropic **Standard**. OpenAI has no **Light** model. Existing saved agent
 model selections remain explicit. GPT-6 Luna is also the default for unpinned agents,
 conversation names, history summaries, learning from conversations, Knowledge
 Base annotations, native classification, and the OpenAI web-search fallback. Environment overrides take
@@ -608,8 +670,8 @@ Pydantic AI leaves uncategorised. Only rate limits tell the user to try again
 later. The shared transport pools
 up to 1,000 connections, 100 kept alive, matching the provider SDKs.
 
-The API locks Pydantic AI, slim, evals, and graph to 2.80.0, with OpenAI
-3.66.0, Anthropic 2.5.0, and Google Gen AI 2.34.0. The manifest retains minimum
+The API locks Pydantic AI, slim, evals, and graph to 2.82.0, with OpenAI
+3.72.0, Anthropic 2.5.0, and Google Gen AI 2.34.0. The manifest retains minimum
 version ranges. The OpenAI SDK comes through Pydantic AI's `openai` extra
 (`openai>=3.31.0`), which includes the Decisions API. It explicitly selects Pydantic AI's `retries` extra and
 Tenacity because the transport imports their retry APIs. The `retries` extra

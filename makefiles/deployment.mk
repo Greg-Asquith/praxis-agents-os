@@ -11,25 +11,26 @@ quickstart-setup:
 	@command -v docker >/dev/null 2>&1 || { echo "Docker is required: https://docs.docker.com/get-docker/"; exit 1; }
 	@$(COMPOSE) version >/dev/null 2>&1 || { echo "Docker Compose is required: https://docs.docker.com/compose/install/"; exit 1; }
 	@$(COMPOSE) run --rm init
-	@key="$${OPENAI_API_KEY:-$${ANTHROPIC_API_KEY:-$${GOOGLE_API_KEY:-}}}"; \
-	[ -n "$$key" ] || key="$$(awk -F= '/^(OPENAI_API_KEY|ANTHROPIC_API_KEY|GOOGLE_API_KEY)=.+/ { print substr($$0, index($$0, "=") + 1); exit }' .local/targets/local.secrets.env)"; \
+	@key="$${OPENAI_API_KEY:-$${ANTHROPIC_API_KEY:-$${GOOGLE_API_KEY:-$${META_AI_API_KEY:-}}}}"; \
+	[ -n "$$key" ] || key="$$(awk -F= '/^(OPENAI_API_KEY|ANTHROPIC_API_KEY|GOOGLE_API_KEY|META_AI_API_KEY)=.+/ { print substr($$0, index($$0, "=") + 1); exit }' .local/targets/local.secrets.env)"; \
 	if [ -z "$$key" ]; then \
 		if [ ! -t 0 ]; then \
-			echo "An LLM API key is required. Export OPENAI_API_KEY, ANTHROPIC_API_KEY, or GOOGLE_API_KEY, or save one in .local/targets/local.secrets.env (see \"Run a scripted install\" in README.md), then rerun make quickstart."; \
+			echo "An LLM API key is required. Export OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_API_KEY, or META_AI_API_KEY, or save one in .local/targets/local.secrets.env (see \"Run a scripted install\" in README.md), then rerun make quickstart."; \
 			exit 1; \
 		fi; \
-		printf 'OpenAI, Anthropic, or Google API key: '; \
+		printf 'OpenAI, Anthropic, Google, or Meta API key: '; \
 		stty -echo; IFS= read -r key; stty echo; printf '\n'; \
 		case "$$key" in \
 			sk-or-*) ;; \
 			sk-ant-*) key_var=ANTHROPIC_API_KEY ;; \
 			sk-*) key_var=OPENAI_API_KEY ;; \
 			AIza*) key_var=GOOGLE_API_KEY ;; \
-			*) echo "That does not look like an OpenAI (sk-...), Anthropic (sk-ant-...), or Google (AIza...) API key."; exit 1 ;; \
+			LLM_*|'LLM|'*) key_var=META_AI_API_KEY ;; \
+			*) echo "That does not look like an OpenAI (sk-...), Anthropic (sk-ant-...), Google (AIza...), or Meta (LLM_...) API key."; exit 1 ;; \
 		esac; \
 	fi; \
 	case "$$key" in \
-		sk-or-*) echo "OpenRouter keys (sk-or-...) are not supported. Use an OpenAI, Anthropic, or Google API key."; exit 1 ;; \
+		sk-or-*) echo "OpenRouter keys (sk-or-...) are not supported. Use an OpenAI, Anthropic, Google, or Meta API key."; exit 1 ;; \
 	esac; \
 	[ -z "$${key_var:-}" ] || printf '%s\n' "$$key" | sh apps/api/bin/replace_env_value.sh \
 		.local/targets/local.secrets.env "$$key_var"

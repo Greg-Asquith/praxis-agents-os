@@ -144,10 +144,12 @@ def _openai_price(
     )
 
 
-# Standard OpenAI API rates as of 2026-11-19. Prompts over 272K input tokens take the
+# Standard OpenAI API rates as of 2026-12-16. Prompts over 272K input tokens take the
 # long-context rates; data residency hosts add `REGIONAL_PREMIUMS`.
-# https://developers.openai.com/api/docs/pricing (long-context rates checked 2026-11-30)
+# https://developers.openai.com/api/docs/pricing (long-context rates checked 2026-12-16)
 _OPENAI_PRICES = (
+    # https://developers.openai.com/api/docs/models/gpt-6.3-astra (2026-12-16).
+    _openai_price("gpt-6.3-astra", date(2026, 12, 11), "8", "0.4", "10", "40"),
     _openai_price("gpt-6.2-astra", date(2026, 11, 17), "8", "0.4", "10", "40"),
     _openai_price("gpt-6.2-sol", date(2026, 11, 17), "2", "0.1", "2.5", "10"),
     # https://developers.openai.com/api/docs/models/gpt-6.1-terra (2026-11-05).
@@ -160,8 +162,9 @@ _OPENAI_PRICES = (
     # https://developers.openai.com/api/docs/models/gpt-6-astra (2026-09-07).
     _openai_price("gpt-6-astra", date(2026, 9, 7), "10", "1", "12.5", "50"),
     _openai_price("gpt-5.6-sol", date(2026, 7, 9), "5", "0.5", "6.25", "30"),
-    # OpenAI lists 30 November as the promotion end. Check the replacement rate at expiry.
+    # Promotional rate ran through 30 November 2026; standard rates resumed on 1 December.
     _openai_price("gpt-5.6-sol", date(2026, 8, 21), "4", "0.4", "5", "20"),
+    _openai_price("gpt-5.6-sol", date(2026, 12, 1), "5", "0.5", "6.25", "30"),
     _openai_price("gpt-5.6-terra", date(2026, 7, 9), "2.5", "0.25", "3.125", "15"),
     _openai_price("gpt-5.6-terra", date(2026, 7, 30), "2", "0.2", "2.5", "12"),
     _openai_price("gpt-5.6-luna", date(2026, 7, 9), "1", "0.1", "1.25", "6"),
@@ -209,18 +212,19 @@ _ANTHROPIC_PRICES = (
     _price("anthropic", "claude-haiku-4-5", date(2026, 5, 27), "1", "0.1", "1.25", "5"),
 )
 
-# Standard Gemini Developer API rates as of 2026-11-19. Context-cache storage
+# Standard Gemini Developer API rates as of 2026-12-16. Context-cache storage
 # duration and non-standard execution tiers are outside the ledger contract.
 # https://ai.google.dev/gemini-api/docs/pricing
 _GOOGLE_PRICES = (
     _price("google", "gemini-4-neon", date(2026, 11, 18), "3", "0.15", "0", "15"),
-    # Neon and Hydrogen charge cache writes from 2027-01-12. Checked 2026-11-30:
+    # All Gemini 4 models charge 1.25x input for cache writes from 2027-01-12. Checked 2026-12-16:
     # https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing
     _price("google", "gemini-4-neon", date(2027, 1, 12), "3", "0.15", "3.75", "15"),
-    # Carbon standard rates checked 2026-11-10; implicit caching has no write charge.
+    # Carbon standard rates checked 2026-12-16; cache writes start 2027-01-12.
     # https://ai.google.dev/gemini-api/docs/pricing#gemini-4-carbon
     _price("google", "gemini-4-carbon", date(2026, 11, 10), "2", "0.1", "0", "10"),
     _price("google", "gemini-4-carbon", date(2026, 12, 1), "4", "0.2", "0", "20"),
+    _price("google", "gemini-4-carbon", date(2027, 1, 12), "4", "0.2", "5", "20"),
     # Argon standard rates checked 2026-10-13; implicit caching has no write charge.
     # https://ai.google.dev/gemini-api/docs/pricing#gemini-4-argon
     _price("google", "gemini-4-argon", date(2026, 10, 13), "2", "0.1", "0", "10"),
@@ -299,6 +303,9 @@ _MISTRAL_PRICES = (
 )
 
 _META_PRICES = (
+    # Meta Model API list rates, checked 2026-12-16 (https://dev.meta.ai/docs/models).
+    _price("meta", "muse-wonder-1.0", date(2026, 12, 16), "4", "0.2", "4", "20"),
+    _price("meta", "muse-spark-1.3", date(2026, 12, 16), "1.25", "0.15", "1.25", "4.25"),
     _price("meta", "llama-4-maverick", date(2026, 9, 7), "0.35", "0.35", "0.35", "1.15"),
     _price("meta", "llama-4-scout", date(2026, 9, 7), "0.25", "0.25", "0.25", "0.70"),
     # Meta's list rates, checked 2026-12-08; Vertex rates unconfirmed. No long-prompt premium.

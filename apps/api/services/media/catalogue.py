@@ -16,8 +16,8 @@ from typing import Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from core.settings import settings
-from services.agents.models.domain import PROVIDER_GOOGLE, ModelConfigurationError
-from services.agents.models.utils import is_provider_configured
+from services.agents.models.domain import PROVIDER_GOOGLE, PROVIDER_META, ModelConfigurationError
+from services.agents.models.utils import has_provider_api_key, is_provider_configured
 from services.agents.models.vertex_clients import google_vertex_location
 
 MediaTask = Literal[
@@ -35,7 +35,7 @@ MediaTask = Literal[
     "edit_video",
     "extend_video",
 ]
-MediaRoute = Literal["google", "openai", "runway", "replicate"]
+MediaRoute = Literal["google", "openai", "meta", "runway", "replicate"]
 
 IMAGE_TASKS: frozenset[MediaTask] = frozenset(
     {
@@ -254,6 +254,9 @@ def media_route_configured(route: MediaRoute, provider_model: str) -> bool:
     """Return whether this deployment can call one provider model on its route."""
     if route == "runway":
         return settings.RUNWAY_API_KEY is not None
+    if route == PROVIDER_META:
+        # Muse Image 2 and Muse Video 2 live on api.meta.ai only, not Vertex Model Garden.
+        return has_provider_api_key(PROVIDER_META)
     # Replicate has no backend yet.
     if route not in ("google", "openai") or not is_provider_configured(route):
         return False

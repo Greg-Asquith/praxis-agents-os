@@ -80,5 +80,6 @@ def configure_test_environment() -> None:
     os.environ.setdefault("ANTHROPIC_API_KEY", "sk-ant-test")
     os.environ.setdefault("GOOGLE_API_KEY", "google-test")
     os.environ.setdefault("OPENAI_API_KEY", "sk-openai-test")
+    os.environ.setdefault("META_AI_API_KEY", "")
     # Paid media routes stay off unless a test sets a key, even when a local .env has one.
     os.environ.setdefault("RUNWAY_API_KEY", "")

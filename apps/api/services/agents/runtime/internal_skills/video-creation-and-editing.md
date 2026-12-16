@@ -209,17 +209,23 @@ clip of 3 to 15 seconds, with sound on most models, and saves it to Files.
 - Ask for the length the edit needs, usually 3 to 6 seconds for B-roll.
   Trim or join it with `cut_video_clips`.
 - Leave `model` out unless the person named one.
+- For detailed prompting craft (reference tags, character sheets, keyframes,
+  on-screen text, restyling, motion reference, previs, and troubleshooting),
+  load `internal-video-generation-prompting`.
 
 When the shot must show the person's own product, place, or presenter,
 pass it as a reference rather than describing it:
 
-- Pass images from Files as `image_file_ids`, up to six. Say in the prompt
-  how each is used, such as "start on the first image" or "the bottle in
-  the second image stays on the table".
+- Pass images from Files as `image_file_ids` (up to six on most models,
+  up to 20 on Muse Video 2). Say in the prompt how each is used, such as
+  "start on the first image" or "the bottle in the second image stays on
+  the table" (on Muse Video 2, name inputs `@Image1`, `@Image2`, `@Video1`,
+  and so on in order).
 - Pass short clips as `reference_video_file_ids` to follow a subject,
   motion, or style: up to three for a clip of up to 10 seconds, one for a
-  longer clip. Each must be 3 seconds or less, so cut the moment first with
-  `cut_video_clips`. Their sound is ignored.
+  longer clip on Omni (3 seconds or less each), or up to five 24 fps 720p
+  clips of 4 to 30 seconds total on Muse Video 2. Cut the moment first with
+  `cut_video_clips`. Their sound is ignored on Omni.
 - Images and clips can go in one call. Only use Files the person gave or
   pointed to, and ask before using a photo of a real person.
 
@@ -243,9 +249,11 @@ the File's next version, and the person can restore the old one from Files.
   use the `revision_id` it returned for the next one.
 - Name one change per call and what must stay the same, such as "Remove
   the second handle. Keep the cup, the steam, and the camera move."
-- A clip Omni made or edited can be edited by Omni at any length. Any
-  other clip must be MP4 and within the model's length, which the `model`
-  list gives with each model's price and best use: cut the shot
+- A clip Omni or Muse Video 2 made or edited can be edited by the same
+  model without re-uploading (for Muse Video 2, refer to it as `@Video1`).
+  Any other clip must be MP4 and within the model's limits (Muse Video 2
+  requires 24 fps at an exact 720p size, 4 to 30 seconds), which the `model`
+  list gives with each model's price and best use: cut or convert the shot
   with `cut_video_clips` first, then edit the new clip. Never edit a whole
   video to change one shot.
 - For a product swap or an exact look, show the model the result: take a

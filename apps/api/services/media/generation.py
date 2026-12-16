@@ -40,6 +40,7 @@ class VideoGenerationRequest:
     resolution: str
     duration_seconds: int
     references: tuple[VideoReference, ...] = ()
+    safety_identifier: str | None = None
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,10 @@ class VideoEditRequest:
     video: bytes | None = None
     # The source clip's resolution, so the edit keeps it; None leaves it to the provider.
     resolution: str | None = None
+    aspect_ratio: str | None = None
+    duration_seconds: int | None = None
     guides: tuple[VideoGuide, ...] = ()
+    safety_identifier: str | None = None
 
 
 @dataclass(frozen=True)
@@ -134,4 +138,8 @@ def video_backend(route: MediaRoute) -> VideoBackend:
         from services.media.runway_video import RunwayVideoBackend
 
         return RunwayVideoBackend()
+    if route == "meta":
+        from services.media.meta_video import MetaVideoBackend
+
+        return MetaVideoBackend()
     raise VideoGenerationError(f"Video generation through {route} isn't available.")

@@ -955,7 +955,12 @@ The internal skill `runtime/internal_skills/video-creation-and-editing.md`
 starting from an attached video, agreeing the brief, finding moments before
 cutting, the defaults for reels, text on screen, the finishing options, one
 call for a set, checking clips with `ask_video` without overclaiming a fault
-it can't see, cost, untrusted content, and reporting. Tool descriptions carry
+it can't see, cost, untrusted content, and reporting. The companion internal
+skill `runtime/internal_skills/video-generation-prompting.md` (**Video
+Generation Prompting**) holds the prompting best practices for
+`generate_video` and `edit_video`: media tags, on-screen text, sound,
+character sheets, keyframes, editing, motion reference, 3D previs, multi-clip
+stories, and troubleshooting. Tool descriptions carry
 the hard limits and point to it. Each tool slice that changes what an agent
 can do with video updates the skill in the same change, never before the
 tool exists. The `video_*` cases in `apps/api/evals/datasets/agent_behavior.yaml`

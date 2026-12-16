@@ -63,6 +63,11 @@ def _require_active(provider: str, model: str) -> ModelInfo:
 def _transport_model(info: ModelInfo) -> str:
     """Returns the provider-facing model ID for the active transport."""
     if provider_transport(info.provider) == "direct":
+        if not info.supports_direct:
+            raise ModelConfigurationError(
+                f"Model '{info.provider}:{info.model}' is only available via Google Cloud Gemini Platform.",
+                details={"provider": info.provider, "model": info.model},
+            )
         return info.model
     if has_vertex_model_id(info.vertex_model):
         return info.vertex_model
@@ -82,7 +87,9 @@ def resolve_catalog_model(
     """Resolves an active catalog entry to its provider-facing model ID."""
     validate_vertex_configuration()
     info = _require_active(provider, model)
-    partner = provider in VERTEX_PARTNER_PROVIDERS
+    partner = (
+        provider in VERTEX_PARTNER_PROVIDERS and provider_transport(provider) == "google-cloud"
+    )
     merged: dict[str, Any] = {
         **info.default_settings,
         **(settings_overrides or {}),

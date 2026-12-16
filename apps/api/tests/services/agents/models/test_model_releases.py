@@ -164,7 +164,7 @@ async def test_gpt_6_responses_reasoning_and_tools(monkeypatch, thinking, effort
     assert result.usage.input_tokens == 3
 
 
-@pytest.mark.parametrize("model_id", ["gpt-6.1-sol", "gpt-6.2-astra"])
+@pytest.mark.parametrize("model_id", ["gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.3-astra"])
 async def test_always_on_gpt_sends_lowest_effort_when_thinking_is_disabled(monkeypatch, model_id):
     monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", True)
     monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("test-key"))
@@ -190,6 +190,8 @@ async def test_always_on_gpt_sends_lowest_effort_when_thinking_is_disabled(monke
         model = factory.build_model(
             resolve_catalog_model("openai", model_id, settings_overrides={"thinking": False})
         )
+        assert model.profile["openai_supports_phase"] is True
+        assert model.profile["openai_supports_prompt_cache_breakpoints"] is True
         await model.request(
             [ModelRequest(parts=[UserPromptPart("Summarise.")])], None, ModelRequestParameters()
         )
@@ -372,3 +374,50 @@ async def test_haiku_5_5_sends_adaptive_effort_without_sampling(monkeypatch):
     assert "budget_tokens" not in body["thinking"]
     assert body["output_config"]["effort"] == "low"
     assert "temperature" not in body
+
+
+@pytest.mark.parametrize("model_id", ["muse-wonder-1.0", "muse-ember-1.1"])
+async def test_direct_meta_uses_api_meta_ai_responses_with_api_key(monkeypatch, model_id):
+    monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", True)
+    monkeypatch.setattr(settings, "META_AI_API_KEY", SecretStr("meta-direct-key"))
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp_meta",
+                "object": "response",
+                "created_at": 1,
+                "model": model_id,
+                "status": "completed",
+                "output": [
+                    {
+                        "id": "msg_1",
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [{"type": "output_text", "text": "Done", "annotations": []}],
+                    }
+                ],
+                "usage": {"input_tokens": 5, "output_tokens": 2, "total_tokens": 7},
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        monkeypatch.setattr(factory, "retrying_http_client", lambda: client)
+        model = factory.build_model(
+            resolve_catalog_model("meta", model_id, settings_overrides={"thinking": False})
+        )
+        assert model.profile["openai_supports_phase"] is True
+        await model.request(
+            [ModelRequest(parts=[UserPromptPart("Summarise.")])], None, ModelRequestParameters()
+        )
+
+    [request] = requests
+    body = json.loads(request.content)
+    assert str(request.url) == "https://api.meta.ai/v1/responses"
+    assert request.headers["Authorization"] == "Bearer meta-direct-key"
+    assert body["model"] == model_id
+    assert body["reasoning"]["effort"] == "minimal"

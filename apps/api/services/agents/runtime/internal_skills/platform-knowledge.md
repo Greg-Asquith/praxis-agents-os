@@ -165,18 +165,18 @@ the workspace's.
 
 To choose context in a conversation:
 
-1. In the message box, open the context picker. It shows **No Active
-   Context** when nothing is selected.
-2. Select a group under **Context Groups** or individual resources under
-   **Connected Resources**.
+1. In the message box, open the context picker (**No Active Context** when
+   nothing is selected).
+2. Select from **Context Groups** or **Connected Resources**.
 
 A change applies from the next message. To connect more accounts, click
-**Manage Integrations**. **Connect Your Gmail** there means the default uses
-a service you haven't connected.
+**Manage Integrations**. **Connect Your Gmail** means the default uses a
+service you haven't connected.
 
-Before the first message, unless the agent has its own default, the picker can
-save its selection: **Set as Workspace Default** (owners and admins) or, in a
-team workspace, **Set as My Default**.
+Before the first message, the picker can save its selection: **Set as Agent
+Default** if you can edit the agent. If the agent has no default, also **Set
+as Workspace Default** (owners and admins) and, in a team, **Set as My
+Default**.
 
 ### Approve actions
 

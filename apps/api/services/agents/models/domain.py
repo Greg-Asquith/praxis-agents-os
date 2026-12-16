@@ -86,6 +86,7 @@ class ModelInfo:
     supports_structured_output: bool = True
     default_settings: Mapping[str, Any] = field(default_factory=dict)
     deprecated: bool = False
+    supports_direct: bool = True
     vertex_model: str | None = None
     partner_transport: PartnerTransport | None = None
     vertex_default_location: str | None = None

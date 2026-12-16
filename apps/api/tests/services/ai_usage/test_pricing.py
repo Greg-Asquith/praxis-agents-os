@@ -24,11 +24,15 @@ def test_pricing_catalogue_returns_one_effective_rate_per_model() -> None:
 def test_effective_date_lookup_selects_latest_applicable_price() -> None:
     launch = find_price("google", "gemini-4-carbon", date(2026, 11, 30))
     standard = find_price("google", "gemini-4-carbon", date(2026, 12, 1))
+    cache_writes = find_price("google", "gemini-4-carbon", date(2027, 1, 12))
 
     assert launch is not None
     assert launch.input_usd_per_mtok == 2
     assert standard is not None
     assert standard.input_usd_per_mtok == 4
+    assert standard.cache_write_usd_per_mtok == 0
+    assert cache_writes is not None
+    assert cache_writes.cache_write_usd_per_mtok == 5
 
 
 def test_unknown_or_not_yet_effective_model_is_unpriced() -> None:
@@ -37,7 +41,7 @@ def test_unknown_or_not_yet_effective_model_is_unpriced() -> None:
 
 
 def test_every_live_catalog_model_has_current_pricing() -> None:
-    on_date = date(2026, 12, 8)
+    on_date = date(2026, 12, 16)
     missing = [
         model.qualified_id
         for model in list_models()

@@ -99,6 +99,25 @@ task_models = { edit_image = "gpt-image-2.5-sunburst" }
 # https://developers.openai.com/api/docs/guides/image-generation#calculating-costs
 usd_per_image = "0.01317"
 
+[[models]]
+id = "muse-image-2"
+label = "Muse Image 2"
+tasks = ["text_to_image", "edit_image"]
+lab = "Meta"
+processing = "global"
+strengths = "lowest cost ($0.01), strong photography, graphics, and clean text, combining or editing up to 10 reference images (name them @Image1, @Image2, and so on)"
+indemnified = false
+
+[models.limits]
+aspect_ratios = ["21:9", "16:9", "4:3", "3:2", "1:1", "9:16", "3:4", "2:3", "5:4", "4:5", "4:1", "1:4"]
+max_input_images = 10
+
+[[models.routes]]
+route = "meta"
+model = "muse-image-2.0"
+# Flat $0.01 per successful image (https://dev.meta.ai/docs/muse-image, checked 2026-12-16).
+usd_per_image = "0.01"
+
 # Runway resells the models below. Where Runway sends inputs and how long it keeps
 # them are open questions for Runway, so each says "global".
 
@@ -197,6 +216,36 @@ usd_per_second_by_resolution = { "720p" = "0.0695", "1080p" = "0.1043", "4k" = "
 # An edit is also billed for the clip it changes, uploaded or chained: about 5,800
 # input tokens a second at $1.50 per million (measured on 1.1, 2026-10-01).
 usd_per_input_second = "0.0087"
+
+[[models]]
+id = "muse-video-2"
+label = "Muse Video 2"
+tasks = ["text_to_video", "image_to_video", "reference_to_video", "edit_video"]
+lab = "Meta"
+processing = "global"
+strengths = "cinematic 720p scenes with synchronised dialogue and sound, up to 30 seconds, consistent characters from up to 20 reference images, and edits of 24 fps 720p clips (name inputs @Image1, @Video1)"
+indemnified = false
+
+[models.limits]
+aspect_ratios = ["9:16", "16:9"]
+durations_seconds = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+resolutions = ["720p"]
+max_input_images = 20
+# Up to 5 reference videos, 4 to 30 s each, at most 30 s total input video at 24 fps and exact 720p size.
+reference_clips_by_length = { "30" = 5 }
+max_reference_seconds = 30
+min_input_seconds = 4
+max_input_seconds = 30
+max_input_fps = 24
+native_audio = true
+
+[[models.routes]]
+route = "meta"
+model = "muse-video-2.0"
+# $0.08 per second output and $0.08 per second input (https://dev.meta.ai/docs/models, checked 2026-12-16).
+usd_per_second = "0.08"
+usd_per_second_by_resolution = { "720p" = "0.08" }
+usd_per_input_second = "0.08"
 
 # Runway video models. Each pixel size sets both the shape and the resolution, and
 # Runway charges in credits at $0.01 each. https://docs.dev.runwayml.com/guides/pricing/

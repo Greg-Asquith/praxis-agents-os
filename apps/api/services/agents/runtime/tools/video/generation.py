@@ -104,6 +104,8 @@ class ClipRequest(BaseModel):
     source_revision_id: UUID | None = None
     # What the approval card estimated, shown when a stopped call's charge is in doubt.
     estimated_cost_usd: str | None = None
+    # Measured seconds of input video sent to providers that bill input seconds separately.
+    input_video_seconds: str | None = None
 
 
 def clip_provenance(record: MediaGeneration, request: ClipRequest) -> GenerationProvenance:
@@ -258,7 +260,7 @@ async def meter_clip(
     """Meters the call once, keyed on its record, so a resumed call or the sweep can't add a
     second. A failed clip may still be billed, so it's unmeasured unless the provider
     reported its charge."""
-    billed = video.billed_usd if video is not None else billed_usd
+    billed = _billed_usd(record, video, billed_usd=billed_usd)
     details = {"media_model": record.media_model, "media_generation_id": str(record.id)}
     if billed is not None:
         details["billed_usd"] = str(billed)
@@ -375,10 +377,26 @@ def agent_error(exc: VideoGenerationError) -> Exception:
     return ModelRetry(exc.message) if exc.refused else ToolFailed(exc.message)
 
 
+def _billed_usd(
+    record: MediaGeneration, video: GeneratedVideo | None, *, billed_usd: Decimal | None = None
+) -> Decimal | None:
+    """Returns total provider-billed USD, adding input-video seconds for routes billed per second."""
+    base = video.billed_usd if video is not None else billed_usd
+    if base is None or video is None or record.route != "meta":
+        return base
+    raw_input = (record.request or {}).get("input_video_seconds")
+    if not raw_input:
+        return base
+    from services.media.meta_video import META_VIDEO_USD_PER_SECOND
+
+    return base + Decimal(str(raw_input)) * META_VIDEO_USD_PER_SECOND
+
+
 def clip_cost(record: MediaGeneration, video: GeneratedVideo) -> str | None:
     """Returns the call's cost in US dollars, as the provider charged or from its tokens."""
-    if video.billed_usd is not None:
-        return f"{video.billed_usd:.2f}"
+    billed = _billed_usd(record, video)
+    if billed is not None:
+        return f"{billed:.2f}"
     price = find_price(record.route, record.provider_model, datetime.now(UTC).date())
     if price is None:
         return None

@@ -112,10 +112,12 @@ that can't do its task fails startup.
 | `nano-banana-2.1` | `google`: `gemini-nano-banana-2.1`; `runway`: `nano_banana_2.1` | $0.034 per 1K image on Google, $0.04 on Runway | Globally |
 | `gpt-image-2.6` | `openai`: `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` for edits | About $0.043 per 1024 × 1024 output at medium quality | Globally |
 | `gpt-image-2.5` | `openai`: `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst` for edits | About $0.013 per 1024 × 1024 output at medium quality | Globally |
+| `muse-image-2` | `meta`: `muse-image-2.0` | $0.01 per successful image (up to 10 reference images) | Globally |
 | `seedream-5.5` | `runway`: `seedream5.5` | $0.02 per image at about 1K, plus $0.008 a source image | Globally (pending Runway's answer) |
 | `gen-4-image` | `runway`: `gen4_image` | $0.05 per 720p image | Globally (pending Runway's answer) |
 | `ideogram-4.5` | `runway`: `ideogram_4_5` | $0.08 per image at medium quality | Globally (pending Runway's answer) |
 | `omni-1.2-flash` | `google`: `gemini-omni-1.2-flash` | $0.07 a second at 720p, $0.10 at 1080p, $0.21 at 4K, and $0.009 a second of input clip for an edit (billed by token) | Globally |
+| `muse-video-2` | `meta`: `muse-video-2.0` | $0.08 a second at 720p, plus $0.08 a second of input video (4 to 30 seconds, native audio) | Globally |
 | `kling-4` | `runway`: `kling_4` | $0.157 a second at 720p, $0.235 at 1080p, with sound; edits $0.188 a second at 720p and $0.282 at 1080p, input included | Globally (pending Runway's answer) |
 | `seedance-2.5` | `runway`: `seedance2_5` | $0.30 a second at 720p, $0.68 at 1080p, $1.10 at 4K, plus $0.15 a second of reference clip; edits $0.45 a second at 720p and $1.02 at 1080p, input included | Globally (pending Runway's answer) |
 | `gen-4.5` | `runway`: `gen4.5` | $0.12 a second at 720p, silent | Globally (pending Runway's answer) |
@@ -123,11 +125,11 @@ that can't do its task fails startup.
 
 A model is available when one of its routes is configured: Google and OpenAI
 by their provider credentials, with Google on Vertex also needing a supported
-location, and Runway by `RUNWAY_API_KEY`. Runway serves images, video
-generation, and video editing. Replicate routes are never available until its
+location, Meta by `META_AI_API_KEY`, and Runway by `RUNWAY_API_KEY`. Runway serves images, video
+generation, and video editing. Meta serves `muse-image-2` (through the OpenAI-compatible Images API at `https://api.meta.ai/v1`) and `muse-video-2` (through `POST /v1/videos` over `httpx2`). Replicate routes are never available until its
 backend lands. When two configured routes serve one model, the
 cheaper one is used, and equal prices go to the earlier route in
-`MEDIA_ROUTE_PREFERENCE` (Google, OpenAI, Runway, Replicate). The tool schema
+`MEDIA_ROUTE_PREFERENCE` (Google, OpenAI, Meta, Runway, Replicate). The tool schema
 lists the models available at process start. A model that isn't in the
 catalogue, doesn't list the task, or has no configured route is refused before
 any provider call.

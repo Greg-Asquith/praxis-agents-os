@@ -4,6 +4,7 @@ x-api-environment: &api-environment
   OPENAI_API_KEY:
   ANTHROPIC_API_KEY:
   GOOGLE_API_KEY:
+  META_AI_API_KEY:
   AZURE_OPENAI_API_KEY:
 
 # Run as the host user so the containers can read local.secrets.env (mode 600) and write .local/data on Linux.

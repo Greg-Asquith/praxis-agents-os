@@ -26,7 +26,7 @@ run.
 
 ## Quickstart (Docker only)
 
-You need Docker, Make, and an API key for OpenAI, Anthropic, or Google. The
+You need Docker, Make, and an API key for OpenAI, Anthropic, Google, or Meta. The
 Docker quickstart does not require Python, Node.js, `uv`, or `pnpm` on your
 machine. macOS includes Make with the Xcode Command Line Tools; on a fresh
 Ubuntu or Debian server, install it with `sudo apt install make`.
@@ -38,7 +38,7 @@ make quickstart
 ```
 
 `make quickstart` checks Docker, asks for an LLM API key (any
-of the three providers — it recognizes the key by its prefix), creates the
+of the four providers; it recognises the key by its prefix), creates the
 local configuration, runs database migrations, builds the production
 images, and starts Praxis at `http://localhost:3000`. Sign up, then create a
 workspace and your first agent. OpenRouter keys (`sk-or-...`) are not
@@ -57,8 +57,8 @@ OPENAI_API_KEY=sk-your-key docker compose up --build
 ```
 
 In PowerShell, set the variable first with
-`$env:OPENAI_API_KEY = "sk-your-key"` (`ANTHROPIC_API_KEY` and
-`GOOGLE_API_KEY` work the same way). Local values are written only beneath
+`$env:OPENAI_API_KEY = "sk-your-key"` (`ANTHROPIC_API_KEY`,
+`GOOGLE_API_KEY`, and `META_AI_API_KEY` work the same way). Local values are written only beneath
 `.local/` and `apps/api/.env`, both ignored by Git.
 
 ### Run Compose directly on Linux
@@ -89,7 +89,7 @@ printf '%s\n' "$OPENAI_API_KEY" | sh apps/api/bin/replace_env_value.sh \
 make quickstart-detached
 ```
 
-Use `ANTHROPIC_API_KEY` or `GOOGLE_API_KEY` as the last argument for those
+Use `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, or `META_AI_API_KEY` as the last argument for those
 providers. The script reads the value from standard input, so the key stays out
 of your shell history and process list.
 

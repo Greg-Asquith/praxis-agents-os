@@ -364,6 +364,14 @@ the following:
 
 4. Deploy again with `SERVICES=api`, which also replaces the worker job.
 
+#### Optional: Connect Meta directly (`api.meta.ai`)
+
+To use Meta's Muse models directly through the Meta Model API instead of Vertex
+Model Garden, remove any `meta:*` entries from `VERTEX_PARTNER_MODELS`, append
+`META_AI_API_KEY=praxis-meta-ai-api-key` to `RUNTIME_SECRET_BINDINGS`, run
+bootstrap, add your Meta Model API key to `praxis-meta-ai-api-key`, and
+redeploy with `SERVICES=api`.
+
 ### 5. Create the first super admin
 
 With `ALLOW_SIGNUP=false`, sign in using the configured Google or Microsoft

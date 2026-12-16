@@ -75,12 +75,13 @@ from services.media.generation import (
     VideoGuide,
     video_backend,
 )
+from services.media.meta_video import meta_safety_identifier
 from services.storage.factory import get_storage_provider
 
 TASK = "edit_video"
 TOOL_NAME = "edit_video"
-# Only Google keeps a clip that a later edit can chain from; other routes upload it.
-_CHAINING_ROUTES = frozenset({"google"})
+# Routes that keep a clip on the provider so a later edit can chain from its ID.
+_CHAINING_ROUTES = frozenset({"google", "meta"})
 
 
 def _model_labels() -> dict[str, str]:
@@ -158,6 +159,24 @@ def _resolution(metadata: VideoMetadata) -> str:
     return "720p" if short_side <= 720 else "1080p" if short_side <= 1080 else "4k"
 
 
+def _aspect_ratio(metadata: VideoMetadata) -> str:
+    """Returns the clip's shape among standard video ratios."""
+    width = metadata.width or 0
+    height = metadata.height or 0
+    if not width or not height:
+        return "16:9"
+    ratio = width / height
+    known = {
+        "16:9": 16 / 9,
+        "9:16": 9 / 16,
+        "4:3": 4 / 3,
+        "3:4": 3 / 4,
+        "1:1": 1.0,
+        "21:9": 21 / 9,
+    }
+    return min(known, key=lambda key: abs(known[key] - ratio))
+
+
 class EditVideoOutput(BaseModel):
     """Model-visible metadata for one edited workspace video."""
 
@@ -192,7 +211,7 @@ class EditVideoOutput(BaseModel):
         "and say what must stay the same. For a product swap or a precise look, pass an image of "
         "an edited frame as image_file_ids, such as one made with generate_image_from_video and "
         "edit_image. It takes one to several minutes. The UI plays the saved clip; don't link "
-        "to it."
+        "to it. For prompting craft, call load_capability with internal-video-generation-prompting."
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_INTERNAL,
@@ -354,7 +373,17 @@ async def _start(
     provider_model = route.provider_model(TASK)
     metadata = revision_video_metadata(revision)
     resolution = _resolution(metadata) if metadata else None
+    aspect_ratio = _aspect_ratio(metadata) if metadata else None
     seconds = Decimal(metadata.duration_ms) / 1000 if metadata else None
+    duration_seconds = (
+        max(
+            min(entry.limits.durations_seconds, default=4),
+            min(max(entry.limits.durations_seconds, default=30), round(float(seconds))),
+        )
+        if seconds is not None
+        else None
+    )
+    safety_id = meta_safety_identifier(ctx.deps.user.id) if route.route == "meta" else None
     request = ClipRequest(
         prompt_digest=f"sha256:{hashlib.sha256(instruction.encode()).hexdigest()}",
         file_id=file.id,
@@ -363,6 +392,7 @@ async def _start(
         estimated_cost_usd=f"{route.edit_estimate(resolution, seconds):.2f}"
         if resolution and seconds
         else None,
+        input_video_seconds=str(seconds) if seconds is not None else None,
     )
     chain_id = _chain_id(revision, route)
     # An upload and its guides are checked before the paid record, so a bad clip costs nothing.
@@ -384,11 +414,17 @@ async def _start(
             try:
                 return await backend.start_edit(
                     VideoEditRequest(
-                        provider_model, instruction, previous_id=chain_id, resolution=resolution
+                        provider_model,
+                        instruction,
+                        previous_id=chain_id,
+                        resolution=resolution,
+                        aspect_ratio=aspect_ratio,
+                        duration_seconds=duration_seconds,
+                        safety_identifier=safety_id,
                     )
                 )
             except ChainExpiredError:
-                # Google no longer holds the clip, and nothing was billed, so upload it instead.
+                # The provider no longer holds the clip, and nothing was billed, so upload it instead.
                 try:
                     content = await _upload(ctx, file, revision, entry)
                 except (ModelRetry, ToolFailed) as exc:
@@ -396,7 +432,13 @@ async def _start(
                     raise VideoGenerationError(str(exc)) from exc
                 return await backend.start_edit(
                     VideoEditRequest(
-                        provider_model, instruction, video=content, resolution=resolution
+                        provider_model,
+                        instruction,
+                        video=content,
+                        resolution=resolution,
+                        aspect_ratio=aspect_ratio,
+                        duration_seconds=duration_seconds,
+                        safety_identifier=safety_id,
                     )
                 )
         return await backend.start_edit(
@@ -405,7 +447,10 @@ async def _start(
                 instruction,
                 video=upload,
                 resolution=resolution,
+                aspect_ratio=aspect_ratio,
+                duration_seconds=duration_seconds,
                 guides=video_guides,
+                safety_identifier=safety_id,
             )
         )
 

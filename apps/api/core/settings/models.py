@@ -16,6 +16,7 @@ _PROVIDER_KEY_ATTR = {
     "anthropic": "ANTHROPIC_API_KEY",
     "azure": "AZURE_OPENAI_API_KEY",
     "google": "GOOGLE_API_KEY",
+    "meta": "META_AI_API_KEY",
     "openai": "OPENAI_API_KEY",
 }
 
@@ -119,6 +120,12 @@ class LLMSettingsMixin:
     GOOGLE_API_KEY: SecretStr | None = Field(
         default=None,
         description="Google AI (Gemini Developer API) key. Unused when GOOGLE_VERTEX_AI.",
+    )
+    META_AI_API_KEY: SecretStr | None = Field(
+        default=None,
+        description=(
+            "Meta Model API key (api.meta.ai). Unused when Vertex partner models list Meta."
+        ),
     )
 
     # Google Cloud / Vertex AI. When enabled, Google models route through Vertex
@@ -297,7 +304,13 @@ class LLMSettingsMixin:
             return self._missing_vertex_project_requirement()
         if provider == "google" and self.GOOGLE_VERTEX_AI:
             return self._missing_vertex_project_requirement()
-        if provider in {"meta", "mistral", "xai"}:
+        if (
+            provider == "meta"
+            and self.VERTEX_PARTNER_MODELS_ENABLED
+            and any(alias.startswith("meta:") for alias in self.VERTEX_PARTNER_MODELS)
+        ):
+            return self._missing_vertex_project_requirement()
+        if provider in {"mistral", "xai"}:
             if not self.VERTEX_PARTNER_MODELS_ENABLED:
                 raise ValueError(
                     f"LLM provider '{provider}' requires VERTEX_PARTNER_MODELS_ENABLED=true"

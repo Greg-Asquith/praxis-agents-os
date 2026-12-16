@@ -31,7 +31,7 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 
 from core.settings import settings
 from services.agents.models import build_model
-from services.agents.models.domain import PROVIDER_OPENAI, ResolvedModel
+from services.agents.models.domain import PROVIDER_META, PROVIDER_OPENAI, ResolvedModel
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import FileReference
 from services.agents.runtime.tools import (
@@ -460,6 +460,19 @@ async def run_native_image_generation(
             action=action,
             aspect_ratio=aspect_ratio,
             input_media=input_media,
+            output_format=output_format or "png",
+            usage_details=usage_details or {},
+        )
+    if model_spec.provider == PROVIDER_META:
+        from services.agents.runtime.tools.native.meta_images import run_meta_image
+
+        return await run_meta_image(
+            deps=deps,
+            prompt=prompt,
+            model=model_spec.model,
+            action=action,
+            aspect_ratio=aspect_ratio,
+            input_media=[media for media in input_media if isinstance(media, BinaryContent)],
             output_format=output_format or "png",
             usage_details=usage_details or {},
         )

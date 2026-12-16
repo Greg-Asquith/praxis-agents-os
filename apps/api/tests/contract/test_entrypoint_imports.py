@@ -60,6 +60,7 @@ for name in ("generate_image", "edit_image", "generate_video", "edit_video", "as
             "ANTHROPIC_VERTEX_AI": "false",
             "GOOGLE_API_KEY": "",
             "GOOGLE_VERTEX_AI": "false",
+            "META_AI_API_KEY": "",
             "OPENAI_API_KEY": "",
             "RUNWAY_API_KEY": "",
         },

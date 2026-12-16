@@ -62,6 +62,9 @@ def build_model(spec: ResolvedModel) -> Model:
     if spec.provider == PROVIDER_AZURE:
         return _build_azure_model(spec, model_settings)
 
+    if spec.provider == PROVIDER_META and spec.partner_transport is None:
+        return _build_meta_model(spec, model_settings)
+
     if spec.provider in VERTEX_PARTNER_PROVIDERS:
         return _build_partner_model(spec, model_settings)
 
@@ -236,6 +239,24 @@ def _build_partner_model(spec: ResolvedModel, model_settings) -> Model:
     )
     provider.client.max_retries = 0
     return OpenAIChatModel(model_id, provider=provider, profile=profile, settings=model_settings)
+
+
+def _build_meta_model(spec: ResolvedModel, model_settings) -> Model:
+    """Direct Meta Model API (`api.meta.ai`), using the shared retrying transport."""
+    from pydantic_ai.models.openai import OpenAIResponsesModel
+    from pydantic_ai.providers.meta import MetaProvider
+
+    provider = MetaProvider(
+        api_key=provider_api_key(PROVIDER_META),
+        http_client=retrying_http_client(),
+    )
+    provider.client.max_retries = 0
+    return OpenAIResponsesModel(
+        spec.transport_model,
+        provider=provider,
+        profile=provider_model_profile(spec.provider, spec.transport_model),
+        settings=model_settings,
+    )
 
 
 def _build_partner_responses_model(spec: ResolvedModel, project: str, model_settings) -> Model:

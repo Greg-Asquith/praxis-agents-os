@@ -43,6 +43,7 @@ _PROVIDER_KEY_SETTING = {
     PROVIDER_ANTHROPIC: "ANTHROPIC_API_KEY",
     PROVIDER_OPENAI: "OPENAI_API_KEY",
     PROVIDER_GOOGLE: "GOOGLE_API_KEY",
+    PROVIDER_META: "META_AI_API_KEY",
     PROVIDER_AZURE: "AZURE_OPENAI_API_KEY",
 }
 
@@ -56,20 +57,14 @@ def provider_model_profile(provider: str, model: str) -> ModelProfile | None:
     }:
         # Pydantic AI supplies the supported levels but lacks always-on thinking.
         return {"thinking_always_enabled": True}
-    if provider == PROVIDER_META and model.startswith("muse-ember-"):
-        # Pydantic AI 2.80's Muse profile covers Spark and Wonder only.
+    if (
+        provider == PROVIDER_META
+        and model.startswith("muse-")
+        and provider_transport(PROVIDER_META) == "google-cloud"
+    ):
+        # Vertex serves Muse statelessly and rejects OpenAI's built-in tools.
         return {
-            "supports_thinking": True,
-            "thinking_always_enabled": True,
-            "thinking_enabled_by_default": True,
-            "openai_reasoning_efforts": frozenset(
-                {"minimal", "low", "medium", "high", "xhigh", "max"}
-            ),
-            "openai_supports_encrypted_reasoning_content": True,
-            "supports_json_schema_output": True,
-            # Vertex serves Muse statelessly and rejects stored responses.
             "openai_responses_requires_store_false": True,
-            # Vertex rejects OpenAI's built-in tools, so tool search runs locally.
             "supported_native_tools": frozenset(),
         }
     return None
@@ -191,12 +186,21 @@ def vertex_project() -> str | None:
     return None
 
 
+def _meta_uses_vertex() -> bool:
+    """Returns whether Meta is explicitly routed through Vertex Model Garden."""
+    return settings.VERTEX_PARTNER_MODELS_ENABLED and any(
+        alias.startswith(f"{PROVIDER_META}:") for alias in settings.VERTEX_PARTNER_MODELS
+    )
+
+
 def provider_transport(provider: str) -> ProviderTransport:
     """Returns the active transport for a model provider."""
     if provider == PROVIDER_GOOGLE and settings.GOOGLE_VERTEX_AI:
         return "google-cloud"
     if provider == PROVIDER_ANTHROPIC and settings.ANTHROPIC_VERTEX_AI:
         return "google-cloud"
+    if provider == PROVIDER_META:
+        return "google-cloud" if _meta_uses_vertex() else "direct"
     if provider in VERTEX_PARTNER_PROVIDERS:
         return "google-cloud"
     return "direct"
@@ -204,6 +208,10 @@ def provider_transport(provider: str) -> ProviderTransport:
 
 def is_provider_configured(provider: str) -> bool:
     """Return whether the provider has the runtime configuration needed to build a model."""
+    if provider == PROVIDER_META:
+        if _meta_uses_vertex():
+            return vertex_project() is not None
+        return has_provider_api_key(PROVIDER_META)
     if provider in VERTEX_PARTNER_PROVIDERS:
         return (
             settings.VERTEX_PARTNER_MODELS_ENABLED
@@ -221,15 +229,18 @@ def is_provider_configured(provider: str) -> bool:
 
 def is_model_available(info: ModelInfo) -> bool:
     """Return whether this deployment can build the model on its active transport."""
-    return is_provider_configured(info.provider) and (
-        provider_transport(info.provider) == "direct"
-        or (has_vertex_model_id(info.vertex_model) and is_vertex_model_enabled(info))
-    )
+    if not is_provider_configured(info.provider):
+        return False
+    if provider_transport(info.provider) == "direct":
+        return info.supports_direct
+    return has_vertex_model_id(info.vertex_model) and is_vertex_model_enabled(info)
 
 
 def is_vertex_model_enabled(info: ModelInfo) -> bool:
     """Return whether the deployment's Vertex model list allows this Anthropic or partner model."""
-    if info.provider in VERTEX_PARTNER_PROVIDERS:
+    if info.provider in VERTEX_PARTNER_PROVIDERS and provider_transport(info.provider) == (
+        "google-cloud"
+    ):
         return info.qualified_id in settings.VERTEX_PARTNER_MODELS
     if info.provider == PROVIDER_ANTHROPIC and provider_transport(info.provider) == "google-cloud":
         return info.model in settings.ANTHROPIC_VERTEX_MODELS

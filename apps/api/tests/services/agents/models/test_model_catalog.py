@@ -70,8 +70,8 @@ def test_model_catalog_only_lists_models_for_configured_api_key_providers(monkey
     assert providers[PROVIDER_OPENAI].transport == "direct"
     assert providers[PROVIDER_OPENAI].model_count == len(response.models)
     assert providers[PROVIDER_OPENAI].model_type_defaults == {
-        "max": "openai:gpt-6-astra",
-        "powerful": "openai:gpt-6.1-sol",
+        "max": "openai:gpt-6.3-astra",
+        "powerful": "openai:gpt-6.2-sol",
         "standard": "openai:gpt-6-luna",
     }
     assert providers[PROVIDER_ANTHROPIC].configured is False
@@ -80,7 +80,8 @@ def test_model_catalog_only_lists_models_for_configured_api_key_providers(monkey
     assert providers[PROVIDER_META].display_name == "Meta"
     assert providers[PROVIDER_MISTRAL].display_name == "Mistral AI"
     assert providers[PROVIDER_XAI].display_name == "xAI"
-    assert providers[PROVIDER_META].transport == "google-cloud"
+    assert providers[PROVIDER_META].transport == "direct"
+    assert providers[PROVIDER_MISTRAL].transport == "google-cloud"
     assert all(model.model_type for model in response.models)
 
 
@@ -116,7 +117,33 @@ def test_model_catalog_excludes_deprecated_models_from_type_defaults(monkeypatch
     providers = {provider.provider: provider for provider in response.providers}
 
     assert newest_powerful.qualified_id not in {model.id for model in response.models}
-    assert providers[PROVIDER_OPENAI].model_type_defaults["powerful"] == "openai:gpt-6-sol"
+    assert providers[PROVIDER_OPENAI].model_type_defaults["powerful"] == "openai:gpt-6.1-sol"
+
+
+def test_direct_meta_catalog_exposes_muse_models_and_excludes_vertex_only_llama(monkeypatch):
+    _clear_model_provider_settings(monkeypatch)
+    monkeypatch.setattr(settings, "META_AI_API_KEY", SecretStr("meta-test-key"))
+
+    response = list_model_catalog()
+    providers = {provider.provider: provider for provider in response.providers}
+
+    assert providers[PROVIDER_META].configured is True
+    assert providers[PROVIDER_META].transport == "direct"
+    assert {model.id for model in response.models} == {
+        "meta:muse-wonder-1.0",
+        "meta:muse-spark-1.3",
+        "meta:muse-ember-1.1",
+    }
+    assert providers[PROVIDER_META].model_type_defaults == {
+        "powerful": "meta:muse-wonder-1.0",
+        "standard": "meta:muse-spark-1.3",
+        "light": "meta:muse-ember-1.1",
+    }
+    with pytest.raises(ModelConfigurationError, match="Google Cloud"):
+        resolve_agent_model(
+            _agent(model_provider="meta", model="llama-4-scout"),
+            workspace=None,
+        )
 
 
 # Resolution
@@ -184,6 +211,7 @@ def _clear_model_provider_settings(monkeypatch):
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", None)
     monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
     monkeypatch.setattr(settings, "GOOGLE_API_KEY", None)
+    monkeypatch.setattr(settings, "META_AI_API_KEY", None)
     monkeypatch.setattr(settings, "GOOGLE_VERTEX_AI", False)
     monkeypatch.setattr(settings, "ANTHROPIC_VERTEX_AI", False)
     monkeypatch.setattr(settings, "VERTEX_PARTNER_MODELS_ENABLED", False)

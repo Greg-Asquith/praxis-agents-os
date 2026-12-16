@@ -70,6 +70,7 @@ from services.media.generation import (
     VideoGenerationRequest,
     video_backend,
 )
+from services.media.meta_video import meta_safety_identifier
 from utils.validation import normalize_optional_text
 
 TASK = "text_to_video"
@@ -201,7 +202,8 @@ class GenerateVideoOutput(BaseModel):
         "image_file_ids, short clips as reference_video_file_ids, or both, and say in the "
         "prompt how each is used, such as the opening frame or the product to show. It takes "
         "one to several minutes. "
-        "The UI plays the saved clip; don't link to it."
+        "The UI plays the saved clip; don't link to it. For prompting craft, call "
+        "load_capability with internal-video-generation-prompting."
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_INTERNAL,
@@ -296,7 +298,11 @@ async def generate_video(
     ] = None,
     duration_seconds: Annotated[
         int | None,
-        Field(ge=3, le=15, description="Length from 3 to 15 seconds. Default: 8."),
+        Field(
+            ge=3,
+            le=30,
+            description="Length in whole seconds (each model has its own range, e.g. 3-15 or 4-30). Default: 8.",
+        ),
     ] = None,
     resolution: Annotated[
         Resolution | None,
@@ -305,22 +311,21 @@ async def generate_video(
     image_file_ids: Annotated[
         list[FileReference] | None,
         Field(
-            max_length=6,
+            max_length=20,
             description=(
                 "Optional workspace PNG, JPEG, or WebP images to draw on: the opening frame, or "
-                "a product, person, or place to keep. Up to six."
+                "a product, person, or place to keep. Each model has its own limit (up to 20 on Muse Video 2)."
             ),
         ),
     ] = None,
     reference_video_file_ids: Annotated[
         list[FileReference] | None,
         Field(
-            max_length=3,
+            max_length=5,
             description=(
                 "Optional short workspace clips whose subject, motion, or style to follow. Each "
                 "model that takes them has its own limits; Omni takes clips of 3 seconds or "
-                "less, up to three for a clip of 10 seconds or less and one for a longer clip. "
-                "Their sound is ignored."
+                "less, up to three for a clip of 10 seconds or less and one for a longer clip."
             ),
         ),
     ] = None,
@@ -359,6 +364,9 @@ async def generate_video(
         aspect_ratio=aspect_ratio or DEFAULT_ASPECT_RATIO,
         resolution=resolution or DEFAULT_RESOLUTION,
         duration_seconds=duration_seconds or DEFAULT_DURATION_SECONDS,
+        safety_identifier=meta_safety_identifier(ctx.deps.user.id)
+        if route.route == "meta"
+        else None,
     )
     _check_limits(entry, request)
 
@@ -392,6 +400,17 @@ async def generate_video(
                 duration_seconds=request.duration_seconds,
                 reference_revision_ids=tuple(revision.id for _, revision in references) or None,
                 estimated_cost_usd=_estimate(route, request, clips),
+                input_video_seconds=str(
+                    sum(
+                        (
+                            Decimal(probed_video(revision).duration_ms) / 1000
+                            for _, revision in clips
+                        ),
+                        Decimal(0),
+                    )
+                )
+                if clips
+                else None,
             ),
             send=lambda: video_backend(route.route).start(request),
         )
@@ -493,17 +512,30 @@ async def _reference_clips(
             f"{request.duration_seconds} second clip. Pass fewer, or make a shorter clip."
         )
     clips = [await workspace_video(ctx, item, tool_name=TOOL_NAME) for item in references]
+    shortest = limits.min_input_seconds
     longest = limits.max_reference_seconds
+    total_seconds = 0.0
     for file, revision in clips:
         if revision.content_type.split(";", 1)[0].strip().lower() not in VIDEO_MEDIA_TYPES:
             raise ModelRetry(f"{file.name} isn't an MP4, MOV, or WebM video. Use one that is.")
         seconds = probed_video(revision).duration_ms / 1000
+        total_seconds += seconds
+        if shortest is not None and seconds < shortest:
+            raise ModelRetry(
+                f"{file.name} is {seconds:.1f} seconds, and {entry.label} takes reference clips "
+                f"of at least {shortest} seconds."
+            )
         if longest is not None and seconds > longest:
             raise ModelRetry(
                 f"{file.name} is {seconds:.1f} seconds, and {entry.label} takes reference clips "
                 f"of up to {longest}. Cut the moment to use with cut_video_clips, then pass the "
                 "new clip."
             )
+    if limits.max_input_seconds is not None and total_seconds > limits.max_input_seconds:
+        raise ModelRetry(
+            f"{entry.label} accepts at most {limits.max_input_seconds} seconds of input video "
+            f"in total, and these clips total {total_seconds:.1f} seconds."
+        )
     return clips
 
 

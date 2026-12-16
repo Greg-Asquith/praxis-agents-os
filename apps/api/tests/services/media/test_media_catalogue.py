@@ -119,3 +119,18 @@ def test_the_approval_estimate_for_a_10_second_720p_omni_clip_matches_billed_pri
     estimate = route.clip_estimate("720p", Decimal(10))
 
     assert abs(estimate - billed) < Decimal("0.005")
+
+
+def test_meta_media_models_require_meta_ai_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "META_AI_API_KEY", None)
+    muse_image = catalogue.media_catalogue().get("muse-image-2")
+    muse_video = catalogue.media_catalogue().get("muse-video-2")
+    assert muse_image is not None and muse_video is not None
+    assert available_route(muse_image, "text_to_image") is None
+    assert available_route(muse_video, "text_to_video") is None
+
+    monkeypatch.setattr(settings, "META_AI_API_KEY", SecretStr("meta-key"))
+    image_route = available_route(muse_image, "edit_image")
+    video_route = available_route(muse_video, "edit_video")
+    assert image_route is not None and image_route.model == "muse-image-2.0"
+    assert video_route is not None and video_route.model == "muse-video-2.0"

@@ -20,6 +20,26 @@ from services.agents.models.domain import (
 
 _CATALOG: tuple[ModelInfo, ...] = (
     # OpenAI (reasoning + vision)
+    # https://developers.openai.com/api/docs/models/gpt-6.3-astra
+    ModelInfo(
+        provider=PROVIDER_OPENAI,
+        model="gpt-6.3-astra",
+        display_name="GPT-6.3 Astra",
+        context_window=1_050_000,
+        model_type="max",
+        supports_thinking=True,
+        supports_vision=True,
+    ),
+    # https://developers.openai.com/api/docs/models/gpt-6.2-astra
+    ModelInfo(
+        provider=PROVIDER_OPENAI,
+        model="gpt-6.2-astra",
+        display_name="GPT-6.2 Astra",
+        context_window=1_050_000,
+        model_type="max",
+        supports_thinking=True,
+        supports_vision=True,
+    ),
     # https://developers.openai.com/api/docs/models/gpt-6-astra
     ModelInfo(
         provider=PROVIDER_OPENAI,
@@ -31,13 +51,13 @@ _CATALOG: tuple[ModelInfo, ...] = (
         supports_thinking=True,
         supports_vision=True,
     ),
-    # https://developers.openai.com/api/docs/models/gpt-6.2-astra
+    # https://developers.openai.com/api/docs/models/gpt-6.2-sol
     ModelInfo(
         provider=PROVIDER_OPENAI,
-        model="gpt-6.2-astra",
-        display_name="GPT-6.2 Astra",
+        model="gpt-6.2-sol",
+        display_name="GPT-6.2 Sol",
         context_window=1_050_000,
-        model_type="max",
+        model_type="powerful",
         supports_thinking=True,
         supports_vision=True,
     ),
@@ -55,16 +75,6 @@ _CATALOG: tuple[ModelInfo, ...] = (
         provider=PROVIDER_OPENAI,
         model="gpt-6-sol",
         display_name="GPT-6 Sol",
-        context_window=1_050_000,
-        model_type="powerful",
-        supports_thinking=True,
-        supports_vision=True,
-    ),
-    # https://developers.openai.com/api/docs/models/gpt-6.2-sol
-    ModelInfo(
-        provider=PROVIDER_OPENAI,
-        model="gpt-6.2-sol",
-        display_name="GPT-6.2 Sol",
         context_window=1_050_000,
         model_type="powerful",
         supports_thinking=True,
@@ -267,6 +277,34 @@ _CATALOG: tuple[ModelInfo, ...] = (
         vertex_default_location="eu",
         vertex_supported_locations=("global", "us", "eu"),
     ),
+    # Meta Muse (direct Meta Model API and Vertex publisher Responses API), checked 2026-12-16.
+    # https://dev.meta.ai/docs/models
+    ModelInfo(
+        provider=PROVIDER_META,
+        model="muse-wonder-1.0",
+        display_name="Muse Wonder",
+        context_window=1_048_576,
+        model_type="powerful",
+        supports_thinking=True,
+        supports_vision=True,
+        vertex_model="muse-wonder-1.0",
+        partner_transport="responses",
+        vertex_default_location="global",
+        vertex_supported_locations=("global",),
+    ),
+    ModelInfo(
+        provider=PROVIDER_META,
+        model="muse-spark-1.3",
+        display_name="Muse Spark 1.3",
+        context_window=1_048_576,
+        model_type="standard",
+        supports_thinking=True,
+        supports_vision=True,
+        vertex_model="muse-spark-1.3",
+        partner_transport="responses",
+        vertex_default_location="global",
+        vertex_supported_locations=("global",),
+    ),
     # Model Garden Llama 4 cards; streaming, tools, JSON, and vision probed 2026-09-07.
     # https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/llama/llama4-maverick
     ModelInfo(
@@ -277,6 +315,7 @@ _CATALOG: tuple[ModelInfo, ...] = (
         context_window=524_288,
         model_type="standard",
         supports_vision=True,
+        supports_direct=False,
         vertex_model="meta/llama-4-maverick-17b-128e-instruct-maas",
         partner_transport="chat-completions",
         vertex_default_location="us-east5",
@@ -291,6 +330,7 @@ _CATALOG: tuple[ModelInfo, ...] = (
         context_window=1_310_720,
         model_type="light",
         supports_vision=True,
+        supports_direct=False,
         vertex_model="meta/llama-4-scout-17b-16e-instruct-maas",
         partner_transport="chat-completions",
         vertex_default_location="us-east5",

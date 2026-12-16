@@ -10,6 +10,7 @@ sh "$script_dir/validate_sourceable_env.sh" /config/targets/local.secrets.env
 host_openai_api_key="${OPENAI_API_KEY:-}"
 host_anthropic_api_key="${ANTHROPIC_API_KEY:-}"
 host_google_api_key="${GOOGLE_API_KEY:-}"
+host_meta_ai_api_key="${META_AI_API_KEY:-}"
 host_azure_openai_api_key="${AZURE_OPENAI_API_KEY:-}"
 
 set -a
@@ -20,6 +21,7 @@ set +a
 [ -z "$host_openai_api_key" ] || export OPENAI_API_KEY="$host_openai_api_key"
 [ -z "$host_anthropic_api_key" ] || export ANTHROPIC_API_KEY="$host_anthropic_api_key"
 [ -z "$host_google_api_key" ] || export GOOGLE_API_KEY="$host_google_api_key"
+[ -z "$host_meta_ai_api_key" ] || export META_AI_API_KEY="$host_meta_ai_api_key"
 [ -z "$host_azure_openai_api_key" ] || export AZURE_OPENAI_API_KEY="$host_azure_openai_api_key"
 
 export DATABASE_URL="postgresql+asyncpg://postgres:postgres@postgres:5432/postgres"
