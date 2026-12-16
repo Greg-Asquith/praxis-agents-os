@@ -11,6 +11,10 @@ import type {
   ConversationMessagesResponse,
 } from "@/features/conversations/types"
 import type { StreamEvent, StreamRunStatus } from "@/features/conversations/stream/protocol"
+import {
+  SET_ACTIVE_CONTEXT_TOOL_NAME,
+  selectedContextResult,
+} from "@/features/conversations/native-tools/context-selection"
 import { documentToolResult } from "@/features/conversations/native-tools/document-tools"
 import {
   CUT_VIDEO_CLIPS_TOOL_NAME,
@@ -21,6 +25,7 @@ import {
   generateVideoResult,
 } from "@/features/conversations/native-tools/video-tools"
 import { filesQueryKeys } from "@/features/files/api/list-files"
+import { integrationsQueryKeys } from "@/features/integrations/api/query-keys"
 
 export const EMPTY_CONVERSATION_MESSAGES = {
   messages: [],
@@ -70,6 +75,19 @@ export function seedStreamQueryCache(queryClient: QueryClient, streamEvent: Stre
           : current
     )
   }
+
+  // The agent selected an account, so the picker shows it while the run is still going.
+  if (
+    streamEvent.event === "tool.result" &&
+    streamEvent.data.name === SET_ACTIVE_CONTEXT_TOOL_NAME &&
+    selectedContextResult(streamEvent.data.result)
+  ) {
+    void queryClient.invalidateQueries({
+      queryKey: integrationsQueryKeys.activeContext(streamEvent.data.conversation_id),
+    })
+    return
+  }
+
   if (streamEvent.event !== "run.status") {
     return
   }

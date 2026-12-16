@@ -5,6 +5,7 @@
 import asyncio
 import json
 import os
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -63,7 +64,14 @@ from services.agents.models.utils import is_provider_configured
 from services.agents.runtime.history import HistoryCompaction
 from services.agents.runtime.loop import build_runtime_agent
 from services.agents.runtime.untrusted import UntrustedContent, serialize_untrusted_content
-from services.integrations.context.domain import ResolvedActiveContext, ResolvedContextEntry
+from services.integrations.context.domain import (
+    LIST_AVAILABLE_CONTEXT_TOOL_NAME,
+    SET_ACTIVE_CONTEXT_TOOL_NAME,
+    ResolvedActiveContext,
+    ResolvedContextEntry,
+)
+from services.integrations.context.schemas import AvailableContextAccount, AvailableContextRead
+from services.integrations.manifest import provider_label
 from services.memories.domain import RECALLED_MEMORY_IDS_KEY
 from services.memories.recall_memories import render_recalled_memories
 from services.runtime_catalogs import assemble_runtime_catalogs
@@ -72,10 +80,23 @@ DATASET_PATH = Path(__file__).parent / "datasets" / "agent_behavior.yaml"
 type EvalInputs = dict[str, Any]
 type EvalMetadata = dict[str, Any]
 type BehaviorDataset = Dataset[EvalInputs, EvalOutput, EvalMetadata]
-# Discovery and planning don't end a case. Evals have no workspace, so skill search finds
-# nothing and plans aren't saved.
+# Discovery, planning, and listing accounts don't end a case. Evals have no workspace, so skill
+# search finds nothing and plans aren't saved.
 _LOCAL_TOOL_NAMES = frozenset(
-    {"search_tools", "load_capability", "search_skills", "read_todos", "write_todos"}
+    {
+        "search_tools",
+        "load_capability",
+        "search_skills",
+        "read_todos",
+        "write_todos",
+        LIST_AVAILABLE_CONTEXT_TOOL_NAME,
+    }
+)
+# An agent can look here for which client is meant, so these don't end an account selection case.
+_SEARCH_TOOL_NAMES = frozenset({"search_memory", "search_knowledge", "list_files"})
+# Cases run at the same time, each in its own task.
+_SELECTABLE_ACCOUNTS: ContextVar[tuple[AvailableContextAccount, ...]] = ContextVar(
+    "selectable_accounts", default=()
 )
 
 
@@ -113,9 +134,14 @@ async def _run_case(inputs: EvalInputs) -> EvalOutput:
         allowed_agent_ids=[],
     )
     summary = _history_summary_fixture(inputs)
+    selectable = _selectable_accounts_fixture(inputs)
+    _SELECTABLE_ACCOUNTS.set(selectable)
     runtime = build_runtime_agent(
         agent_config,
-        active_context=_active_context_fixture(inputs),
+        active_context=_active_context_fixture(inputs, selectable),
+        additional_tool_names=(
+            (LIST_AVAILABLE_CONTEXT_TOOL_NAME, SET_ACTIVE_CONTEXT_TOOL_NAME) if selectable else ()
+        ),
         history_compaction=HistoryCompaction(summary=summary) if summary is not None else None,
     )
     text_chunks: list[str] = []
@@ -136,7 +162,7 @@ async def _run_case(inputs: EvalInputs) -> EvalOutput:
     ) as stream:
         async for event in stream:
             if isinstance(event, FunctionToolCallEvent):
-                if event.part.tool_name in _LOCAL_TOOL_NAMES:
+                if _is_local_tool(event.part.tool_name):
                     continue
                 called_tools.append(event.part.tool_name)
                 tool_arguments.append(
@@ -175,16 +201,32 @@ def _user_prompt(inputs: EvalInputs) -> str | list[UserContent]:
     ]
 
 
+def _is_local_tool(name: str) -> bool:
+    """Checks whether the case continues after a call to the tool."""
+    return name in _LOCAL_TOOL_NAMES or (
+        name in _SEARCH_TOOL_NAMES and bool(_SELECTABLE_ACCOUNTS.get())
+    )
+
+
 async def _run_local_tool(_ctx, *, call, tool_def, args, handler):
-    """Runs discovery and planning tools without dispatch, which needs a workspace session."""
-    if call.tool_name not in _LOCAL_TOOL_NAMES:
+    """Runs the local tools without dispatch, which needs a workspace session."""
+    if not _is_local_tool(call.tool_name):
         raise RuntimeError(f"Evals stop before {call.tool_name} runs")
     if call.tool_name == "search_skills":
         return {"skills": [], "total": 0}
+    if call.tool_name == "list_files":
+        return {"files": [], "total": 0}
+    if call.tool_name in _SEARCH_TOOL_NAMES:
+        return {"query": args["query"], "results": []}
     if call.tool_name == "read_todos":
         return _todo_result([])
     if call.tool_name == "write_todos":
         return _todo_result(to_jsonable_python(args["items"]))
+    if call.tool_name == LIST_AVAILABLE_CONTEXT_TOOL_NAME:
+        accounts = list(_SELECTABLE_ACCOUNTS.get())
+        return AvailableContextRead(
+            accounts=accounts, total_accounts=len(accounts), groups=[], total_groups=0
+        ).model_dump(mode="json")
     return await handler(args)
 
 
@@ -194,7 +236,33 @@ def _todo_result(items: list[dict]) -> dict:
     return {"items": items, "counts": counts}
 
 
-def _active_context_fixture(inputs: EvalInputs) -> ResolvedActiveContext | None:
+def _selectable_accounts_fixture(inputs: EvalInputs) -> tuple[AvailableContextAccount, ...]:
+    """Builds the connected accounts that a case's agent can list but has not selected."""
+    return tuple(
+        AvailableContextAccount(
+            id=uuid5(NAMESPACE_URL, f"resource:{raw['display_name']}"),
+            name=raw["display_name"],
+            provider=raw["provider_key"],
+            provider_name=provider_label(raw["provider_key"]),
+            type=raw["resource_type"],
+            connection=provider_label(raw["provider_key"]),
+            personal=bool(raw.get("personal", False)),
+            read_only=False,
+            selected=False,
+        )
+        for raw in inputs.get("selectable_accounts", [])
+    )
+
+
+def _active_context_fixture(
+    inputs: EvalInputs, selectable: tuple[AvailableContextAccount, ...]
+) -> ResolvedActiveContext | None:
+    if selectable:
+        return ResolvedActiveContext(
+            source="conversation",
+            agent_can_select=True,
+            unselected_provider_keys=tuple(sorted({account.provider for account in selectable})),
+        )
     raw_entries = inputs.get("active_context")
     if not raw_entries:
         return None

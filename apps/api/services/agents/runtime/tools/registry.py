@@ -192,6 +192,9 @@ def build_runtime_tools(
         *resolve_selected_tool_names(agent, workspace_definitions),
     ]
     policies = _normalize_tool_policies(agent.tool_policies or {})
+    # An agent that can select accounts keeps the tools it may unlock; each step hides them.
+    keep_unselected = active_context is not None and active_context.agent_can_select
+    unselected_tool_names: set[str] = set()
     tools = []
     workflow_entries: list[tuple[RuntimeToolDefinition, ToolPolicy]] = []
     mounted_tool_names: set[str] = {RUN_CODE_TOOL_NAME}
@@ -216,7 +219,9 @@ def build_runtime_tools(
             active_context is None
             or not active_context.compatible_entries(definition.integration_binding)
         ):
-            continue
+            if not keep_unselected:
+                continue
+            unselected_tool_names.add(name)
         if not permissions.is_tool_allowed(
             definition,
             workspace=workspace,
@@ -234,7 +239,9 @@ def build_runtime_tools(
             workflow_entries.append((definition, effective_policy))
 
     if workflow_entries:
-        tools.append(build_run_code_tool(workflow_entries))
+        tools.append(
+            build_run_code_tool(workflow_entries, unselected_tool_names=unselected_tool_names)
+        )
 
     if include_delegation:
         tools.extend(build_delegation_tools())
@@ -259,15 +266,31 @@ def resolve_selected_tool_names(
     )
 
 
-def list_selected_provider_keys(
+def has_selected_account(deps: RuntimeDeps | None, tool_name: str) -> bool:
+    """Checks whether the run can use the tool with the accounts selected so far.
+
+    True for every tool that doesn't bind to an integration account.
+    """
+    definition = resolve_runtime_tool_definition(
+        tool_name, getattr(deps, "workspace_tool_definitions", ())
+    )
+    if definition is None or definition.integration_binding is None:
+        return True
+    active_context = getattr(deps, "active_context", None)
+    return active_context is not None and bool(
+        active_context.compatible_entries(definition.integration_binding)
+    )
+
+
+def list_selected_bindings(
     agent: Agent,
     *,
     workspace: object | None,
     disabled_tool_names: frozenset[str] = frozenset(),
     workspace_definitions: Sequence[RuntimeToolDefinition] = (),
-) -> frozenset[str]:
-    """Returns the integration providers that the agent's selected, allowed tools bind to."""
-    provider_keys: set[str] = set()
+) -> frozenset[IntegrationToolBinding]:
+    """Returns the account bindings of the agent's selected, allowed integration tools."""
+    bindings: set[IntegrationToolBinding] = set()
     for name in resolve_selected_tool_names(agent, workspace_definitions):
         definition = resolve_runtime_tool_definition(name, workspace_definitions)
         if (
@@ -280,8 +303,25 @@ def list_selected_provider_keys(
                 disabled_tool_names=disabled_tool_names,
             )
         ):
-            provider_keys.update(definition.integration_binding.provider_keys)
-    return frozenset(provider_keys)
+            bindings.add(definition.integration_binding)
+    return frozenset(bindings)
+
+
+def list_selected_provider_keys(
+    agent: Agent,
+    *,
+    workspace: object | None,
+    disabled_tool_names: frozenset[str] = frozenset(),
+    workspace_definitions: Sequence[RuntimeToolDefinition] = (),
+) -> frozenset[str]:
+    """Returns the integration providers that the agent's selected, allowed tools bind to."""
+    bindings = list_selected_bindings(
+        agent,
+        workspace=workspace,
+        disabled_tool_names=disabled_tool_names,
+        workspace_definitions=workspace_definitions,
+    )
+    return frozenset(key for binding in bindings for key in binding.provider_keys)
 
 
 def list_allowed_tool_definitions(

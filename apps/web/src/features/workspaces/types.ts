@@ -11,6 +11,7 @@ export type Workspace = {
   conversations_shared_by_default: boolean
   memory_recall_enabled: boolean
   memory_learning_enabled: boolean
+  agent_context_selection_enabled: boolean
   default_model_provider: string | null
   default_model: string | null
   status: string
@@ -43,6 +44,7 @@ export type WorkspaceUpdateRequest = {
   conversations_shared_by_default?: boolean
   memory_recall_enabled?: boolean
   memory_learning_enabled?: boolean
+  agent_context_selection_enabled?: boolean
   default_model_provider?: string | null
   default_model?: string | null
   name?: string | null

@@ -408,7 +408,7 @@ async def build_review_display_args(
 
     from pydantic_ai import ModelRetry
 
-    from services.agents.runtime.context import RuntimeDeps
+    from services.agents.runtime.context import RunActiveContext, RuntimeDeps
     from services.agents.runtime.entity_references.service import (
         authorize_entity_field,
         authorize_tool_context,
@@ -458,7 +458,7 @@ async def build_review_display_args(
         run=run,
         sink=NullSink(run_id=run.id, conversation_id=run.conversation_id),
         envelope=build_run_envelope(run),
-        active_context=context.active_context,
+        active_context_state=RunActiveContext(context.active_context),
         delegation_depth=run.delegation_depth,
     )
     try:

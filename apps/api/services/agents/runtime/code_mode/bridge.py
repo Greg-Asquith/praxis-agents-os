@@ -79,7 +79,10 @@ from services.agents.runtime.stream_protocol import (
     WorkflowStateEvent,
 )
 from services.agents.runtime.tools.contract import TOOL_EFFECT_WRITE
-from services.agents.runtime.tools.registry import resolve_runtime_tool_definition
+from services.agents.runtime.tools.registry import (
+    has_selected_account,
+    resolve_runtime_tool_definition,
+)
 from services.agents.runtime.untrusted import UntrustedContent, UntrustedNode
 from services.audit_events.enums import AuditStatus
 from utils.json_safe import json_safe_value
@@ -195,7 +198,12 @@ class CodeModeBridge:
             toolset=wrapped_toolset,
             root_capability=parent_manager.root_capability,
             ctx=ctx,
-            tools=await wrapped_toolset.get_tools(ctx),
+            # The step filter doesn't reach this toolset, so apply the same rule here.
+            tools={
+                name: tool
+                for name, tool in (await wrapped_toolset.get_tools(ctx)).items()
+                if has_selected_account(ctx.deps, name)
+            },
             default_max_retries=parent_manager.default_max_retries,
         )
         resolved_value_max_bytes = (

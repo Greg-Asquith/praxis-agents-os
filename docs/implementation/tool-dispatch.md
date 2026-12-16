@@ -57,8 +57,8 @@ row that lists the discovered tools by label
 (`apps/web/src/features/conversations/components/tools/runtime/tool-search-row.tsx`).
 Definitions that the model needs on most turns set
 `defer_loading=False`: files, memory, knowledge search and reads, skill search
-and loading, planning, delegation, `run_subagent`, `run_code`, and
-`report_completion`.
+and loading, planning, delegation, `run_subagent`, `run_code`,
+`report_completion`, and the two context selection tools.
 Integration, native helper, artifact, chart, skill-authoring, and
 workspace-defined tools defer. Deferral changes only schema visibility;
 selection, policy, approval, and dispatch are unchanged. Code-eligible tools
@@ -75,6 +75,42 @@ lists only providers with an active or degraded connection, at least one
 enabled resource, and at least one selected, workspace-allowed tool on the
 agent. Nothing mounts for those providers. Delegated runs use the root run's
 source.
+
+### Agents that select context
+
+`workspaces.agent_context_selection_enabled`, off by default, lets an agent
+select an account itself. When it's on, an interactive run whose agent has at
+least one integration tool also mounts `list_available_context` and
+`set_active_context`. They aren't configurable, and scheduled, delegated, and
+event runs never mount them. Each call checks the switch and the trigger
+again, so turning the switch off stops a run that is already going.
+
+`set_active_context` is an internal write that stays allowed for `read_only`
+members, who can also select context by hand.
+`services/integrations/context/add_agent_selected_context.py` enforces the
+rules under the conversation's row lock: it only adds, it refuses a provider
+that already has any selection, including an unavailable one, and every target
+must be an account that the person could pick and that the agent's tools can
+use. A Context Group needs at least one such account.
+
+The selection takes effect in the same run:
+
+- `build_runtime_tools` also mounts the agent's integration tools that have no
+  compatible account. A `prepare_tools` hook in `runtime/capabilities.py`
+  hides them at each step until one is selected.
+- `RuntimeDeps.active_context` reads a mutable holder, which the tool updates
+  after it commits. A change the person makes in the picker during the run
+  waits for the next message, with one exception: if they cleared a provider's
+  accounts and the agent then selects for that provider, the cleared accounts
+  leave the run.
+- The system prompt and the `run_code` description stay fixed for the run, so
+  the prompt cache survives. The description leaves hidden tools out, and a
+  script that calls one fails as if the tool didn't exist.
+- The tool result tells the model to search for the provider's tools, which
+  load on the next step.
+
+The prompt line for an unselected provider then tells the agent to select it
+when the request makes the source clear, and to ask when several could fit.
 
 ## Results, references, and consent
 

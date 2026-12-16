@@ -9,7 +9,7 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.integration_context import IntegrationContextGroup
@@ -28,6 +28,7 @@ from services.integrations.context.utils import (
     context_unavailable_reason,
     is_personal_provider,
     usable_resource_conditions,
+    visible_connection_condition,
 )
 from services.integrations.domain import CONNECTION_STATUS_ACTIVE
 
@@ -207,10 +208,7 @@ async def _load_resources(
             )
             .where(
                 IntegrationResource.id.in_(set(resource_ids)),
-                or_(
-                    IntegrationConnection.owner_workspace_id == workspace.id,
-                    IntegrationConnection.owner_user_id == actor.id,
-                ),
+                visible_connection_condition(user_id=actor.id, workspace_id=workspace.id),
             )
         )
     ).all()

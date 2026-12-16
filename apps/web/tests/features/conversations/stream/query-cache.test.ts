@@ -12,6 +12,7 @@ import {
 } from "@/features/conversations/stream/query-cache"
 import type { ConversationActiveRunResponse } from "@/features/conversations/types"
 import { filesQueryKeys } from "@/features/files/api/list-files"
+import { integrationsQueryKeys } from "@/features/integrations/api/query-keys"
 import { approvalIdentity } from "../../../support/approvals"
 
 const envelope = { run_id: "run-1", conversation_id: "conversation-1", seq: 1 }
@@ -55,6 +56,21 @@ it("refreshes the lists as soon as a run starts in an archived chat", () => {
   expect(start()).toBe(false)
   client.setQueryData(detail, { status: "archived" })
   expect(start()).toBe(true)
+})
+
+it("refreshes the picker when the agent selects an account, and not when it's refused", () => {
+  const client = new QueryClient()
+  const key = integrationsQueryKeys.activeContext("conversation-1")
+  const select = (result: unknown) => {
+    client.setQueryData(key, { targets: [] })
+    seedStreamQueryCache(client, {
+      event: "tool.result",
+      data: { ...envelope, tool_call_id: "select-1", name: "set_active_context", result },
+    })
+    return client.getQueryState(key)?.isInvalidated
+  }
+  expect(select("Gmail already has an account selected.")).toBe(false)
+  expect(select({ accounts: [], groups: [], unavailable: [] })).toBe(true)
 })
 
 it("refreshes Files saved by a nested document edit or a video edit once the stream ends", async () => {

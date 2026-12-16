@@ -449,6 +449,9 @@ The following contracts apply in this area:
   and existing conversations, including for read-only members.
   New-conversation selection stays local until it is submitted atomically with
   the first message.
+- When the agent selects an account itself, the composer's picker refetches as
+  soon as the `set_active_context` result arrives on the stream. See
+  [agents that select context](tool-dispatch.md#agents-that-select-context).
 - In shared workspaces, the Context Group picker hides resources from personal
   connections. Standalone context selection may still show those resources in
   conversations and schedules; do not reuse the group filter for that picker.

@@ -53,6 +53,10 @@ class Workspace(BaseModel):
     memory_learning_enabled = Column(
         Boolean, default=True, nullable=False, server_default=text("true")
     )
+    # Lets an agent add an account for a provider with nothing selected; never replaces one.
+    agent_context_selection_enabled = Column(
+        Boolean, default=False, nullable=False, server_default=text("false")
+    )
     # Model for agents that do not pin their own; null uses the settings default.
     default_model_provider = Column(String(50), nullable=True)
     default_model = Column(String(100), nullable=True)

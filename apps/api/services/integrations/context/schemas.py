@@ -222,6 +222,36 @@ class DefaultContextRead(BaseModel):
     stale_targets: list[DefaultContextTarget] = Field(default_factory=list)
 
 
+class AvailableContextAccount(BaseModel):
+    """One account an agent can select, as the model and its card read it."""
+
+    id: UUID
+    name: str
+    provider: str
+    provider_name: str
+    type: str
+    connection: str
+    personal: bool
+    read_only: bool
+    selected: bool
+
+
+class AvailableContextGroup(BaseModel):
+    id: UUID
+    name: str
+    accounts: list[str]
+    selected: bool
+
+
+class AvailableContextRead(BaseModel):
+    """A bounded page of selectable accounts and Context Groups, with the full totals."""
+
+    accounts: list[AvailableContextAccount]
+    total_accounts: int
+    groups: list[AvailableContextGroup]
+    total_groups: int
+
+
 class ContextGroupMemberRead(BaseModel):
     id: UUID
     connection_id: UUID

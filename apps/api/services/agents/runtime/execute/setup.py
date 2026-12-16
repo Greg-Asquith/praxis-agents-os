@@ -24,7 +24,11 @@ from models.agent import Agent
 from models.agent_run import AgentRun
 from models.conversation import Conversation
 from models.workspace import Workspace
-from services.agent_runs.domain import RUN_TRIGGER_DELEGATED, RUN_TRIGGER_SCHEDULED
+from services.agent_runs.domain import (
+    RUN_TRIGGER_DELEGATED,
+    RUN_TRIGGER_INTERACTIVE,
+    RUN_TRIGGER_SCHEDULED,
+)
 from services.agent_runs.start_with_lease import start_agent_run_with_lease
 from services.agents.delegation_approval import (
     DELEGATED_APPROVAL_KIND,
@@ -37,7 +41,7 @@ from services.agents.runtime.completion_contract import (
     completion_contract_from_run_metadata,
     render_completion_contract_instructions,
 )
-from services.agents.runtime.context import RuntimeDeps
+from services.agents.runtime.context import RunActiveContext, RuntimeDeps
 from services.agents.runtime.delegation import list_visible_delegate_agents
 from services.agents.runtime.dispatch import record_denied_approval_audit_events
 from services.agents.runtime.envelope import build_run_envelope
@@ -73,7 +77,12 @@ from services.brand_kits.resolve_run_brand import resolve_run_brand
 from services.conversation_summaries.load_history_summary import load_history_summary
 from services.files import build_attachment_user_content, resolve_chat_attachments
 from services.integrations.context import resolve_active_context
-from services.integrations.context.domain import EMPTY_ACTIVE_CONTEXT, ResolvedActiveContext
+from services.integrations.context.domain import (
+    EMPTY_ACTIVE_CONTEXT,
+    LIST_AVAILABLE_CONTEXT_TOOL_NAME,
+    SET_ACTIVE_CONTEXT_TOOL_NAME,
+    ResolvedActiveContext,
+)
 from services.memories.recall_memories import recall_memories
 from services.tools import get_workspace_tool_defaults
 from services.tools.domain import WorkspaceToolDefaults
@@ -244,8 +253,15 @@ async def prepare_runtime(
         disabled_tool_names=tool_defaults.disabled,
         workspace_definitions=workspace_definitions,
     )
+    # Nobody can answer for a schedule or event, and a delegate uses its root run's accounts.
+    agent_can_select = (
+        workspace.agent_context_selection_enabled
+        and run.trigger == RUN_TRIGGER_INTERACTIVE
+        and bool(selected_provider_keys)
+    )
     active_context = replace(
         active_context,
+        agent_can_select=agent_can_select,
         unselected_provider_keys=tuple(
             key for key in active_context.unselected_provider_keys if key in selected_provider_keys
         ),
@@ -262,7 +278,14 @@ async def prepare_runtime(
         conversation_context_block=conversation_context_block,
         completion_contract_block=completion_contract_block,
         completion_contract=completion_contract,
-        completion_tool_names=completion_tool_names,
+        additional_tool_names=(
+            *completion_tool_names,
+            *(
+                (LIST_AVAILABLE_CONTEXT_TOOL_NAME, SET_ACTIVE_CONTEXT_TOOL_NAME)
+                if agent_can_select
+                else ()
+            ),
+        ),
         available_files=available_files,
         active_context=active_context,
         brand_block=brand_block,
@@ -282,7 +305,7 @@ async def prepare_runtime(
         sink=event_sink,
         envelope=build_run_envelope(run),
         delegation_depth=run.delegation_depth or 0,
-        active_context=active_context,
+        active_context_state=RunActiveContext(active_context),
         workspace_tool_definitions=tuple(workspace_definitions),
         workspace_tool_policies=tool_defaults.policies,
     )
@@ -391,7 +414,7 @@ async def build_agent_for_run(
     conversation_context_block: str,
     completion_contract_block: str,
     completion_contract: ScheduleCompletionContract | None,
-    completion_tool_names: Sequence[str],
+    additional_tool_names: Sequence[str],
     available_files: Sequence[AvailableFile],
     active_context: ResolvedActiveContext,
     workspace_definitions: Sequence[RuntimeToolDefinition],
@@ -451,7 +474,7 @@ async def build_agent_for_run(
         workspace=workspace,
         disabled_tool_names=tool_defaults.disabled,
         workspace_policies=tool_defaults.policies,
-        additional_tool_names=completion_tool_names,
+        additional_tool_names=additional_tool_names,
         workspace_definitions=workspace_definitions,
         history_compaction=history_compaction,
     )

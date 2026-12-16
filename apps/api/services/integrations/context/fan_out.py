@@ -11,7 +11,7 @@ from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.context.execution import _run_authorized_entries
 from services.integrations.context.results import IntegrationContextResult
 from services.integrations.context.schemas import MAX_ACTIVE_CONTEXT_TARGETS
-from services.integrations.manifest import PROVIDER_MANIFESTS
+from services.integrations.manifest import provider_label
 from services.integrations.report_results import ReportResultBudget
 
 if TYPE_CHECKING:
@@ -36,12 +36,7 @@ async def run_context_fan_out(
         else ()
     )
     if not entries:
-        providers = ", ".join(
-            sorted(
-                PROVIDER_MANIFESTS[key].display_name if key in PROVIDER_MANIFESTS else key
-                for key in binding.provider_keys
-            )
-        )
+        providers = ", ".join(sorted(provider_label(key) for key in binding.provider_keys))
         raise ModelRetry(
             "No compatible resources in the active context. "
             f"Ask the user to select a context that includes {providers}."

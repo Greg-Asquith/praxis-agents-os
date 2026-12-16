@@ -118,6 +118,7 @@ def build_runtime_agent(
                     agent,
                     history_compaction=history_compaction,
                     trimmer_out=trimmer_out,
+                    agent_can_select=active_context is not None and active_context.agent_can_select,
                 ),
                 *build_internal_skill_capabilities(),
             ],

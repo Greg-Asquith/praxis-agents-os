@@ -2,7 +2,8 @@
 
 """Lookup, validation, and response helpers for integration context services."""
 
-from collections.abc import Collection
+from collections import defaultdict
+from collections.abc import Collection, Sequence
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, or_, select
@@ -14,8 +15,12 @@ from models.integration_context import IntegrationContextGroup, IntegrationConte
 from models.integrations import IntegrationConnection, IntegrationResource
 from models.user import User
 from models.workspace import Workspace
-from services.integrations.context.domain import UnavailableReason
-from services.integrations.context.schemas import ActiveContextTargets, ContextGroupRead
+from services.integrations.context.domain import IntegrationBinding, UnavailableReason
+from services.integrations.context.schemas import (
+    ActiveContextSelectionValue,
+    ActiveContextTargets,
+    ContextGroupRead,
+)
 from services.integrations.domain import (
     CONNECTION_STATUS_ACTIVE,
     CONNECTION_STATUS_DEGRADED,
@@ -111,10 +116,7 @@ async def load_selection_resource(
             resource_id=str(resource_id),
         )
     resource, connection = row
-    is_visible = (
-        connection.owner_workspace_id == workspace.id or connection.owner_user_id == actor.id
-    )
-    if not is_visible:
+    if not is_connection_visible(connection, actor=actor, workspace=workspace):
         raise NotFoundError(
             "Integration resource not found",
             resource_type="integration_resource",
@@ -179,6 +181,80 @@ async def validate_active_context_targets(
             if group_id is None:  # pragma: no cover - enforced by the tagged schema
                 raise RuntimeError("Context group selection has no group target")
             await load_selection_group(db, group_id=group_id, workspace=workspace)
+
+
+async def load_target_resources(
+    db: AsyncSession,
+    *,
+    targets: Sequence[ActiveContextSelectionValue],
+    workspace: Workspace,
+) -> list[list[tuple[IntegrationResource, IntegrationConnection]]]:
+    """Returns the resources behind each target, in target order.
+
+    Includes resources that are unavailable, in a deleted group, or connected by someone
+    else. Callers check access before they use or name one.
+    """
+    member_ids: dict[UUID, list[UUID]] = defaultdict(list)
+    group_ids = [group_id for target in targets if (group_id := target.context_group_id)]
+    if group_ids:
+        rows = await db.execute(
+            select(
+                IntegrationContextGroupMember.group_id,
+                IntegrationContextGroupMember.integration_resource_id,
+            )
+            .join(
+                IntegrationContextGroup,
+                IntegrationContextGroup.id == IntegrationContextGroupMember.group_id,
+            )
+            .where(
+                IntegrationContextGroup.id.in_(group_ids),
+                IntegrationContextGroup.workspace_id == workspace.id,
+            )
+            .order_by(IntegrationContextGroupMember.integration_resource_id)
+        )
+        for group_id, resource_id in rows:
+            member_ids[group_id].append(resource_id)
+    ids_by_target = [
+        [target.integration_resource_id]
+        if target.integration_resource_id is not None
+        else member_ids[target.context_group_id]
+        for target in targets
+    ]
+    resource_ids = {resource_id for ids in ids_by_target for resource_id in ids}
+    if not resource_ids:
+        return [[] for _target in targets]
+    rows = await db.execute(
+        select(IntegrationResource, IntegrationConnection)
+        .join(IntegrationConnection, IntegrationConnection.id == IntegrationResource.connection_id)
+        .where(IntegrationResource.id.in_(resource_ids))
+    )
+    by_id = {resource.id: (resource, connection) for resource, connection in rows}
+    return [[by_id[item] for item in ids if item in by_id] for ids in ids_by_target]
+
+
+def is_connection_visible(
+    connection: IntegrationConnection, *, actor: User, workspace: Workspace
+) -> bool:
+    """Checks whether the workspace or the actor owns the connection."""
+    return connection.owner_workspace_id == workspace.id or connection.owner_user_id == actor.id
+
+
+def visible_connection_condition(*, user_id: UUID, workspace_id: UUID) -> ColumnElement[bool]:
+    """Returns the SQL form of `is_connection_visible`."""
+    return or_(
+        IntegrationConnection.owner_workspace_id == workspace_id,
+        IntegrationConnection.owner_user_id == user_id,
+    )
+
+
+def bound_resource_types(bindings: Collection[IntegrationBinding]) -> set[tuple[str, str]]:
+    """Returns each provider and resource type pair that the bindings accept."""
+    return {
+        (provider_key, resource_type)
+        for binding in bindings
+        for provider_key in binding.provider_keys
+        for resource_type in binding.resource_types
+    }
 
 
 async def load_workspace_group(

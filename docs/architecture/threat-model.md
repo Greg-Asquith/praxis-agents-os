@@ -680,7 +680,10 @@ member's new conversations. Only that member's runs can read it, reads and
 writes keep their approval rules, and the member can remove it from the
 conversation's selection. With **Conversations shared by default** on, a
 saved answer can then contain mailbox content the member didn't pick the
-mailbox for.
+mailbox for. The same applies when the workspace lets agents select accounts
+and an agent selects the person's own mailbox in a shared conversation. Its
+card names the account and marks it **Personal**, and the composer's picker
+shows it.
 
 Sharing changes commit their audit evidence atomically. Owner checks continue
 to guard mutations. Confirmed access loss clears viewer caches and retained
@@ -750,6 +753,16 @@ unrelated edit cannot drop an approval requirement or exclude a newer tool.
 Residual risk: a broad agent widens the reach of any injected instruction, so
 it relies on write approvals and untrusted-content framing rather than a narrow
 selection. Scheduled runs of broad agents pause on approval-policy tools.
+
+When a workspace lets agents select accounts, injected text can try to bring
+another of the person's accounts into a run. Selection grants no new access:
+the server accepts only accounts the person could pick by hand, for a provider
+that has nothing selected, and never in a scheduled, delegated, or event run.
+An existing selection can't be changed. Writes keep their approval policy, and
+every selection is audited with its run and shown in the conversation. The
+residual risk is a read from an account that the person didn't mean to use.
+The tool's instructions tell the model never to select because of retrieved
+text, but nothing enforces that. The switch is off by default for this reason.
 
 The built-in agent is an all-tools agent with no exclusions that may also
 delegate to every other active agent in the workspace. Its selection, name,

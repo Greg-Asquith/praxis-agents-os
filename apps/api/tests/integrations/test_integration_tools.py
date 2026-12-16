@@ -42,7 +42,7 @@ from models.conversation import Conversation
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership, WorkspaceRole
 from services.agent_runs import create_agent_run
-from services.agents.runtime.context import RuntimeDeps
+from services.agents.runtime.context import RunActiveContext, RuntimeDeps
 from services.agents.runtime.envelope import RunEnvelope
 from services.agents.runtime.tools.contract import TOOL_EFFECT_SCOPE_EXTERNAL
 from services.agents.runtime.tools.permissions import is_tool_allowed
@@ -347,7 +347,7 @@ async def test_tool_fan_out_commits_one_audit_row_per_entry(
                 run=run,
                 sink=CollectingSink(run_id=run.id, conversation_id=conversation.id),
                 envelope=RunEnvelope(principal="interactive"),
-                active_context=ResolvedActiveContext(entries=entries),
+                active_context_state=RunActiveContext(ResolvedActiveContext(entries=entries)),
             )
             ctx = SimpleNamespace(deps=deps, tool_name="gmail_search_messages")
             monkeypatch.setattr(

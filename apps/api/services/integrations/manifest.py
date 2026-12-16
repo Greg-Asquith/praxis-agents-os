@@ -38,6 +38,12 @@ def register_provider_manifest(manifest: IntegrationProviderManifest) -> None:
     PROVIDER_MANIFESTS[manifest.provider_key] = manifest
 
 
+def provider_label(provider_key: str) -> str:
+    """Returns the provider's display name, or its key when it isn't registered."""
+    manifest = PROVIDER_MANIFESTS.get(provider_key)
+    return manifest.display_name if manifest is not None else provider_key
+
+
 def _validate_manifest(manifest: IntegrationProviderManifest) -> None:
     if not PROVIDER_KEY_PATTERN.fullmatch(manifest.provider_key):
         raise RuntimeError("Integration provider key must be lowercase snake_case")

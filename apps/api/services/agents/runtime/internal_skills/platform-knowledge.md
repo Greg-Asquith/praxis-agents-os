@@ -156,12 +156,12 @@ Deleting removes it for everyone; finish or stop any run first.
 ### Choose active context
 
 Active context tells an agent which integration accounts and resources to
-work with, such as one ad account or one mailbox. The person always chooses
-it, never the agent. When an integration is connected but nothing is
-selected, the agent asks you to select it.
+work with, such as one mailbox. When an integration is connected but nothing
+is selected, the agent asks you to select it. With **Let Agents Select
+Accounts** on, it selects one you can use, or asks when several fit. It never
+changes your choice.
 
-A new conversation starts with the saved default context, if there is one
-(see "Default context" under Workspace settings).
+A new conversation starts with the default context, if one is saved.
 
 To choose context in a conversation:
 
@@ -170,9 +170,9 @@ To choose context in a conversation:
 2. Select a group under **Context Groups** or individual resources under
    **Connected Resources**.
 
-A change applies from the next message. To connect more accounts from
-the picker, click **Manage Integrations**. **Connect Your Gmail** there
-means the default uses a service you haven't connected.
+A change applies from the next message. To connect more accounts, click
+**Manage Integrations**. **Connect Your Gmail** there means the default uses
+a service you haven't connected.
 
 Before the first message, the picker can save its selection: **Set as
 Workspace Default** (owners and admins) or, in a team workspace, **Set as My
@@ -185,9 +185,8 @@ a card with the details and a **Requires Approval** badge. The agent waits
 until you decide:
 
 - To let the action run, click the approve button. It is usually
-  **Approve**, but some actions name what happens, such as **Approve &
-  Save**, **Create Skill**, or **Approve & Delegate**.
-- To stop it, click **Decline**. Optional: Under **Tell the agent why
+  **Approve**, but some name what happens, such as **Create Skill**.
+- To stop it, click **Decline**. Under **Tell the agent why
   (optional)**, explain what to do instead, then click **Decline Request**.
 
 Some cards let you change details before you approve. A card marked **Based on external data** means the request came
@@ -412,7 +411,8 @@ In **Default Context**, owners and admins choose what new conversations and
 schedules start with, then click **Save Default**. In a team workspace,
 **Personal Accounts** gives each person their own account for a service such
 as Gmail, and anyone can save **My Default**, which replaces the workspace
-default for them until they click **Use Workspace Default**.
+default for them until they click **Use Workspace Default**. Owners and
+admins can turn on **Let Agents Select Accounts** here.
 
 ### Tools
 

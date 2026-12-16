@@ -20,7 +20,7 @@ from models.workspace import Workspace, WorkspaceMembership
 from services.agents.runtime.approval_state import load_suspended_run_state
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from services.audit_events import AuditStatus
-from services.integrations.context.domain import ResolvedContextEntry
+from services.integrations.context.domain import ResolvedActiveContext, ResolvedContextEntry
 from services.integrations.context.execution import _run_authorized_entries
 from tests.support.approvals import ScenarioDecision, compile_scenario_decisions, suspended_history
 from tests.support.scenario import (
@@ -49,6 +49,10 @@ async def test_direct_create_resume_reauthorizes_edited_parent_and_records_exact
         connection_label="Product",
         connection_status="active",
         write_allowed=True,
+    )
+    monkeypatch.setattr(
+        "services.agents.runtime.execute.setup.resolve_active_context",
+        AsyncMock(return_value=ResolvedActiveContext(entries=(entry,))),
     )
     page = NotionPageReference(
         workspace_id="workspace-1",

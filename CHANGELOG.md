@@ -12,6 +12,17 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Let agents select accounts. Owners and admins can turn on **Let Agents
+  Select Accounts** on the **Default Context** tab in **Workspace Settings**.
+  When nothing is selected for a service, an agent in a conversation can then
+  select an account or Context Group you can use, and it says which one it
+  used. It asks when several could fit, and never changes what you selected.
+  Off by default.
+- Read shared Outlook mailboxes. Under your account on **Integrations**, click
+  **Add shared mailbox** and enter the address of a mailbox you can already
+  open in Outlook. Agents can search and read it, but can't send from it or
+  change it. An administrator must first grant the Outlook Mail application
+  `Mail.Read.Shared`, and you must reconnect.
 - **Reconnect** a working sign-in from its connection's menu, for example so
   Google Drive can create files. Your agents keep using the current sign-in
   until the new one is saved, and nothing changes if you cancel. You must

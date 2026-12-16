@@ -45,6 +45,7 @@ from services.agents.runtime.tools.registry import (
     runtime_tool,
 )
 from services.agents.utils import normalize_tool_configuration
+from services.integrations.context.domain import EMPTY_ACTIVE_CONTEXT, ResolvedActiveContext
 from services.integrations.manifest import PROVIDER_MANIFESTS
 from tests.factories import build_workspace
 
@@ -344,6 +345,8 @@ def test_first_party_tool_egress_classifications_are_exhaustive() -> None:
         "get_brand_kit": "none",
         "edit_video": "none",
         "forget_memory": "none",
+        "list_available_context": "none",
+        "set_active_context": "none",
         "gmail_read_message": "provider_query",
         "gmail_search_messages": "provider_query",
         "gmail_send_message": "external_write",
@@ -635,16 +638,12 @@ def test_code_eligible_tools_stay_direct_beside_run_code(
     def direct_read(query: str) -> str:
         return query
 
-    class _ActiveContext:
-        def compatible_entries(self, _binding) -> list[object]:
-            return []
-
     agent = _agent(
         tool_names=["test_code_read", "test_context_code_read", "test_direct_read"],
         tool_policies={"test_code_read": TOOL_POLICY_APPROVAL},
     )
     by_name = {
-        tool.name: tool for tool in build_runtime_tools(agent, active_context=_ActiveContext())
+        tool.name: tool for tool in build_runtime_tools(agent, active_context=EMPTY_ACTIVE_CONTEXT)
     }
 
     assert by_name["test_code_read"].defer_loading is True
@@ -665,6 +664,15 @@ def test_code_eligible_tools_stay_direct_beside_run_code(
     assert "test_code_read" in by_name["run_code"].description
     assert "test_context_code_read" not in by_name["run_code"].description
     assert "test_direct_read" not in by_name["run_code"].description
+
+    selectable = {
+        tool.name: tool
+        for tool in build_runtime_tools(
+            agent, active_context=ResolvedActiveContext(agent_can_select=True)
+        )
+    }
+    assert "test_context_code_read" in selectable
+    assert "test_context_code_read" not in selectable["run_code"].description
 
 
 def test_disallowed_tools_are_skipped_in_runtime_and_catalog(

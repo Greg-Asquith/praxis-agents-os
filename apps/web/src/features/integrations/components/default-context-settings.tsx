@@ -8,7 +8,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
+import { Switch } from "@/components/ui/switch"
 import {
   activeContextSelectionKey,
   activeContextTargetsKey,
@@ -37,6 +44,7 @@ import type {
   IntegrationProvider,
   IntegrationResource,
 } from "@/features/integrations/types"
+import { useUpdateWorkspaceMutation } from "@/features/workspaces/api/update-workspace"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { canManageWorkspace } from "@/features/workspaces/permissions"
 import { getErrorMessage } from "@/lib/api/errors"
@@ -80,7 +88,7 @@ export function DefaultContextSettings() {
           conversation.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-7">
         {queryError ? (
           <Alert variant="destructive">
             <AlertTitle>Default context unavailable</AlertTitle>
@@ -106,6 +114,7 @@ export function DefaultContextSettings() {
         ) : (
           <p className="text-muted-foreground text-sm">Loading default context</p>
         )}
+        <AgentSelectionField />
       </CardContent>
     </Card>
   )
@@ -258,6 +267,45 @@ function MemberDefaultField({
           : "Replaces the workspace default for you. Later changes to the workspace default don't reach you until you click Use Workspace Default."}
       </FieldDescription>
       {error ? <FieldDescription className="text-destructive">{error}</FieldDescription> : null}
+    </Field>
+  )
+}
+
+function AgentSelectionField() {
+  const { workspace } = useActiveWorkspace()
+  const mutation = useUpdateWorkspaceMutation()
+  const canManage = canManageWorkspace(workspace.current_user_role)
+  const disabled = !canManage || mutation.isPending
+
+  return (
+    <Field className="sm:max-w-xl" data-disabled={disabled} orientation="horizontal">
+      <FieldContent>
+        <FieldLabel htmlFor="settings-agent-context-selection">
+          Let Agents Select Accounts
+        </FieldLabel>
+        <FieldDescription id="settings-agent-context-selection-description">
+          When nothing is selected for a service, an agent can select one of the accounts you can
+          use. It asks when several could fit.
+          {canManage ? null : " Owners and admins change this."}
+        </FieldDescription>
+        {mutation.error ? (
+          <FieldDescription className="text-destructive">
+            {getErrorMessage(mutation.error)}
+          </FieldDescription>
+        ) : null}
+      </FieldContent>
+      <Switch
+        aria-describedby="settings-agent-context-selection-description"
+        checked={workspace.agent_context_selection_enabled}
+        disabled={disabled}
+        id="settings-agent-context-selection"
+        onCheckedChange={(checked) => {
+          mutation.mutate({
+            workspaceId: workspace.id,
+            payload: { agent_context_selection_enabled: checked },
+          })
+        }}
+      />
     </Field>
   )
 }

@@ -28,6 +28,13 @@ if TYPE_CHECKING:
     from services.integrations.context.domain import ResolvedActiveContext
 
 
+@dataclass
+class RunActiveContext:
+    """The run's accounts, which grow when the agent selects one mid-run."""
+
+    resolved: ResolvedActiveContext | None = None
+
+
 @dataclass(frozen=True)
 class RuntimeDeps:
     """Application state available to runtime tools and capabilities."""
@@ -44,7 +51,7 @@ class RuntimeDeps:
     execution_control: ExecutionControl | None = None
     metering: AgentRunMeteringContext | None = None
     delegation_depth: int = 0
-    active_context: ResolvedActiveContext | None = None
+    active_context_state: RunActiveContext = field(default_factory=RunActiveContext)
     workspace_tool_definitions: tuple[RuntimeToolDefinition, ...] = ()
     workspace_tool_policies: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     # Lives as long as these deps, so a resumed run starts a fresh count.
@@ -52,3 +59,7 @@ class RuntimeDeps:
     page_speed_budget: RunFetchBudget = field(default_factory=RunFetchBudget.for_page_speed)
     # Ends with these deps, so a resume, a delegated child, or a later turn starts empty.
     code_mode_session: CodeModeSession = field(default_factory=CodeModeSession)
+
+    @property
+    def active_context(self) -> ResolvedActiveContext | None:
+        return self.active_context_state.resolved

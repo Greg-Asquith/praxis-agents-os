@@ -11,6 +11,7 @@ import { classifierToolPresenter } from "@/features/conversations/components/too
 import { codeModeWorkflowPresenter } from "@/features/conversations/components/tools/code-mode/code-mode-presenter"
 import { completionReportPresenter } from "@/features/conversations/components/tools/runtime/completion-report-presenter"
 import { documentToolPresenter } from "@/features/conversations/components/tools/files/document-tool-presenter"
+import { contextSelectionPresenters } from "@/features/conversations/components/tools/runtime/context-selection-presenter"
 import { delegationToolPresenters } from "@/features/conversations/components/tools/delegation/delegation-tool-presenter"
 import { forecastToolPresenter } from "@/features/conversations/components/tools/analysis/forecast-tool-presenter"
 import { fetchUrlToolPresenter } from "@/features/conversations/components/tools/web/fetch-url-tool-presenter"
@@ -59,6 +60,7 @@ const TOOL_ROW_PRESENTERS: ToolRowPresenter[] = [
   skillDocumentReadPresenter,
   skillToolPresenter,
   toolSearchPresenter,
+  ...contextSelectionPresenters,
   ...todoToolPresenters,
   fileToolPresenter,
   documentToolPresenter,

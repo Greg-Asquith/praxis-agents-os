@@ -13,6 +13,7 @@ from services.integrations.context.prompt_block import (
     ACTIVE_CONTEXT_LAW,
     render_active_context_block,
 )
+from services.integrations.manifest import PROVIDER_MANIFESTS
 
 
 def _entry(name: str = "Account", **overrides) -> ResolvedContextEntry:
@@ -70,13 +71,10 @@ def test_active_context_block_precedes_files_and_preserves_law_when_truncated() 
 
 
 def test_active_context_block_names_each_mailbox_provider(monkeypatch) -> None:
-    from services.integrations.context import prompt_block
-
-    manifests = {
-        key: type("Manifest", (), {"display_name": label})()
-        for key, label in (("gmail", "Gmail"), ("outlook_mail", "Outlook Mail"))
-    }
-    monkeypatch.setattr(prompt_block, "PROVIDER_MANIFESTS", manifests)
+    for key, label in (("gmail", "Gmail"), ("outlook_mail", "Outlook Mail")):
+        monkeypatch.setitem(
+            PROVIDER_MANIFESTS, key, type("Manifest", (), {"display_name": label})()
+        )
 
     content = render_active_context_block(
         ResolvedActiveContext(

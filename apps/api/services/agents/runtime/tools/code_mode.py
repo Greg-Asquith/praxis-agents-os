@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from typing import Annotated
 
@@ -130,8 +130,14 @@ register_tool_definition(RUN_CODE_DEFINITION)
 
 def build_run_code_tool(
     entries: Sequence[tuple[RuntimeToolDefinition, ToolPolicy]],
+    *,
+    unselected_tool_names: Collection[str] = (),
 ) -> Tool[RuntimeDeps]:
-    """Close the run's mounted code-eligible tools over one `run_code` tool."""
+    """Close the run's mounted code-eligible tools over one `run_code` tool.
+
+    Scripts can call a tool in `unselected_tool_names` once its account is selected, so the
+    description leaves it out.
+    """
     ordered = sorted(entries, key=lambda entry: entry[0].name)
     # Nested calls resolve here, so a script can call a deferred tool the model has not loaded.
     workflow_toolset = FunctionToolset(
@@ -163,7 +169,13 @@ def build_run_code_tool(
     definition = replace(
         RUN_CODE_DEFINITION,
         function=run_code,
-        description=render_run_code_description([definition for definition, _policy in ordered]),
+        description=render_run_code_description(
+            [
+                definition
+                for definition, _policy in ordered
+                if definition.name not in unselected_tool_names
+            ]
+        ),
     )
     return definition.to_pydantic_tool()
 

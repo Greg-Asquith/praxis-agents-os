@@ -23,7 +23,11 @@ from services.workspaces.utils import (
 )
 from utils.slugify import slugify
 
-_MEMORY_SWITCHES = ("memory_recall_enabled", "memory_learning_enabled")
+_SWITCHES = (
+    "memory_recall_enabled",
+    "memory_learning_enabled",
+    "agent_context_selection_enabled",
+)
 
 
 async def update_workspace(
@@ -62,7 +66,7 @@ async def update_workspace(
             workspace.conversations_shared_by_default = payload.conversations_shared_by_default
             changed_fields.append("conversations_shared_by_default")
 
-    for field in _MEMORY_SWITCHES:
+    for field in _SWITCHES:
         if field in payload.model_fields_set:
             _apply_switch(workspace, payload, field, changed_fields, audit_details)
 
