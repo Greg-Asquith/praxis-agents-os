@@ -73,10 +73,13 @@ class GoogleAdsMediaUpload(GoogleAdsStrictModel):
     # A video upload's ID, which finishes it in a later call while Google processes it.
     upload_id: str | None = Field(default=None, max_length=32, pattern=r"^\d+$")
     duration_ms: int | None = Field(default=None, ge=0)
-    # Whether Google was told the File was made or changed with AI; None when no File was sent.
+    # Whether Google was told the File was made or changed with AI; None for a linked video, or
+    # an earlier upload this workspace has no record of.
     made_with_ai: bool | None = None
     # What Google's own check says about the asset; None when it says nothing.
     google_made_with_ai: bool | None = None
+    # True when Google returned an asset the account already had for this content.
+    already_in_account: bool = False
     error_code: str | None = Field(default=None, max_length=100)
     message: str | None = Field(default=None, max_length=1000)
 

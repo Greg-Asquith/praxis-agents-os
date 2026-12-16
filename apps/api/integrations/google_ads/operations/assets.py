@@ -473,21 +473,23 @@ class _Reader:
         if not ids:
             return {}, frozenset(), False
         asset_filter = f"asset.id IN ({', '.join(ids)})"
-        live_owner = {
-            "campaign": "campaign.status != 'REMOVED'",
-            "ad_group": "ad_group.status != 'REMOVED' AND campaign.status != 'REMOVED'",
+        # Google refuses a filter on an owner's field here unless the field is selected too.
+        owner_statuses = {
+            "campaign": ("campaign.status",),
+            "ad_group": ("ad_group.status", "campaign.status"),
         }
         campaigns, ad_groups, account = await asyncio.gather(
             *(
                 self._rows(
-                    f"SELECT asset.id, {resource}.name FROM {resource}_asset "  # noqa: S608 -- fixed resources and digit-only ids
+                    f"SELECT asset.id, {resource}.name, {', '.join(statuses)} "  # noqa: S608 -- fixed resources and digit-only ids
+                    f"FROM {resource}_asset "
                     f"WHERE {asset_filter} AND {resource}_asset.status != 'REMOVED' "
-                    f"AND {live_owner[resource]}",
+                    f"AND {' AND '.join(f"{status} != 'REMOVED'" for status in statuses)}",
                     f"read_{resource}_asset_uses",
                     _MAX_USES,
                     strict=False,
                 )
-                for resource in ("campaign", "ad_group")
+                for resource, statuses in owner_statuses.items()
             ),
             self._rows(
                 f"SELECT asset.id FROM customer_asset WHERE {asset_filter} "  # noqa: S608 -- digit-only ids

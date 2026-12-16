@@ -145,7 +145,7 @@ class HistoryCompaction:
 def trim_boundary_count(messages: list[ModelMessage]) -> int:
     """Count clean user boundaries in the same prior-history span the trimmer uses."""
     prior_messages, _current_run_messages = _split_current_run_tail(messages)
-    return sum(1 for message in prior_messages if _is_clean_user_boundary(message))
+    return sum(1 for message in prior_messages if is_clean_user_boundary(message))
 
 
 def history_token_budget(
@@ -236,10 +236,10 @@ def _cut_candidates(messages: list[ModelMessage]) -> tuple[list[int], int]:
     """
     prior_messages, current_run_messages = _split_current_run_tail(messages)
     candidates = [
-        index for index, message in enumerate(prior_messages) if _is_clean_user_boundary(message)
+        index for index, message in enumerate(prior_messages) if is_clean_user_boundary(message)
     ]
     prior_boundary_count = len(candidates)
-    if current_run_messages and _is_clean_user_boundary(current_run_messages[0]):
+    if current_run_messages and is_clean_user_boundary(current_run_messages[0]):
         candidates.append(len(prior_messages))
     return candidates, prior_boundary_count
 
@@ -316,7 +316,7 @@ def _watermark_key(
     prior_messages, _current_run_messages = _split_current_run_tail(messages)
     if cut.index >= len(prior_messages):
         return None
-    prior_boundary_count = sum(1 for message in prior_messages if _is_clean_user_boundary(message))
+    prior_boundary_count = sum(1 for message in prior_messages if is_clean_user_boundary(message))
     if len(boundary_keys) == dropped_boundaries + prior_boundary_count:
         return boundary_keys[dropped_boundaries + cut.position]
     raw_key = (messages[cut.index].metadata or {}).get(PERSISTED_MESSAGE_ID_METADATA_KEY)
@@ -379,7 +379,8 @@ def _is_automatic_summary(message: ModelMessage) -> bool:
     )
 
 
-def _is_clean_user_boundary(message: ModelMessage) -> bool:
+def is_clean_user_boundary(message: ModelMessage) -> bool:
+    """Checks whether a person's prompt opens a turn here, not a steer, summary, or tool content."""
     if not isinstance(message, ModelRequest) or (message.metadata or {}).get(STEER_METADATA_KEY):
         return False
     if _is_automatic_summary(message):

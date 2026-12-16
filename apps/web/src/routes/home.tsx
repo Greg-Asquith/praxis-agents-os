@@ -56,7 +56,7 @@ export function HomeRoute() {
         <NoActiveAgentsAlert />
       ) : (
         <div className="flex flex-col gap-3">
-          {stream.isStreaming ? <ConversationStartingNotice /> : null}
+          {stream.isCreatingConversation ? <ConversationStartingNotice /> : null}
           <ConversationComposer
             agents={agentsData.agents}
             mode="create"

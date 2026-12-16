@@ -45,22 +45,29 @@ def _decision(answer: dict) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("answer", "verdict", "reason"),
+    ("answer", "verdict", "reason", "unsure"),
     [
         (
             {"type": "choice", "name": "verdict", "choice": "steer_wrap_up", "confidence": 0.9},
             "steer_wrap_up",
             VERDICT_DESCRIPTIONS["steer_wrap_up"],
+            (None, None),
         ),
         (
             {"type": "choice", "name": "verdict", "choice": "continue", "confidence": 0.4},
             "ask_person",
             decisions.LOW_CONFIDENCE_REASON,
+            ("continue", 0.4),
         ),
-        ({"type": "refusal", "name": "verdict"}, "ask_person", decisions.REFUSED_REASON),
+        (
+            {"type": "refusal", "name": "verdict"},
+            "ask_person",
+            decisions.REFUSED_REASON,
+            (None, None),
+        ),
     ],
 )
-async def test_decisions_request_and_answer_mapping(monkeypatch, answer, verdict, reason):
+async def test_decisions_request_and_answer_mapping(monkeypatch, answer, verdict, reason, unsure):
     monkeypatch.setattr(settings, "AGENT_RUN_PROGRESS_REVIEW_PROVIDER", "openai")
     # Decisions serves gpt-6-luna only, so another OpenAI model falls back to it.
     monkeypatch.setattr(settings, "AGENT_RUN_PROGRESS_REVIEW_MODEL", "gpt-6.1-sol")
@@ -90,6 +97,7 @@ async def test_decisions_request_and_answer_mapping(monkeypatch, answer, verdict
             result = await review.review_progress(_deps(), DIGEST)
 
     assert (result.verdict, result.reason) == (verdict, reason)
+    assert (result.unsure_choice, result.confidence) == unsure
     assert (result.provider, result.model) == ("openai", "gpt-6-luna")
     [request] = requests
     assert request.url.path == "/v1/decisions"

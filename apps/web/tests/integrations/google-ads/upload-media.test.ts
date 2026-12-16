@@ -13,6 +13,7 @@ import {
   parseUploadMediaArgs,
   serializeCancelled,
   uploadBlock,
+  uploadCounts,
   youtubeVideoId,
 } from "@/integrations/google_ads/lib/upload-media"
 import { googleAdsUploadMediaPresenter } from "@/integrations/google_ads/presenters/upload-media"
@@ -116,6 +117,22 @@ describe("upload media approval", () => {
     if (!kept) throw new Error("The cancelled arguments didn't parse")
     const restored = editFiles(kept.files, new Set(["f-1"]), false)
     expect(madeWithAiIds(kept, restored.rows)).toEqual(["f-1"])
+  })
+
+  it("warns only when marking a File would mark an unmarked asset already in the account", () => {
+    const value = {
+      ...raw(),
+      files: [SQUARE, LARGE],
+      _files: [
+        check("f-1", { already_in_account: true, existing_made_with_ai: false }),
+        check("f-2", { already_in_account: true, existing_made_with_ai: true }),
+      ],
+    }
+    const unmarked = parseUploadMediaArgs(value)
+    const marked = parseUploadMediaArgs({ ...value, made_with_ai: ["f-1", "f-2"] })
+    if (!unmarked || !marked) throw new Error("The arguments didn't parse")
+    expect(uploadCounts(unmarked).marksExisting).toBe(0)
+    expect(uploadCounts(marked).marksExisting).toBe(1)
   })
 
   it("reads video IDs only from YouTube links", () => {

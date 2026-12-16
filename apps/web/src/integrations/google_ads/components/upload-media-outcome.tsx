@@ -9,9 +9,9 @@ import { cellText } from "@/integrations/ads/lib/cell-text"
 import { fileSize, fitsText } from "@/integrations/google_ads/lib/upload-media"
 import {
   MEDIA_OUTCOME_BADGES,
-  MEDIA_OUTCOME_LABELS,
   MEDIA_OUTCOME_TABS,
   aiDisclosureText,
+  mediaOutcomeLabel,
   mediaOutcomeSummary,
   type MediaKind,
   type MediaOutcome,
@@ -65,7 +65,7 @@ export function UploadMediaOutcome({ result }: { result: UploadMediaResult }) {
         index,
         kind: KIND_LABELS[upload.kind],
         name: upload.name,
-        outcome: MEDIA_OUTCOME_LABELS[upload.outcome],
+        outcome: mediaOutcomeLabel(upload),
         size:
           upload.sizeBytes === null
             ? ""
@@ -112,6 +112,8 @@ export function UploadMediaOutcome({ result }: { result: UploadMediaResult }) {
                 <span className="text-destructive text-xs wrap-anywhere">
                   {cellText(row["details"])}
                 </span>
+              ) : upload.message ? (
+                <span className="text-warning-text text-xs wrap-anywhere">{upload.message}</span>
               ) : null}
             </span>
           </span>

@@ -70,6 +70,9 @@ class ProgressReview(BaseModel):
     guidance: Annotated[str, Field(max_length=GUIDANCE_MAX_CHARS)] | None = None
     provider: Annotated[str, Field(max_length=64)] | None = None
     model: Annotated[str, Field(max_length=128)] | None = None
+    # When too little confidence turned the reviewer's choice into asking a person.
+    unsure_choice: Verdict | None = None
+    confidence: Annotated[float, Field(ge=0, le=1)] | None = None
 
     @field_validator("guidance")
     @classmethod

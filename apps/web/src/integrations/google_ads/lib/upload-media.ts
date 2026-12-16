@@ -38,6 +38,10 @@ type FileCheck = {
   defaultTitle: string | null
   // Why Google won't take it, which blocks approval.
   problem: string | null
+  // Whether the account already has an image asset for this content; null when unknown.
+  alreadyInAccount: boolean | null
+  // Whether that asset is already marked made with AI.
+  existingMadeWithAi: boolean | null
   // The check as the server sent it, kept so a cancelled row survives a review.
   raw: Record<string, unknown>
 }
@@ -235,6 +239,16 @@ export function videoTextProblem(text: VideoText): string | null {
   return null
 }
 
+/** True when marking this File marks an asset the account already uses, which can't be undone. */
+export function marksExisting(args: UploadMediaArgs, file: FileRow): boolean {
+  return (
+    !file.cancelled &&
+    args.madeWithAi.has(file.id) &&
+    file.check?.alreadyInAccount === true &&
+    file.check.existingMadeWithAi === false
+  )
+}
+
 function liveVideos(args: UploadMediaArgs): FileRow[] {
   return args.files.filter((file) => !file.cancelled && file.check?.kind === "video")
 }
@@ -273,6 +287,10 @@ function parseCheck(item: unknown): FileCheck | null {
     durationMs: isNonNegativeInteger(item["duration_ms"]) ? item["duration_ms"] : null,
     defaultTitle: isNonEmptyString(item["default_title"]) ? item["default_title"] : null,
     problem: isNonEmptyString(item["problem"]) ? item["problem"] : null,
+    alreadyInAccount:
+      typeof item["already_in_account"] === "boolean" ? item["already_in_account"] : null,
+    existingMadeWithAi:
+      typeof item["existing_made_with_ai"] === "boolean" ? item["existing_made_with_ai"] : null,
     raw: item,
   }
 }
@@ -342,6 +360,8 @@ export type UploadCounts = {
   links: number
   uploads: number
   madeWithAi: number
+  // Marked Files whose content is already an unmarked asset, which the mark then changes.
+  marksExisting: number
   problems: number
   badTitles: number
   badVideos: number
@@ -360,6 +380,7 @@ export function uploadCounts(args: UploadMediaArgs): UploadCounts {
     links: valid.length,
     uploads: args.uploads.length,
     madeWithAi: live.filter((file) => args.madeWithAi.has(file.id)).length,
+    marksExisting: live.filter((file) => marksExisting(args, file)).length,
     problems: live.filter((file) => file.check?.problem).length,
     badTitles: videoFiles.filter((file) => videoTextProblem(videoTextFor(args, file))).length,
     badVideos: ids.length - valid.length,

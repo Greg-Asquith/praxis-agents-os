@@ -558,6 +558,11 @@ One streaming POST per turn: the request carries the user message; the response
 is `text/event-stream`. The client reads `response.body` — not `EventSource`, so
 POST works.
 
+A browser tab keeps one live stream per workspace. Sending a turn in another
+conversation detaches the current stream; that run continues on the server and
+its conversation recovers through durable reads. A second turn in the same
+conversation, or while a new conversation is still being created, is refused.
+
 Each event: SSE `event:` = type, `data:` = JSON carrying `run_id`,
 `conversation_id`, and a monotonic `seq`.
 

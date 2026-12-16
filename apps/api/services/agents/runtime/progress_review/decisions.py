@@ -67,7 +67,12 @@ async def decide(deps: RuntimeDeps, digest: str, model_spec: ResolvedModel) -> P
     if answer is None:
         return ask_person(REFUSED_REASON)
     if answer.confidence < settings.AGENT_RUN_PROGRESS_REVIEW_MIN_CONFIDENCE:
-        return ask_person(LOW_CONFIDENCE_REASON)
+        return ProgressReview(
+            verdict="ask_person",
+            reason=LOW_CONFIDENCE_REASON,
+            unsure_choice=answer.choice,
+            confidence=answer.confidence,
+        )
     return ProgressReview(verdict=answer.choice, reason=VERDICT_DESCRIPTIONS[answer.choice])
 
 

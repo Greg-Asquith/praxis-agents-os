@@ -462,41 +462,17 @@ def _sent_campaign(account: _Account) -> dict[str, Any]:
     return account.mutates[-1]["mutateOperations"][1]["campaignOperation"]["create"]
 
 
-async def test_the_eu_political_answer_is_sent_only_when_a_location_needs_it(monkeypatch) -> None:
+async def test_a_campaign_outside_the_eu_still_sends_its_eu_political_answer(monkeypatch) -> None:
+    # Google refused a United States only campaign with no answer, in the 2026-12-16 live test.
     account = _Account()
-    outside = {"campaign": _campaign(locations=[{"key": "2840"}]), "ad_groups": [_ad_group()]}
+    args = {"campaign": _campaign(locations=[{"key": "2840"}]), "ad_groups": [_ad_group()]}
 
-    checks = (await _display(monkeypatch, account, outside))["_checks"]
-    assert checks["eu_political_question"] is False
-    # Google checks the request it would be sent.
-    assert "containsEuPoliticalAdvertising" not in _sent_campaign(account)
-    await _run(monkeypatch, account, outside, checks=checks)
-    assert "containsEuPoliticalAdvertising" not in _sent_campaign(account)
+    checks = (await _display(monkeypatch, account, args))["_checks"]
+    checked = _sent_campaign(account)
+    await _run(monkeypatch, account, args, checks=checks)
 
-    inside = {
-        "campaign": _campaign(locations=[{"key": "2840"}, {"key": "2250"}]),
-        "ad_groups": [_ad_group()],
-    }
-    checks = (await _display(monkeypatch, account, inside))["_checks"]
-    assert checks["eu_political_question"] is True
-    await _run(monkeypatch, account, inside, checks=checks)
-    assert _sent_campaign(account)["containsEuPoliticalAdvertising"] == (
-        "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING"
-    )
-
-
-async def test_an_answer_of_yes_is_sent_even_when_the_card_did_not_ask(monkeypatch) -> None:
-    account = _Account()
-    args = {
-        "campaign": _campaign(locations=[{"key": "2840"}], contains_eu_political_advertising=True),
-        "ad_groups": [_ad_group()],
-    }
-
-    await _run(monkeypatch, account, args, checks={"eu_political_question": False})
-
-    assert _sent_campaign(account)["containsEuPoliticalAdvertising"] == (
-        "CONTAINS_EU_POLITICAL_ADVERTISING"
-    )
+    for sent in (checked, _sent_campaign(account)):
+        assert sent["containsEuPoliticalAdvertising"] == "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING"
 
 
 def _image(asset_id: str, field_type: str, customer_id: str = "111") -> dict[str, Any]:

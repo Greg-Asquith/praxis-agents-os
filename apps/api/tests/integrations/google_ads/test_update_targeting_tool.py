@@ -752,6 +752,15 @@ class _SuggestClient:
         self.bodies: list[dict[str, Any]] = []
 
     async def post(self, path: str, **kwargs: Any) -> Any:
+        if path.endswith("googleAds:searchStream"):
+            # Only this read says a place needs the EU political answer; suggestions never do.
+            assert "geo_target_constant.id IN (1006, 1007, 1014)" in kwargs["json"]["query"]
+            constant = {
+                "id": "1014",
+                "name": "Manchester",
+                "requireEuPoliticalAdvertisingDeclaration": True,
+            }
+            return [{"results": [{"geoTargetConstant": constant}]}]
         assert path == "geoTargetConstants:suggest"
         self.bodies.append(kwargs["json"])
         return {
@@ -813,6 +822,7 @@ async def test_search_returns_keys_regions_and_reach_for_every_name(monkeypatch)
     ]
     data = GoogleAdsTargetingSearchOutput.model_validate(result).results[0].data
     assert data.truncated is True
+    assert [option.eu_political_declaration for option in data.options] == [False, True]
     assert (data.options[0].key, data.options[0].region, data.options[0].reach) == (
         "1006",
         "England, United Kingdom",

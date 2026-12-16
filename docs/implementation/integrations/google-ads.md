@@ -28,7 +28,13 @@ raises `IntegrationPermissionError` with error code
 `cloud_project_not_approved` and a message that says to apply for Explorer
 access, for every request, and doesn't refresh the token or retry.
 `searchStream` wraps its error reply in a one-item array; the client reads
-Google's error from either shape, so report errors carry Google's reason.
+Google's error from either shape, so report errors carry Google's reason. The
+client logs each failed request as a warning with its operation, error type and
+code, and reason, never the token. An approval card shows only that a check
+failed, so look for "Google Ads request failed" in the log.
+
+`campaign_asset` and `ad_group_asset` queries must select every `campaign` and
+`ad_group` field they filter on, or Google refuses them.
 
 The Google Ads tools are available when `google_ads` is in
 `INTEGRATIONS_ENABLED_PROVIDERS`. A workspace without a Google Ads
@@ -760,21 +766,17 @@ The `campaign` argument holds the settings, as follows:
 | `location_setting` | `PRESENCE` (the default) or `PRESENCE_OR_INTEREST`. |
 | `start_date`, `end_date` | Dates in the account time zone. A start on or before today, or none, starts the campaign when it's turned on, because Google refuses a start time in the past. The end is the end of that day. |
 | `negative_keywords` | Campaign negative keywords, up to 1,000. |
-| `contains_eu_political_advertising` | Google's declaration; false unless the operator says the ads are political and aimed at the EU. Sent only when Google needs it. |
+| `contains_eu_political_advertising` | Google's declaration; false unless the operator says the ads are political and aimed at the EU. Always sent. |
 | `assets` | Up to 20 new sitelinks and callouts, linked to the campaign so every ad group can use them. Each ad group takes its own `assets` too. |
 
 Languages aren't part of a Search campaign, because Google matches each ad's language.
 
-Google needs the EU political declaration unless every targeted location is outside
-the EU. The approval check reads
-`geo_target_constant.require_eu_political_advertising_declaration` for the targeted
-locations and returns `eu_political_question` in `_checks`. The question is true when
-a targeted location needs the declaration, when Google doesn't return a targeted
-location, or when the answer is yes. The card shows **EU Political Ads** only then.
-The dry run and the build leave `containsEuPoliticalAdvertising` out when the approved
-check's question is false, so a later change that adds an EU location asks the
-operator. An answer of yes is always sent, and so is the declaration when the approved
-check is missing. Excluded locations don't count.
+Every new campaign sends `containsEuPoliticalAdvertising` (`campaign_body` in
+`operations/search_campaigns.py`), and both create cards always show **EU Political
+Ads**, off by default. Google's v26 notes make the declaration optional for a campaign
+whose locations are all outside the EU, but in the live test on 2026-12-16 Google refused
+a United States only campaign without it ("The required field was not present"), so the
+tool doesn't rely on the exemption.
 
 The tool refuses, before approval and again after it, a campaign with no location, an
 ad group with no keyword or no ad, and ad group bids the new bidding doesn't use. The bid
@@ -1030,8 +1032,10 @@ language names per call, which is Google's limit for `geoTargetConstants:suggest
 one selected account runs it, because those keys are the same for every account. A
 location option has its key, name, type, region, Google's estimated reach, and
 `eu_political_declaration`, which is true when Google needs a campaign's EU political
-declaration before it targets the location. Audit records the kind and count, never the
-search text.
+declaration before it targets the location. `geoTargetConstants:suggest` never
+returns that flag (France came back false live), so the tool reads the suggested keys
+back with the same GAQL read the cards use and takes the flag from there. Audit records
+the kind and count, never the search text.
 
 `kind: audience` takes up to 5 names and needs exactly one selected account, because
 lists belong to an account. Each name searches four sources with
@@ -1520,20 +1524,33 @@ name and the first eight characters of its content hash, so two versions of one 
 stay apart. A video is `{type: YOUTUBE_VIDEO, youtubeVideoAsset: {youtubeVideoId}}`.
 After an unclear reply, the tool looks the asset up by that name or video ID and marks it
 recovered when found, or unconfirmed otherwise, and never sends it again. Google returns
-the existing asset for content it already has. A read-back fills in Google's dimensions
-and each video's title.
+the existing asset for content it already has. Before the first create, one read finds
+image assets whose names end with the content hash's first 8 characters
+(`existing_image_assets`, with `REGEXP_MATCH`), and the read-back compares Google's asset
+name with the one sent. Either marks the row `already_in_account`, which the result shows
+as **Already in Google Ads**. A read-back fills in Google's dimensions and each video's
+title.
 
 For a File listed in `made_with_ai`, the upload tells Google the media was made or changed
 with AI. An image carries `syntheticContentInfo: {advertiserAttestation: {status:
 IS_SYNTHETIC, source: ADVERTISER_ATTESTED}}` on its asset, and a video carries
 `video_content_metadata: {generative_content_disclosure: GENERATIVE_CONTENT}` on its
-YouTube upload, which is input only and can't change later. A File that isn't listed
+YouTube upload, which is input only and can't change later. Google doesn't copy that
+declaration to the video's asset, so once the asset exists the tool sends an asset update
+with the same `syntheticContentInfo` (masked to the advertiser attestation's status and
+source), and the read-back checks it. A video asset that doesn't hold the mark reports
+`AI_MARK_NOT_KEPT`. A File that isn't listed
 carries no statement: the tool never declares that media wasn't made with AI. Files don't
 record how they were made, so the list comes from the agent and the card. The read-back
 also selects `asset.synthetic_content_info.advertiser_attestation.status` and
 `system_attestation.status`. An image's `made_with_ai` in the result is Google's stored
 advertiser status when it returns one, and `google_made_with_ai` is Google's own check, or
 null when it says nothing. The audit record holds `made_with_ai` for each File.
+
+Marking a File whose content is already an asset marks that asset everywhere it's used,
+and Google can't remove the mark. The approval check reads each image's existing asset
+the same way and adds `already_in_account` and `existing_made_with_ai` to its `_files`
+entry, or null when the read fails.
 
 #### Video uploads
 
@@ -1572,7 +1589,11 @@ every 5 seconds for up to 2 minutes. A `PROCESSED` upload with its video ID beco
 `FAILED`, `REJECTED`, or `UNAVAILABLE` upload fails. One still processing at the end is
 reported as `processing` with its `upload_id`, and no asset is made. Passing that ID in
 `video_uploads` later reads the state once more and makes the asset when it's ready;
-finishing the same upload twice names the same asset. An earlier upload Google doesn't
+finishing the same upload twice names the same asset. Google doesn't return what an
+upload declared about AI, so `declared_with_ai` reads it from the workspace's audit
+record, and the asset is marked as it would have been in the first call. With no record,
+as for an upload another workspace made, the asset isn't marked and the result shows no
+answer. An earlier upload Google doesn't
 return isn't in the account, and fails. Uploading the same File again makes a second
 YouTube video, because Google has no lookup of uploads by content. Removing uploads
 (which also deletes them from YouTube) is out of scope.
@@ -2022,7 +2043,7 @@ budget and about a month's spend (30.4 days, Google's monthly charging limit), t
 `StatusChoice`, then `SettingRows`: Name, Budget (an amount, or a shared budget from the
 budget lookup), Bidding (`ChoiceCards` and the chosen strategy's fields), Locations (chips
 for shown and excluded places, search or paste with `LocationPaste`, and Who Counts), and
-More Settings (networks, dates, the EU political declaration when `asksEuPolitical` says Google needs it, campaign negatives with
+More Settings (networks, dates, the EU political declaration, campaign negatives with
 `KeywordPaste`, and sitelinks and callouts for every ad group with `NewAssetsEditor`). The ad groups follow with `AdGroupSummary` and `NewAdGroups`, as on Create
 Ad Groups, with the same Cancel These N and Restore. The approve button reads **Create
 Campaign**.
@@ -2258,12 +2279,17 @@ workspace Files, each YouTube link is its own field, and **Finish Earlier Upload
 `video_uploads`. With a video File, the card says videos go to an unlisted YouTube
 channel Google manages, and that titles can't change later. Each File row has a **Made
 With AI** checkbox that writes `made_with_ai` for the Files still in the request, and the
-summary counts the marked Files; cancelling a File drops its mark.
+summary counts the marked Files; cancelling a File drops its mark. A File already in the
+account says so under its name. When a marked File's asset is already in the account
+unmarked, the row warns that the mark applies everywhere the asset is used and can't be
+removed, and the summary counts it as **Marks Assets Already in Use**.
 
 The result (`components/upload-media-outcome.tsx`) is one `DataTable` with Name, Kind,
 Size, Fits, AI Disclosure, and Status, tabs per outcome, opening on Failed when anything
 failed. AI Disclosure shows what Google was told, and Google's own answer where it
-differs. A processing video says Google is still processing it, with its upload ID.
+differs. A processing video says Google is still processing it, with its upload ID. An
+upload Google matched to an existing asset shows **Already in Google Ads**, and a video
+whose asset didn't keep its AI mark says so under its name.
 
 ### Update Conversions card
 

@@ -165,6 +165,31 @@ async def test_unapproved_cloud_project_says_how_to_fix_it_without_retrying() ->
     assert forces == [False]
 
 
+async def test_a_refused_request_logs_googles_reason_without_the_token(caplog) -> None:
+    reason = "The following field must be present in SELECT clause: 'campaign.status'."
+    failure = {"error": {"code": 400, "details": [{"errors": [{"message": reason}]}]}}
+
+    async def token(_force: bool) -> str:
+        return "secret-access-token"
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(400, json=[failure], request=request)
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http_client:
+        with pytest.raises(IntegrationValidationError):
+            await GoogleAdsClient(token, client=http_client).post(
+                "customers/333/googleAds:searchStream",
+                operation="read_campaign_asset_uses",
+                policy=IntegrationRequestPolicy.READ,
+                json={"query": "SELECT asset.id FROM campaign_asset"},
+            )
+
+    (record,) = [item for item in caplog.records if item.name == "integrations.google_ads.client"]
+    assert record.operation == "read_campaign_asset_uses"
+    assert reason in record.reason
+    assert "secret-access-token" not in str(vars(record))
+
+
 async def test_google_ads_malformed_mutation_response_is_ambiguous() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(200, content=b"not-json", request=request)

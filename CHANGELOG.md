@@ -338,11 +338,11 @@ minor release. Patch releases contain backward-compatible fixes only.
   `google_ads_update_targeting` excludes income ranges from a Performance Max
   campaign, and refuses a demographic bid adjustment there, because
   Performance Max sets every bid itself.
-- The EU political advertising question only when Google needs it:
-  `google_ads_create_campaign` leaves the declaration out for a campaign
-  whose locations are all outside the EU, and `google_ads_update_targeting`
-  asks for it in the same approval when a campaign that hasn't answered adds
-  an EU location or a radius.
+- The EU political advertising answer on Google Ads campaigns:
+  `google_ads_create_campaign` sends it for every new campaign and the card
+  always shows it, and `google_ads_update_targeting` asks for it in the same
+  approval when a campaign that hasn't answered adds an EU location or a
+  radius.
 - Four more Google Ads recommendation types on
   `google_ads_apply_recommendations`: raise a target CPA or lower a target
   ROAS where bids are too low, raise a budget that holds performance back,
@@ -358,8 +358,12 @@ minor release. Patch releases contain backward-compatible fixes only.
   template, and up to 8 custom parameters.
 - Made With AI on Google Ads media uploads: `google_ads_upload_media` takes
   the Files that were made or changed with AI and declares them to Google, on
-  the image asset or the YouTube upload. The card has a checkbox per File and
-  the result shows what Google was told.
+  the image asset, or the YouTube upload and the video's asset. The card has a
+  checkbox per File and warns before it marks an image the account already
+  uses, because Google can't remove the mark. The result shows what Google was
+  told.
+- An image that Google Ads already has shows as **Already in Google Ads** on
+  the upload card and in its result.
 - Google Ads invoices: `google_ads_list_invoices` lists the monthly invoices
   Google issued to the selected accounts for up to 12 months, with totals,
   tax, adjustments, purchase order numbers, and invalid activity credits in
@@ -1103,6 +1107,15 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- Sitelink and callout edits and removals on Google Ads can be checked before
+  approval again.
+- Google Ads location search marks the places that need a campaign's EU
+  political answer. It marked none.
+- When an agent reaches its step limit after a short reply such as "go ahead",
+  the progress check now reads your earlier messages too, so it doesn't stop
+  work you asked for.
+- **Home** no longer says a conversation is starting while the agent replies in
+  another one.
 - A Google connection whose sign-in Google refuses now asks you to sign in
   again on the next check. Finding its accounts used to hang until it timed
   out and showed "Limited access". If a Google admin policy or the Google
@@ -1265,6 +1278,10 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- The progress check at an agent's step limit no longer treats an automatic
+  summary of the conversation, or content a tool returned, as your own words.
+- semver 7.8.6 and 6.3.2 fix slow handling of crafted version ranges
+  (GHSA-rfgr-cjwv-66j6). Only the lint tools use them.
 - Vite 8.3.8 fixes a vulnerability that let anyone who could reach the
   development server run code on it (CVE-2026-140097), which is being
   exploited. Production builds aren't affected, and the server listens only

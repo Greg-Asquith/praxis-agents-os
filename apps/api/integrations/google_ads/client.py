@@ -2,6 +2,7 @@
 
 """Thin Google Ads REST client pinned to v26, verified 2026-11-13."""
 
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -30,6 +31,8 @@ GOOGLE_ADS_UPLOAD_BASE_URL = f"https://{GOOGLE_ADS_HOST}/resumable/upload/{GOOGL
 _DOWNLOAD_DOMAINS = ("google.com", "googleapis.com")
 _MAX_DOWNLOAD_REDIRECTS = 3
 AccessTokenFn = Callable[[bool], Awaitable[str]]
+
+logger = logging.getLogger(__name__)
 
 
 class GoogleAdsRequestRejectedError(IntegrationValidationError):
@@ -214,12 +217,25 @@ class GoogleAdsClient:
             ) from exc
 
     async def _send_with_refresh(self, method: str, url: str, **kwargs: Any) -> Any:
-        token = await resolve_before_dispatch(lambda: self._access_token(False))
         try:
-            return await self._send(method, url, token=token, **kwargs)
-        except IntegrationAuthError:
-            token = await resolve_before_dispatch(lambda: self._access_token(True))
-            return await self._send(method, url, token=token, **kwargs)
+            token = await resolve_before_dispatch(lambda: self._access_token(False))
+            try:
+                return await self._send(method, url, token=token, **kwargs)
+            except IntegrationAuthError:
+                token = await resolve_before_dispatch(lambda: self._access_token(True))
+                return await self._send(method, url, token=token, **kwargs)
+        except IntegrationError as exc:
+            # Approval checks show only that a check failed, so the reason is kept here.
+            logger.warning(
+                "Google Ads request failed",
+                extra={
+                    "operation": kwargs.get("operation"),
+                    "error_type": type(exc).__name__,
+                    "error_code": exc.error_code,
+                    "reason": exc.user_message,
+                },
+            )
+            raise
 
     async def _send(
         self,

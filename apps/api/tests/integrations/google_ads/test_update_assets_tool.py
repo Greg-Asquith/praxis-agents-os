@@ -13,6 +13,7 @@ import pytest
 from pydantic import ValidationError
 from pydantic_ai import ModelRetry
 
+from core.exceptions.integration import IntegrationValidationError
 from integrations.google_ads.operations import assets as assets_operations
 from integrations.google_ads.tools import update_assets as tool_module
 from integrations.google_ads.tools.schemas.assets import (
@@ -119,6 +120,14 @@ class _Account:
             "campaign_asset": ("campaigns", "campaign", self.campaigns),
             "ad_group_asset": ("adGroups", "adGroup", {k: v[0] for k, v in self.ad_groups.items()}),
         }[resource]
+        # Google refuses a filter on the owner's fields unless they're selected too.
+        selected, filters = query.split(" FROM ")
+        for owner_filter in re.findall(r"\b(?:campaign|ad_group)\.\w+", filters):
+            if owner_filter not in selected:
+                raise IntegrationValidationError(
+                    f"The following field must be present in SELECT clause: '{owner_filter}'.",
+                    provider_key="google_ads",
+                )
         by_asset = query.startswith("SELECT asset.id,")
         return [
             {

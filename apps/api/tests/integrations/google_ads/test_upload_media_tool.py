@@ -40,8 +40,11 @@ from integrations.google_ads.tools.schemas.media import (
     GoogleAdsVideoDetails,
 )
 from integrations.google_ads.tools.utils.accounts import approval_accounts
+from services.audit_events import record_integration_operation_audit_event
 from services.integrations.context.domain import ResolvedActiveContext
 from services.integrations.files import FileReference
+from tests.factories.users import build_user
+from tests.factories.workspaces import build_workspace
 from tests.integrations.google_ads.support import _writable_google_ads_entry
 
 _C = "customers/111"
@@ -95,7 +98,9 @@ class _Google:
 
     `lose` drops the reply to the first create; `cancel_read` cancels the run at the read-back.
     `cut_at` loses the reply to the chunk at that offset after Google kept two of its bytes.
-    `state` is what Google reports for upload 555 once it's finalised.
+    `state` is what Google reports for upload 555 once it's finalised. Like Google, it keeps
+    one image asset per content, adding a mark it's sent. `keep_marks=False` drops a mark
+    sent to a video asset; `lose_mark` keeps it and loses the reply.
     """
 
     def __init__(
@@ -105,7 +110,12 @@ class _Google:
         cancel_read: bool = False,
         cut_at: int | None = None,
         state: str = "PROCESSED",
+        keep_marks: bool = True,
+        lose_mark: bool = False,
     ) -> None:
+        self.keep_marks = keep_marks
+        self.lose_mark = lose_mark
+        self.updates: list[dict[str, Any]] = []
         self.lose = lose
         self.cancel_read = cancel_read
         self.cut_at = cut_at
@@ -156,10 +166,32 @@ class _Google:
             return [{"results": self._search(body["query"])}]
         assert path == f"{_C}/assets:mutate"
         ((operation,),) = [body["operations"]]
+        if "update" in operation:
+            update = operation["update"]
+            self.updates.append(operation)
+            if self.keep_marks:
+                asset_id = update["resourceName"].rsplit("/", 1)[1]
+                self.assets[asset_id]["syntheticContentInfo"] = update["syntheticContentInfo"]
+            if self.lose_mark:
+                raise IntegrationConnectionError(
+                    "Google Ads didn't reply.",
+                    provider_key="google_ads",
+                    failure_disposition=IntegrationFailureDisposition.AMBIGUOUS,
+                )
+            return {"results": [{"resourceName": update["resourceName"]}]}
         create = operation["create"]
         self.creates.append(create)
-        asset_id = str(900 + len(self.creates))
-        self.assets[asset_id] = create
+        same = [
+            key
+            for key, asset in self.assets.items()
+            if "imageAsset" in create and asset.get("imageAsset") == create["imageAsset"]
+        ]
+        asset_id = same[0] if same else str(900 + len(self.creates))
+        if same:
+            if "syntheticContentInfo" in create:
+                self.assets[asset_id]["syntheticContentInfo"] = create["syntheticContentInfo"]
+        else:
+            self.assets[asset_id] = dict(create)
         if self.lose:
             self.lose = False
             raise IntegrationValidationError(
@@ -182,6 +214,12 @@ class _Google:
                 for key, asset in self.assets.items()
                 if f"'{asset['youtubeVideoAsset']['youtubeVideoId']}'" in query
             ]
+        if "REGEXP_MATCH" in query:
+            return [
+                {"asset": {"name": asset["name"], **_mark_of(asset)}}
+                for asset in self.assets.values()
+                if "name" in asset and asset["name"][-9:-1] in query
+            ]
         if "asset.name = " in query:
             return [
                 {"asset": {"id": key}}
@@ -190,11 +228,16 @@ class _Google:
             ]
         return [
             {
-                "asset": {"id": key, "youtubeVideoAsset": {"youtubeVideoTitle": "Trail Fit 2026"}}
+                "asset": {
+                    "id": key,
+                    "youtubeVideoAsset": {"youtubeVideoTitle": "Trail Fit 2026"},
+                    **_mark_of(asset),
+                }
                 if "youtubeVideoAsset" in asset
                 # Google's own check disagrees with an image nobody declared.
                 else {
                     "id": key,
+                    "name": asset.get("name"),
                     "syntheticContentInfo": {
                         **asset.get("syntheticContentInfo", {}),
                         "systemAttestation": {"status": "IS_SYNTHETIC"},
@@ -204,6 +247,11 @@ class _Google:
             for key, asset in self.assets.items()
             if key in query
         ]
+
+
+def _mark_of(asset: dict[str, Any]) -> dict[str, Any]:
+    mark = asset.get("syntheticContentInfo")
+    return {"syntheticContentInfo": mark} if mark else {}
 
 
 def _deps(sources: list[ImageSource | VideoSource], monkeypatch) -> SimpleNamespace:
@@ -243,6 +291,20 @@ def _deps(sources: list[ImageSource | VideoSource], monkeypatch) -> SimpleNamesp
     )
 
 
+async def _recorded_deps(
+    db, sources: list[ImageSource | VideoSource], monkeypatch, *, email: str = "user@example.com"
+) -> SimpleNamespace:
+    """Deps whose audit events are stored, for calls that read an earlier one."""
+    deps = _deps(sources, monkeypatch)
+    user = build_user(email=email)
+    workspace = build_workspace(slug=email.split("@")[0])
+    db.add_all([user, workspace])
+    await db.flush()
+    deps.db, deps.user, deps.workspace = db, user, workspace
+    deps.run.user_id = user.id
+    return deps
+
+
 def _files(sources: list[ImageSource | VideoSource]) -> list[FileReference]:
     return [FileReference(entity_id=source.file.id, label=source.file.name) for source in sources]
 
@@ -271,6 +333,8 @@ async def _run(
 
     async def audit(**kwargs):
         audits.append(kwargs)
+        if deps.db is not None:
+            return await record_integration_operation_audit_event(**kwargs)
         return uuid4()
 
     monkeypatch.setattr(
@@ -296,6 +360,11 @@ async def test_card_shows_where_each_image_fits_and_flags_one_google_wont_take(m
     large = _source("trail-hero-wide.png", b"x", size_bytes=6_200 * 1024)
     deps = _deps([square, large], monkeypatch)
     args = {"files": [ref.model_dump(mode="json") for ref in _files([square, large])]}
+    google = _Google()
+    google.assets["700"] = {"name": square.asset_name, "imageAsset": {}}
+    monkeypatch.setattr(
+        tool_module, "google_ads_client_for_principal", AsyncMock(return_value=google)
+    )
 
     display = await tool_module._approval_display_args(deps, args)
 
@@ -306,6 +375,9 @@ async def test_card_shows_where_each_image_fits_and_flags_one_google_wont_take(m
     assert shown["too_small"] == []
     assert refused["problem"] is not None and refused["width"] is None
     assert image_fits(500, 262) == ([], ["MARKETING_IMAGE"])
+    # The square is already in the account unmarked, so marking it would mark it everywhere.
+    assert (shown["already_in_account"], shown["existing_made_with_ai"]) == (True, False)
+    assert refused["already_in_account"] is False
 
 
 async def test_approved_upload_sends_each_asset_once_and_audits_provenance_without_bytes(
@@ -489,9 +561,15 @@ async def test_video_file_streams_in_googles_chunks_and_becomes_one_asset(monkey
     assert google.creates == [
         {"type": "YOUTUBE_VIDEO", "youtubeVideoAsset": {"youtubeVideoId": "Vj3hTq9kLm0"}}
     ]
+    # The YouTube declaration doesn't reach the asset, so the asset is marked after it's made.
+    (operation,) = google.updates
+    update = operation["update"]
+    assert update["resourceName"] == f"{_C}/assets/901"
+    assert update["syntheticContentInfo"]["advertiserAttestation"]["status"] == "IS_SYNTHETIC"
     (upload,) = entry["data"]["uploads"]
     assert (upload["kind"], upload["outcome"], upload["upload_id"]) == ("video", "uploaded", "555")
     assert upload["asset"]["asset_id"] == "901"
+    assert (upload["made_with_ai"], upload["message"]) == (True, None)
     # The session is recorded before the first chunk, then the upload once Google names it.
     checkpoints = [c for audit in audits for c in audit.get("checkpoints") or ()]
     assert checkpoints[0].references == {"upload_session": "ADPycdv7"}
@@ -501,6 +579,48 @@ async def test_video_file_streams_in_googles_chunks_and_becomes_one_asset(monkey
     assert intent["content_hash"] == video.revision.content_hash
     assert intent["revision_id"] == str(video.revision.id)
     assert "VIDEOBYTES" not in str(detail.model_dump())
+
+
+@pytest.mark.parametrize(
+    ("google", "error_code"),
+    [(_Google(keep_marks=False), "AI_MARK_NOT_KEPT"), (_Google(lose_mark=True), None)],
+)
+async def test_a_video_says_its_ai_mark_is_missing_only_when_google_lacks_it(
+    monkeypatch, google, error_code
+):
+    video = _video("trail-fit-launch.mp4", b"VIDEOBYTES")
+    deps = _deps([video], monkeypatch)
+
+    entry, _audits = await _run(
+        monkeypatch,
+        deps,
+        google,
+        display=_display(video),
+        files=_files([video]),
+        made_with_ai=[video.file.id],
+    )
+
+    (upload,) = entry["data"]["uploads"]
+    assert (upload["outcome"], upload["error_code"]) == ("uploaded", error_code)
+
+
+async def test_a_repeat_upload_is_already_in_google_ads_and_marking_it_marks_that_asset(
+    monkeypatch,
+):
+    image = _source("grip-sole-square.png", _png(1200, 1200))
+    deps = _deps([image], monkeypatch)
+    google = _Google()
+
+    first, _audits = await _run(monkeypatch, deps, google, display=None, files=_files([image]))
+    again, _audits = await _run(
+        monkeypatch, deps, google, display=None, files=_files([image]), made_with_ai=[image.file.id]
+    )
+
+    (first_row,) = first["data"]["uploads"]
+    (again_row,) = again["data"]["uploads"]
+    assert (first_row["already_in_account"], again_row["already_in_account"]) == (False, True)
+    assert again_row["asset"]["asset_id"] == first_row["asset"]["asset_id"]
+    assert again_row["made_with_ai"] is True
 
 
 async def test_unclear_chunk_reply_resumes_from_what_google_received(monkeypatch):
@@ -527,12 +647,19 @@ async def test_unclear_chunk_reply_resumes_from_what_google_received(monkeypatch
     assert entry["data"]["uploads"][0]["outcome"] == "uploaded"
 
 
-async def test_video_still_processing_is_finished_by_a_later_call_once(monkeypatch):
+async def test_video_still_processing_is_finished_by_a_later_call_once(monkeypatch, db_session):
     video = _video("trail-fit-launch.mp4", b"VIDEOBYTES")
-    deps = _deps([video], monkeypatch)
+    deps = await _recorded_deps(db_session, [video], monkeypatch)
     google = _Google(state="UPLOADED")
 
-    entry, _audits = await _run(monkeypatch, deps, google, display=None, files=_files([video]))
+    entry, _audits = await _run(
+        monkeypatch,
+        deps,
+        google,
+        display=None,
+        files=_files([video]),
+        made_with_ai=[video.file.id],
+    )
 
     (upload,) = entry["data"]["uploads"]
     assert (upload["outcome"], upload["upload_id"], upload["asset"]) == ("processing", "555", None)
@@ -550,9 +677,22 @@ async def test_video_still_processing_is_finished_by_a_later_call_once(monkeypat
         )
         (upload,) = entry["data"]["uploads"]
         assert (upload["outcome"], upload["asset"]["asset_id"]) == ("uploaded", "901")
+        assert (upload["made_with_ai"], upload["message"]) == (True, None)
     # The second call finds the asset the first one made.
     assert len(google.creates) == 1
     assert [command for _m, command, _h, _b in google.uploads].count("start") == 1
+    # The later call has no File, so its mark comes from the first call's audit record.
+    attestation = google.assets["901"]["syntheticContentInfo"]["advertiserAttestation"]
+    assert attestation["status"] == "IS_SYNTHETIC"
+
+    # Another workspace can't read that record, so it neither marks the video nor says it did.
+    google.updates.clear()
+    other = await _recorded_deps(db_session, [], monkeypatch, email="other@example.com")
+    entry, _audits = await _run(
+        monkeypatch, other, google, display=None, files=None, uploads=["555"]
+    )
+    assert entry["data"]["uploads"][0]["made_with_ai"] is None
+    assert google.updates == []
 
 
 async def test_ai_mark_for_a_file_that_isnt_uploaded_is_refused(monkeypatch):

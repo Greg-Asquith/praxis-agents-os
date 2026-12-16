@@ -38,6 +38,7 @@ from ..operations.search_targeting import (
     MAX_LOCATION_NAMES,
     matching_languages,
     read_languages,
+    read_locations,
     search_audiences,
     search_locations,
 )
@@ -118,7 +119,22 @@ async def _options(
 ) -> list[dict[str, Any]]:
     if kind == "location":
         locations = await search_locations(client, names=names, country_code=country_code)
-        return [{"kind": kind, **asdict(option)} for option in locations]
+        # Google's suggestions never say whether a place needs the EU political answer.
+        constants = await read_locations(
+            client,
+            customer_id=entry.external_id,
+            login_customer_id=login_customer_id(entry),
+            keys=[option.key for option in locations],
+        )
+        declared = {key for key, option in constants.items() if option.eu_political_declaration}
+        return [
+            {
+                "kind": kind,
+                **asdict(option),
+                "eu_political_declaration": option.key in declared,
+            }
+            for option in locations
+        ]
     if country_code is not None:
         raise ModelRetry("country_code only applies to locations.")
     if kind == "audience":

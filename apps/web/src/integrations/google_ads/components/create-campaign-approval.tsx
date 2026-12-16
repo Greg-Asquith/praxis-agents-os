@@ -47,7 +47,6 @@ import {
   type DraftAdGroup,
 } from "@/integrations/google_ads/lib/create-ad-groups"
 import {
-  asksEuPolitical,
   biddingRules,
   biddingSummary,
   budgetSummary,
@@ -807,12 +806,7 @@ function LocationChips({
 
 function moreSummary(args: CreateCampaignArgs): string {
   const { campaign } = args
-  // Named only when the card asks, so a campaign outside the EU shows nothing about it.
-  const political = asksEuPolitical(args)
-    ? campaign.political
-      ? "EU political ads"
-      : "not political"
-    : null
+  const political = campaign.political ? "EU political ads" : "not political"
   const start = campaign.startDate.trim() ? `starts ${campaign.startDate.trim()}` : "starts when on"
   const end = campaign.endDate.trim() ? `ends ${campaign.endDate.trim()}` : "no end date"
   const performanceMax = campaign.performanceMax
@@ -907,17 +901,15 @@ function MoreFields({
           value={campaign.endDate}
         />
       </div>
-      {asksEuPolitical(args) ? (
-        <SwitchField
-          checked={campaign.political}
-          description="Turn on only if the ads are political and aimed at people in the EU. Google won't show them in the EU."
-          disabled={disabled}
-          label="EU Political Ads"
-          onChange={(political) => {
-            onEdit({ political })
-          }}
-        />
-      ) : null}
+      <SwitchField
+        checked={campaign.political}
+        description="Turn on only if the ads are political and aimed at people in the EU. Google won't show them in the EU."
+        disabled={disabled}
+        label="EU Political Ads"
+        onChange={(political) => {
+          onEdit({ political })
+        }}
+      />
       {search ? (
         <>
           <KeywordPaste

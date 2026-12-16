@@ -288,8 +288,8 @@ or the platform cap at 0.
 `runtime/progress_review/digest.py` builds a deterministic digest of at most
 12,000 characters:
 
-- the agent's name, an instructions excerpt, the task (the latest prompt from a
-  person, skipping steer messages), and any schedule completion criteria;
+- the agent's name, an instructions excerpt, the task, and any schedule
+  completion criteria;
 - a ledger of the turn's tool calls with capped arguments, the outcome, and the
   result size, but never the result body;
 - signals for identical repeated calls, a streak of failed calls, and steps
@@ -297,8 +297,17 @@ or the platform cap at 0.
 - the agent's latest message.
 
 Untrusted values are collapsed to one line and wrapped in the shared untrusted
-frame. A long ledger keeps its first calls and its most recent ones. When a
-specialist reaches the limit, the digest also describes the delegating run.
+frame. When a specialist reaches the limit, the digest also describes the
+delegating run. Each ledger gets an equal share of the space the other parts
+leave, up to 4,000 characters, so the digest is never cut inside a frame. A long
+ledger keeps its first calls and its most recent ones.
+
+The task is the latest prompt from a person, up to 2,000 characters. The
+person's earlier prompts follow, newest first, so a short follow-up such as "go
+ahead" is judged against its brief. They get up to 2,000 more characters, or
+1,000 for a delegating run. A specialist's section has only its delegated task,
+in an untrusted frame. Steer messages, automatic history summaries, and content
+that arrives with a tool result never count as a person's prompt.
 
 Environment settings choose the reviewer, like the other utility models:
 
@@ -370,6 +379,8 @@ next to the outcome.
 
 Each review is saved in root run metadata under `progress_reviews`, with the
 granted total and at most one entry per grant plus a reviewer's hand-back.
+When a Decisions answer falls below the minimum confidence, the entry also keeps
+the choice it wasn't sure of (`unsure_choice`) and its `confidence`.
 The checkpoint builds the next history, saves it, and only then replaces the
 live grant, so a failed save never leaves granted steps that aren't on record.
 Continuations restore it, so an approval resume keeps its granted steps.

@@ -26,13 +26,15 @@ export type MediaUploadRow = {
   madeWithAi: boolean | null
   // What Google's own check says about the asset, when it says anything.
   googleMadeWithAi: boolean | null
+  // True when Google returned an asset the account already had for this content.
+  alreadyInAccount: boolean
   errorCode: string | null
   message: string | null
 }
 
 export type UploadMediaResult = { accountId: string; uploads: MediaUploadRow[] }
 
-export const MEDIA_OUTCOME_LABELS: Record<MediaOutcome, string> = {
+const MEDIA_OUTCOME_LABELS: Record<MediaOutcome, string> = {
   uploaded: "Uploaded",
   linked: "Linked",
   processing: "Processing",
@@ -87,6 +89,7 @@ function parseUpload(value: unknown): MediaUploadRow | null {
     madeWithAi: typeof value["made_with_ai"] === "boolean" ? value["made_with_ai"] : null,
     googleMadeWithAi:
       typeof value["google_made_with_ai"] === "boolean" ? value["google_made_with_ai"] : null,
+    alreadyInAccount: value["already_in_account"] === true,
     errorCode: text(value["error_code"]),
     message: text(value["message"]),
   }
@@ -113,6 +116,13 @@ export function aiDisclosureText(upload: MediaUploadRow): string {
         ? "Google marked it as made with AI"
         : "Google's check didn't find AI"
   return [told, google].filter(Boolean).join(" · ") || "—"
+}
+
+/** The row's status: an upload Google matched to an existing asset says so. */
+export function mediaOutcomeLabel(upload: MediaUploadRow): string {
+  return upload.outcome === "uploaded" && upload.alreadyInAccount
+    ? "Already in Google Ads"
+    : MEDIA_OUTCOME_LABELS[upload.outcome]
 }
 
 export function mediaOutcomeSummary(uploads: readonly MediaUploadRow[]): string {

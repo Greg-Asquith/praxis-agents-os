@@ -48,7 +48,7 @@ PROCESSING_WAIT_SECONDS = 120
 POLL_INTERVAL_SECONDS = 5
 VIDEO_UPLOAD_GROUP = "video:upload"
 _READ_FIELDS = (
-    "asset.id, asset.type, asset.image_asset.full_size.width_pixels, "
+    "asset.id, asset.name, asset.type, asset.image_asset.full_size.width_pixels, "
     "asset.image_asset.full_size.height_pixels, asset.youtube_video_asset.youtube_video_title, "
     "asset.synthetic_content_info.advertiser_attestation.status, "
     "asset.synthetic_content_info.system_attestation.status"
@@ -57,7 +57,21 @@ _READ_FIELDS = (
 _MADE_WITH_AI = {
     "advertiserAttestation": {"status": "IS_SYNTHETIC", "source": "ADVERTISER_ATTESTED"}
 }
+_MARK_PATHS = (
+    "syntheticContentInfo.advertiserAttestation.status,"
+    "syntheticContentInfo.advertiserAttestation.source"
+)
 _ATTESTED = {"IS_SYNTHETIC": True, "NOT_SYNTHETIC": False}
+_MARK_NOT_KEPT = (
+    "Declared with the YouTube upload, but Google Ads didn't keep the made-with-AI mark on "
+    "the video's asset."
+)
+_EXISTING_QUERY = (
+    "SELECT asset.name, asset.synthetic_content_info.advertiser_attestation.status FROM asset "
+    "WHERE asset.type = 'IMAGE' AND asset.name REGEXP_MATCH '{pattern}'"
+)
+# Matches our asset names, which end with the first 8 hex characters of the content hash.
+_HASH_PREFIX = re.compile(r"[0-9a-f]{8}")
 
 # A video is a video File uploaded to YouTube here, or an earlier upload being finished.
 type MediaKind = Literal["image", "youtube_video", "video"]
@@ -77,9 +91,14 @@ class MediaItem:
     title: str | None = None
     description: str | None = None
     # Whether the upload says the File was made or changed with AI; an image's is read back.
-    made_with_ai: bool = False
+    # None for a linked video, and for an earlier upload this workspace has no record of.
+    made_with_ai: bool | None = None
     # What Google's own check says about the asset, when it says anything.
     google_made_with_ai: bool | None = None
+    # True when Google returned an asset the account already had, for the same content.
+    existing: bool = False
+    # Why a video's asset doesn't hold the made-with-AI mark it was declared with.
+    mark_problem: str | None = None
     # The asset's outcome; for a video, set once the video processed or failed to.
     outcome: GoogleAdsMutationOutcome | None = None
     # The asset's ID, once Google returned it or it was found after an unclear reply.
@@ -149,6 +168,13 @@ async def upload_media(
     item whose request was sent stays unverified, never failed.
     """
     customer = normalize_customer_id(customer_id)
+    try:
+        await _find_existing(client, customer, login_customer_id, items)
+    except (asyncio.CancelledError, Exception) as exc:
+        for item in items:
+            _not_sent(item, "CANCELLED")
+        exc.ledger = media_ledger(items)
+        raise
     for index, item in enumerate(items):
         try:
             if item.video is not None:
@@ -166,6 +192,8 @@ async def upload_media(
         for item in items:
             if item.kind == "video" and item.video_id and item.waiting:
                 await _create(client, customer, login_customer_id, item)
+            if item.kind == "video" and item.made_with_ai and item.asset_id:
+                await _mark(client, customer, login_customer_id, item)
         await _read_back(client, customer, login_customer_id, items)
     except (asyncio.CancelledError, Exception) as exc:
         for item in items:
@@ -250,7 +278,7 @@ async def _upload(
             source=item.video,
             title=item.title,
             description=item.description,
-            made_with_ai=item.made_with_ai,
+            made_with_ai=item.made_with_ai is True,
             progress=progress,
             on_session=lambda session: checkpoint(upload_session=session),
         )
@@ -375,6 +403,88 @@ async def _create(
     item.outcome = ("applied", f"customers/{customer}/assets/{asset_id}", None, None)
 
 
+async def _find_existing(
+    client: GoogleAdsClient, customer: str, login_customer_id: str, items: Sequence[MediaItem]
+) -> None:
+    hashes = [item.image.revision.content_hash for item in items if item.image is not None]
+    if not hashes:
+        return
+    found = (
+        await existing_image_assets(
+            client, customer_id=customer, login_customer_id=login_customer_id, content_hashes=hashes
+        )
+        or {}
+    )
+    for item in items:
+        if item.image is not None:
+            item.existing = item.image.revision.content_hash[:8] in found
+
+
+async def _mark(
+    client: GoogleAdsClient, customer: str, login_customer_id: str, item: MediaItem
+) -> None:
+    """Marks a video's asset as made with AI; the YouTube upload's declaration doesn't."""
+    try:
+        await client.post(
+            f"customers/{customer}/assets:mutate",
+            operation=_OPERATION,
+            policy=IntegrationRequestPolicy.MUTATION,
+            login_customer_id=login_customer_id,
+            json={
+                "operations": [
+                    {
+                        "update": {
+                            "resourceName": f"customers/{customer}/assets/{item.asset_id}",
+                            "syntheticContentInfo": _MADE_WITH_AI,
+                        },
+                        "updateMask": _MARK_PATHS,
+                    }
+                ]
+            },
+        )
+    except IntegrationError:
+        item.mark_problem = _MARK_NOT_KEPT
+
+
+async def existing_image_assets(
+    client: GoogleAdsClient,
+    *,
+    customer_id: str,
+    login_customer_id: str,
+    content_hashes: Sequence[str],
+) -> dict[str, bool] | None:
+    """Finds image assets we uploaded with these contents; maps each hash prefix to its mark.
+
+    Google keeps one asset per image content, so a repeat upload returns the asset found here.
+    None when the read fails.
+    """
+    prefixes = sorted({value[:8] for value in content_hashes if _HASH_PREFIX.fullmatch(value[:8])})
+    if not prefixes:
+        return {}
+    # Character classes match the name's brackets without backslash escapes.
+    pattern = f".*[(]({'|'.join(prefixes)})[)]"
+    try:
+        payload = await client.post(
+            f"customers/{normalize_customer_id(customer_id)}/googleAds:searchStream",
+            operation="find_existing_assets",
+            policy=IntegrationRequestPolicy.READ,
+            login_customer_id=login_customer_id,
+            json={"query": _EXISTING_QUERY.format(pattern=pattern)},
+        )
+    except IntegrationError:
+        return None
+    found: dict[str, bool] = {}
+    for row in stream_rows(payload, max_rows=len(prefixes) * 20):
+        asset = row.get("asset") or {}
+        name = asset.get("name")
+        prefix = name[-9:-1] if isinstance(name, str) and name.endswith(")") else ""
+        if prefix in prefixes:
+            synthetic = asset.get("syntheticContentInfo") or {}
+            status = (synthetic.get("advertiserAttestation") or {}).get("status")
+            found[prefix] = found.get(prefix, False) or status == "IS_SYNTHETIC"
+    return found
+
+
 def _created_id(customer: str, payload: Any) -> str | None:
     results = payload.get("results") if isinstance(payload, dict) else None
     if not isinstance(results, list) or len(results) != 1 or not isinstance(results[0], dict):
@@ -452,9 +562,14 @@ async def _read_back(
         declared = _ATTESTED.get((synthetic.get("advertiserAttestation") or {}).get("status"))
         detected = _ATTESTED.get((synthetic.get("systemAttestation") or {}).get("status"))
         for item in created.get(str(asset.get("id") or ""), ()):
-            # A video's disclosure went with its upload, which Google doesn't return.
-            if declared is not None and item.kind == "image":
+            if item.kind == "image" and declared is not None:
                 item.made_with_ai = declared
+            if item.image is not None and asset.get("name") != item.image.asset_name:
+                # Google kept an asset it already had for this content, under its old name.
+                item.existing = True
+            if item.kind == "video" and item.made_with_ai:
+                # What Google holds settles it, even after an unclear reply to the mark.
+                item.mark_problem = None if declared else _MARK_NOT_KEPT
             item.google_made_with_ai = detected
             if width and height:
                 item.width, item.height = width, height

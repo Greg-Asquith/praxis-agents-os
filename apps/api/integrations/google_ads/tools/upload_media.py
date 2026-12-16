@@ -4,7 +4,7 @@
 
 import asyncio
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -56,7 +56,13 @@ from ..operations.media import (
     video_text_problem,
     youtube_video_id,
 )
-from ..operations.upload_media import VIDEO_UPLOAD_GROUP, MediaItem, upload_media
+from ..operations.upload_media import (
+    VIDEO_UPLOAD_GROUP,
+    MediaItem,
+    existing_image_assets,
+    upload_media,
+)
+from ..operations.video_declarations import declared_with_ai
 from ..operations.video_upload import UploadProgress
 from ..references import GoogleAdsAssetReference
 from .schemas.media import (
@@ -69,7 +75,11 @@ from .schemas.media import (
 )
 from .utils.accounts import approval_accounts, sole_writable_entry
 from .utils.bindings import GOOGLE_ADS_WRITE_BINDING, GOOGLE_ADS_WRITE_GUIDANCE, RESULTS_FIELD
-from .utils.client import google_ads_available, google_ads_client
+from .utils.client import (
+    google_ads_available,
+    google_ads_client,
+    google_ads_client_for_principal,
+)
 from .utils.mutation_evidence import (
     attach_interrupted_evidence,
     audit_status,
@@ -168,7 +178,13 @@ async def google_ads_upload_media(
                         provider_key="google_ads",
                         operation=_OPERATION,
                     )
-            items = _items(sources, video_details, video_ids, upload_ids, made_with_ai)
+            earlier = await declared_with_ai(
+                ctx.deps.db,
+                workspace_id=ctx.deps.workspace.id,
+                customer_id=entry.external_id,
+                upload_ids=upload_ids,
+            )
+            items = _items(sources, video_details, video_ids, upload_ids, made_with_ai, earlier)
             client = await google_ads_client(ctx, entry)
             pending = _pending_detail(entry, items)
             return pending
@@ -291,6 +307,7 @@ def _items(
     video_ids: Sequence[str],
     upload_ids: Sequence[str],
     made_with_ai: Sequence[UUID] | None,
+    earlier: Mapping[str, bool],
 ) -> list[MediaItem]:
     """Orders the work as the audit record lists it: images, videos, links, then finishes."""
     by_file = {detail.file_id: detail for detail in details or ()}
@@ -318,7 +335,11 @@ def _items(
         ),
         *(MediaItem("youtube_video", video_id=video_id) for video_id in video_ids),
         *(
-            MediaItem("video", upload=UploadProgress(upload_id=upload_id))
+            MediaItem(
+                "video",
+                upload=UploadProgress(upload_id=upload_id),
+                made_with_ai=earlier.get(upload_id),
+            )
             for upload_id in upload_ids
         ),
     ]
@@ -350,13 +371,45 @@ async def _validate_args(
 
 
 async def _approval_display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dict[str, Any]:
-    """Pins each File's revision and the account, with each image's size and where it fits."""
+    """Pins each File's revision and the account, with each image's size and where it fits.
+
+    Each image also says whether the account already has an asset for its content, and
+    whether that asset is marked made with AI, because marking it marks it everywhere.
+    """
+    entry = upload_entry(deps)
     references = [FileReference.model_validate(value) for value in args.get("files") or ()]
-    return {
-        **args,
-        "_accounts": approval_accounts([upload_entry(deps)]),
-        "_files": [await _file_check(source) for source in await _sources(deps, references)],
-    }
+    sources = await _sources(deps, references)
+    existing = await _existing_assets(deps, entry, sources)
+    checks = []
+    for source in sources:
+        check = await _file_check(source)
+        if check["kind"] == "image":
+            prefix = source.revision.content_hash[:8]
+            check["existing_made_with_ai"] = existing.get(prefix) if existing else None
+            check["already_in_account"] = prefix in existing if existing is not None else None
+        checks.append(check)
+    return {**args, "_accounts": approval_accounts([entry]), "_files": checks}
+
+
+async def _existing_assets(
+    deps: RuntimeDeps, entry: ResolvedContextEntry, sources: Sequence[MediaSource]
+) -> dict[str, bool] | None:
+    """Each image content the account already has, with its mark; None when it can't be read."""
+    hashes = [source.revision.content_hash for source in sources if isinstance(source, ImageSource)]
+    if not hashes:
+        return {}
+    try:
+        client = await google_ads_client_for_principal(
+            deps.db, actor=deps.user, workspace=deps.workspace, entry=entry
+        )
+    except IntegrationError:
+        return None
+    return await existing_image_assets(
+        client,
+        customer_id=entry.external_id,
+        login_customer_id=login_customer_id(entry),
+        content_hashes=hashes,
+    )
 
 
 async def _file_check(source: MediaSource) -> dict[str, Any]:
@@ -434,7 +487,11 @@ def _pending_detail(
                 entity_type="google_ads_youtube_video_asset",
                 items=[
                     IntegrationOperationIntent(
-                        fields={"object": item.key, "upload_id": item.upload.upload_id or ""}
+                        fields={
+                            "object": item.key,
+                            "upload_id": item.upload.upload_id or "",
+                            "made_with_ai": item.made_with_ai,
+                        }
                     )
                     for item in finishes
                     if item.upload is not None
@@ -503,8 +560,9 @@ def _upload_row(entry: ResolvedContextEntry, item: MediaItem) -> dict[str, Any]:
         "video_id": item.video_id,
         "upload_id": item.upload.upload_id if item.upload else None,
         "duration_ms": item.video.duration_ms if item.video else None,
-        "made_with_ai": item.made_with_ai if source else None,
+        "made_with_ai": item.made_with_ai,
         "google_made_with_ai": item.google_made_with_ai,
+        "already_in_account": item.existing,
         "error_code": error_code,
         "message": message,
     }
@@ -523,6 +581,8 @@ def _row_message(item: MediaItem) -> tuple[str | None, str | None]:
             return outcome[2], outcome[3]
     if item.result == "processing":
         return None, _STATE_UNKNOWN if item.skip_reason == "state_unknown" else _PROCESSING
+    if item.mark_problem:
+        return "AI_MARK_NOT_KEPT", item.mark_problem
     return None, None
 
 

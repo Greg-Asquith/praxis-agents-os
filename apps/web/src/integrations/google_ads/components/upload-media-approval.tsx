@@ -35,6 +35,7 @@ import {
   editVideoText,
   keptVideoText,
   madeWithAiIds,
+  marksExisting,
   fileSize,
   fitsText,
   MAX_DESCRIPTION,
@@ -174,6 +175,14 @@ export function UploadMediaApproval({
             label: "Marked as Made With AI",
           },
           {
+            count: counts.marksExisting,
+            detail:
+              "already in Google Ads unmarked; the mark applies everywhere they're used and can't be removed",
+            id: "marks-existing",
+            label: "Marks Assets Already in Use",
+            tone: "warning",
+          },
+          {
             count: counts.problems,
             detail: "too large or a format Google doesn't take",
             id: "attention",
@@ -218,7 +227,8 @@ export function UploadMediaApproval({
           renderCell={(column, row) => {
             const file = byId.get(String(row["key"]))
             if (!file) return null
-            if (column.key === "name") return <NameCell file={file} />
+            if (column.key === "name")
+              return <NameCell file={file} warnMark={marksExisting(args, file)} />
             if (column.key === "title" && file.check?.kind === "video" && !file.cancelled)
               return (
                 <TitleCell
@@ -406,7 +416,7 @@ function fileTabs(byId: ReadonlyMap<string, FileRow>): DataTableTab[] {
   ]
 }
 
-function NameCell({ file }: { file: FileRow }) {
+function NameCell({ file, warnMark }: { file: FileRow; warnMark: boolean }) {
   const name = file.check?.name ?? file.label
   return (
     <span className="flex min-w-0 items-center gap-2.5">
@@ -423,6 +433,14 @@ function NameCell({ file }: { file: FileRow }) {
           <span className="text-destructive text-xs wrap-anywhere whitespace-normal">
             {file.check.problem}
           </span>
+        ) : null}
+        {warnMark ? (
+          <span className="text-warning-text text-xs wrap-anywhere whitespace-normal">
+            Already in Google Ads unmarked. Marking it marks it everywhere it&apos;s used, and
+            Google can&apos;t remove the mark.
+          </span>
+        ) : !file.cancelled && file.check?.alreadyInAccount ? (
+          <span className="text-muted-foreground text-xs">Already in Google Ads.</span>
         ) : null}
         {!file.cancelled && !file.check ? (
           <span className="text-muted-foreground text-xs">Not checked yet.</span>
