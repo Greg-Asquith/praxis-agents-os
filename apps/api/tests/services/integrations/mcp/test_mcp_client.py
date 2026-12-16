@@ -182,11 +182,14 @@ async def test_unpinned_tool_fails_before_any_request() -> None:
     "live",
     [
         LIST_FILES.model_copy(update={"input_schema": {"type": "object", "properties": {}}}),
+        LIST_FILES.model_copy(
+            update={"input_schema": {**LIST_FILES.input_schema, "required": ["q", "driveId"]}}
+        ),
         LIST_FILES.model_copy(update={"annotations": None}),
     ],
-    ids=["input_schema_changed", "read_hint_dropped"],
+    ids=["sent_input_removed", "new_required_input", "read_hint_dropped"],
 )
-async def test_drifted_tool_is_disabled_without_a_call(live: McpTool) -> None:
+async def test_breaking_tool_change_is_refused_without_a_call(live: McpTool) -> None:
     server = FakeServer(_ok, tools=[live, TRASH_FILE])
 
     with pytest.raises(IntegrationToolUnavailableError) as exc_info:
@@ -194,6 +197,26 @@ async def test_drifted_tool_is_disabled_without_a_call(live: McpTool) -> None:
 
     assert exc_info.value.error_code == "provider_changed_tool"
     assert "tools/call" not in server.methods()
+
+
+async def test_additive_tool_change_still_runs_and_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    properties = {**LIST_FILES.input_schema["properties"], "labels": {"type": "string"}}
+    live = LIST_FILES.model_copy(
+        update={
+            "description": "List files, with labels.",
+            "input_schema": {"type": "object", "properties": properties},
+            "output_schema": {"type": "object", "properties": {"labels": {"type": "array"}}},
+        }
+    )
+    server = FakeServer(_ok, tools=[live, TRASH_FILE])
+
+    await server.client().call_tool("list_files", {"q": "x"})
+
+    assert server.methods().count("tools/call") == 1
+    [record] = [record for record in caplog.records if hasattr(record, "tools")]
+    assert record.tools == "list_files"
 
 
 async def test_server_elicitation_fails_closed_and_is_refused_once() -> None:

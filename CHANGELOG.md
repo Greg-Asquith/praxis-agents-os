@@ -828,6 +828,8 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Google Drive and Google Sheets keep working when Google adds to its tools.
+  Praxis now stops a tool only when Google's change would break the request.
 - Disconnecting a Google account from one product leaves your other Google
   connections working. The saved sign-in is deleted and nothing is sent to
   Google, because Google ends a grant for every product at once. The

@@ -5,6 +5,7 @@
 import asyncio
 import itertools
 import json
+import logging
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
@@ -35,7 +36,7 @@ from services.integrations.http import (
 
 from .confirmations import VendorConfirmationRequiredError, parse_confirmation_form
 from .errors import McpRpcError, McpServerRequestRefusedError
-from .pins import McpToolPin, drifted_pins
+from .pins import McpToolPin, call_still_fits, changed_pins
 from .results import MAX_VENDOR_ERROR_LENGTH, vendor_error_text
 from .wire import (
     LATEST_SESSION_PROTOCOL,
@@ -49,10 +50,12 @@ from .wire import (
     McpTool,
 )
 
+logger = logging.getLogger(__name__)
+
 AccessTokenFn = Callable[[bool], Awaitable[str]]
 ResponseErrorMapper = Callable[[httpx2.Response, str], IntegrationError | None]
 DEFAULT_MAX_RESPONSE_BYTES = 4 * 1024 * 1024
-DRIFT_CHECK_INTERVAL_SECONDS = 3_600.0
+TOOL_LIST_INTERVAL_SECONDS = 3_600.0
 _MAX_TOOL_LIST_PAGES = 20
 _MAX_CACHED_SESSIONS = 512
 _FORM_ELICITATION = {"elicitation": {"form": {}}}
@@ -164,7 +167,7 @@ class McpClient:
         operation: str | None = None,
         answer: VendorConfirmationAnswer | None = None,
     ) -> McpCallResult:
-        """Calls one pinned tool once the pin still matches the server's live tool.
+        """Calls one pinned tool if the server's live tool still takes these arguments.
 
         With `answer`, repeats the confirmed call: the saved arguments, the vendor's
         `requestState`, and the person's choice. The passed arguments are ignored then,
@@ -180,11 +183,12 @@ class McpClient:
             raise self._unavailable(
                 operation, "not_pinned", "This provider tool doesn't take confirmations."
             )
-        if vendor_name in await self._disabled_tools():
+        sent = arguments if answer is None else answer.state.arguments
+        if not call_still_fits(pin, await self._live_tool(vendor_name), sent):
             raise self._unavailable(
                 operation,
                 "provider_changed_tool",
-                "The provider changed this tool, so Praxis switched it off until it is reviewed.",
+                "The provider changed this tool, and Praxis needs an update before it can use it.",
             )
         params: dict[str, Any] = {"name": vendor_name, "arguments": arguments}
         policy = pin.policy
@@ -239,14 +243,19 @@ class McpClient:
             )
         return call_result
 
-    async def _disabled_tools(self) -> frozenset[str]:
+    async def _live_tool(self, vendor_name: str) -> McpTool | None:
         state = _live_tools.setdefault(self._url, _LiveTools(lock=asyncio.Lock()))
         async with state.lock:
             now = monotonic()
-            if state.checked_at is None or now - state.checked_at >= DRIFT_CHECK_INTERVAL_SECONDS:
+            if state.checked_at is None or now - state.checked_at >= TOOL_LIST_INTERVAL_SECONDS:
                 state.tools = tuple(await self.list_tools())
                 state.checked_at = now
-            return drifted_pins(self._pins.values(), state.tools)
+                if changed := changed_pins(self._pins.values(), state.tools):
+                    logger.warning(
+                        "Provider MCP tools changed since review",
+                        extra={"provider": self._provider_key, "tools": ", ".join(changed)},
+                    )
+            return next((tool for tool in state.tools if tool.name == vendor_name), None)
 
     async def _rpc(
         self,

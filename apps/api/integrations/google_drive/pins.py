@@ -1,6 +1,6 @@
 # apps/api/integrations/google_drive/pins.py
 
-"""Reviewed Drive MCP tools, pinned to the live `tools/list` captured on 2026-12-14."""
+"""Reviewed Drive MCP tools, pinned to the live `tools/list` captured on 2026-12-16."""
 
 from services.integrations.mcp import McpToolPin
 
@@ -12,15 +12,15 @@ SEARCH_FILES = McpToolPin(
     vendor_name="search_files",
     tool_name="google_drive_search_files",
     input_schema_sha256="d1a39df2c3a3b94994866f5c55922709f4d45ca51c44ba56f76173c375594d62",
-    output_schema_sha256="c907483dd63b520f3044d7619be80ae981016e69404894c8ea96aed8ede7d165",
-    description_sha256="f677fdc1b744572c53232e82fafb9a16d63eb311a49ee34223628b0ba22817e8",
+    output_schema_sha256="067d6dbbfd165f0d6ae27937975892be8d5cd27464fbd6dff5ac6cc248dbebe2",
+    description_sha256="3e3799b6814e3d9bfec72e244261e609747432788b4df7f8894c733c862fad9c",
     read_only=True,
 )
 LIST_RECENT_FILES = McpToolPin(
     vendor_name="list_recent_files",
     tool_name="google_drive_list_recent_files",
     input_schema_sha256="7a12f742586280774ee2ebbf52f0699cb53cf0709ab75e6bd3c0b32e7259198c",
-    output_schema_sha256="3eb3f815803e62e4e273948c7edc3045ad3c3f1e5022c76d77d8fe70f96ff19f",
+    output_schema_sha256="f55b6c1282c1f550ddbd4758cb336c69360756bbd4f49d7c5bb0d7a2c6d70277",
     description_sha256="0984b363112779bb27a537e61c5c32961e2cff5460a9706c5cb2584d5e117f3b",
     read_only=True,
 )
@@ -28,7 +28,7 @@ GET_FILE_METADATA = McpToolPin(
     vendor_name="get_file_metadata",
     tool_name="google_drive_get_file",
     input_schema_sha256="7710f74d3ad87c7a943c21d52e67d28368970b9329b7bbd0dbd73a5682aad913",
-    output_schema_sha256="463c352148d691f8d2bca217419065a805a6114ca4236fde335b4f0507fb25f4",
+    output_schema_sha256="2ad185b55f264047790d185c0ce1e4f4826c018058a8a0aa1d8f013d32b95527",
     description_sha256="3151f1f0acdd648e7361294f21f4c6032e1b03517c7934676ee27299ae78a689",
     read_only=True,
 )
@@ -60,9 +60,9 @@ DOWNLOAD_FILE_CONTENT = McpToolPin(
 CREATE_FILE = McpToolPin(
     vendor_name="create_file",
     tool_name="google_drive_create_file",
-    input_schema_sha256="a960a51b417015e7df9baf3825748c5bfdf1acf815e5d48ea2038c942bc0e67a",
-    output_schema_sha256="463c352148d691f8d2bca217419065a805a6114ca4236fde335b4f0507fb25f4",
-    description_sha256="f93c41b90e64cf0a2d66f280d79e213878cd5edd2fb680cbd007aca06def5a9c",
+    input_schema_sha256="7041ef21a0bf6e4eb5aea76c6af477802d008fe2026b4400e54f57cabaf1a219",
+    output_schema_sha256="2ad185b55f264047790d185c0ce1e4f4826c018058a8a0aa1d8f013d32b95527",
+    description_sha256="4f9c53cd7c74ad7d48f455416262c862da39b14c9101817ba452ec5bac533a13",
     read_only=False,
     accepts_confirmation=True,
 )
@@ -70,7 +70,7 @@ COPY_FILE = McpToolPin(
     vendor_name="copy_file",
     tool_name="google_drive_copy_file",
     input_schema_sha256="9ca06d0447b56f7547f4d6e71b56c6d2b11918ef431c1782b978f5dc13e583f7",
-    output_schema_sha256="463c352148d691f8d2bca217419065a805a6114ca4236fde335b4f0507fb25f4",
+    output_schema_sha256="2ad185b55f264047790d185c0ce1e4f4826c018058a8a0aa1d8f013d32b95527",
     description_sha256="86a5de803119da951a8af6f3d7f511c12428d54f2b8b4d1c878f1ac5eebb1f88",
     read_only=False,
     accepts_confirmation=True,

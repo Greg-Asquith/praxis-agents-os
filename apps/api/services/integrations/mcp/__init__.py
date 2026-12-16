@@ -13,7 +13,7 @@ from .confirmations import (
     with_vendor_confirmation,
 )
 from .errors import McpRpcError, McpServerRequestRefusedError
-from .pins import McpToolPin, drifted_pins, schema_hash
+from .pins import McpToolPin, schema_hash
 from .results import McpToolPayload, frame_vendor_prose, tool_result_payload, vendor_error_text
 from .wire import McpCallResult, McpProtocol, McpTool
 
@@ -31,7 +31,6 @@ __all__ = [
     "VendorConfirmationAnswer",
     "VendorConfirmationForm",
     "VendorConfirmationRequiredError",
-    "drifted_pins",
     "frame_vendor_prose",
     "schema_hash",
     "tool_result_payload",

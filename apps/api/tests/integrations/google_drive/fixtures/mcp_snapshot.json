@@ -113,6 +113,47 @@
             },
             "type": "object"
           },
+          "Field": {
+            "description": "A field of the label that is set on the file. At most one value is set, matching the field's type: one of `date_value`, `integer_value`, `text_value`, `selection_values`, or `user_emails`.",
+            "properties": {
+              "dateValue": {
+                "description": "The value of a date field, formatted as `YYYY-MM-DD`.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The ID of the field.",
+                "type": "string"
+              },
+              "integerValue": {
+                "description": "The value of an integer field.",
+                "format": "int64",
+                "type": "string"
+              },
+              "selectionValues": {
+                "description": "Selected choices of a selection field.",
+                "items": {
+                  "$ref": "#/$defs/SelectionInfo"
+                },
+                "type": "array"
+              },
+              "textValue": {
+                "description": "The value of a text field.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the field.",
+                "type": "string"
+              },
+              "userEmails": {
+                "description": "Email addresses of the users set on a user field.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
           "FileCapabilities": {
             "description": "Capabilities of the file for the requester.",
             "properties": {
@@ -190,6 +231,31 @@
             },
             "type": "object"
           },
+          "Label": {
+            "description": "A label applied to a file, with its field values.",
+            "properties": {
+              "description": {
+                "description": "The description of the label.",
+                "type": "string"
+              },
+              "fields": {
+                "description": "The fields of the label that have a value on the file.",
+                "items": {
+                  "$ref": "#/$defs/Field"
+                },
+                "type": "array"
+              },
+              "id": {
+                "description": "The ID of the label.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the label.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "ProjectMetadata": {
             "description": "Metadata of a Drive Project container.",
             "properties": {
@@ -237,6 +303,20 @@
               "publishedUrl": {
                 "description": "Output only. The web URL to the published revision. Only present when the entire document is published to the web.",
                 "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "SelectionInfo": {
+            "description": "A selected choice of a selection field.",
+            "properties": {
+              "id": {
+                "description": "The ID of the choice.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the choice.",
                 "type": "string"
               }
             },
@@ -402,6 +482,14 @@
           "inheritedPermissionsDisabled": {
             "description": "Whether inherited permissions are disabled on this folder. This is always false for non-folder types.",
             "type": "boolean"
+          },
+          "labels": {
+            "description": "Output only. Labels applied to the file.",
+            "items": {
+              "$ref": "#/$defs/Label"
+            },
+            "readOnly": true,
+            "type": "array"
           },
           "lastCommentedTime": {
             "description": "Output only. The time at which the file was last commented on. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
@@ -724,6 +812,47 @@
             },
             "type": "object"
           },
+          "Field": {
+            "description": "A field of the label that is set on the file. At most one value is set, matching the field's type: one of `date_value`, `integer_value`, `text_value`, `selection_values`, or `user_emails`.",
+            "properties": {
+              "dateValue": {
+                "description": "The value of a date field, formatted as `YYYY-MM-DD`.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The ID of the field.",
+                "type": "string"
+              },
+              "integerValue": {
+                "description": "The value of an integer field.",
+                "format": "int64",
+                "type": "string"
+              },
+              "selectionValues": {
+                "description": "Selected choices of a selection field.",
+                "items": {
+                  "$ref": "#/$defs/SelectionInfo"
+                },
+                "type": "array"
+              },
+              "textValue": {
+                "description": "The value of a text field.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the field.",
+                "type": "string"
+              },
+              "userEmails": {
+                "description": "Email addresses of the users set on a user field.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
           "File": {
             "description": "A file resource.",
             "properties": {
@@ -816,6 +945,14 @@
               "inheritedPermissionsDisabled": {
                 "description": "Whether inherited permissions are disabled on this folder. This is always false for non-folder types.",
                 "type": "boolean"
+              },
+              "labels": {
+                "description": "Output only. Labels applied to the file.",
+                "items": {
+                  "$ref": "#/$defs/Label"
+                },
+                "readOnly": true,
+                "type": "array"
               },
               "lastCommentedTime": {
                 "description": "Output only. The time at which the file was last commented on. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
@@ -1016,6 +1153,31 @@
             },
             "type": "object"
           },
+          "Label": {
+            "description": "A label applied to a file, with its field values.",
+            "properties": {
+              "description": {
+                "description": "The description of the label.",
+                "type": "string"
+              },
+              "fields": {
+                "description": "The fields of the label that have a value on the file.",
+                "items": {
+                  "$ref": "#/$defs/Field"
+                },
+                "type": "array"
+              },
+              "id": {
+                "description": "The ID of the label.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the label.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "ProjectMetadata": {
             "description": "Metadata of a Drive Project container.",
             "properties": {
@@ -1063,6 +1225,20 @@
               "publishedUrl": {
                 "description": "Output only. The web URL to the published revision. Only present when the entire document is published to the web.",
                 "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "SelectionInfo": {
+            "description": "A selected choice of a selection field.",
+            "properties": {
+              "id": {
+                "description": "The ID of the choice.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the choice.",
                 "type": "string"
               }
             },
@@ -1287,7 +1463,7 @@
         "readOnlyHint": true,
         "title": "Search files"
       },
-      "description": "Search for Drive files using a structured query (syntax: `query_term operator values`). Only terms in this list are supported.\nCombine clauses with `and`, `or`, `not`, and parentheses. String values must be single-quoted; escape embedded quotes as `\\'`.\nContext window token management can be tuned via `snippetVerbosity` (default is `SnippetVerbosity.DETAILED`) or if only metadata is needed, use `excludeContentSnippets`.\nTo display a folder hierarchy, directory tree structure, or recursive directory and file counts, prefer `get_folder_tree` (when available) over emulating tree traversal with `search_files`; use `search_files` first only if you need to look up a named folder's ID.\n\nUse `title contains` instead of `title =` when searching by file or folder name, unless the user explicitly asks for an exact full-title match. Do NOT include document type terms (e.g., 'presentation', 'slides', 'deck', 'document', 'doc', 'spreadsheet', 'sheet', 'pdf', 'folder', 'project') inside `title` or `fullText` clauses. Separate title keywords from file type terms and map them to `mimeType` clauses in the query.\n\nWhere a folder ID is expected (`parentId`, `ancestors`), `'root'` means the user's \"My Drive\".\n\nQuery terms & operators:\n\n - `title` (ops: contains, =, !=) — file title\n - `fullText` (ops: contains) — title or body text\n - `mimeType` (ops: contains, =, !=) — MIME type\n - `modifiedTime`, `viewedByMeTime`, `createdTime` (ops: `<=`, `<`, `=`, `!=`, `>`, `>=`). Use RFC 3339 UTC, e.g., `2012-06-04T12:00:00-08:00`. Date types not comparable.\n - `parentId` (ops: `=`, `!=`). Direct children only.\n - `ancestors` (use `'<folderId>' in ancestors`). Files anywhere under the folder, including nested subfolders. Recently moved files may take a short time to appear.\n - `owner` (ops: `=`, `!=`). Use `'me'` for the requesting user.\n - `readers`, `writers` (use `'me' in readers` or `'user@example.com' in writers`). \n - `creator` (ops: `=`, `!=`). `'me'` or an email — who created the file.\n - `sharedFrom` (ops: `=`, `!=`). An email — who shared the file with the user.\n - `sharedTo` (ops: `=`, `!=`). An email — who the user shared the file with.\n - `visibility` (ops: `=`, `!=`): `'anyoneWithLink'`, `'anyoneCanFind'`, `'anyone'`, `'domainWithLink'`, `'domainCanFind'`, `'domain'`, `'limited'` (not shared via link, domain or publicly), `'external'` (shared with people outside the user's organization).\n - `sharedWithMe`, `starred` (ops: `=`, `!=`). `true` or `false`.\n - `folderProperties` (use `'value' in folderProperties`): `'syncedComputer'` (synced computer), `'syncFolder'` (synced folder).\n - `followUp` (ops: `=`, `!=`): `'assignedcomments'` (aliases `'todos'`, `'actionitems'`), `'suggestions'`, `'any'` — files with open follow-ups for the user.\n - `trashed` (ops: `=`, `!=`). `true` or `false` (default `false`).\n\nOther operators: `and`, `or`, `not`, `in`.\n\nExamples:\n\n - `title contains 'hello' and title contains 'goodbye'`\n - `modifiedTime > '2024-01-01T00:00:00Z' and (mimeType contains 'image/' or mimeType contains 'video/')`\n - `mimeType = 'application/vnd.google-apps.project'` (for Drive projects)\n - `parentId = '1234567'` (direct children of a folder)\n - `'1234567' in ancestors and mimeType = 'application/pdf'` (PDFs anywhere under a folder)\n - `fullText contains 'hello'`\n - `owner = 'test@example.org'`\n - `sharedWithMe = true`\n - `starred = true`\n - `owner = 'me'` (for files owned by the user)\n - `'colleague@example.org' in writers and sharedFrom = 'colleague@example.org'`\n - `owner = 'me' and visibility = 'anyone'` (user's files shared publicly or by link)\n - `'syncedComputer' in folderProperties`\n\nSorting (`orderBy` parameter, separate from `query`): single clause `<field> [asc|desc]` (default: relevance desc). Unsupported fields or invalid directions return an error.\nSupported fields: `modifiedTime`, `viewedByMeTime` (both default to `desc`). Examples: `modifiedTime desc`, `viewedByMeTime`.\n\nUse `nextPageToken` to paginate. Duplicate results can occur across page boundaries. An empty response means no more results.\n",
+      "description": "Search for Drive files using a structured query (`query_term operator values`). Only listed terms are supported.\nCombine clauses with `and`, `or`, `not`, and parentheses. Single-quote strings; escape embedded quotes as `\\'`.\nTune snippet size via `snippetVerbosity` (default `DETAILED`), or set `excludeContentSnippets` for metadata only.\nFor folder trees or recursive counts, prefer `get_folder_tree` (when available); use `search_files` first only to look up a named folder's ID.\n\nUse `title contains` instead of `title =` when searching by file or folder name, unless the user explicitly asks for an exact full-title match. Do NOT include document type terms (e.g., 'presentation', 'slides', 'deck', 'document', 'doc', 'spreadsheet', 'sheet', 'pdf', 'folder', 'project') inside `title` or `fullText` clauses. Separate title keywords from file type terms and map them to `mimeType`.\n\nWhere a folder ID is expected (`parentId`, `ancestors`), `'root'` means the user's \"My Drive\".\n\nQuery terms & operators:\n\n - `title` (ops: contains, =, !=) — file title\n - `fullText` (ops: contains) — title or body text\n - `mimeType` (ops: contains, =, !=) — MIME type\n - `modifiedTime`, `viewedByMeTime`, `createdTime` (ops: `<=`, `<`, `=`, `!=`, `>`, `>=`). RFC 3339 UTC, e.g., `2012-06-04T12:00:00-08:00`. Date types not comparable.\n - `parentId` (ops: `=`, `!=`). Direct children only.\n - `ancestors` (`'<folderId>' in ancestors`). Files anywhere under the folder, including nested subfolders. Recently moved files may take a short time to appear.\n - `owner` (ops: `=`, `!=`). `'me'` or email.\n - `readers`, `writers` (`'me' in readers` or `'user@example.com' in writers`).\n - `creator`, `sharedFrom`, `sharedTo` (ops: `=`, `!=`). `'me'` (for `creator`) or an email.\n - `visibility` (ops: `=`, `!=`): `'anyoneWithLink'`, `'anyoneCanFind'`, `'anyone'`, `'domainWithLink'`, `'domainCanFind'`, `'domain'`, `'limited'` (not link/domain/public), `'external'` (outside user's org).\n - `sharedWithMe`, `starred` (ops: `=`, `!=`). `true` or `false`.\n - `folderProperties` (`'value' in folderProperties`): `'syncedComputer'`, `'syncFolder'`.\n - `followUp` (ops: `=`, `!=`): `'assignedcomments'` (aliases `'todos'`, `'actionitems'`), `'suggestions'`, `'any'`.\n - `properties`, `appProperties` (op: `has` with `{ key = '<name>' and value = '<value>' }`): exact match on public (`properties`) or app-private (`appProperties`) `appProperties` entries. Both `key` and `value` are required (use `''` for name-only properties).\n - `trashed` (ops: `=`, `!=`). `true` or `false` (default `false`).\n\nOther operators: `and`, `or`, `not`, `in`, `has`.\n\nExamples:\n\n - `title contains 'hello' and title contains 'goodbye'`\n - `modifiedTime > '2024-01-01T00:00:00Z' and (mimeType contains 'image/' or mimeType contains 'video/')`\n - `mimeType = 'application/vnd.google-apps.project'` (Drive projects)\n - `parentId = '1234567'` (direct children)\n - `'1234567' in ancestors and mimeType = 'application/pdf'` (nested PDFs)\n - `fullText contains 'hello'`\n - `owner = 'me'` or `owner = 'test@example.org'`\n - `sharedWithMe = true` or `starred = true`\n - `'colleague@example.org' in writers and sharedFrom = 'colleague@example.org'`\n - `owner = 'me' and visibility = 'anyone'`\n - `'syncedComputer' in folderProperties`\n - `properties has { key = 'status' and value = 'approved' }` (public custom property)\n - `appProperties has { key = 'workflow' and value = 'v2' }` (app-private custom property)\n\nSorting (`orderBy`, separate from `query`): single clause `<field> [asc|desc]` (default: relevance desc). Unsupported fields or invalid directions return an error. Supported: `modifiedTime`, `viewedByMeTime` (default `desc`).\n\nPaginate with `nextPageToken` (duplicates can occur across pages; empty response means no more results).\n",
       "inputSchema": {
         "description": "Request to search files.",
         "properties": {
@@ -1402,6 +1578,47 @@
             },
             "type": "object"
           },
+          "Field": {
+            "description": "A field of the label that is set on the file. At most one value is set, matching the field's type: one of `date_value`, `integer_value`, `text_value`, `selection_values`, or `user_emails`.",
+            "properties": {
+              "dateValue": {
+                "description": "The value of a date field, formatted as `YYYY-MM-DD`.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The ID of the field.",
+                "type": "string"
+              },
+              "integerValue": {
+                "description": "The value of an integer field.",
+                "format": "int64",
+                "type": "string"
+              },
+              "selectionValues": {
+                "description": "Selected choices of a selection field.",
+                "items": {
+                  "$ref": "#/$defs/SelectionInfo"
+                },
+                "type": "array"
+              },
+              "textValue": {
+                "description": "The value of a text field.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the field.",
+                "type": "string"
+              },
+              "userEmails": {
+                "description": "Email addresses of the users set on a user field.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
           "File": {
             "description": "A file resource.",
             "properties": {
@@ -1494,6 +1711,14 @@
               "inheritedPermissionsDisabled": {
                 "description": "Whether inherited permissions are disabled on this folder. This is always false for non-folder types.",
                 "type": "boolean"
+              },
+              "labels": {
+                "description": "Output only. Labels applied to the file.",
+                "items": {
+                  "$ref": "#/$defs/Label"
+                },
+                "readOnly": true,
+                "type": "array"
               },
               "lastCommentedTime": {
                 "description": "Output only. The time at which the file was last commented on. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
@@ -1694,6 +1919,31 @@
             },
             "type": "object"
           },
+          "Label": {
+            "description": "A label applied to a file, with its field values.",
+            "properties": {
+              "description": {
+                "description": "The description of the label.",
+                "type": "string"
+              },
+              "fields": {
+                "description": "The fields of the label that have a value on the file.",
+                "items": {
+                  "$ref": "#/$defs/Field"
+                },
+                "type": "array"
+              },
+              "id": {
+                "description": "The ID of the label.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the label.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "ProjectMetadata": {
             "description": "Metadata of a Drive Project container.",
             "properties": {
@@ -1741,6 +1991,20 @@
               "publishedUrl": {
                 "description": "Output only. The web URL to the published revision. Only present when the entire document is published to the web.",
                 "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "SelectionInfo": {
+            "description": "A selected choice of a selection field.",
+            "properties": {
+              "id": {
+                "description": "The ID of the choice.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the choice.",
                 "type": "string"
               }
             },
@@ -1960,6 +2224,47 @@
             },
             "type": "object"
           },
+          "Field": {
+            "description": "A field of the label that is set on the file. At most one value is set, matching the field's type: one of `date_value`, `integer_value`, `text_value`, `selection_values`, or `user_emails`.",
+            "properties": {
+              "dateValue": {
+                "description": "The value of a date field, formatted as `YYYY-MM-DD`.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The ID of the field.",
+                "type": "string"
+              },
+              "integerValue": {
+                "description": "The value of an integer field.",
+                "format": "int64",
+                "type": "string"
+              },
+              "selectionValues": {
+                "description": "Selected choices of a selection field.",
+                "items": {
+                  "$ref": "#/$defs/SelectionInfo"
+                },
+                "type": "array"
+              },
+              "textValue": {
+                "description": "The value of a text field.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the field.",
+                "type": "string"
+              },
+              "userEmails": {
+                "description": "Email addresses of the users set on a user field.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
           "FileCapabilities": {
             "description": "Capabilities of the file for the requester.",
             "properties": {
@@ -2037,6 +2342,31 @@
             },
             "type": "object"
           },
+          "Label": {
+            "description": "A label applied to a file, with its field values.",
+            "properties": {
+              "description": {
+                "description": "The description of the label.",
+                "type": "string"
+              },
+              "fields": {
+                "description": "The fields of the label that have a value on the file.",
+                "items": {
+                  "$ref": "#/$defs/Field"
+                },
+                "type": "array"
+              },
+              "id": {
+                "description": "The ID of the label.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the label.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "ProjectMetadata": {
             "description": "Metadata of a Drive Project container.",
             "properties": {
@@ -2084,6 +2414,20 @@
               "publishedUrl": {
                 "description": "Output only. The web URL to the published revision. Only present when the entire document is published to the web.",
                 "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "SelectionInfo": {
+            "description": "A selected choice of a selection field.",
+            "properties": {
+              "id": {
+                "description": "The ID of the choice.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the choice.",
                 "type": "string"
               }
             },
@@ -2249,6 +2593,14 @@
           "inheritedPermissionsDisabled": {
             "description": "Whether inherited permissions are disabled on this folder. This is always false for non-folder types.",
             "type": "boolean"
+          },
+          "labels": {
+            "description": "Output only. Labels applied to the file.",
+            "items": {
+              "$ref": "#/$defs/Label"
+            },
+            "readOnly": true,
+            "type": "array"
           },
           "lastCommentedTime": {
             "description": "Output only. The time at which the file was last commented on. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",
@@ -2381,10 +2733,40 @@
         "readOnlyHint": false,
         "title": "Create file"
       },
-      "description": "Call this tool to create or upload a File to Google Drive.\n\nIf uploading content, prefer `textContent` for text content. For non-UTF8 contents, use the `base64Content` field and base64 encode the data to set on that field.\n\nReturns a single File object upon successful creation.\n\nThe following Google first-party mime types can be created without providing content:\n\n - `application/vnd.google-apps.document` \n - `application/vnd.google-apps.spreadsheet` \n - `application/vnd.google-apps.presentation` \n - `application/vnd.google-apps.form` (populate it with the Forms MCP `update_form` tool) \n\nFolders can be created by setting the mime type to `application/vnd.google-apps.folder`.\n\nWhen uploading content, the `contentMimeType` field is required and should match the type of the content being uploaded.\n\nBy default, supported content will be converted to Google first-party mime types.\n\nTo disable conversions for first-party mime types, set `disableConversionToGoogleType` to true.\n\nPregenerated file IDs (`pregeneratedId`, obtained from `generate_ids`) are supported for non-Google Workspace files and folders (`application/vnd.google-apps.folder`). When uploading content with `pregeneratedId`, `disableConversionToGoogleType` must be set to true.\n",
+      "description": "Call this tool to create or upload a File to Google Drive.\n\nIf uploading content, prefer `textContent` for text content. For non-UTF8 contents, use the `base64Content` field and base64 encode the data to set on that field.\n\nReturns a single File object upon successful creation.\n\nThe following Google first-party mime types can be created without providing content:\n\n - `application/vnd.google-apps.document` \n - `application/vnd.google-apps.spreadsheet` \n - `application/vnd.google-apps.presentation` \n - `application/vnd.google-apps.form` (populate it with the Forms MCP `update_form` tool) \n\nFolders can be created by setting the mime type to `application/vnd.google-apps.folder`.\n\nWhen uploading content, the `contentMimeType` field is required and should match the type of the content being uploaded.\n\nBy default, supported content will be converted to Google first-party mime types.\n\nTo disable conversions for first-party mime types, set `disableConversionToGoogleType` to true.\n\nPregenerated file IDs (`pregeneratedId`, obtained from `generate_ids`) are supported for non-Google Workspace files and folders (`application/vnd.google-apps.folder`). When uploading content with `pregeneratedId`, `disableConversionToGoogleType` must be set to true.\n\nUse `addAppProperties` to add app properties to the new file: custom name/value pairs that apps attach to files.\n",
       "inputSchema": {
+        "$defs": {
+          "AppProperty": {
+            "description": "A custom name/value property attached to a file by an app.",
+            "properties": {
+              "isPublic": {
+                "description": "Optional. Whether the property is public. Public properties are visible to, and editable by, any app with access to the file. Private properties are only visible to, and editable by, the app that created them. When `isPublic` is omitted, the property is private. A public and a private property may share the same name.",
+                "type": "boolean"
+              },
+              "name": {
+                "description": "Required. The name of the property.",
+                "type": "string"
+              },
+              "value": {
+                "description": "Optional. The value of the property.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        },
         "description": "Request to upload a file.",
         "properties": {
+          "addAppProperties": {
+            "description": "Optional. App properties to add to the new file (see `isPublic` for visibility). `value` may be empty or omitted, for a name-only property such as a tag. Don't store secrets or personal data in app properties.",
+            "items": {
+              "$ref": "#/$defs/AppProperty"
+            },
+            "type": "array"
+          },
           "base64Content": {
             "description": "Optional. The base64 encoded content to upload. It's an error to set this and `textContent`.",
             "type": "string"
@@ -2494,6 +2876,47 @@
             },
             "type": "object"
           },
+          "Field": {
+            "description": "A field of the label that is set on the file. At most one value is set, matching the field's type: one of `date_value`, `integer_value`, `text_value`, `selection_values`, or `user_emails`.",
+            "properties": {
+              "dateValue": {
+                "description": "The value of a date field, formatted as `YYYY-MM-DD`.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The ID of the field.",
+                "type": "string"
+              },
+              "integerValue": {
+                "description": "The value of an integer field.",
+                "format": "int64",
+                "type": "string"
+              },
+              "selectionValues": {
+                "description": "Selected choices of a selection field.",
+                "items": {
+                  "$ref": "#/$defs/SelectionInfo"
+                },
+                "type": "array"
+              },
+              "textValue": {
+                "description": "The value of a text field.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the field.",
+                "type": "string"
+              },
+              "userEmails": {
+                "description": "Email addresses of the users set on a user field.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
           "FileCapabilities": {
             "description": "Capabilities of the file for the requester.",
             "properties": {
@@ -2571,6 +2994,31 @@
             },
             "type": "object"
           },
+          "Label": {
+            "description": "A label applied to a file, with its field values.",
+            "properties": {
+              "description": {
+                "description": "The description of the label.",
+                "type": "string"
+              },
+              "fields": {
+                "description": "The fields of the label that have a value on the file.",
+                "items": {
+                  "$ref": "#/$defs/Field"
+                },
+                "type": "array"
+              },
+              "id": {
+                "description": "The ID of the label.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the label.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "ProjectMetadata": {
             "description": "Metadata of a Drive Project container.",
             "properties": {
@@ -2618,6 +3066,20 @@
               "publishedUrl": {
                 "description": "Output only. The web URL to the published revision. Only present when the entire document is published to the web.",
                 "readOnly": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "SelectionInfo": {
+            "description": "A selected choice of a selection field.",
+            "properties": {
+              "id": {
+                "description": "The ID of the choice.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The display title of the choice.",
                 "type": "string"
               }
             },
@@ -2783,6 +3245,14 @@
           "inheritedPermissionsDisabled": {
             "description": "Whether inherited permissions are disabled on this folder. This is always false for non-folder types.",
             "type": "boolean"
+          },
+          "labels": {
+            "description": "Output only. Labels applied to the file.",
+            "items": {
+              "$ref": "#/$defs/Label"
+            },
+            "readOnly": true,
+            "type": "array"
           },
           "lastCommentedTime": {
             "description": "Output only. The time at which the file was last commented on. Only populated when `include_rich_metadata` is `true` on `GetFile` or `SearchFiles`.",

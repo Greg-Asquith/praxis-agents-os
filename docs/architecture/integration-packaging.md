@@ -414,13 +414,18 @@ manifests, settings, discovery, operations, and tools.
 The vendor MCP seam (`services/integrations/mcp/`) owns the JSON-RPC client
 for vendor-hosted Model Context Protocol servers. It runs on the shared HTTP
 seam's retries and request policy, in session mode (`2025-11-25`) or the
-stateless `2026-07-28` mode. It owns tool pins, the drift check, and result
-parsing. A provider passes a fixed HTTPS URL, its token function, a connection
+stateless `2026-07-28` mode. It owns tool pins, the live tool check, and
+result parsing. A provider passes a fixed HTTPS URL, its token function, a connection
 key, and its pins. It can add a response error mapper for the vendor's failure
-bodies and a per-attempt context for pacing. Every request is checked against
-the pins: a tool without a pin, or one whose live schema, description, or
-read-only hint changed, fails before the call with
-`IntegrationToolUnavailableError`. The client declares no client capabilities
+bodies and a per-attempt context for pacing. Every call is checked against
+the pins and the server's live tool list, which each process reads at most
+hourly. A tool without a pin fails before the call with
+`IntegrationToolUnavailableError`. So does a call the live tool no longer
+takes: the tool is gone, an input the call sends was removed, a required input
+is missing, or a read lost its read-only hint. Any other edit, such as a new
+optional input, reply field, or description, is logged as "Provider MCP tools
+changed since review" and the call runs. To clear the warning, review the
+edit and update the pin's hashes. The client declares no client capabilities
 and fails closed on any request from the server, except on a pin that sets
 `accepts_confirmation` in stateless mode. Those calls declare form
 elicitation, and a vendor's `input_required` form becomes a

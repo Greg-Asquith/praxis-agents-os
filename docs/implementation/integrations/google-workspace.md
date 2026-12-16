@@ -89,6 +89,9 @@ Workspace provider uses on top of the vendor MCP client
   to use ...".
 - `call_google_tool` calls one pinned tool once. An `isError` result is
   classified and raised, never retried, because failed calls spend quota.
+- Google edits its tools without notice. A new optional input, reply field, or
+  description is logged and the call runs. A call Google's tool no longer
+  takes is refused with `provider_changed_tool` before it is sent.
 - The classifier reads the HTTP status, `WWW-Authenticate`, and reply text,
   because Google sends most failures as a `403` or `200` result with
   `isError: true` rather than a JSON-RPC error.

@@ -1,10 +1,10 @@
 # apps/api/services/integrations/mcp/pins.py
 
-"""Pinned vendor tools and the drift comparison against a live `tools/list`."""
+"""Pinned vendor tools and how a live `tools/list` is checked against them."""
 
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,6 +25,7 @@ class McpToolPin:
 
     vendor_name: str
     tool_name: str
+    # The reviewed version. A live tool that differs is logged, not switched off.
     input_schema_sha256: str
     output_schema_sha256: str
     description_sha256: str
@@ -55,21 +56,31 @@ class McpToolPin:
         )
 
 
-def drifted_pins(pins: Iterable[McpToolPin], live_tools: Iterable[McpTool]) -> frozenset[str]:
-    """Vendor names of pins that a live tool list no longer matches."""
+def changed_pins(pins: Iterable[McpToolPin], live_tools: Iterable[McpTool]) -> list[str]:
+    """Vendor names of pinned tools that were edited or removed since their review."""
     live = {tool.name: tool for tool in live_tools}
-    return frozenset(
-        pin.vendor_name for pin in pins if not _matches(pin, live.get(pin.vendor_name))
-    )
+    return sorted(pin.vendor_name for pin in pins if not _unchanged(pin, live.get(pin.vendor_name)))
 
 
-def _matches(pin: McpToolPin, tool: McpTool | None) -> bool:
+def call_still_fits(pin: McpToolPin, tool: McpTool | None, arguments: Mapping[str, Any]) -> bool:
+    """Whether the live tool still takes this call, whatever else the vendor edited.
+
+    An input the vendor no longer lists could be ignored instead of refused, so a write
+    could land in the wrong place. New optional inputs, reply fields, and wording are
+    harmless: wrappers send named inputs, read named fields, and write their own descriptions.
+    """
     if tool is None:
         return False
     # Annotations only disable: a read pin needs the hint, a mutation pin ignores it.
     if pin.read_only and not (tool.annotations and tool.annotations.read_only_hint is True):
         return False
-    return (
+    accepted = tool.input_schema.get("properties") or {}
+    required = tool.input_schema.get("required") or ()
+    return arguments.keys() <= accepted.keys() and arguments.keys() >= set(required)
+
+
+def _unchanged(pin: McpToolPin, tool: McpTool | None) -> bool:
+    return tool is not None and (
         schema_hash(tool.input_schema) == pin.input_schema_sha256
         and schema_hash(tool.output_schema) == pin.output_schema_sha256
         and schema_hash(tool.description) == pin.description_sha256
