@@ -40,7 +40,7 @@ export function conversationRecoveryQueryOptions(client: QueryClient, conversati
         response.active_run?.status === "awaiting_approval" ? response.active_run.id : null
       // Publish a recovered status only with its corresponding transcript and proposal.
       const [, approval] = await Promise.all([
-        client.fetchQuery({
+        client.query({
           ...messagesOptions,
           staleTime: 0,
           retry: false,
@@ -48,7 +48,7 @@ export function conversationRecoveryQueryOptions(client: QueryClient, conversati
             listMessages(conversationId, AbortSignal.any([context.signal, signal])),
         }),
         approvalRunId !== null
-          ? client.fetchQuery({
+          ? client.query({
               ...agentRunApprovalStateQueryOptions(approvalRunId, response.approval_revision),
               staleTime: 0,
               retry: false,

@@ -866,6 +866,10 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- A PDF with any page that has no text layer, such as a scanned or blank
+  page, now reports that it needs OCR instead of converting its other pages.
+  The document converter changed this in the release that fixes its zip
+  vulnerabilities.
 - Google Drive's sign-in now also asks to edit Docs, Sheets, and Slides, ready
   for the editing tools. Add the three scopes to the OAuth project, then choose
   **Reconnect** on each Drive connection. Until then it works as before.
@@ -1326,6 +1330,12 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 - The progress check at an agent's step limit no longer treats an automatic
   summary of the conversation, or content a tool returned, as your own words.
+- firecrawl-anydoc 0.2.5 fixes five vulnerabilities in the zip library it
+  uses to read Office files (CVE-2026-115905 to CVE-2026-115909). Document
+  conversion still never sends files to Firecrawl's hosted OCR.
+- CI uses CodeQL Action 4.39.7, which stops tokens passed to the init step
+  leaking into later steps, debug artifacts, or the Actions cache
+  (GHSA-r4rr-x8p7-qv2x).
 - semver 7.8.6 and 6.3.2 fix slow handling of crafted version ranges
   (GHSA-rfgr-cjwv-66j6). Only the lint tools use them.
 - Vite 8.3.8 fixes a vulnerability that let anyone who could reach the

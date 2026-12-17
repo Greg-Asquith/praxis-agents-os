@@ -315,11 +315,11 @@ async def load_history_watermark_keys(
         select(ConversationMessage.id)
         .where(
             *_pydantic_message_filters(conversation_id),
-            ConversationMessage.parts.op("@>")({"parts": [{"part_kind": "user-prompt"}]}),
-            not_(ConversationMessage.parts.op("@>")({"parts": [{"part_kind": "tool-return"}]})),
-            not_(ConversationMessage.parts.op("@>")({"parts": [{"part_kind": "retry-prompt"}]})),
-            not_(ConversationMessage.parts.op("@>")({"parts": [{"part_kind": "retry-feedback"}]})),
-            not_(ConversationMessage.parts.op("@>")({"metadata": {STEER_METADATA_KEY: True}})),
+            ConversationMessage.parts.contains({"parts": [{"part_kind": "user-prompt"}]}),
+            not_(ConversationMessage.parts.contains({"parts": [{"part_kind": "tool-return"}]})),
+            not_(ConversationMessage.parts.contains({"parts": [{"part_kind": "retry-prompt"}]})),
+            not_(ConversationMessage.parts.contains({"parts": [{"part_kind": "retry-feedback"}]})),
+            not_(ConversationMessage.parts.contains({"metadata": {STEER_METADATA_KEY: True}})),
         )
         .order_by(ConversationMessage.sequence.desc())
         .limit(limit)

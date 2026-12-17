@@ -127,14 +127,14 @@ it("replaces inaccessible detail with null but retains saved detail during a net
   const options = { ...conversationQueryOptions("chat"), retry: false, staleTime: 0 }
   const saved = { title: "Retained", access: "viewer" }
   vi.mocked(apiRequest).mockResolvedValueOnce(saved)
-  await client.fetchQuery(options)
+  await client.query(options)
   vi.mocked(apiRequest).mockRejectedValueOnce(new TypeError("Network error"))
-  await expect(client.fetchQuery(options)).rejects.toThrow("Network error")
+  await expect(client.query(options)).rejects.toThrow("Network error")
   expect(client.getQueryData(options.queryKey)).toEqual(saved)
   vi.mocked(apiRequest).mockRejectedValueOnce(
     new ApiError({ status: 404, message: "Unavailable", problem: null })
   )
-  expect(await client.fetchQuery(options)).toBeNull()
+  expect(await client.query(options)).toBeNull()
   client.clear()
 })
 
@@ -154,8 +154,8 @@ it("reaches all 101 discovery rows and invalidates every page only in its worksp
   })
   const firstOptions = sharedConversationsQueryOptions()
   const secondOptions = sharedConversationsQueryOptions({ offset: 100 })
-  const first = await client.fetchQuery(firstOptions)
-  const second = await client.fetchQuery(secondOptions)
+  const first = await client.query(firstOptions)
+  const second = await client.query(secondOptions)
   expect([...first.conversations, ...second.conversations].map((row) => row.id)).toEqual(
     rows.map((row) => row.id)
   )
@@ -167,7 +167,7 @@ it("reaches all 101 discovery rows and invalidates every page only in its worksp
   })
   setActiveWorkspaceSlug("second")
   const otherOptions = sharedConversationsQueryOptions()
-  await client.fetchQuery(otherOptions)
+  await client.query(otherOptions)
   await client.invalidateQueries({ queryKey: firstOptions.queryKey.slice(0, -1) })
   expect(client.getQueryState(firstOptions.queryKey)?.isInvalidated).toBe(true)
   expect(client.getQueryState(secondOptions.queryKey)?.isInvalidated).toBe(true)

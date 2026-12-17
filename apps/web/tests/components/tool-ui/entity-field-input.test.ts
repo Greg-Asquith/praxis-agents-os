@@ -41,7 +41,7 @@ describe("EntityFieldInput", () => {
     })
     expect(edited.queryKey).toEqual(first.queryKey)
     expect(JSON.stringify(first.queryKey)).not.toMatch(/PRIVATE_CONTENT|content|draft/)
-    await client.fetchQuery(first)
+    await client.query(first)
     expect(getJsonRequestBody(getFetchRequest(fetchStub).init)).toMatchObject({
       dependent_args: { account: "first" },
     })
@@ -86,7 +86,7 @@ describe("EntityFieldInput", () => {
       dependsOn: ["account", "omitted"],
       search: "report",
     })
-    await client.fetchInfiniteQuery(query)
+    await client.infiniteQuery(query)
     expect(getJsonRequestBody(getFetchRequest(fetchStub).init)).toMatchObject({
       dependent_args: { account: null },
       search: "report",
@@ -132,6 +132,7 @@ describe("EntityFieldInput", () => {
 
     await second.queryFn({
       client: new QueryClient(),
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- the query function context still requires it.
       direction: "forward",
       meta: undefined,
       pageParam: "cursor-2",

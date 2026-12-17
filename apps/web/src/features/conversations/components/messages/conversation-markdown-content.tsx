@@ -66,8 +66,7 @@ function ConversationMarkdownLink({ children, href, node: _node, ...props }: Mar
       const artifactHref = await artifactHrefForFailedFileDownload(
         workspaceFileId,
         downloadError,
-        (artifactId) =>
-          queryClient.fetchQuery({ ...artifactQueryOptions(artifactId), retry: false })
+        (artifactId) => queryClient.query({ ...artifactQueryOptions(artifactId), retry: false })
       )
       if (artifactHref !== null) {
         window.location.assign(artifactHref)

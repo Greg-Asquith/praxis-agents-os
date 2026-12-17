@@ -209,7 +209,7 @@ export function statusRows(proposed: StatusChangeArgs, current: StatusChangeArgs
       status: item.status,
       was,
       wontShow:
-        change === "turn_on" && parent !== null && parent.on === false
+        change === "turn_on" && parent?.on === false
           ? `Won't show ads until ${parent.name} is on.`
           : null,
     }

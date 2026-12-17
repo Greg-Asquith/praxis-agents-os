@@ -68,7 +68,7 @@ export function useConversationRecovery(
     activeRunQuery,
     messagesQuery,
     approvalStateQuery,
-    refresh: () => client.fetchQuery({ ...options, staleTime: 0 }),
+    refresh: () => client.query({ ...options, staleTime: 0 }),
     refreshing: activeRunQuery.isFetching,
     paused: activeRunQuery.isPaused,
     error: activeRunQuery.error,

@@ -1,8 +1,7 @@
 // apps/web/src/integrations/calendar-write-presenter.tsx
 
-import { CalendarCheckIcon, CalendarClockIcon, CalendarX2Icon } from "lucide-react"
-
 import type { FanOutDetail } from "@/components/tool-ui/fan-out-shell"
+import { CALENDAR_OUTCOME_ICONS } from "@/components/tool-ui/message-outcome-icons"
 import {
   MessageWriteOutcome,
   type MessageOutcome,
@@ -15,12 +14,6 @@ import {
   defineIntegrationWriteVariant,
   type IntegrationWriteVariant,
 } from "@/integrations/write-presenter"
-
-const CALENDAR_OUTCOME_ICONS = {
-  applied: CalendarCheckIcon,
-  failed: CalendarX2Icon,
-  unverified: CalendarClockIcon,
-}
 
 const FAILED: CalendarWriteResult = {
   action: "",

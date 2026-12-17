@@ -32,7 +32,7 @@ describe("platform Knowledge API", () => {
     const fetch = stubFetch(jsonResponse({ documents: [], total: 0 }))
     const client = new QueryClient()
     const options = documentsQueryOptions({ scope: "platform", offset: 25, limit: 25 })
-    await client.fetchQuery(options)
+    await client.query(options)
     const { url } = getFetchRequest(fetch)
     expect(url.searchParams.get("scope")).toBe("platform")
     expect(url.searchParams.get("offset")).toBe("25")
@@ -46,7 +46,7 @@ describe("platform Knowledge API", () => {
   it("requests drafts only through the management endpoint", async () => {
     const fetch = stubFetch(jsonResponse({ id: "draft" }))
     const client = new QueryClient()
-    await client.fetchQuery(platformDocumentQueryOptions("draft"))
+    await client.query(platformDocumentQueryOptions("draft"))
     expect(getFetchRequest(fetch).url.pathname).toBe("/api/v1/kb/platform/documents/draft")
     client.clear()
   })

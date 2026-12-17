@@ -40,7 +40,7 @@ describe("retained result reads", () => {
       })
       .mockResolvedValueOnce({ content: JSON.stringify(data) })
     const query = options()
-    const value = await new QueryClient().fetchQuery(query)
+    const value = await new QueryClient().query(query)
     expect(value).toEqual(data)
     expect(apiRequest).toHaveBeenNthCalledWith(
       2,
@@ -53,7 +53,7 @@ describe("retained result reads", () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({
       revisions: [{ id: "edited", revision_number: 2 }],
     })
-    await expect(new QueryClient().fetchQuery(options())).rejects.toThrow("unavailable")
+    await expect(new QueryClient().query(options())).rejects.toThrow("unavailable")
     expect(apiRequest).toHaveBeenCalledTimes(1)
   })
 

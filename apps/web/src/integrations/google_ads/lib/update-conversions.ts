@@ -295,7 +295,7 @@ function rowOf(
   const live = check && !check.unavailable ? check : null
   const was = live ? (live.current[setting] ?? null) : undefined
   // Google answered for the value it was checked with, so an edited value waits for a new check.
-  const checked = live !== null && live.requested[setting] === value
+  const checked = live?.requested[setting] === value
   const reference = cancelled?.reference ?? {}
   return {
     cancelled: item === null,

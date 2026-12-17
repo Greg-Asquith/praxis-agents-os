@@ -6,6 +6,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.agent_run import AgentRun
@@ -55,12 +56,10 @@ async def collect_finished_conversations(
                     AgentRun.status == RUN_STATUS_COMPLETED,
                     AgentRun.completed_at <= window_end,
                 )
-                .distinct(AgentRun.conversation_id)
+                .ext(distinct_on(AgentRun.conversation_id))
                 .order_by(AgentRun.conversation_id, AgentRun.completed_at.desc())
             )
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     ends = dict(
         (
@@ -72,9 +71,7 @@ async def collect_finished_conversations(
                 )
                 .group_by(ConversationMessage.conversation_id)
             )
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     return [
         FinishedConversation(

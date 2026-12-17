@@ -180,7 +180,7 @@ async def duplicate_pairs(
         .order_by(distance)
         .limit(MAX_DUPLICATE_PAIRS)
     )
-    return [(first, second) for first, second in rows.tuples()]
+    return [(first, second) for first, second in rows]
 
 
 def is_protected_memory(memory: AgentMemory) -> bool:

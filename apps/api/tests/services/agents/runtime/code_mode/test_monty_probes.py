@@ -46,9 +46,9 @@ def _assert_runtime_error(error: MontyRuntimeError, expected_type: type[BaseExce
 
 
 def test_exact_monty_packages_are_installed() -> None:
-    assert version("pydantic-monty") == "1.6.0"
-    assert version("pydantic-monty-client") == "1.6.0"
-    assert version("pydantic-monty-runtime") == "1.6.0"
+    assert version("pydantic-monty") == "1.7.0"
+    assert version("pydantic-monty-client") == "1.7.0"
+    assert version("pydantic-monty-runtime") == "1.7.0"
 
 
 async def test_feed_run_calls_sync_and_async_external_functions() -> None:

@@ -3,6 +3,7 @@
 """List pasted keys from the actor's other workspaces that this workspace can reuse."""
 
 from sqlalchemy import exists
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -37,7 +38,7 @@ async def list_reusable_keys(
         reusable_key_query(actor_id=actor.id, target_workspace_id=workspace.id)
         .where(IntegrationConnection.provider_key == provider_key, ~held_by_target)
         .order_by(ExternalCredential.principal_fingerprint, IntegrationConnection.created_at.desc())
-        .distinct(ExternalCredential.principal_fingerprint)
+        .ext(distinct_on(ExternalCredential.principal_fingerprint))
     )
     async with maintenance_async_db_session() as maintenance_db:
         rows = (await maintenance_db.execute(statement)).all()

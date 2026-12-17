@@ -63,7 +63,7 @@ describe("returned message recovery through the scoped preview API", () => {
       message.mailboxId,
       message.messageId
     )
-    await client.fetchQuery(query)
+    await client.query(query)
     const html = render(client)
     expect(html).toContain("Returned message contents")
     expect(html).toContain("Returned draft subject")
@@ -90,7 +90,7 @@ describe("returned message recovery through the scoped preview API", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })))
     const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
     await expect(
-      client.fetchQuery({
+      client.query({
         ...outlookMessagePreviewQueryOptions("conversation", message.mailboxId, message.messageId),
         retry: false,
       })

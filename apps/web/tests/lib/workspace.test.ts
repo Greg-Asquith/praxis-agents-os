@@ -57,17 +57,17 @@ describe("workspace-scoped query keys", () => {
 const platformReads = [
   {
     name: "Knowledge",
-    load: (client: QueryClient) => client.fetchQuery(documentQueryOptions("shared")),
+    load: (client: QueryClient) => client.query(documentQueryOptions("shared")),
     managementKey: () => platformKnowledgeQueryKeys.detail("shared"),
   },
   {
     name: "Files",
-    load: (client: QueryClient) => client.fetchQuery(fileQueryOptions("shared")),
+    load: (client: QueryClient) => client.query(fileQueryOptions("shared")),
     managementKey: () => platformFilesQueryKeys.detail("shared"),
   },
   {
     name: "Artifacts",
-    load: (client: QueryClient) => client.fetchQuery(artifactQueryOptions("shared")),
+    load: (client: QueryClient) => client.query(artifactQueryOptions("shared")),
     managementKey: () => platformArtifactQueryKeys.detail("shared"),
   },
 ]

@@ -5,6 +5,7 @@
 import logging
 from uuid import UUID
 
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import maintenance_async_db_session
@@ -30,7 +31,7 @@ async def reuse_workspace_keys(
         reusable_key_query(actor_id=actor.id, target_workspace_id=workspace.id)
         .where(IntegrationConnection.owner_workspace_id == source_workspace_id)
         .order_by(ExternalCredential.principal_fingerprint, IntegrationConnection.created_at.desc())
-        .distinct(ExternalCredential.principal_fingerprint)
+        .ext(distinct_on(ExternalCredential.principal_fingerprint))
     )
     async with maintenance_async_db_session() as maintenance_db:
         sources = [

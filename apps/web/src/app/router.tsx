@@ -135,7 +135,7 @@ const appRoute = createRoute({
     }
 
     setActiveUserId(user.id)
-    await context.queryClient.ensureQueryData(workspacesQueryOptions())
+    await context.queryClient.query({ ...workspacesQueryOptions(), staleTime: "static" })
   },
   pendingComponent: PendingRoute,
   component: lazyRouteComponent(() => import("@/routes/app-layout"), "AppLayoutRoute"),
@@ -215,10 +215,11 @@ const newConversationRoute = createRoute({
   pendingMs: Infinity,
   loader: async ({ context }) => {
     await Promise.all([
-      context.queryClient.ensureQueryData(
-        agentsQueryOptions({ includeInactive: false, limit: 100 })
-      ),
-      context.queryClient.ensureQueryData(modelCatalogQueryOptions()),
+      context.queryClient.query({
+        ...agentsQueryOptions({ includeInactive: false, limit: 100 }),
+        staleTime: "static",
+      }),
+      context.queryClient.query({ ...modelCatalogQueryOptions(), staleTime: "static" }),
     ])
   },
   component: lazyRouteComponent(
@@ -232,14 +233,20 @@ const conversationRoute = createRoute({
   path: "/conversations/$conversationId",
   pendingMs: Infinity,
   loader: async ({ context, params }) => {
-    const conversation = await context.queryClient.ensureQueryData(
-      conversationQueryOptions(params.conversationId)
-    )
+    const conversation = await context.queryClient.query({
+      ...conversationQueryOptions(params.conversationId),
+      staleTime: "static",
+    })
     if (!conversation || conversation.access === "viewer") return
     await Promise.all([
-      context.queryClient.ensureQueryData(modelCatalogQueryOptions()),
+      context.queryClient.query({ ...modelCatalogQueryOptions(), staleTime: "static" }),
       ...(conversation.active_agent_id
-        ? [context.queryClient.ensureQueryData(agentQueryOptions(conversation.active_agent_id))]
+        ? [
+            context.queryClient.query({
+              ...agentQueryOptions(conversation.active_agent_id),
+              staleTime: "static",
+            }),
+          ]
         : []),
     ])
   },
@@ -319,12 +326,14 @@ const memoriesRoute = createRoute({
   path: "/memories",
   loader: async ({ context }) => {
     await Promise.all([
-      context.queryClient.ensureQueryData(
-        agentsQueryOptions({ includeInactive: true, limit: 100 })
-      ),
-      context.queryClient.ensureQueryData(
-        memoriesQueryOptions(memoryListParams(DEFAULT_MEMORY_FILTERS, 0))
-      ),
+      context.queryClient.query({
+        ...agentsQueryOptions({ includeInactive: true, limit: 100 }),
+        staleTime: "static",
+      }),
+      context.queryClient.query({
+        ...memoriesQueryOptions(memoryListParams(DEFAULT_MEMORY_FILTERS, 0)),
+        staleTime: "static",
+      }),
     ])
   },
   component: lazyRouteComponent(
@@ -398,8 +407,8 @@ const integrationsRoute = createRoute({
   validateSearch: validateIntegrationsSearch,
   loader: async ({ context }) => {
     await Promise.all([
-      context.queryClient.ensureQueryData(integrationProvidersQueryOptions()),
-      context.queryClient.ensureQueryData(integrationConnectionsQueryOptions()),
+      context.queryClient.query({ ...integrationProvidersQueryOptions(), staleTime: "static" }),
+      context.queryClient.query({ ...integrationConnectionsQueryOptions(), staleTime: "static" }),
     ])
   },
   component: lazyRouteComponent(
@@ -413,9 +422,9 @@ const integrationContextGroupsRoute = createRoute({
   path: "/integrations/context-groups",
   loader: async ({ context }) => {
     await Promise.all([
-      context.queryClient.ensureQueryData(contextGroupsQueryOptions()),
-      context.queryClient.ensureQueryData(integrationProvidersQueryOptions()),
-      context.queryClient.ensureQueryData(integrationResourcesQueryOptions()),
+      context.queryClient.query({ ...contextGroupsQueryOptions(), staleTime: "static" }),
+      context.queryClient.query({ ...integrationProvidersQueryOptions(), staleTime: "static" }),
+      context.queryClient.query({ ...integrationResourcesQueryOptions(), staleTime: "static" }),
     ])
   },
   component: lazyRouteComponent(
@@ -430,8 +439,8 @@ const integrationProviderRoute = createRoute({
   validateSearch: validateIntegrationsSearch,
   loader: async ({ context, params }) => {
     const [providers] = await Promise.all([
-      context.queryClient.ensureQueryData(integrationProvidersQueryOptions()),
-      context.queryClient.ensureQueryData(integrationConnectionsQueryOptions()),
+      context.queryClient.query({ ...integrationProvidersQueryOptions(), staleTime: "static" }),
+      context.queryClient.query({ ...integrationConnectionsQueryOptions(), staleTime: "static" }),
     ])
     if (!providers.some((provider) => provider.provider_key === params.providerKey)) {
       throw notFound()
@@ -448,12 +457,13 @@ const newScheduleRoute = createRoute({
   path: "/schedules/new",
   loader: async ({ context }) => {
     await Promise.all([
-      context.queryClient.ensureQueryData(
-        agentsQueryOptions({ includeInactive: false, limit: 100 })
-      ),
-      context.queryClient.ensureQueryData(contextGroupsQueryOptions()),
-      context.queryClient.ensureQueryData(integrationResourcesQueryOptions()),
-      context.queryClient.ensureQueryData(defaultContextQueryOptions()),
+      context.queryClient.query({
+        ...agentsQueryOptions({ includeInactive: false, limit: 100 }),
+        staleTime: "static",
+      }),
+      context.queryClient.query({ ...contextGroupsQueryOptions(), staleTime: "static" }),
+      context.queryClient.query({ ...integrationResourcesQueryOptions(), staleTime: "static" }),
+      context.queryClient.query({ ...defaultContextQueryOptions(), staleTime: "static" }),
     ])
   },
   component: lazyRouteComponent(
@@ -467,12 +477,16 @@ const scheduleDetailRoute = createRoute({
   path: "/schedules/$scheduleId",
   loader: async ({ context, params }) => {
     await Promise.all([
-      context.queryClient.ensureQueryData(scheduleQueryOptions(params.scheduleId)),
-      context.queryClient.ensureQueryData(
-        agentsQueryOptions({ includeInactive: true, limit: 100 })
-      ),
-      context.queryClient.ensureQueryData(contextGroupsQueryOptions()),
-      context.queryClient.ensureQueryData(integrationResourcesQueryOptions()),
+      context.queryClient.query({
+        ...scheduleQueryOptions(params.scheduleId),
+        staleTime: "static",
+      }),
+      context.queryClient.query({
+        ...agentsQueryOptions({ includeInactive: true, limit: 100 }),
+        staleTime: "static",
+      }),
+      context.queryClient.query({ ...contextGroupsQueryOptions(), staleTime: "static" }),
+      context.queryClient.query({ ...integrationResourcesQueryOptions(), staleTime: "static" }),
     ])
   },
   component: lazyRouteComponent(

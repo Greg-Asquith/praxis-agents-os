@@ -46,7 +46,7 @@ export function FileEntityRow({ file }: { file: FileEntitySnapshot }) {
     setError(null)
     setPendingAction("rename")
     try {
-      const currentFile = await queryClient.fetchQuery({
+      const currentFile = await queryClient.query({
         ...fileQueryOptions(file.fileId),
         staleTime: 0,
       })

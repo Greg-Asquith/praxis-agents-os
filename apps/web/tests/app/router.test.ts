@@ -48,6 +48,7 @@ describe("conversation route pending behavior", () => {
         state: { __TSR_index: 0 },
       },
       matches: [],
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- the context type still requires it.
       navigate: router.navigate,
       params: {},
       preload: false,

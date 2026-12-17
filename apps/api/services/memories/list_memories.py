@@ -127,7 +127,7 @@ async def list_memories(
             )
             for memory, agent_name, conversation_id, conversation_title in rows
         ],
-        audience_counts=MemoryAudienceCounts(**dict(counts.tuples().all())),
+        audience_counts=MemoryAudienceCounts(**dict(counts.all())),
         total=total,
         limit=limit,
         offset=offset,

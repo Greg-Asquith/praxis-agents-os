@@ -29,7 +29,7 @@ export const ACTION_LABELS: Record<SearchTermAction, string> = {
 
 type Reference = { id: string; label: string; value: Record<string, unknown> }
 
-export type SearchTermDecision = {
+type SearchTermDecision = {
   action: SearchTermAction
   adGroup: Reference
   campaignId: string

@@ -2,8 +2,8 @@
 
 These fixtures come from the `v0.1.8` fixture corpus in
 [Firecrawl AnyDoc](https://github.com/firecrawl/anydoc/tree/v0.1.8/tests/fixtures).
-Praxis pins `firecrawl-anydoc==0.1.8`, so the files exercise the same parser
-release used by the application.
+Praxis pins `firecrawl-anydoc==0.2.5`, and the tests run them through that
+release.
 
 The source files map as follows:
 

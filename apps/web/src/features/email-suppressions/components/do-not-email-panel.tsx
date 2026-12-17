@@ -81,7 +81,7 @@ export function DoNotEmailPanel({ canRemove }: { canRemove: boolean }) {
             size="compact"
             title="The list could not load"
           />
-        ) : data && data.total === 0 ? (
+        ) : data?.total === 0 ? (
           <EmptyState
             description={
               search

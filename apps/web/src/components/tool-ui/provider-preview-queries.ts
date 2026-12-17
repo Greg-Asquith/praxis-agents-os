@@ -59,7 +59,7 @@ export function prefetchProviderPreview(
 ) {
   return () => {
     if (conversationId !== null) {
-      void queryClient.prefetchQuery(build(conversationId))
+      void queryClient.query(build(conversationId)).catch(() => undefined)
     }
   }
 }

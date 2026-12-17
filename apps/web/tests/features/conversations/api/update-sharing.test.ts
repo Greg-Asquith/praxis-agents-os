@@ -55,7 +55,7 @@ describe("sharing mutation cache lifecycle", () => {
           })
       )
       .mockResolvedValueOnce(revoked)
-    const lateRead = client.fetchInfiniteQuery(options).catch(() => null)
+    const lateRead = client.infiniteQuery(options).catch(() => null)
     const request = mutation?.mutateAsync("private")
     setActiveWorkspaceSlug("another")
     await request

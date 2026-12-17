@@ -143,11 +143,10 @@ def _convert_document(data: bytes, extension: str, limits: PackageLimits) -> str
     if document_format in OFFICE_FORMATS and zipfile.is_zipfile(io.BytesIO(data)):
         precheck_package(data, limits)
     try:
-        text = anydoc.to_markdown_bytes(data, format=document_format)
-    except anydoc.UnsupportedError as exc:
-        if document_format == "pdf" and "OCR" in str(exc):
-            raise OcrRequiredError from None
-        raise
+        # Hosted OCR uploads the document to Firecrawl, so keep it off explicitly.
+        text = anydoc.to_markdown_bytes(data, format=document_format, ocr="reject")
+    except anydoc.NeedsOcrError:
+        raise OcrRequiredError from None
     if not isinstance(text, str):
         raise TypeError("Markdown converter returned no text content")
     return text

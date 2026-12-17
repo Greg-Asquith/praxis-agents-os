@@ -158,7 +158,7 @@ async def _existing_copies(
             File.deleted.is_(False),
         )
     )
-    return dict(rows.tuples().all())
+    return dict(rows.all())
 
 
 async def _brand_kits_folder(db: AsyncSession, *, workspace_id: UUID, user_id: UUID) -> FileFolder:

@@ -25,7 +25,7 @@ export function useReviewApprovalMutation(conversationId: string) {
             method: "POST",
             body,
           }),
-        () => client.fetchQuery({ ...recovery, staleTime: 0 })
+        () => client.query({ ...recovery, staleTime: 0 })
       ),
   })
 }

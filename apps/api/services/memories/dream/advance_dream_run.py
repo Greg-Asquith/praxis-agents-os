@@ -442,7 +442,7 @@ async def _known_memories(
         .order_by(AgentMemory.importance.desc(), AgentMemory.updated_at.desc(), AgentMemory.id)
         .limit(KNOWN_MEMORIES_PER_SCOPE)
     )
-    return list(rows.tuples())
+    return list(rows)
 
 
 async def _call_all[T](

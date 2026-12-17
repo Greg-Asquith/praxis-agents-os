@@ -1,6 +1,6 @@
 // apps/web/src/components/ui/dialog.tsx
 
-import * as React from "react"
+import type * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { XIcon } from "lucide-react"
 

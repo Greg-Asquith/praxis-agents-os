@@ -97,8 +97,8 @@ describe("coordinated conversation recovery reads", () => {
         })
       return Promise.resolve(path.endsWith("messages") ? messages : approval("second"))
     })
-    const first = client.fetchQuery({ ...options, staleTime: 0 })
-    const second = client.fetchQuery({ ...options, staleTime: 0 })
+    const first = client.query({ ...options, staleTime: 0 })
+    const second = client.query({ ...options, staleTime: 0 })
     expect(apiRequest).toHaveBeenCalledTimes(1)
     expect(client.getQueryData(conversationsQueryKeys.messages("conversation"))).toEqual(messages)
     release?.(projection("second"))
@@ -174,7 +174,7 @@ describe("coordinated conversation recovery reads", () => {
       vi.mocked(apiRequest).mockImplementation((path) =>
         Promise.resolve(path.endsWith("active-run") ? response : messages)
       )
-      await client.fetchQuery(conversationRecoveryQueryOptions(client, "conversation"))
+      await client.query(conversationRecoveryQueryOptions(client, "conversation"))
       expect(apiRequest).toHaveBeenCalledTimes(2)
       expect(client.getQueryData(conversationsQueryKeys.activeRun("conversation"))).toEqual(
         response
@@ -191,7 +191,7 @@ describe("coordinated conversation recovery reads", () => {
           release = resolve
         })
     )
-    const read = client.fetchQuery(options).catch((error: unknown) => error)
+    const read = client.query(options).catch((error: unknown) => error)
     setActiveWorkspaceSlug("other-workspace")
     const otherKey = conversationsQueryKeys.activeRun("conversation")
     client.setQueryData(otherKey, projection("other"))

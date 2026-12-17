@@ -84,7 +84,7 @@ describe("approval submission recovery", () => {
                 if (!response.ok) throw await parseApiError(response)
               },
               () =>
-                client.fetchQuery({
+                client.query({
                   ...conversationRecoveryQueryOptions(client, "conversation"),
                   staleTime: 0,
                 })

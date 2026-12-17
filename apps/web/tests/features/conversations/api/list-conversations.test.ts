@@ -20,7 +20,7 @@ it.each([undefined, "all"] as const)("requests the workspace list with scope %s"
   setActiveWorkspaceSlug("example")
   const fetch = stubFetch(jsonResponse({ conversations: [], total: 0, limit: 50, offset: 10 }))
   const client = new QueryClient()
-  await client.fetchQuery(
+  await client.query(
     conversationsQueryOptions({ limit: 50, offset: 10, ...(scope ? { scope } : {}) })
   )
   const { url, init } = getFetchRequest(fetch)
@@ -47,9 +47,9 @@ it("separates combined and owner caches and normalises the omitted scope", () =>
 it("preserves owner-only query types", async () => {
   stubFetch(() => jsonResponse({ conversations: [], total: 0, limit: 100, offset: 0 }))
   const client = new QueryClient()
-  const own = await client.fetchQuery(conversationsQueryOptions())
-  const explicitOwn = await client.fetchQuery(conversationsQueryOptions({ scope: "mine" }))
-  const combined = await client.fetchQuery(conversationsQueryOptions({ scope: "all" }))
+  const own = await client.query(conversationsQueryOptions())
+  const explicitOwn = await client.query(conversationsQueryOptions({ scope: "mine" }))
+  const combined = await client.query(conversationsQueryOptions({ scope: "all" }))
   expectTypeOf(own.conversations).toEqualTypeOf<Conversation[]>()
   expectTypeOf(explicitOwn.conversations).toEqualTypeOf<Conversation[]>()
   expectTypeOf(combined.conversations).toEqualTypeOf<ConversationDetail[]>()

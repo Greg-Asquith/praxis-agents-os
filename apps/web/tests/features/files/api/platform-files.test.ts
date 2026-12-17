@@ -41,7 +41,7 @@ describe("platform File management", () => {
   it("does not request text content for an audio file", async () => {
     const fetch = stubFetch(jsonResponse({}))
     const client = new QueryClient()
-    const result = await client.fetchQuery(
+    const result = await client.query(
       platformFilePreviewQueryOptions({ ...file, category: "audio", content_type: "audio/mpeg" })
     )
     expect(result).toEqual({ blob: null, content: null, mediaType: null })
@@ -58,7 +58,7 @@ describe("platform File management", () => {
       )
       const client = new QueryClient()
       const options = platformFilePreviewQueryOptions({ ...file, category })
-      const result = await client.fetchQuery(options)
+      const result = await client.query(options)
       expect(result.blob).toBeInstanceOf(Blob)
       const { init, url } = getFetchRequest(fetch)
       expect(url.pathname).toBe("/api/v1/files/platform/platform-file/preview")
@@ -76,7 +76,7 @@ describe("platform File management", () => {
   ])("renders extracted %s using the content response's media type", async (contentType) => {
     const fetch = stubFetch(jsonResponse({ content: "# Guide", content_type: "text/markdown" }))
     const client = new QueryClient()
-    const result = await client.fetchQuery(
+    const result = await client.query(
       platformFilePreviewQueryOptions({
         ...file,
         category: "ingestible_document",

@@ -237,11 +237,11 @@ async def test_tenant_context_restores_ids_without_masking_a_query_failure(invit
     await set_session_tenant_context(db, workspace_id=personal.id, user_id=owner.id)
 
     with pytest.raises(DBAPIError, match="division by zero"):
-        async with db.begin_nested():
-            async with tenant_context(
-                db, workspace_id=invitations[0].workspace_id, user_id=invited.id
-            ):
-                await db.execute(text("SELECT 1 / 0"))
+        async with (
+            db.begin_nested(),
+            tenant_context(db, workspace_id=invitations[0].workspace_id, user_id=invited.id),
+        ):
+            await db.execute(text("SELECT 1 / 0"))
 
     assert db.info[SESSION_WORKSPACE_ID_KEY] == personal.id
     assert db.info[SESSION_USER_ID_KEY] == owner.id

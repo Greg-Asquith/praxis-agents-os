@@ -21,7 +21,7 @@ describe("file scope queries", () => {
     setActiveWorkspaceSlug("acme")
     const platform = filesQueryOptions({ scope: "platform", offset: 25 })
     const workspace = filesQueryOptions({ scope: "workspace", offset: 25 })
-    await new QueryClient().fetchQuery(platform)
+    await new QueryClient().query(platform)
     expect(vi.mocked(apiRequest).mock.calls[0]?.[0]).toBe("/files/")
     expect(vi.mocked(apiRequest).mock.calls[0]?.[1]?.query?.["scope"]).toBe("platform")
     expect(vi.mocked(apiRequest).mock.calls[0]?.[1]?.query?.["offset"]).toBe(25)

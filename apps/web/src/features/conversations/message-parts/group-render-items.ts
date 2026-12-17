@@ -41,7 +41,7 @@ export function groupConversationRenderItems(
       continue
     }
 
-    if (pendingTurn !== null && pendingTurn.agentRunId === message.agentRunId) {
+    if (pendingTurn?.agentRunId === message.agentRunId) {
       appendMessageToTurn(pendingTurn, message)
       continue
     }

@@ -29,7 +29,7 @@ export async function getOptionalCurrentUser(queryClient: QueryClient) {
   const hadAuthenticatedUser = queryClient.getQueryData(currentUserQueryKey) !== undefined
 
   try {
-    return await queryClient.fetchQuery({
+    return await queryClient.query({
       ...currentUserQueryOptions(),
       queryFn: getOptionalCurrentUserRequest,
     })

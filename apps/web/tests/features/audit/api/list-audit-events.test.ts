@@ -21,7 +21,7 @@ describe("audit event list API", () => {
     const fetchStub = stubFetch(jsonResponse({ events: [], limit: 50, offset: 0, total: 0 }))
     const queryClient = new QueryClient()
 
-    await queryClient.fetchQuery(
+    await queryClient.query(
       auditEventsQueryOptions({
         actorKind: "agent",
         needsAttention: true,
@@ -42,7 +42,7 @@ describe("audit event list API", () => {
     const fetchStub = stubFetch(jsonResponse({ events: [], limit: 50, offset: 0, total: 0 }))
     const queryClient = new QueryClient()
 
-    await queryClient.fetchQuery(auditEventsQueryOptions())
+    await queryClient.query(auditEventsQueryOptions())
 
     const { url } = getFetchRequest(fetchStub)
     expect(url.href).toBe("http://localhost:8000/api/v1/audit-events/?limit=50&offset=0")

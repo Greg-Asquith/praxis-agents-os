@@ -31,6 +31,13 @@ updates:
     directory: /apps/web
     schedule:
       interval: weekly
+    ignore:
+      # Kept on the Lexical version MDXEditor depends on.
+      - dependency-name: lexical
+      - dependency-name: "@lexical/*"
+      # Matches the Node 24 runtime.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       web-minor-and-patch:
         patterns:

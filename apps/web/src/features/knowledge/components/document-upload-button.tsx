@@ -81,7 +81,7 @@ export function DocumentUploadButton({
         setProcessing(true)
         await waitForPlatformKnowledgeUpload(
           uploaded,
-          () => queryClient.fetchQuery(platformFileQueryOptions(uploaded.id)),
+          () => queryClient.query(platformFileQueryOptions(uploaded.id)),
           controller.signal
         )
         controller.signal.throwIfAborted()
