@@ -13,6 +13,7 @@ import { ProviderMark } from "@/features/integrations/components/provider-mark"
 import type { ContextPickerOptions } from "@/features/integrations/components/use-context-picker-options"
 import { formatIntegrationResourceValue } from "@/features/integrations/format"
 import type { DefaultContextTarget } from "@/features/integrations/types"
+import { pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 export function SelectedContextList<T extends DefaultContextTarget>({
@@ -89,7 +90,7 @@ function selectedContextRow(target: DefaultContextTarget, options: ContextPicker
     return {
       badge: null,
       detail: group
-        ? `Context Group · ${String(count)} ${count === 1 ? "resource" : "resources"}`
+        ? `Context Group · ${String(count)} ${pluralize(count, "resource")}`
         : "No longer available",
       name: group?.name ?? "Deleted context group",
       providerKey: null,

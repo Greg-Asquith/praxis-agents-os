@@ -33,6 +33,7 @@ from services.integrations.context.utils import (
     visible_connection_condition,
 )
 from services.integrations.domain import CONNECTION_STATUS_ACTIVE
+from services.integrations.plugin import PROVIDER_PLUGINS
 
 logger = logging.getLogger(__name__)
 
@@ -273,6 +274,8 @@ async def _first_personal_resource_id(
     actor: User,
     preferred_resource_ids: Sequence[UUID],
 ) -> UUID | None:
+    plugin = PROVIDER_PLUGINS.get(provider_key)
+    lookup = plugin.resource_lookup if plugin else None
     return await db.scalar(
         select(IntegrationResource.id)
         .join(
@@ -285,8 +288,10 @@ async def _first_personal_resource_id(
             *usable_resource_conditions(),
         )
         .order_by(
-            # False sorts first, so preferred resources lead, then active connections.
+            # False sorts first: preferred resources, then the person's own over one they
+            # added by address, such as a shared mailbox, then active connections.
             IntegrationResource.id.not_in(preferred_resource_ids),
+            IntegrationResource.resource_type == (lookup.resource_type if lookup else None),
             IntegrationConnection.status != CONNECTION_STATUS_ACTIVE,
             IntegrationConnection.created_at,
             IntegrationResource.display_name,

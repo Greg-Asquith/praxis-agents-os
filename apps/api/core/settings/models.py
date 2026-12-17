@@ -299,16 +299,18 @@ class LLMSettingsMixin:
             )
         return self
 
+    def lists_vertex_partner(self, provider: str) -> bool:
+        """Returns whether this deployment serves any of a partner's models through Vertex."""
+        return self.VERTEX_PARTNER_MODELS_ENABLED and any(
+            alias.startswith(f"{provider}:") for alias in self.VERTEX_PARTNER_MODELS
+        )
+
     def _missing_provider_requirement(self, provider: str) -> str | None:
         if provider == "anthropic" and self.ANTHROPIC_VERTEX_AI:
             return self._missing_vertex_project_requirement()
         if provider == "google" and self.GOOGLE_VERTEX_AI:
             return self._missing_vertex_project_requirement()
-        if (
-            provider == "meta"
-            and self.VERTEX_PARTNER_MODELS_ENABLED
-            and any(alias.startswith("meta:") for alias in self.VERTEX_PARTNER_MODELS)
-        ):
+        if provider == "meta" and self.lists_vertex_partner(provider):
             return self._missing_vertex_project_requirement()
         if provider in {"mistral", "xai"}:
             if not self.VERTEX_PARTNER_MODELS_ENABLED:

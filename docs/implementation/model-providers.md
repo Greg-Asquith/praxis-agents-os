@@ -122,11 +122,12 @@ it in Model Garden and add `meta:muse-ember-1.1` to `VERTEX_PARTNER_MODELS`.
 ### GPT-6.2 Astra and Sol
 
 OpenAI released both models on 17 November 2026. Astra is a **Max** option and
-Sol is the OpenAI **Powerful** default. Both accept text and images, return text, and support
-streaming, function calls, and structured output through the Responses API.
-Each has a 1,050,000-token context, with up to 922,000 input and 128,000
-output tokens. See the [Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra)
-and [Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) model cards.
+Sol is the OpenAI **Powerful** default. Both accept text and images, return
+text, and support streaming, function calls, and structured output through the
+Responses API. Each has a 1,050,000-token context, with up to 922,000 input and
+128,000 output tokens. See the
+[Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) and
+[Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) model cards.
 
 Standard prices are in USD per million tokens for prompts up to 272,000
 input tokens. The model and pricing checks took place on 19 November 2026.
@@ -488,14 +489,15 @@ SDK retries once with its documented stale-block recovery and emits a warning.
 Explicit forced tool choice fails locally. Provider computer-use tools remain
 outside Praxis's governed tool catalogue.
 
-The provider type defaults are GPT-6.3 Astra for OpenAI **Max**, GPT-6.2 Sol
-for OpenAI **Powerful**, Luna for OpenAI **Standard**, Opus 5.5 for Anthropic
-**Powerful**, and Sonnet 5.5 for Anthropic **Standard**. OpenAI has no **Light** model. Existing saved agent
-model selections remain explicit. GPT-6 Luna is also the default for unpinned agents,
-conversation names, history summaries, learning from conversations, Knowledge
-Base annotations, native classification, and the OpenAI web-search fallback. Environment overrides take
-precedence. Restart API and worker processes after updating local settings, or
-follow the deployment runbook for a deployed environment.
+The provider type defaults are GPT-6.3 Astra for OpenAI **Max**, GPT-6.2 Sol for
+OpenAI **Powerful**, Luna for OpenAI **Standard**, Opus 5.5 for Anthropic
+**Powerful**, and Sonnet 5.5 for Anthropic **Standard**. OpenAI has no **Light**
+model. Existing saved agent model selections remain explicit. GPT-6 Luna is also
+the default for unpinned agents, conversation names, history summaries, learning
+from conversations, Knowledge Base annotations, native classification, and the
+OpenAI web-search fallback. Environment overrides take precedence. Restart API
+and worker processes after updating local settings, or follow the deployment
+runbook for a deployed environment.
 
 ### Google Vertex and Anthropic Vertex
 

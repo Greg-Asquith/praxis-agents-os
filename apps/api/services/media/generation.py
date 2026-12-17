@@ -8,11 +8,18 @@ ID, and ``wait`` polls until the clip is ready. Neither step retries the paid re
 ``fetch`` reads a call once, for the sweep that settles a call whose worker stopped.
 """
 
+import hashlib
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal, Protocol
+from uuid import UUID
 
 from services.media.catalogue import MediaRoute
+
+
+def safety_identifier(user_id: UUID) -> str:
+    """Returns a stable, opaque ID for the person, which a provider can use to trace abuse."""
+    return hashlib.sha256(f"praxis:{user_id}".encode()).hexdigest()[:32]
 
 
 @dataclass(frozen=True)
@@ -39,8 +46,8 @@ class VideoGenerationRequest:
     aspect_ratio: str
     resolution: str
     duration_seconds: int
+    safety_identifier: str
     references: tuple[VideoReference, ...] = ()
-    safety_identifier: str | None = None
 
 
 @dataclass(frozen=True)
@@ -49,14 +56,15 @@ class VideoEditRequest:
 
     provider_model: str
     instruction: str
+    safety_identifier: str
     previous_id: str | None = None
     video: bytes | None = None
     # The source clip's resolution, so the edit keeps it; None leaves it to the provider.
     resolution: str | None = None
+    # The source clip's shape and length, for providers that don't take them from the clip.
     aspect_ratio: str | None = None
     duration_seconds: int | None = None
     guides: tuple[VideoGuide, ...] = ()
-    safety_identifier: str | None = None
 
 
 @dataclass(frozen=True)
@@ -69,14 +77,17 @@ class GeneratedVideo:
     thought_summary: str | None
     # What the provider reports it charged, for providers that bill in their own units.
     billed_usd: Decimal | None = None
+    # Output seconds to price from the catalogue, for providers that report no charge.
+    billed_seconds: Decimal | None = None
 
 
 class VideoGenerationError(Exception):
     """A generation failure with a message safe to show an agent.
 
     ``refused`` marks a content policy refusal, which a revised prompt can fix.
-    ``billed_usd`` is what the provider reports it charged for the failed call.
-    ``still_running`` marks a wait that lost the provider while the call may still finish.
+    ``billed_usd`` is what the provider reports it charged for the failed call, and
+    ``billed_seconds`` the output it charged for when it reports no amount.
+    ``still_running`` marks a wait that lost a call the provider may still finish or hold.
     """
 
     def __init__(
@@ -85,12 +96,14 @@ class VideoGenerationError(Exception):
         *,
         refused: bool = False,
         billed_usd: Decimal | None = None,
+        billed_seconds: Decimal | None = None,
         still_running: bool = False,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.refused = refused
         self.billed_usd = billed_usd
+        self.billed_seconds = billed_seconds
         self.still_running = still_running
 
 

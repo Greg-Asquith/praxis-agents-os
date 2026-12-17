@@ -41,6 +41,7 @@ from services.agents.runtime.tools.video.generation import (
     clip_cost,
     own_record,
     read_references,
+    require_clip_fits,
     resolve_media_model,
     save_clip,
     saved_clip,
@@ -60,7 +61,6 @@ from services.files.utils import revision_video_metadata
 from services.media.catalogue import (
     PROCESSED_IN,
     MediaModel,
-    MediaModelRoute,
     MediaTask,
     available_media_models,
     available_route,
@@ -68,9 +68,9 @@ from services.media.catalogue import (
 )
 from services.media.generation import (
     VideoGenerationRequest,
+    safety_identifier,
     video_backend,
 )
-from services.media.meta_video import meta_safety_identifier
 from utils.validation import normalize_optional_text
 
 TASK = "text_to_video"
@@ -194,7 +194,7 @@ class GenerateVideoOutput(BaseModel):
     label="Generate Video",
     code_eligible=False,
     description=(
-        "Generate one new video clip of 3 to 15 seconds, with sound on most models, from a "
+        "Generate one new video clip of 3 to 30 seconds, with sound on most models, from a "
         "prompt and save it to workspace Files. Use it for hook shots, B-roll, product shots, "
         "and transitions. Each call costs money by the second, more at 1080p and 4K; see each "
         "model's price. Describe the shot, camera movement, lighting, and sound. To keep a "
@@ -301,7 +301,10 @@ async def generate_video(
         Field(
             ge=3,
             le=30,
-            description="Length in whole seconds (each model has its own range, e.g. 3-15 or 4-30). Default: 8.",
+            description=(
+                "Length in whole seconds, within the model's range: most take up to 15, and "
+                "Muse Video 2 takes 4 to 30. Default: 8."
+            ),
         ),
     ] = None,
     resolution: Annotated[
@@ -314,7 +317,8 @@ async def generate_video(
             max_length=20,
             description=(
                 "Optional workspace PNG, JPEG, or WebP images to draw on: the opening frame, or "
-                "a product, person, or place to keep. Each model has its own limit (up to 20 on Muse Video 2)."
+                "a product, person, or place to keep. Most models take up to six, and Muse Video 2 "
+                "takes 20."
             ),
         ),
     ] = None,
@@ -325,7 +329,8 @@ async def generate_video(
             description=(
                 "Optional short workspace clips whose subject, motion, or style to follow. Each "
                 "model that takes them has its own limits; Omni takes clips of 3 seconds or "
-                "less, up to three for a clip of 10 seconds or less and one for a longer clip."
+                "less, up to three for a clip of 10 seconds or less and one for a longer clip, "
+                "and ignores their sound."
             ),
         ),
     ] = None,
@@ -335,7 +340,7 @@ async def generate_video(
             description="Optional video model. Omit it unless the person named one. Available: "
             + (
                 "; ".join(
-                    f"{m.id} ({m.strengths}, {_MODEL_PRICES.get(m.id, 'unpriced')})"
+                    f"{m.id} ({m.lab}; {m.strengths}, {_MODEL_PRICES.get(m.id, 'unpriced')})"
                     for m in available_media_models(TASK)
                 )
                 or "none"
@@ -364,9 +369,7 @@ async def generate_video(
         aspect_ratio=aspect_ratio or DEFAULT_ASPECT_RATIO,
         resolution=resolution or DEFAULT_RESOLUTION,
         duration_seconds=duration_seconds or DEFAULT_DURATION_SECONDS,
-        safety_identifier=meta_safety_identifier(ctx.deps.user.id)
-        if route.route == "meta"
-        else None,
+        safety_identifier=safety_identifier(ctx.deps.user.id),
     )
     _check_limits(entry, request)
 
@@ -386,6 +389,14 @@ async def generate_video(
                 ctx, entry, references, tool_name=TOOL_NAME, operation="video_generation_reference"
             ),
         )
+        input_seconds = sum(
+            (Decimal(probed_video(revision).duration_ms) / 1000 for _, revision in clips),
+            Decimal(0),
+        )
+        # The approval card's estimate: the clip, plus the reference clips billed as input.
+        estimate = route.clip_estimate(
+            request.resolution, Decimal(request.duration_seconds), input_seconds=input_seconds
+        )
         record = await start_generation(
             ctx,
             task=task,
@@ -399,18 +410,8 @@ async def generate_video(
                 resolution=request.resolution,
                 duration_seconds=request.duration_seconds,
                 reference_revision_ids=tuple(revision.id for _, revision in references) or None,
-                estimated_cost_usd=_estimate(route, request, clips),
-                input_video_seconds=str(
-                    sum(
-                        (
-                            Decimal(probed_video(revision).duration_ms) / 1000
-                            for _, revision in clips
-                        ),
-                        Decimal(0),
-                    )
-                )
-                if clips
-                else None,
+                estimated_cost_usd=f"{estimate:.2f}",
+                input_video_seconds=str(input_seconds) if clips else None,
             ),
             send=lambda: video_backend(route.route).start(request),
         )
@@ -431,21 +432,6 @@ async def generate_video(
         if notes
         else None,
     }
-
-
-def _estimate(
-    route: MediaModelRoute,
-    request: VideoGenerationRequest,
-    clips: list[tuple[File, FileRevision]],
-) -> str:
-    """The approval card's estimate: the clip, plus the reference clips billed as input."""
-    seconds = sum(
-        (Decimal(probed_video(revision).duration_ms) / 1000 for _, revision in clips), Decimal(0)
-    )
-    estimate = route.clip_estimate(
-        request.resolution, Decimal(request.duration_seconds), input_seconds=seconds
-    )
-    return f"{estimate:.2f}"
 
 
 def _check_limits(entry: MediaModel, request: VideoGenerationRequest) -> None:
@@ -512,19 +498,15 @@ async def _reference_clips(
             f"{request.duration_seconds} second clip. Pass fewer, or make a shorter clip."
         )
     clips = [await workspace_video(ctx, item, tool_name=TOOL_NAME) for item in references]
-    shortest = limits.min_input_seconds
     longest = limits.max_reference_seconds
     total_seconds = 0.0
     for file, revision in clips:
         if revision.content_type.split(";", 1)[0].strip().lower() not in VIDEO_MEDIA_TYPES:
             raise ModelRetry(f"{file.name} isn't an MP4, MOV, or WebM video. Use one that is.")
-        seconds = probed_video(revision).duration_ms / 1000
+        metadata = probed_video(revision)
+        seconds = metadata.duration_ms / 1000
         total_seconds += seconds
-        if shortest is not None and seconds < shortest:
-            raise ModelRetry(
-                f"{file.name} is {seconds:.1f} seconds, and {entry.label} takes reference clips "
-                f"of at least {shortest} seconds."
-            )
+        require_clip_fits(entry, file.name, metadata)
         if longest is not None and seconds > longest:
             raise ModelRetry(
                 f"{file.name} is {seconds:.1f} seconds, and {entry.label} takes reference clips "

@@ -125,9 +125,12 @@ that can't do its task fails startup.
 
 A model is available when one of its routes is configured: Google and OpenAI
 by their provider credentials, with Google on Vertex also needing a supported
-location, Meta by `META_AI_API_KEY`, and Runway by `RUNWAY_API_KEY`. Runway serves images, video
-generation, and video editing. Meta serves `muse-image-2` (through the OpenAI-compatible Images API at `https://api.meta.ai/v1`) and `muse-video-2` (through `POST /v1/videos` over `httpx2`). Replicate routes are never available until its
-backend lands. When two configured routes serve one model, the
+location, Meta by `META_AI_API_KEY`, and Runway by `RUNWAY_API_KEY`. Runway
+serves images, video generation, and video editing. Meta serves `muse-image-2`
+through its OpenAI-compatible Images API, sharing metering, errors, and decoding
+with OpenAI in `runtime/tools/native/images_api.py`, and `muse-video-2` through
+its [video API](video-tools.md#muse-video-2). Replicate routes are never
+available until its backend lands. When two configured routes serve one model, the
 cheaper one is used, and equal prices go to the earlier route in
 `MEDIA_ROUTE_PREFERENCE` (Google, OpenAI, Meta, Runway, Replicate). The tool schema
 lists the models available at process start. A model that isn't in the

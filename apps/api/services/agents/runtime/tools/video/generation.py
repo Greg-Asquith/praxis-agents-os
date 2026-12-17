@@ -35,7 +35,7 @@ from services.documents.outputs import (
     save_new_file,
 )
 from services.files.contract import FileCategory
-from services.files.domain import GenerationProvenance
+from services.files.domain import GenerationProvenance, VideoMetadata
 from services.files.utils import file_revision_ref
 from services.media.catalogue import (
     MediaModel,
@@ -104,7 +104,7 @@ class ClipRequest(BaseModel):
     source_revision_id: UUID | None = None
     # What the approval card estimated, shown when a stopped call's charge is in doubt.
     estimated_cost_usd: str | None = None
-    # Measured seconds of input video sent to providers that bill input seconds separately.
+    # Measured length of the clips sent, which some providers bill by the second.
     input_video_seconds: str | None = None
 
 
@@ -145,6 +145,29 @@ def resolve_media_model(model: str | None, task: MediaTask) -> tuple[MediaModel,
             f"{entry.label} isn't set up on this deployment. Choose one of: {choices}."
         )
     return entry, route
+
+
+def require_clip_fits(entry: MediaModel, name: str, metadata: VideoMetadata) -> None:
+    """Refuses an input clip the model would reject, before anything is sent or paid for."""
+    limits = entry.limits
+    seconds = metadata.duration_ms / 1000
+    if limits.min_input_seconds is not None and seconds < limits.min_input_seconds:
+        raise ModelRetry(
+            f"{name} is {seconds:.1f} seconds, and {entry.label} takes clips of "
+            f"{limits.min_input_seconds} seconds or more. Use a longer clip, or choose another "
+            "model."
+        )
+    if limits.max_input_fps is not None and (metadata.fps or 0) > limits.max_input_fps + 0.5:
+        raise ModelRetry(
+            f"{name} runs at {metadata.fps:.0f} frames a second, and {entry.label} takes up to "
+            f"{limits.max_input_fps} frames a second. Choose another model."
+        )
+    size = f"{metadata.width}x{metadata.height}"
+    if limits.input_sizes and size not in limits.input_sizes:
+        raise ModelRetry(
+            f"{name} is {size}, and {entry.label} takes only {', '.join(limits.input_sizes)}. "
+            "Choose another model."
+        )
 
 
 async def read_references(
@@ -244,7 +267,7 @@ async def wait_for_clip(ctx: RunContext[RuntimeDeps], record: MediaGeneration) -
             # The record stays open, so the sweep saves and meters the clip if it finishes.
             raise ToolFailed(f"{exc.message} {SAVED_IF_IT_FINISHES}") from exc
         await settle_media_generation(ctx.deps.db, record, "failed", error=exc.message)
-        await meter_clip(ctx.deps.run, record, None, billed_usd=exc.billed_usd)
+        await meter_clip(ctx.deps.run, record, exc)
         raise agent_error(exc) from exc
     await meter_clip(ctx.deps.run, record, video)
     return video
@@ -253,14 +276,12 @@ async def wait_for_clip(ctx: RunContext[RuntimeDeps], record: MediaGeneration) -
 async def meter_clip(
     run: AgentRun,
     record: MediaGeneration,
-    video: GeneratedVideo | None,
-    *,
-    billed_usd: Decimal | None = None,
+    result: GeneratedVideo | VideoGenerationError | None,
 ) -> None:
     """Meters the call once, keyed on its record, so a resumed call or the sweep can't add a
-    second. A failed clip may still be billed, so it's unmeasured unless the provider
-    reported its charge."""
-    billed = _billed_usd(record, video, billed_usd=billed_usd)
+    second. A failed clip may still be billed, so it's unmeasured unless its charge is known."""
+    video = result if isinstance(result, GeneratedVideo) else None
+    billed = _billed_usd(record, result) if result is not None else None
     details = {"media_model": record.media_model, "media_generation_id": str(record.id)}
     if billed is not None:
         details["billed_usd"] = str(billed)
@@ -378,18 +399,23 @@ def agent_error(exc: VideoGenerationError) -> Exception:
 
 
 def _billed_usd(
-    record: MediaGeneration, video: GeneratedVideo | None, *, billed_usd: Decimal | None = None
+    record: MediaGeneration, result: GeneratedVideo | VideoGenerationError
 ) -> Decimal | None:
-    """Returns total provider-billed USD, adding input-video seconds for routes billed per second."""
-    base = video.billed_usd if video is not None else billed_usd
-    if base is None or video is None or record.route != "meta":
-        return base
-    raw_input = (record.request or {}).get("input_video_seconds")
-    if not raw_input:
-        return base
-    from services.media.meta_video import META_VIDEO_USD_PER_SECOND
-
-    return base + Decimal(str(raw_input)) * META_VIDEO_USD_PER_SECOND
+    """Returns the provider's reported charge, or the catalogue's price for what it billed."""
+    if result.billed_usd is not None or result.billed_seconds is None:
+        return result.billed_usd
+    entry = media_catalogue().get(record.media_model)
+    route = (
+        next((item for item in entry.routes if item.route == record.route), None) if entry else None
+    )
+    if route is None:
+        return None
+    request = ClipRequest.model_validate(record.request or {})
+    return route.clip_estimate(
+        request.resolution or "",
+        result.billed_seconds,
+        input_seconds=Decimal(request.input_video_seconds or 0),
+    )
 
 
 def clip_cost(record: MediaGeneration, video: GeneratedVideo) -> str | None:

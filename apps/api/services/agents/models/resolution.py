@@ -65,7 +65,7 @@ def _transport_model(info: ModelInfo) -> str:
     if provider_transport(info.provider) == "direct":
         if not info.supports_direct:
             raise ModelConfigurationError(
-                f"Model '{info.provider}:{info.model}' is only available via Google Cloud Gemini Platform.",
+                f"Model '{info.provider}:{info.model}' is only available through Google Cloud.",
                 details={"provider": info.provider, "model": info.model},
             )
         return info.model

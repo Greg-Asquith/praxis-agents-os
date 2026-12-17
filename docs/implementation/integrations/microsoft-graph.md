@@ -85,11 +85,11 @@ You don't need a separate password.
 
 1. In **Integrations**, open **Outlook Mail**. For an existing connection,
    open the account menu and click **Reconnect** to grant shared read access.
-2. Expand the primary account and click **Add shared mailbox**.
+2. Expand the primary account and click **Add Shared Mailbox**.
 3. Enter the shared mailbox's Microsoft sign-in address, also called its
    user principal name. This can differ from an email alias.
-4. Click **Verify and add**. If you've changed other selections, click
-   **Add and save selection** to save them together.
+4. Click **Verify and Add**. If you've changed other selections, click
+   **Add and Save Selection** to save them together.
 5. In **Active Context**, select the shared mailbox, your own mailbox, or both.
 
 To disable the mailbox, clear its checkbox and click **Save Selection**.

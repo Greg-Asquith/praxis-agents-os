@@ -2,15 +2,13 @@
 
 """Video generation and editing through Meta's Muse Video 2 API (`muse-video-2.0`).
 
-Meta's ``/v1/videos`` endpoint requires JSON (not the OpenAI SDK's multipart form),
-so this client uses ``httpx2`` directly. ``start`` and ``start_edit`` send one paid
-request and return the video ID; ``wait`` polls until ``completed`` or ``failed``
-and streams the MP4 from ``/v1/videos/{id}/content``. Finished videos stay on Meta
-for 30 days, so an abandoned wait can be recovered by the open-record sweep.
+Meta's ``/v1/videos`` takes JSON, not the OpenAI SDK's multipart form, so this client
+uses ``httpx2`` directly. Meta keeps a finished video for 30 days, so the sweep can save
+one whose wait was abandoned. It reports no charge, so a finished job returns its length
+for the caller to price.
 """
 
 import asyncio
-import hashlib
 import time
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -30,14 +28,6 @@ from services.media.generation import (
 )
 
 META_API_URL = "https://api.meta.ai/v1"
-META_VIDEO_USD_PER_SECOND = Decimal("0.08")
-
-
-def meta_safety_identifier(user_id: object) -> str:
-    """Returns a stable, opaque end-user identifier for Meta's safety_identifier field."""
-    return hashlib.sha256(f"praxis:{user_id}".encode()).hexdigest()[:32]
-
-
 # Meta recommends polling every 10 to 20 seconds; tests patch this to 0.
 POLL_SECONDS = 15.0
 _MAX_POLL_FAILURES = 5
@@ -45,6 +35,9 @@ _REQUEST_TIMEOUT = httpx2.Timeout(30.0, connect=10.0)
 _UPLOAD_TIMEOUT = httpx2.Timeout(300.0, connect=10.0)
 _DOWNLOAD_TIMEOUT = httpx2.Timeout(120.0, connect=10.0)
 _DONE = frozenset({"completed", "failed"})
+_POLICY_CODE = "content_policy_violation"
+# Job failures that a different prompt or input can fix.
+_FIXABLE_CODES = frozenset({_POLICY_CODE, "invalid_request"})
 _ERROR_DETAIL_CHARS = 300
 _UPLOAD_EXTENSIONS = {
     "image/png": "png",
@@ -58,10 +51,15 @@ MAY_HAVE_BEEN_SENT = (
     "Meta didn't answer, so the request may have been accepted and may be charged. Tell "
     "the person, and don't send it again until an admin has checked the Meta account."
 )
+_NOT_DOWNLOADED = "Meta finished the clip, but it couldn't be downloaded. Don't send it again."
 _LOST_CONTACT = (
     "Meta stopped answering while the video was rendering, so it may still finish and be "
     "charged. Don't send it again."
 )
+
+
+class MetaRequestError(VideoGenerationError):
+    """A request Meta didn't answer usefully, which says nothing about the video job itself."""
 
 
 @dataclass(frozen=True)
@@ -71,15 +69,10 @@ class MetaVideoJob:
     seconds: Decimal | None = None
     error_code: str | None = None
     error_message: str | None = None
-    retryable: bool | None = None
 
     @property
     def done(self) -> bool:
         return self.status in _DONE
-
-    @property
-    def output_cost_usd(self) -> Decimal | None:
-        return None if self.seconds is None else self.seconds * META_VIDEO_USD_PER_SECOND
 
 
 class MetaVideoClient:
@@ -111,7 +104,11 @@ class MetaVideoClient:
 
     async def upload_file(self, content: bytes, media_type: str) -> str:
         """Uploads one image or video to Meta's Files API and returns its ``file_id``."""
-        extension = _UPLOAD_EXTENSIONS.get(media_type, media_type.split("/")[-1] or "bin")
+        extension = _UPLOAD_EXTENSIONS.get(media_type)
+        if extension is None:
+            raise VideoGenerationError(
+                "Meta takes PNG, JPEG, and WebP images, and MP4 and MOV clips.", refused=True
+            )
         payload = await self._request(
             "POST",
             "/files",
@@ -121,7 +118,7 @@ class MetaVideoClient:
         )
         file_id = payload.get("id")
         if not isinstance(file_id, str) or not file_id:
-            raise VideoGenerationError("Meta accepted the upload but returned no file ID.")
+            raise MetaRequestError("Meta accepted the upload but returned no file ID.")
         return file_id
 
     async def create_video(self, body: dict[str, Any], *, chaining: bool = False) -> str:
@@ -129,15 +126,15 @@ class MetaVideoClient:
         payload = await self._request("POST", "/videos", paid=True, chaining=chaining, json=body)
         video_id = payload.get("id")
         if not isinstance(video_id, str) or not video_id:
-            raise VideoGenerationError("Meta accepted the request but returned no video ID.")
+            raise MetaRequestError(MAY_HAVE_BEEN_SENT)
         return video_id
 
     async def get_video(self, video_id: str) -> MetaVideoJob:
         """Reads one video job's current status and metadata."""
         return _job(await self._request("GET", f"/videos/{video_id}"))
 
-    async def download_content(self, video_id: str, *, max_bytes: int) -> bytes:
-        """Streams a completed MP4 from Meta, stopping at ``max_bytes``."""
+    async def download_content(self, video_id: str, *, max_bytes: int) -> bytes | None:
+        """Streams a completed MP4 from Meta, or returns None when it's over ``max_bytes``."""
         url = f"{META_API_URL}/videos/{video_id}/content"
         chunks = bytearray()
         try:
@@ -145,17 +142,13 @@ class MetaVideoClient:
                 "GET", url, headers=self._headers, timeout=_DOWNLOAD_TIMEOUT
             ) as response:
                 if response.status_code >= 400:
-                    raise VideoGenerationError(
-                        f"Meta couldn't deliver the finished video (HTTP {response.status_code})."
-                    )
+                    raise MetaRequestError(_NOT_DOWNLOADED)
                 async for chunk in response.aiter_bytes():
                     chunks.extend(chunk)
                     if len(chunks) > max_bytes:
-                        raise VideoGenerationError(
-                            "The clip is too large to save. Try a shorter clip."
-                        )
+                        return None
         except httpx2.TransportError as exc:
-            raise VideoGenerationError("Meta couldn't be reached to download the video.") from exc
+            raise MetaRequestError(_NOT_DOWNLOADED) from exc
         return bytes(chunks)
 
     async def wait(self, video_id: str, *, timeout_seconds: float) -> MetaVideoJob:
@@ -165,7 +158,7 @@ class MetaVideoClient:
         while True:
             try:
                 job = await self.get_video(video_id)
-            except VideoGenerationError as exc:
+            except MetaRequestError as exc:
                 failures += 1
                 if failures >= _MAX_POLL_FAILURES:
                     raise VideoGenerationError(_LOST_CONTACT, still_running=True) from exc
@@ -194,22 +187,18 @@ class MetaVideoClient:
                 method, f"{META_API_URL}{path}", headers=self._headers, **kwargs
             )
         except (httpx2.ConnectError, httpx2.ConnectTimeout) as exc:
-            raise VideoGenerationError("Meta couldn't be reached. Try again.") from exc
+            raise MetaRequestError("Meta couldn't be reached. Try again.") from exc
         except httpx2.TransportError as exc:
-            raise VideoGenerationError(
+            raise MetaRequestError(
                 MAY_HAVE_BEEN_SENT if paid else "Meta couldn't be reached. Try again."
             ) from exc
-
         if response.status_code >= 400:
             raise _http_error(response, chaining=chaining)
-        try:
-            payload = response.json()
-        except ValueError as exc:
-            raise VideoGenerationError(
+        payload = _json_object(response)
+        if payload is None:
+            raise MetaRequestError(
                 MAY_HAVE_BEEN_SENT if paid else "Meta returned an unreadable response."
-            ) from exc
-        if not isinstance(payload, dict):
-            raise VideoGenerationError("Meta returned an unexpected response shape.")
+            )
         return payload
 
 
@@ -220,51 +209,45 @@ class MetaVideoBackend:
         self._transport = transport
 
     async def start(self, request: VideoGenerationRequest) -> str:
-        body: dict[str, Any] = {
-            "model": request.provider_model,
-            "prompt": request.prompt,
-            "duration": request.duration_seconds,
-            "ratio": request.aspect_ratio,
-            "resolution": request.resolution,
-        }
-        if request.safety_identifier:
-            body["safety_identifier"] = request.safety_identifier
         async with MetaVideoClient(transport=self._transport) as client:
-            images = [item for item in request.references if item.kind == "image"]
-            clips = [item for item in request.references if item.kind == "video"]
-            if images:
-                body["reference_images"] = [
-                    {"file_id": await client.upload_file(item.content, item.media_type)}
-                    for item in images
-                ]
-            if clips:
-                body["reference_videos"] = [
-                    {"file_id": await client.upload_file(item.content, item.media_type)}
-                    for item in clips
-                ]
-            return await client.create_video(body)
+            references: dict[str, list[dict[str, str]]] = {}
+            for item in request.references:
+                file_id = await client.upload_file(item.content, item.media_type)
+                references.setdefault(f"reference_{item.kind}s", []).append({"file_id": file_id})
+            return await client.create_video(
+                {
+                    "model": request.provider_model,
+                    "prompt": request.prompt,
+                    "duration": request.duration_seconds,
+                    "ratio": request.aspect_ratio,
+                    "resolution": request.resolution,
+                    "safety_identifier": request.safety_identifier,
+                    **references,
+                }
+            )
 
     async def start_edit(self, request: VideoEditRequest) -> str:
-        if request.previous_id is None and request.video is None:
-            raise ValueError("A Meta video edit needs a previous video ID or an uploaded clip.")
-        body: dict[str, Any] = {
-            "model": request.provider_model,
-            "prompt": request.instruction,
-            "duration": request.duration_seconds or 10,
-            "ratio": request.aspect_ratio or "16:9",
-            "resolution": "720p",
-        }
-        if request.safety_identifier:
-            body["safety_identifier"] = request.safety_identifier
+        if request.aspect_ratio is None or request.duration_seconds is None:
+            # Meta takes the edit's shape and length from the request, not from the clip.
+            raise VideoGenerationError("The video is still being prepared. Try again in a minute.")
         async with MetaVideoClient(transport=self._transport) as client:
             if request.previous_id is not None:
-                body["reference_videos"] = [{"video_id": request.previous_id}]
-                return await client.create_video(body, chaining=True)
-            if request.video is None:
-                raise ValueError("A Meta video edit needs a previous video ID or an uploaded clip.")
-            file_id = await client.upload_file(request.video, "video/mp4")
-            body["reference_videos"] = [{"file_id": file_id}]
-            return await client.create_video(body)
+                source = {"video_id": request.previous_id}
+            elif request.video is not None:
+                source = {"file_id": await client.upload_file(request.video, "video/mp4")}
+            else:
+                raise ValueError("A Meta edit needs the previous video ID or the clip.")
+            return await client.create_video(
+                {
+                    "model": request.provider_model,
+                    "prompt": request.instruction,
+                    "duration": request.duration_seconds,
+                    "ratio": request.aspect_ratio,
+                    "safety_identifier": request.safety_identifier,
+                    "reference_videos": [source],
+                },
+                chaining=request.previous_id is not None,
+            )
 
     async def wait(
         self,
@@ -274,27 +257,25 @@ class MetaVideoBackend:
         timeout_seconds: float,
         max_bytes: int,
     ) -> GeneratedVideo:
-        del provider_model
         async with MetaVideoClient(transport=self._transport) as client:
             job = await client.wait(external_id, timeout_seconds=timeout_seconds)
-            return await _clip(client, job, max_bytes=max_bytes)
+            try:
+                return await _clip(client, job, max_bytes=max_bytes)
+            except MetaRequestError as exc:
+                # The clip is paid for and still on Meta, so the sweep can save it.
+                raise VideoGenerationError(exc.message, still_running=True) from exc
 
     async def fetch(
         self, provider_model: str, external_id: str, *, max_bytes: int
     ) -> GeneratedVideo | None:
-        del provider_model
         try:
             async with MetaVideoClient(transport=self._transport) as client:
                 job = await client.get_video(external_id)
                 if not job.done:
                     return None
                 return await _clip(client, job, max_bytes=max_bytes)
-        except VideoGenerationError as exc:
-            if exc.refused or exc.still_running is False:
-                # Re-raise terminal job failures so the sweep marks the record failed.
-                if "couldn't be reached" in exc.message:
-                    return None
-                raise
+        except MetaRequestError:
+            # Reads are free and Meta keeps the video, so a later sweep asks again.
             return None
 
 
@@ -302,11 +283,15 @@ async def _clip(client: MetaVideoClient, job: MetaVideoJob, *, max_bytes: int) -
     if job.status != "completed":
         raise _job_failure(job)
     content = await client.download_content(job.id, max_bytes=max_bytes)
+    if content is None:
+        raise VideoGenerationError(
+            "The clip is too large to save. Try a shorter clip.", billed_seconds=job.seconds
+        )
     # An MP4 starts with an ftyp box; QuickTime's has the "qt  " brand.
     if content[4:8] != b"ftyp" or content[8:12] == b"qt  ":
         raise VideoGenerationError(
             "Meta returned a clip that isn't an MP4. Try again.",
-            billed_usd=job.output_cost_usd,
+            billed_seconds=job.seconds,
         )
     return GeneratedVideo(
         content=content,
@@ -314,7 +299,7 @@ async def _clip(client: MetaVideoClient, job: MetaVideoJob, *, max_bytes: int) -
         input_tokens=0,
         output_tokens=0,
         thought_summary=None,
-        billed_usd=job.output_cost_usd,
+        billed_seconds=job.seconds,
     )
 
 
@@ -322,89 +307,67 @@ def _job(payload: dict[str, Any]) -> MetaVideoJob:
     job_id = payload.get("id")
     status = payload.get("status")
     if not isinstance(job_id, str) or not isinstance(status, str):
-        raise VideoGenerationError("Meta returned an unexpected video status payload.")
-    seconds = _parse_decimal(payload.get("seconds"))
-    error = payload.get("error") if isinstance(payload.get("error"), dict) else {}
+        raise MetaRequestError("Meta returned an unreadable response.")
+    try:
+        seconds = Decimal(str(payload.get("seconds")))
+    except InvalidOperation:
+        seconds = None
+    code, message = _error_fields(payload)
     return MetaVideoJob(
-        id=job_id,
-        status=status,
-        seconds=seconds,
-        error_code=error.get("code") if isinstance(error.get("code"), str) else None,
-        error_message=error.get("message") if isinstance(error.get("message"), str) else None,
-        retryable=error.get("retryable") if isinstance(error.get("retryable"), bool) else None,
+        id=job_id, status=status, seconds=seconds, error_code=code, error_message=message
     )
-
-
-def _parse_decimal(value: object) -> Decimal | None:
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return Decimal(str(value))
-    if isinstance(value, str) and value.strip():
-        try:
-            return Decimal(value.strip())
-        except InvalidOperation:
-            return None
-    return None
 
 
 def _http_error(response: httpx2.Response, *, chaining: bool) -> VideoGenerationError:
-    code, message = _error_fields(response)
     if chaining and response.status_code == 404:
         return ChainExpiredError("Meta no longer holds the previous video.")
     if response.status_code == 429:
-        return VideoGenerationError("Meta rate-limited the video request. Try again shortly.")
+        return MetaRequestError("Meta rate-limited the video request. Try again shortly.")
     if response.status_code == 400:
-        if code == "content_policy_violation":
-            return VideoGenerationError(
-                "Meta declined this request under its content policy. Revise the prompt or "
-                "reference media and try again.",
-                refused=True,
-            )
-        detail = f": {message}" if message else "."
-        return VideoGenerationError(f"Meta rejected the video request{detail}", refused=True)
+        code, message = _error_fields(_json_object(response) or {})
+        return MetaRequestError(_refusal(code, message), refused=True)
     if response.status_code in (401, 403):
-        return VideoGenerationError("Meta rejected this deployment's API key.")
-    return VideoGenerationError(f"Meta video request failed (HTTP {response.status_code}).")
+        return MetaRequestError("Meta rejected this deployment's API key.")
+    return MetaRequestError(f"Meta's video request failed (HTTP {response.status_code}).")
 
 
 def _job_failure(job: MetaVideoJob) -> VideoGenerationError:
-    if job.error_code == "content_policy_violation":
-        return VideoGenerationError(
-            "Meta declined this video under its content policy. Revise the prompt or "
-            "reference media and try again.",
-            refused=True,
-        )
     if job.error_code == "service_overloaded":
-        return VideoGenerationError("Meta's video service is busy right now. Try again shortly.")
-    detail = _trim(job.error_message)
-    if job.retryable is False:
-        return VideoGenerationError(
-            f"Meta couldn't render the video: {detail}"
-            if detail
-            else "Meta couldn't render the video. Check the prompt and input video rules.",
-            refused=True,
-        )
+        return VideoGenerationError("Meta's video service is busy. Try again shortly.")
     return VideoGenerationError(
-        f"Meta failed to render the video: {detail}"
-        if detail
-        else "Meta failed to render the video."
+        _refusal(job.error_code, job.error_message),
+        refused=job.error_code in _FIXABLE_CODES,
     )
 
 
-def _error_fields(response: httpx2.Response) -> tuple[str | None, str | None]:
+def _refusal(code: str | None, message: str | None) -> str:
+    if code == _POLICY_CODE:
+        return (
+            "Meta declined this video under its content policy. Revise the prompt or "
+            "reference media and try again."
+        )
+    return (
+        f"Meta couldn't make the video: {message}" if message else "Meta couldn't make the video."
+    )
+
+
+def _json_object(response: httpx2.Response) -> dict[str, Any] | None:
     try:
         payload = response.json()
     except ValueError:
-        return None, None
-    if not isinstance(payload, dict):
-        return None, None
-    error = payload.get("error") if isinstance(payload.get("error"), dict) else payload
-    code = error.get("code") if isinstance(error.get("code"), str) else None
-    message = error.get("message") if isinstance(error.get("message"), str) else None
-    return code, _trim(message)
-
-
-def _trim(text: str | None) -> str | None:
-    if not text:
         return None
-    cleaned = " ".join(text.split())
-    return cleaned[:_ERROR_DETAIL_CHARS] if cleaned else None
+    return payload if isinstance(payload, dict) else None
+
+
+def _error_fields(payload: dict[str, Any]) -> tuple[str | None, str | None]:
+    """Returns the error's code and its message on one line, cut to a safe length."""
+    error = payload.get("error")
+    if not isinstance(error, dict):
+        return None, None
+    code, message = error.get("code"), error.get("message")
+    return (
+        code if isinstance(code, str) else None,
+        " ".join(message.split())[:_ERROR_DETAIL_CHARS] or None
+        if isinstance(message, str)
+        else None,
+    )

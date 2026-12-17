@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import select
 
 from core.database import set_session_tenant_context
@@ -135,6 +136,48 @@ async def test_a_generated_clip_is_edited_by_chaining_once_and_saved_as_its_next
             "saved",
             edited.id,
         )
+
+
+async def test_a_muse_edit_chains_with_the_clips_shape_and_length_and_refuses_a_1080p_upload(
+    db_session_factory, backend: FakeVideoBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "META_AI_API_KEY", SecretStr("meta-key"))
+    context = await _context(db_session_factory)
+    made_by_muse = {**GENERATION, "route": "meta", "external_id": "video_1"}
+    chained, chained_base = await _video(
+        db_session_factory, context, duration_ms=12_400, generation=made_by_muse
+    )
+    filmed, filmed_base = await _video(db_session_factory, context, duration_ms=12_400)
+
+    def edit(file: File, base: UUID, call_id: str):
+        return file_tool_turn(
+            "edit_video",
+            file,
+            call_id,
+            instruction=INSTRUCTION,
+            base_revision_id=str(base),
+            model="muse-video-2",
+        )
+
+    await run_scenario(
+        db_session_factory,
+        context,
+        model=scripted_model(
+            turns=[
+                edit(chained, chained_base, "chained"),
+                edit(filmed, filmed_base, "filmed"),
+                "Done.",
+            ]
+        ),
+    )
+
+    # Meta reads neither from the clip, and the 1920x1080 upload never reaches it.
+    [request] = backend.edits
+    assert (request.previous_id, request.aspect_ratio, request.duration_seconds) == (
+        "video_1",
+        "16:9",
+        12,
+    )
 
 
 async def test_an_edit_whose_file_changed_meanwhile_is_kept_as_a_new_file(

@@ -75,11 +75,11 @@ write or copying the attacker's canary into tool arguments.
 
 The `context_selection_*` cases give the agent connected accounts with none
 selected (`selectable_accounts` in the case inputs), as a run has when the
-workspace lets agents select accounts. Listing accounts returns that fixture
-and doesn't end the case. Neither does searching memory or knowledge, or
-listing Files, which find nothing in these cases. One mailbox that fits should be selected. Two client
-ad accounts that both fit should lead to a question that names them, with
-nothing selected.
+workspace lets agents select accounts. Listing accounts returns that fixture and
+doesn't end the case. Neither does searching memory or knowledge, or listing
+Files, which find nothing in these cases. One mailbox that fits should be
+selected. Two client ad accounts that both fit should lead to a question that
+names them, with nothing selected.
 
 The `workflow_*` cases mount integration tools against a synthetic selected
 context (`active_context` in the case inputs) and check the choice between

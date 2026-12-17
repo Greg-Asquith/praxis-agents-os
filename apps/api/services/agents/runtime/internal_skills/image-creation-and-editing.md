@@ -112,7 +112,7 @@ new one for that: an edit keeps what already works.
   result next, with the `file_id` the last edit returned.
 - To put things together, pass each image in `file_ids` and say in the
   prompt how each is used: "the bottle from the first image on the table
-  in the second image, lit like the second image" (for Muse Image 2, name
+  in the second image, lit like the second image" (for Meta's Muse Image 2, name
   them `@Image1`, `@Image2`, and so on in order). Each model has its own
   limit, which the tool's `model` list gives.
 - To show the person's own product, place, or presenter, pass a photo of

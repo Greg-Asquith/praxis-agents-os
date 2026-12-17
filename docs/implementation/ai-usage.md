@@ -204,12 +204,14 @@ The following contracts apply in this area:
   charge in `details.billed_usd`; reads add the summed `billed_usd` to the
   bucket's cost and count the row as a priced image or video generation. A
   refused or failed task Runway charged is recorded the same way, and a
-  Runway video row without a reported charge counts as unmeasured. Meta media
-  calls use the same detail: Muse Image 2 (`muse-image-2.0`) records $0.01 on
-  successful calls (refused or failed calls aren't billed), and Muse Video 2
-  (`muse-video-2.0`) records $0.08 per output second plus $0.08 per input
-  video second on completed clips. Any provider that reports its own charge
-  can use the same detail.
+  Runway video row without a reported charge counts as unmeasured. Any provider
+  that reports its own charge can use the same detail.
+- Meta reports no charge for media, so Praxis works out `details.billed_usd`
+  from the media catalogue's price for the route. Muse Image 2 is priced for
+  each returned image, and a refused or failed call isn't. Muse Video 2 is
+  priced by the finished clip's length plus its input clips' length, whether or
+  not the clip could be saved. Meta's docs don't say whether a failed job is
+  billed, so one counts as unmeasured.
 - Platform usage reads are confined to `services/ai_usage/platform_queries.py`,
   use the sanctioned maintenance session, and set each transaction read-only
   before its first query. The `/platform-usage` router is super-admin-only;

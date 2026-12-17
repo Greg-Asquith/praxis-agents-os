@@ -186,13 +186,6 @@ def vertex_project() -> str | None:
     return None
 
 
-def _meta_uses_vertex() -> bool:
-    """Returns whether Meta is explicitly routed through Vertex Model Garden."""
-    return settings.VERTEX_PARTNER_MODELS_ENABLED and any(
-        alias.startswith(f"{PROVIDER_META}:") for alias in settings.VERTEX_PARTNER_MODELS
-    )
-
-
 def provider_transport(provider: str) -> ProviderTransport:
     """Returns the active transport for a model provider."""
     if provider == PROVIDER_GOOGLE and settings.GOOGLE_VERTEX_AI:
@@ -200,7 +193,8 @@ def provider_transport(provider: str) -> ProviderTransport:
     if provider == PROVIDER_ANTHROPIC and settings.ANTHROPIC_VERTEX_AI:
         return "google-cloud"
     if provider == PROVIDER_META:
-        return "google-cloud" if _meta_uses_vertex() else "direct"
+        # An explicit Vertex listing wins over the direct key, as it does for Google and Anthropic.
+        return "google-cloud" if settings.lists_vertex_partner(provider) else "direct"
     if provider in VERTEX_PARTNER_PROVIDERS:
         return "google-cloud"
     return "direct"
@@ -208,18 +202,10 @@ def provider_transport(provider: str) -> ProviderTransport:
 
 def is_provider_configured(provider: str) -> bool:
     """Return whether the provider has the runtime configuration needed to build a model."""
-    if provider == PROVIDER_META:
-        if _meta_uses_vertex():
-            return vertex_project() is not None
-        return has_provider_api_key(PROVIDER_META)
-    if provider in VERTEX_PARTNER_PROVIDERS:
-        return (
-            settings.VERTEX_PARTNER_MODELS_ENABLED
-            and vertex_project() is not None
-            and any(alias.startswith(f"{provider}:") for alias in settings.VERTEX_PARTNER_MODELS)
-        )
     if provider_transport(provider) == "google-cloud":
-        return vertex_project() is not None
+        return vertex_project() is not None and (
+            provider not in VERTEX_PARTNER_PROVIDERS or settings.lists_vertex_partner(provider)
+        )
     if provider == PROVIDER_AZURE:
         return has_provider_api_key(provider) and bool(
             (settings.AZURE_OPENAI_ENDPOINT or "").strip()
@@ -238,11 +224,11 @@ def is_model_available(info: ModelInfo) -> bool:
 
 def is_vertex_model_enabled(info: ModelInfo) -> bool:
     """Return whether the deployment's Vertex model list allows this Anthropic or partner model."""
-    if info.provider in VERTEX_PARTNER_PROVIDERS and provider_transport(info.provider) == (
-        "google-cloud"
-    ):
+    if provider_transport(info.provider) == "direct":
+        return True
+    if info.provider in VERTEX_PARTNER_PROVIDERS:
         return info.qualified_id in settings.VERTEX_PARTNER_MODELS
-    if info.provider == PROVIDER_ANTHROPIC and provider_transport(info.provider) == "google-cloud":
+    if info.provider == PROVIDER_ANTHROPIC:
         return info.model in settings.ANTHROPIC_VERTEX_MODELS
     return True
 

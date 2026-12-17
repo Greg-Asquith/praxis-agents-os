@@ -193,7 +193,8 @@ the person names one.
 
 Use `generate_video` for a shot the footage doesn't have: an opening hook,
 B-roll over a talking head, a product shot, or a transition. It makes one
-clip of 3 to 15 seconds, with sound on most models, and saves it to Files.
+clip of 3 to 15 seconds (up to 30 on Muse Video 2), with sound on most models,
+and saves it to Files.
 
 - Each call costs money and asks the person to approve it first, so agree
   the shot before you call. Make one clip, check it, then make the next.
@@ -217,15 +218,15 @@ When the shot must show the person's own product, place, or presenter,
 pass it as a reference rather than describing it:
 
 - Pass images from Files as `image_file_ids` (up to six on most models,
-  up to 20 on Muse Video 2). Say in the prompt how each is used, such as
+  up to 20 on Meta's Muse Video 2). Say in the prompt how each is used, such as
   "start on the first image" or "the bottle in the second image stays on
   the table" (on Muse Video 2, name inputs `@Image1`, `@Image2`, `@Video1`,
   and so on in order).
 - Pass short clips as `reference_video_file_ids` to follow a subject,
   motion, or style: up to three for a clip of up to 10 seconds, one for a
-  longer clip on Omni (3 seconds or less each), or up to five 24 fps 720p
-  clips of 4 to 30 seconds total on Muse Video 2. Cut the moment first with
-  `cut_video_clips`. Their sound is ignored on Omni.
+  longer clip on Omni (3 seconds or less each, with their sound ignored).
+  Cut the moment first with `cut_video_clips`. Muse Video 2 takes up to five,
+  of 4 seconds or more and 30 together, but only 24 fps clips at a 720p size.
 - Images and clips can go in one call. Only use Files the person gave or
   pointed to, and ask before using a photo of a real person.
 
@@ -252,10 +253,10 @@ the File's next version, and the person can restore the old one from Files.
 - A clip Omni or Muse Video 2 made or edited can be edited by the same
   model without re-uploading (for Muse Video 2, refer to it as `@Video1`).
   Any other clip must be MP4 and within the model's limits (Muse Video 2
-  requires 24 fps at an exact 720p size, 4 to 30 seconds), which the `model`
-  list gives with each model's price and best use: cut or convert the shot
-  with `cut_video_clips` first, then edit the new clip. Never edit a whole
-  video to change one shot.
+  takes only 24 fps clips at a 720p size, which `cut_video_clips` doesn't
+  make). The `model` list gives each model's length, price, and best use. Cut
+  the shot with `cut_video_clips` first, then edit the new clip. Never edit a
+  whole video to change one shot.
 - For a product swap or an exact look, show the model the result: take a
   frame with `generate_image_from_video`, change it with `edit_image`, and
   pass it to `edit_video` as `image_file_ids` with a model that takes guide

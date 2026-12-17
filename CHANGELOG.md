@@ -27,10 +27,21 @@ minor release. Patch releases contain backward-compatible fixes only.
   used. It asks when several could fit, and never changes what you selected.
   Off by default.
 - Read shared Outlook mailboxes. Under your account on **Integrations**, click
-  **Add shared mailbox** and enter the address of a mailbox you can already
+  **Add Shared Mailbox** and enter the address of a mailbox you can already
   open in Outlook. Agents can search and read it, but can't send from it or
   change it. An administrator must first grant the Outlook Mail application
   `Mail.Read.Shared`, and you must reconnect.
+- Meta as a model provider with your own `META_AI_API_KEY`, and no Google
+  Cloud project. It adds Muse Wonder as a Powerful model, Muse Spark 1.3 as
+  Standard, and Muse Ember 1.1 as Light, each with token pricing for usage
+  estimates. Listing `meta:*` models in `VERTEX_PARTNER_MODELS` still uses
+  Google Cloud instead.
+- Muse Image 2 for pictures and Muse Video 2 for video, with the same key.
+  Muse Video 2 makes clips of 4 to 30 seconds with sound, in six shapes, from
+  up to 20 reference images, and edits the clips it made.
+- GPT-6.3 Astra, the new default OpenAI Max model.
+- Agents have a Video Generation Prompting guide that covers reference images,
+  text in a shot, sound, edits, and stories made from several clips.
 - **Reconnect** a working sign-in from its connection's menu, for example so
   Google Drive can create files. Your agents keep using the current sign-in
   until the new one is saved, and nothing changes if you cancel. You must

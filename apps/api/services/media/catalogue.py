@@ -81,10 +81,13 @@ class MediaLimits(_Record):
     mask_edits: bool = False
     durations_seconds: tuple[int, ...] = ()
     resolutions: tuple[str, ...] = ()
-    # Uploaded clips an edit takes, by length and frame rate.
+    # Uploaded clips an edit takes, and the bounds a generation's reference clips share: each
+    # one's shortest length and fastest frame rate, and their longest length together.
     min_input_seconds: int | None = Field(default=None, ge=1)
     max_input_seconds: int | None = Field(default=None, ge=1)
     max_input_fps: int | None = Field(default=None, ge=1)
+    # The only pixel sizes an input clip can have, such as 1280x720.
+    input_sizes: tuple[str, ...] = ()
     # Images that show how the edited clip looks at a moment, such as a frame with a product swapped.
     max_guide_images: int | None = Field(default=None, ge=1)
     # Reference clips a generation takes, by the longest output length each count allows.

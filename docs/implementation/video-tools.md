@@ -693,8 +693,8 @@ Runway's handling is under [Runway](#runway). Each
 is audited as a File read (`video_generation_reference`), and the saved
 revision's provenance lists their revisions (`reference_revision_ids`).
 The approval card lists the references, and its estimate adds the reference
-clips' measured length at the route's `usd_per_input_second`, because Google
-and Runway bill them as input (Google at about 5,800 tokens a second,
+clips' measured length at the route's `usd_per_input_second`, because Google,
+Runway, and Meta bill them as input (Google at about 5,800 tokens a second,
 measured live). Each
 reference image is about 1,100 input tokens, about $0.002, so the estimate
 leaves images out.
@@ -703,10 +703,11 @@ The model comes from the media catalogue (`services/media/models.toml`, see
 [native tools](native-tools.md#media-model-catalogue)): `DEFAULT_VIDEO_GENERATION_MODEL`
 (`omni-1.2-flash`) when the agent names none. Each model's limits (shapes,
 durations, resolutions, and `max_prompt_chars`: 1,000 for Gen-4.5 and
-15,000 for Seedance 2.5) are
-checked before any call, and a prompt that's too long asks the agent to
-shorten it or choose another model, and a route may price a
-second by resolution (`usd_per_second_by_resolution`).
+15,000 for Seedance 2.5) are checked before any call, and a prompt that's too
+long asks the agent to shorten it or choose another model. Reference clips and
+uploaded edits share one check (`require_clip_fits`) of the model's shortest
+length, fastest frame rate, and exact `input_sizes`. A route may price a second
+by resolution (`usd_per_second_by_resolution`).
 
 Backends implement `VideoBackend` (`services/media/generation.py`), chosen by
 the catalogue route. `generate_video` and `edit_video` share the steps around
@@ -809,27 +810,29 @@ workspace's own video, that `base_revision_id` is its current revision, and
 that it's an MP4 (a revision keeps the File's type, and both routes return
 MP4). Then it picks how the provider gets the clip:
 
-- **Chained:** when the route is Google and the current revision has
-  Google provenance, the request names that revision's provider ID as
-  `previous_interaction_id` and sends no video. This is any clip Omni made
-  or edited in Praxis. Runway keeps nothing to chain from, so its edits
-  always upload.
-- **Uploaded:** otherwise the tool reads the probe and refuses a clip
-  outside the model's `min_input_seconds` and `max_input_seconds` (Omni: up
-  to 10; Aleph: 2 to 30; Kling 4: 3 to 20; Seedance 2.5: up to 30), above its
-  `max_input_fps` (30 for Aleph, 60 for Kling 4), or
-  larger than `MAX_FILE_SIZE_VIDEO`, telling the agent to cut the shot with
-  `cut_video_clips` first or choose another model. It audits the read
-  (`video_edit`) and sends the clip.
-- If Google no longer holds a chained interaction (HTTP 404 "not found", or
-  400 "Precondition check failed" for one with no stored output; both
-  unbilled), the same tool call uploads the clip instead, under the same
-  limits. A chained clip can be any length: a 12 second clip chained
-  without trouble.
+- **Chained:** when the route is Google or Meta and the same route made the
+  current revision, the request names that revision's provider ID and sends no
+  video. This is any clip Omni or Muse Video 2 made or edited in Praxis.
+  Runway keeps nothing to chain from, so its edits always upload.
+- **Uploaded:** otherwise the tool reads the probe and refuses a clip outside
+  the model's `min_input_seconds` and `max_input_seconds` (Omni: up to 10;
+  Aleph: 2 to 30; Kling 4: 3 to 20; Seedance 2.5: up to 30), above its
+  `max_input_fps` (30 for Aleph, 60 for Kling 4), not one of its `input_sizes`
+  (Muse Video 2), or larger than `MAX_FILE_SIZE_VIDEO`, telling the agent to
+  cut the shot with `cut_video_clips` first or choose another model. It audits
+  the read (`video_edit`) and sends the clip.
+- If the provider no longer holds the chained clip (Google answers HTTP 404
+  "not found", or 400 "Precondition check failed" for one with no stored
+  output; Meta answers 404; none is billed), the same tool call uploads the
+  clip instead, under the same limits. A chained clip can be any length: a 12
+  second clip chained without trouble.
 
 Either way the request names the source's resolution, from the probe by
 the short side, because Google otherwise returns 720p even from a 1080p
-clip. Aleph keeps the clip's own resolution up to 1080p and takes none.
+clip. Aleph keeps the clip's own resolution up to 1080p and takes none. Meta
+takes an edit's shape and length from the request, so the request also names the
+model's nearest aspect ratio and whole second to the clip's. Until the probe has
+measured a clip, a Meta edit is refused before anything is sent.
 
 Guide images are workspace PNG, JPEG, or WebP images of how the edited clip
 looks at a moment, such as a frame taken with `generate_image_from_video`
@@ -898,6 +901,34 @@ and video output plus thinking tokens as output, priced at the video rate.
 A refusal Google marks as safety or policy returns a retry asking for a
 revised prompt; other failures fail the call. Clips carry a C2PA manifest
 and Google's SynthID watermark.
+
+#### Muse Video 2
+
+`services/media/meta_video.py` serves `muse-video-2` (`muse-video-2.0`) through
+Meta's Model API with `META_AI_API_KEY`. It calls `https://api.meta.ai/v1` over
+`httpx2`, because `POST /videos` takes JSON rather than the OpenAI SDK's
+multipart form. References and uploaded clips go to `/files` first, then into
+`reference_images` or `reference_videos` as `file_id`. A chained edit sends
+`{"video_id": ...}` instead. Each request carries an opaque
+`safety_identifier` made from the user ID.
+
+Input clips must be MP4 or MOV at exactly 24 fps, at one of Meta's 720p sizes,
+4 to 30 seconds each and 30 together. `cut_video_clips` exports at 1080p, so a
+cut clip never fits, and the refusal suggests another model. Meta's audio
+references and `previous_video` extension aren't used.
+
+`wait` polls every 15 seconds. Five failed reads in a row, the deadline, or a
+finished clip that can't be downloaded leave the row open, so the sweep saves the
+clip later: Meta keeps it for 30 days. `fetch` fails a row only when Meta says
+the job failed or the finished clip can't be used. An unreadable answer is asked
+again.
+
+Meta reports no charge, so the backend returns the clip's length as
+`billed_seconds`, and `meter_clip` prices it with the input clips'
+measured length (`input_video_seconds` on the row's request) from the catalogue.
+A clip that finished but can't be saved is metered the same way. Meta's docs
+don't say whether a failed job is billed, so one counts as unmeasured. Live calls
+remain unverified.
 
 #### Runway
 

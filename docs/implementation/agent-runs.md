@@ -103,7 +103,8 @@ The following contracts apply in this area:
   the context, and saves concrete targets.
   Resolution drops stale or unusable targets without warning, and turns each
   `personal_provider` target into the first usable resource on the actor's
-  own connection for that provider: active before degraded, then the earliest
+  own connection for that provider: their own before one they added by address,
+  such as a shared mailbox, then active before degraded, then the earliest
   connection, then resource name and ID. For an agent default, a usable
   account that the actor's own default names for that provider comes first. It
   never reads another person's connection. Changing a default never changes an

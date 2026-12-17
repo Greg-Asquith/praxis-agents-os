@@ -123,7 +123,9 @@ def image_model_option_labels(task: MediaTask) -> dict[str, str]:
 
 def image_model_description(task: MediaTask) -> str:
     """Describe the `model` argument with each available model's strengths."""
-    models = "; ".join(f"{model.id} ({model.strengths})" for model in available_media_models(task))
+    models = "; ".join(
+        f"{model.id} ({model.lab}; {model.strengths})" for model in available_media_models(task)
+    )
     return (
         "Optional image model. Omit it to use this deployment's default unless the person "
         f"named a model or one model's strength decides the job. Available: {models or 'none'}."
@@ -435,9 +437,9 @@ async def run_native_image_generation(
     """Generate one image through the selected provider."""
     if action == "edit" and not input_media:
         raise ModelRetry("Image editing requires an input image.")
+    if model_spec.provider in ("runway", PROVIDER_META) and route is None:
+        raise ValueError("This provider's image call needs its catalogue route.")
     if model_spec.provider == "runway":
-        if route is None:
-            raise ValueError("A Runway image call needs its catalogue route.")
         from services.agents.runtime.tools.native.runway_images import run_runway_image
 
         return await run_runway_image(
@@ -469,7 +471,7 @@ async def run_native_image_generation(
         return await run_meta_image(
             deps=deps,
             prompt=prompt,
-            model=model_spec.model,
+            route=route,
             action=action,
             aspect_ratio=aspect_ratio,
             input_media=[media for media in input_media if isinstance(media, BinaryContent)],

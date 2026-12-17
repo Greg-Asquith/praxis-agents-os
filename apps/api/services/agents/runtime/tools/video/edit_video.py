@@ -10,6 +10,7 @@ the clip looks at given moments.
 """
 
 import hashlib
+from dataclasses import replace
 from decimal import Decimal
 from typing import Annotated, Any
 from uuid import UUID
@@ -45,6 +46,7 @@ from services.agents.runtime.tools.video.generation import (
     kept_as_new_file,
     own_record,
     read_references,
+    require_clip_fits,
     resolve_media_model,
     save_clip,
     saved_clip,
@@ -73,9 +75,9 @@ from services.media.generation import (
     VideoEditRequest,
     VideoGenerationError,
     VideoGuide,
+    safety_identifier,
     video_backend,
 )
-from services.media.meta_video import meta_safety_identifier
 from services.storage.factory import get_storage_provider
 
 TASK = "edit_video"
@@ -111,7 +113,7 @@ def _model_summary(model: MediaModel) -> str:
         else "uploaded clips of any length"
     )
     guides = f", up to {limits.max_guide_images} guide images" if limits.max_guide_images else ""
-    return f"{model.id} ({model.strengths}, {price}, {clips}{guides})"
+    return f"{model.id} ({model.lab}; {model.strengths}, {price}, {clips}{guides})"
 
 
 async def _display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dict[str, Any]:
@@ -159,22 +161,17 @@ def _resolution(metadata: VideoMetadata) -> str:
     return "720p" if short_side <= 720 else "1080p" if short_side <= 1080 else "4k"
 
 
-def _aspect_ratio(metadata: VideoMetadata) -> str:
-    """Returns the clip's shape among standard video ratios."""
-    width = metadata.width or 0
-    height = metadata.height or 0
-    if not width or not height:
-        return "16:9"
-    ratio = width / height
-    known = {
-        "16:9": 16 / 9,
-        "9:16": 9 / 16,
-        "4:3": 4 / 3,
-        "3:4": 3 / 4,
-        "1:1": 1.0,
-        "21:9": 21 / 9,
-    }
-    return min(known, key=lambda key: abs(known[key] - ratio))
+def _aspect_ratio(metadata: VideoMetadata, ratios: tuple[str, ...]) -> str | None:
+    """Returns the model's shape nearest the clip's own."""
+    if not (metadata.width and metadata.height):
+        return None
+    shape = metadata.width / metadata.height
+
+    def distance(ratio: str) -> float:
+        width, height = ratio.split(":")
+        return abs(int(width) / int(height) - shape)
+
+    return min(ratios, key=distance, default=None)
 
 
 class EditVideoOutput(BaseModel):
@@ -373,17 +370,7 @@ async def _start(
     provider_model = route.provider_model(TASK)
     metadata = revision_video_metadata(revision)
     resolution = _resolution(metadata) if metadata else None
-    aspect_ratio = _aspect_ratio(metadata) if metadata else None
     seconds = Decimal(metadata.duration_ms) / 1000 if metadata else None
-    duration_seconds = (
-        max(
-            min(entry.limits.durations_seconds, default=4),
-            min(max(entry.limits.durations_seconds, default=30), round(float(seconds))),
-        )
-        if seconds is not None
-        else None
-    )
-    safety_id = meta_safety_identifier(ctx.deps.user.id) if route.route == "meta" else None
     request = ClipRequest(
         prompt_digest=f"sha256:{hashlib.sha256(instruction.encode()).hexdigest()}",
         file_id=file.id,
@@ -408,51 +395,33 @@ async def _start(
         VideoGuide(image, seconds) for image, (_, _, seconds) in zip(images, guides, strict=True)
     )
 
+    durations = entry.limits.durations_seconds
+    edit = VideoEditRequest(
+        provider_model,
+        instruction,
+        safety_identifier=safety_identifier(ctx.deps.user.id),
+        previous_id=chain_id,
+        video=upload,
+        resolution=resolution,
+        aspect_ratio=_aspect_ratio(metadata, entry.limits.aspect_ratios) if metadata else None,
+        duration_seconds=min(durations, key=lambda length: abs(length - seconds), default=None)
+        if seconds is not None
+        else None,
+        guides=video_guides,
+    )
+
     async def send() -> str:
         backend = video_backend(route.route)
-        if chain_id is not None:
+        try:
+            return await backend.start_edit(edit)
+        except ChainExpiredError:
+            # The provider no longer holds the clip, and nothing was billed, so upload it instead.
             try:
-                return await backend.start_edit(
-                    VideoEditRequest(
-                        provider_model,
-                        instruction,
-                        previous_id=chain_id,
-                        resolution=resolution,
-                        aspect_ratio=aspect_ratio,
-                        duration_seconds=duration_seconds,
-                        safety_identifier=safety_id,
-                    )
-                )
-            except ChainExpiredError:
-                # The provider no longer holds the clip, and nothing was billed, so upload it instead.
-                try:
-                    content = await _upload(ctx, file, revision, entry)
-                except (ModelRetry, ToolFailed) as exc:
-                    # Settles the record as failed rather than leaving it at requested.
-                    raise VideoGenerationError(str(exc)) from exc
-                return await backend.start_edit(
-                    VideoEditRequest(
-                        provider_model,
-                        instruction,
-                        video=content,
-                        resolution=resolution,
-                        aspect_ratio=aspect_ratio,
-                        duration_seconds=duration_seconds,
-                        safety_identifier=safety_id,
-                    )
-                )
-        return await backend.start_edit(
-            VideoEditRequest(
-                provider_model,
-                instruction,
-                video=upload,
-                resolution=resolution,
-                aspect_ratio=aspect_ratio,
-                duration_seconds=duration_seconds,
-                guides=video_guides,
-                safety_identifier=safety_id,
-            )
-        )
+                content = await _upload(ctx, file, revision, entry)
+            except (ModelRetry, ToolFailed) as exc:
+                # Settles the record as failed rather than leaving it at requested.
+                raise VideoGenerationError(str(exc)) from exc
+            return await backend.start_edit(replace(edit, previous_id=None, video=content))
 
     return await start_generation(
         ctx, task=TASK, entry=entry, route=route, request=request, send=send
@@ -480,16 +449,7 @@ async def _upload(
             f"this one is {seconds:.1f}. Cut the shot to {limits.max_input_seconds} seconds or "
             "less with cut_video_clips, then edit the new clip."
         )
-    if limits.min_input_seconds is not None and seconds < limits.min_input_seconds:
-        raise ModelRetry(
-            f"{entry.label} edits clips of {limits.min_input_seconds} seconds or more, and this "
-            f"one is {seconds:.1f}. Edit a longer clip, or choose another model."
-        )
-    if limits.max_input_fps is not None and (metadata.fps or 0) > limits.max_input_fps + 0.5:
-        raise ModelRetry(
-            f"{entry.label} edits clips of up to {limits.max_input_fps} frames a second, and this "
-            f"one is {metadata.fps:.0f}. Choose another model."
-        )
+    require_clip_fits(entry, file.name, metadata)
     if revision.size_bytes > settings.MAX_FILE_SIZE_VIDEO:
         raise ModelRetry(
             "This clip is too large to upload for editing. Cut a shorter or lower resolution "

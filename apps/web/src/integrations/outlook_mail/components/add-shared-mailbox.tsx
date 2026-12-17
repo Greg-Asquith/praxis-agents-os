@@ -36,13 +36,13 @@ export function AddSharedMailbox({
         variant="outline"
       >
         <PlusIcon data-icon="inline-start" />
-        Add shared mailbox
+        Add Shared Mailbox
       </Button>
       {open &&
         (grantedScopes === null || grantedScopes.includes("Mail.Read.Shared") ? (
           <form className="flex w-full flex-col gap-2" onSubmit={(event) => void submit(event)}>
             <label htmlFor={addressId} className="flex flex-col gap-1 text-sm">
-              Shared mailbox address
+              Shared Mailbox Address
               <Input
                 id={addressId}
                 autoComplete="off"
@@ -59,7 +59,7 @@ export function AddSharedMailbox({
               can't change or send mail from this mailbox.
             </p>
             <Button className="self-start" disabled={disabled} size="sm" type="submit">
-              {selectionChanged ? "Add and save selection" : "Verify and add"}
+              {selectionChanged ? "Add and Save Selection" : "Verify and Add"}
             </Button>
           </form>
         ) : (

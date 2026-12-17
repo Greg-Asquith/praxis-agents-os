@@ -16,20 +16,27 @@ from pydantic_ai import ModelRetry
 from pydantic_ai.messages import BinaryContent
 
 from core.settings import settings
+from models.agent_run import AgentRun
+from models.media_generation import MediaGeneration
 from services.agents.runtime.tools.native import meta_images
+from services.agents.runtime.tools.video import generation
 from services.media import meta_video
+from services.media.catalogue import MediaModelRoute
 from services.media.generation import (
     ChainExpiredError,
+    GeneratedVideo,
     VideoEditRequest,
     VideoGenerationError,
     VideoGenerationRequest,
     VideoReference,
+    safety_identifier,
 )
-from services.media.meta_video import MetaVideoBackend, meta_safety_identifier
+from services.media.meta_video import MetaVideoBackend
 
 _TINY_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 )
+_IMAGE_ROUTE = MediaModelRoute(route="meta", model="muse-image-2.0", usd_per_image="0.01")
 _TINY_MP4 = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2"
 
 
@@ -67,7 +74,7 @@ async def test_meta_image_generate_and_edit_meter_flat_rate_and_safety_id(monkey
         generated = await meta_images.run_meta_image(
             deps=deps,
             prompt="A red fox in snow",
-            model="muse-image-2.0",
+            route=_IMAGE_ROUTE,
             action="generate",
             aspect_ratio="16:9",
             input_media=(),
@@ -77,7 +84,7 @@ async def test_meta_image_generate_and_edit_meter_flat_rate_and_safety_id(monkey
         edited = await meta_images.run_meta_image(
             deps=deps,
             prompt="Combine @Image1 and @Image2",
-            model="muse-image-2.0",
+            route=_IMAGE_ROUTE,
             action="edit",
             aspect_ratio=None,
             input_media=(
@@ -96,7 +103,7 @@ async def test_meta_image_generate_and_edit_meter_flat_rate_and_safety_id(monkey
     gen_body = json.loads(gen_req.content)
     assert gen_body["model"] == "muse-image-2.0"
     assert gen_body["size"] == "1280x720"
-    assert gen_body["safety_identifier"] == meta_safety_identifier(deps.user.id)
+    assert gen_body["safety_identifier"] == safety_identifier(deps.user.id)
 
     assert str(edit_req.url) == "https://api.meta.ai/v1/images/edits"
     assert b"source_1.png" in edit_req.content and b"source_2.png" in edit_req.content
@@ -133,7 +140,7 @@ async def test_meta_image_content_policy_refusal_retries_without_billing(monkeyp
             await meta_images.run_meta_image(
                 deps=_deps(),
                 prompt="Blocked prompt",
-                model="muse-image-2.0",
+                route=_IMAGE_ROUTE,
                 action="generate",
                 aspect_ratio="1:1",
                 input_media=(),
@@ -145,7 +152,7 @@ async def test_meta_image_content_policy_refusal_retries_without_billing(monkeyp
     assert "billed_usd" not in event.details
 
 
-async def test_meta_video_generate_polls_downloads_mp4_and_computes_cost(monkeypatch):
+async def test_meta_video_generate_polls_then_downloads_the_mp4(monkeypatch):
     monkeypatch.setattr(settings, "META_AI_API_KEY", SecretStr("meta-video-key"))
     monkeypatch.setattr(meta_video, "POLL_SECONDS", 0)
     seen = []
@@ -202,7 +209,7 @@ async def test_meta_video_generate_polls_downloads_mp4_and_computes_cost(monkeyp
     clip = await backend.wait("muse-video-2.0", video_id, timeout_seconds=5, max_bytes=1024)
     assert clip.content == _TINY_MP4
     assert clip.media_type == "video/mp4"
-    assert clip.billed_usd == Decimal("0.80")
+    assert clip.billed_seconds == Decimal(10)
 
 
 async def test_meta_video_edit_chains_video_id_and_falls_back_to_upload_on_404(monkeypatch):
@@ -224,6 +231,7 @@ async def test_meta_video_edit_chains_video_id_and_falls_back_to_upload_on_404(m
             VideoEditRequest(
                 provider_model="muse-video-2.0",
                 instruction="Make @Video1 dusk.",
+                safety_identifier="user-hash-123",
                 previous_id="video_expired",
                 aspect_ratio="9:16",
                 duration_seconds=8,
@@ -234,6 +242,7 @@ async def test_meta_video_edit_chains_video_id_and_falls_back_to_upload_on_404(m
         VideoEditRequest(
             provider_model="muse-video-2.0",
             instruction="Make @Video1 dusk.",
+            safety_identifier="user-hash-123",
             video=_TINY_MP4,
             aspect_ratio="9:16",
             duration_seconds=8,
@@ -281,20 +290,83 @@ async def test_meta_video_refusal_and_lost_contact_errors(monkeypatch):
     assert lost.value.still_running is True
 
 
-async def test_meta_video_fetch_returns_none_while_running_and_clip_when_done(monkeypatch):
+async def test_meta_video_fetch_gives_up_only_on_a_finished_job(monkeypatch):
+    """The sweep settles what fetch raises, so an unreadable job must stay open."""
     monkeypatch.setattr(settings, "META_AI_API_KEY", SecretStr("meta-video-key"))
-    status = "in_progress"
+    job: dict = {"status": "in_progress"}
+    status_code, content = 200, httpx2.Response(503)
 
     def respond(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith("/content"):
-            return httpx2.Response(200, content=_TINY_MP4)
-        return httpx2.Response(200, json={"id": "video_1", "status": status, "seconds": "6"})
+            return content
+        return httpx2.Response(status_code, json={"id": "video_1", "seconds": "6", **job})
 
     backend = MetaVideoBackend(transport=httpx2.MockTransport(respond))
-    assert await backend.fetch("muse-video-2.0", "video_1", max_bytes=1024) is None
 
-    status = "completed"
-    clip = await backend.fetch("muse-video-2.0", "video_1", max_bytes=1024)
-    assert clip is not None
-    assert clip.content == _TINY_MP4
-    assert clip.billed_usd == Decimal("0.48")
+    async def fetch():
+        return await backend.fetch("muse-video-2.0", "video_1", max_bytes=1024)
+
+    assert await fetch() is None
+    status_code = 503
+    assert await fetch() is None
+    status_code = 200
+    job = {"status": "completed"}
+    assert await fetch() is None
+
+    content = httpx2.Response(200, content=_TINY_MP4)
+    clip = await fetch()
+    assert clip is not None and clip.content == _TINY_MP4
+
+    content = httpx2.Response(200, content=b"x" * 2048)
+    with pytest.raises(VideoGenerationError) as too_large:
+        await fetch()
+    # Meta still charged for the clip that can't be saved.
+    assert too_large.value.billed_seconds == Decimal(6)
+    job = {"status": "failed", "error": {"code": "server_error", "message": "Broken"}}
+    with pytest.raises(VideoGenerationError):
+        await fetch()
+
+
+async def test_a_finished_clip_that_cant_be_downloaded_stays_open_for_the_sweep(monkeypatch):
+    monkeypatch.setattr(settings, "META_AI_API_KEY", SecretStr("meta-video-key"))
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/content"):
+            return httpx2.Response(502)
+        return httpx2.Response(200, json={"id": "video_1", "status": "completed", "seconds": "6"})
+
+    with pytest.raises(VideoGenerationError) as caught:
+        await MetaVideoBackend(transport=httpx2.MockTransport(respond)).wait(
+            "muse-video-2.0", "video_1", timeout_seconds=5, max_bytes=1024
+        )
+    assert caught.value.still_running is True
+
+
+@pytest.mark.parametrize("failed", [False, True])
+async def test_a_meta_clip_is_metered_at_the_catalogue_price_with_its_input(monkeypatch, failed):
+    meter = AsyncMock()
+    monkeypatch.setattr(generation, "record_ai_usage_durable", meter)
+    record = MediaGeneration(
+        id=uuid4(),
+        task="edit_video",
+        media_model="muse-video-2",
+        route="meta",
+        provider_model="muse-video-2.0",
+        request={"prompt_digest": "sha256:0", "input_video_seconds": "5.5"},
+    )
+    result = (
+        VideoGenerationError("The clip is too large to save.", billed_seconds=Decimal(6))
+        if failed
+        else GeneratedVideo(_TINY_MP4, "video/mp4", 0, 0, None, billed_seconds=Decimal(6))
+    )
+
+    await generation.meter_clip(
+        AgentRun(id=uuid4(), workspace_id=uuid4(), agent_id=uuid4(), conversation_id=uuid4()),
+        record,
+        result,
+    )
+
+    event = meter.call_args.args[0]
+    # $0.08 a second for 6 seconds out and 5.5 in.
+    assert Decimal(event.details["billed_usd"]) == Decimal("0.92")
+    assert event.unmeasured_requests == 0

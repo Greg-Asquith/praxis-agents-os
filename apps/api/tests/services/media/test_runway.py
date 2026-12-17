@@ -197,6 +197,7 @@ async def test_gen_4_5_sends_its_image_as_the_opening_frame(
                 aspect_ratio="16:9",
                 resolution="720p",
                 duration_seconds=5,
+                safety_identifier="user-hash",
                 references=(VideoReference("image", b"bottle", "image/png"),),
             )
         )
@@ -217,7 +218,13 @@ async def test_kling_and_seedance_edits_send_the_clip_in_each_models_own_shape(
     async with mock_runway(monkeypatch, respond) as requests:
         for model in ("kling_4", "seedance2_5"):
             await RunwayVideoBackend().start_edit(
-                VideoEditRequest(model, "Make it dusk", video=b"clip", resolution="1080p")
+                VideoEditRequest(
+                    model,
+                    "Make it dusk",
+                    safety_identifier="user-hash",
+                    video=b"clip",
+                    resolution="1080p",
+                )
             )
 
     kling, seedance = (request_body(request) for request in requests)

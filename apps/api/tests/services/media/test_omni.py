@@ -130,6 +130,7 @@ async def test_start_sends_one_background_stored_generation(monkeypatch) -> None
         aspect_ratio="9:16",
         resolution="1080p",
         duration_seconds=4,
+        safety_identifier="user-hash",
     )
 
     assert await omni.OmniBackend().start(request) == "interaction-1"
@@ -159,6 +160,7 @@ async def test_references_go_before_the_prompt_with_no_task(monkeypatch) -> None
         aspect_ratio="9:16",
         resolution="720p",
         duration_seconds=8,
+        safety_identifier="user-hash",
         references=(
             VideoReference(kind="image", content=b"cup", media_type="image/png"),
             VideoReference(kind="video", content=b"pour", media_type="video/quicktime"),
@@ -201,11 +203,16 @@ async def test_an_edit_chains_without_a_task_or_uploads_with_one(monkeypatch) ->
         VideoEditRequest(
             "gemini-omni-1.2-flash",
             "Make it dusk.",
+            safety_identifier="user-hash",
             previous_id="interaction-0",
             resolution="1080p",
         )
     )
-    await backend.start_edit(VideoEditRequest("gemini-omni-1.2-flash", "Make it dusk.", video=CLIP))
+    await backend.start_edit(
+        VideoEditRequest(
+            "gemini-omni-1.2-flash", "Make it dusk.", safety_identifier="user-hash", video=CLIP
+        )
+    )
 
     chained, uploaded = sent
     # Google refuses previous_interaction_id alongside a task (HTTP 400, 2026-10-01).
@@ -238,7 +245,12 @@ async def test_a_chain_google_no_longer_holds_is_reported_as_expired(monkeypatch
     for _ in range(2):
         with pytest.raises(ChainExpiredError):
             await omni.OmniBackend().start_edit(
-                VideoEditRequest("gemini-omni-1.2-flash", "Make it dusk.", previous_id="old")
+                VideoEditRequest(
+                    "gemini-omni-1.2-flash",
+                    "Make it dusk.",
+                    safety_identifier="user-hash",
+                    previous_id="old",
+                )
             )
 
 

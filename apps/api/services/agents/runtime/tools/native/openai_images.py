@@ -2,15 +2,12 @@
 
 """Direct OpenAI image requests with shared credentials, retries, and metering."""
 
-import base64
-import binascii
-import logging
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
-from openai import APIError, AsyncOpenAI
+from openai import AsyncOpenAI
 from openai.types import ImagesResponse
-from pydantic_ai import ModelRetry, ToolFailed
+from pydantic_ai import ModelRetry
 from pydantic_ai.messages import BinaryContent, BinaryImage
 from pydantic_ai.usage import RunUsage
 
@@ -21,10 +18,7 @@ from services.agents.models.utils import (
     retrying_http_client,
 )
 from services.agents.runtime.context import RuntimeDeps
-from services.ai_usage.domain import PURPOSE_IMAGE_GENERATION, AIUsageEventData
-from services.ai_usage.run_metered_helper import run_metered_helper
-
-logger = logging.getLogger(__name__)
+from services.agents.runtime.tools.native.images_api import run_images_api_call, source_files
 
 _SIZES = {"1:1": "1024x1024", "2:3": "1024x1536", "3:2": "1536x1024"}
 
@@ -70,15 +64,8 @@ async def run_openai_image(
             "output_format": output_format,
         }
         if action == "edit":
-            source = input_media[0]
-            response = await client.images.edit(
-                image=(
-                    f"source.{source.media_type.split('/')[-1]}",
-                    source.data,
-                    source.media_type,
-                ),
-                **kwargs,
-            )
+            [source] = source_files(input_media)
+            response = await client.images.edit(image=source, **kwargs)
         else:
             response = await client.images.generate(moderation="auto", **kwargs)
         for field in ("quality", "size"):
@@ -98,49 +85,11 @@ async def run_openai_image(
                         details[f"{direction}_{modality}_tokens"] = value
         return response
 
-    try:
-        response = await run_metered_helper(
-            AIUsageEventData(
-                workspace_id=deps.workspace.id,
-                provider="openai",
-                model=model,
-                purpose=PURPOSE_IMAGE_GENERATION,
-                agent_id=deps.agent.id,
-                user_id=deps.user.id,
-                run_id=deps.run.id,
-                conversation_id=deps.conversation.id,
-                details=details,
-            ),
-            call,
-        )
-    except APIError as exc:
-        logger.warning(
-            "OpenAI image request failed",
-            extra={"model": model, "status_code": getattr(exc, "status_code", None)},
-        )
-        if exc.code in ("moderation_blocked", "content_policy_violation"):
-            raise ModelRetry(
-                "The image provider declined this prompt under its content policy. "
-                "Revise the prompt and try again."
-            ) from exc
-        raise ToolFailed(
-            "The image provider could not complete the request. Try again or choose another model."
-        ) from exc
-
-    images = response.data or []
-    if len(images) > 1:
-        raise ModelRetry(
-            "The image provider returned multiple images, so none were saved. Try again."
-        )
-    if not images or not images[0].b64_json:
-        raise ModelRetry("The image provider completed without returning an image. Try again.")
-    encoded = images[0].b64_json
-    if len(encoded) > 4 * ((settings.MAX_FILE_SIZE_IMAGE + 2) // 3):
-        raise ModelRetry("The generated image exceeds the file size limit.")
-    try:
-        content = base64.b64decode(encoded, validate=True)
-    except (binascii.Error, ValueError) as exc:
-        raise ModelRetry("The image provider returned invalid image data. Try again.") from exc
-    if len(content) > settings.MAX_FILE_SIZE_IMAGE:
-        raise ModelRetry("The generated image exceeds the file size limit.")
-    return BinaryImage(data=content, media_type=f"image/{response.output_format or output_format}")
+    return await run_images_api_call(
+        deps=deps,
+        provider="openai",
+        model=model,
+        details=details,
+        output_format=output_format,
+        call=call,
+    )

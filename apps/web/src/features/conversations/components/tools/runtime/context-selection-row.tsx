@@ -41,7 +41,8 @@ export function SelectedContextRow({
 }) {
   const { accounts, groupNames, unavailable } = result
   const names = uniqueList(accounts.map(accountName))
-  const services = uniqueList(accounts.map((account) => account.providerName))
+  const serviceNames = [...new Set(accounts.map((account) => account.providerName))]
+  const services = serviceNames.join(", ")
   const [firstProviderKey, ...otherProviderKeys] = new Set(
     accounts.map((account) => account.providerKey)
   )
@@ -56,7 +57,7 @@ export function SelectedContextRow({
           : []),
         { label: pluralize(accounts.length, "Account"), value: names },
         {
-          label: pluralize(services.split(", ").length, "Service"),
+          label: pluralize(serviceNames.length, "Service"),
           summary: false,
           value: services,
         },

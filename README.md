@@ -56,10 +56,10 @@ put the key in the process environment and run Compose directly:
 OPENAI_API_KEY=sk-your-key docker compose up --build
 ```
 
-In PowerShell, set the variable first with
-`$env:OPENAI_API_KEY = "sk-your-key"` (`ANTHROPIC_API_KEY`,
-`GOOGLE_API_KEY`, and `META_AI_API_KEY` work the same way). Local values are written only beneath
-`.local/` and `apps/api/.env`, both ignored by Git.
+In PowerShell, set the variable first with `$env:OPENAI_API_KEY = "sk-your-key"`
+(`ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, and `META_AI_API_KEY` work the same
+way). Local values are written only beneath `.local/` and `apps/api/.env`, both
+ignored by Git.
 
 ### Run Compose directly on Linux
 
@@ -89,9 +89,9 @@ printf '%s\n' "$OPENAI_API_KEY" | sh apps/api/bin/replace_env_value.sh \
 make quickstart-detached
 ```
 
-Use `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, or `META_AI_API_KEY` as the last argument for those
-providers. The script reads the value from standard input, so the key stays out
-of your shell history and process list.
+Use `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, or `META_AI_API_KEY` as the last
+argument for those providers. The script reads the value from standard input, so
+the key stays out of your shell history and process list.
 
 ## What's included
 

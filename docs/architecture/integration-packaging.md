@@ -817,8 +817,9 @@ and attachment resolvers, an `outlook_message` preview, and an
 and a `ResourceLookup` form for shared mailboxes that Graph cannot enumerate.
 The selection service verifies the address through the provider before it
 persists a read-only resource. Discovery leaves that resource type alone.
-Seven approval-gated mail writes require one selected personal mailbox and retain immutable message references and terminal evidence. Move
-and update also support operator-configured automatic execution. Real-tenant
+Seven approval-gated mail writes require one selected personal mailbox and
+retain immutable message references and terminal evidence. Move and update also
+support operator-configured automatic execution. Real-tenant
 reply rendering verification remains pending. SharePoint contributes bounded
 folder listing, drive-root search, and exact-ID reference resolution within
 selected libraries. The listing tool's optional `folder` entity field exposes

@@ -37,7 +37,7 @@ from services.workspaces.utils import get_active_membership
 logger = logging.getLogger(__name__)
 
 OPEN_STATUSES = ("requested", "running")
-# Google keeps a finished interaction, and Runway a task's output link, for at least a day;
+# Every provider keeps a finished clip, or a link to it, for at least a day;
 # after that the clip is treated as lost.
 GIVE_UP_AFTER = timedelta(days=1)
 NOT_SENT = (
@@ -86,7 +86,7 @@ async def settle_open_generation(db: AsyncSession, record_id: UUID) -> None:
         )
     except VideoGenerationError as exc:
         await settle_media_generation(db, record, "failed", error=exc.message)
-        await meter_clip(run, record, None, billed_usd=exc.billed_usd)
+        await meter_clip(run, record, exc)
         return
     if video is None:
         if age > GIVE_UP_AFTER:

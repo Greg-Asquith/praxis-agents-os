@@ -227,16 +227,18 @@ strengths = "cinematic 720p scenes with synchronised dialogue and sound, up to 3
 indemnified = false
 
 [models.limits]
-aspect_ratios = ["9:16", "16:9"]
+aspect_ratios = ["9:16", "16:9", "4:3", "3:4", "1:1", "21:9"]
 durations_seconds = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
 resolutions = ["720p"]
 max_input_images = 20
-# Up to 5 reference videos, 4 to 30 s each, at most 30 s total input video at 24 fps and exact 720p size.
+# Up to 5 clips of 4 to 30 s, 30 s together, at exactly 24 fps and one of its 720p sizes
+# (https://dev.meta.ai/docs/muse-video, checked 2026-12-16).
 reference_clips_by_length = { "30" = 5 }
 max_reference_seconds = 30
 min_input_seconds = 4
 max_input_seconds = 30
 max_input_fps = 24
+input_sizes = ["1280x720", "720x1280", "960x720", "720x960", "720x720", "1680x720"]
 native_audio = true
 
 [[models.routes]]

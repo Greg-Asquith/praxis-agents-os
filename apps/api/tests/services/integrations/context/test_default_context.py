@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import set_session_tenant_context
 from core.exceptions.auth import AuthorizationError
 from core.exceptions.general import AppValidationError
+from integrations.outlook_mail import PROVIDER as OUTLOOK_MAIL
 from models.agent import Agent
 from models.audit_event import AuditEvent
 from models.integrations import IntegrationResource
@@ -28,6 +29,7 @@ from services.integrations.context.schemas import (
     DefaultContextTargets,
     PersonalProviderTarget,
 )
+from services.integrations.plugin import PROVIDER_PLUGINS
 from tests.factories import (
     build_external_credential,
     build_integration_connection,
@@ -106,6 +108,39 @@ async def _save_default(db: AsyncSession, workspace: Workspace, targets) -> None
 
 def _resource_ids(resolved) -> list:
     return [target.integration_resource_id for target in resolved.targets.targets]
+
+
+async def test_personal_provider_resolves_to_the_persons_own_mailbox_before_a_shared_one(
+    db_session: AsyncSession, context_data: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(PROVIDER_PLUGINS, "outlook_mail", OUTLOOK_MAIL)
+    workspace, user = context_data["workspace"], context_data["user"]
+    credential = build_external_credential(provider_key="outlook_mail")
+    connection = build_integration_connection(
+        credential=credential, user=user, owner_user_id=user.id, status="active"
+    )
+    own, shared = (
+        build_integration_resource(
+            connection=connection,
+            resource_type=resource_type,
+            external_id=address,
+            display_name=address,
+            enabled=True,
+        )
+        for resource_type, address in (
+            ("outlook_mailbox", "dana@example.com"),
+            ("outlook_shared_mailbox", "accounts@example.com"),
+        )
+    )
+    db_session.add_all([credential, connection, own, shared])
+    await db_session.flush()
+    await _save_default(
+        db_session, workspace, _defaults(PersonalProviderTarget(provider_key="outlook_mail"))
+    )
+
+    resolved = await resolve_default_context_targets(db_session, actor=user, workspace=workspace)
+
+    assert _resource_ids(resolved) == [own.id]
 
 
 async def test_personal_provider_resolves_to_each_person_own_account_only(
