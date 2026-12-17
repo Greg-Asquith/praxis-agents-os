@@ -15,6 +15,9 @@ from .settings import google_drive_settings
 from .tools import TOOL_DEFINITIONS
 
 DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+DOCS_SCOPE = "https://www.googleapis.com/auth/documents"
+SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets"
+SLIDES_SCOPE = "https://www.googleapis.com/auth/presentations"
 
 
 def oauth_config() -> OAuthClientConfig:
@@ -33,7 +36,15 @@ PROVIDER = IntegrationProviderPlugin(
         oauth_account_name="Google",
         oauth_access_url=GOOGLE_OAUTH_ACCESS_URL,
         owner_scope="user",
-        oauth_scopes=("openid", "email", DRIVE_READONLY_SCOPE, DRIVE_FILE_SCOPE),
+        oauth_scopes=(
+            "openid",
+            "email",
+            DRIVE_READONLY_SCOPE,
+            DRIVE_FILE_SCOPE,
+            DOCS_SCOPE,
+            SHEETS_SCOPE,
+            SLIDES_SCOPE,
+        ),
         capability_flags=frozenset({"read", "write"}),
         resource_types=("google_drive_account",),
         requires_discovery=True,

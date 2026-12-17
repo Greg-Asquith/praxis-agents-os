@@ -41,7 +41,6 @@ from ..operations.keyword_research import (
     generate_keyword_ideas,
     keyword_historical_metrics,
 )
-from ..operations.search_targeting import read_languages, read_locations
 from ..references import GoogleAdsAdGroupReference
 from .schemas.keyword_research import (
     MAX_RESEARCH_AD_GROUPS,
@@ -55,9 +54,10 @@ from .schemas.positive_keywords import (
     validate_keyword_word_count,
 )
 from .utils.accounts import account_facts
-from .utils.bindings import GOOGLE_ADS_BINDING, RESULTS_FIELD, active_google_ads_entries
+from .utils.bindings import GOOGLE_ADS_BINDING, RESULTS_FIELD
 from .utils.client import google_ads_available, google_ads_client
 from .utils.money import micros_to_money
+from .utils.planning import planning_entry, read_place_names
 from .utils.routing import login_customer_id
 
 _TOOL = "google_ads_research_keywords"
@@ -115,7 +115,9 @@ async def google_ads_research_keywords(
 ) -> dict[str, Any]:
     if not seeds and url is None and not keywords:
         raise ModelRetry("Give seeds, a url, or keywords to research.")
-    entry = _account(ctx, ad_groups)
+    entry = planning_entry(
+        ctx, {reference.customer_id for reference in ad_groups}, what="ad groups"
+    )
     seed = _seed(seeds, url)
 
     async def operation(entry: ResolvedContextEntry) -> Any:
@@ -152,24 +154,6 @@ async def google_ads_research_keywords(
     return {"results": serialize_fan_out_results(results)}
 
 
-def _account(
-    ctx: RunContext[RuntimeDeps], ad_groups: Sequence[GoogleAdsAdGroupReference]
-) -> ResolvedContextEntry:
-    """Picks the ad groups' account, or the first selected client account, whose currency prices
-    the bids."""
-    entries = active_google_ads_entries(ctx)
-    wanted = {reference.customer_id for reference in ad_groups}
-    if len(wanted) > 1:
-        raise ModelRetry("Pass ad groups from one Google Ads account.")
-    match = [entry for entry in entries if not wanted or entry.external_id in wanted]
-    if not match:
-        raise ModelRetry("Those ad groups' Google Ads account isn't in the selected context.")
-    # Keyword Planner runs in an account that serves ads, so a manager account comes last.
-    return next(
-        (entry for entry in match if not entry.permissions_metadata.get("manager")), match[0]
-    )
-
-
 def _seed(seeds: Sequence[str], url: str | None) -> dict[str, Any] | None:
     if url is None:
         return {"keywordSeed": {"keywords": list(seeds)}} if seeds else None
@@ -199,7 +183,9 @@ async def _research(
 ) -> dict[str, Any]:
     facts = account_facts(entry)
     routing = {"customer_id": entry.external_id, "login_customer_id": login_customer_id(entry)}
-    places = await _places(client, routing, locations, language)
+    place_names, language_names = await read_place_names(
+        client, routing, locations, [language] if language else []
+    )
     targeting = {"locations": locations, "language": language}
     requested = (
         await keyword_historical_metrics(client, **routing, keywords=keywords, **targeting)
@@ -232,7 +218,8 @@ async def _research(
     return {
         "account_id": entry.external_id,
         "currency": facts.currency,
-        **places,
+        "locations": [{"key": key, "name": name} for key, name in place_names.items()],
+        "language": {"key": language, "name": language_names[language]} if language else None,
         "ideas": [_idea(row, requested_row, placements) for row, requested_row in rows],
         "total_ideas": total,
         "truncated": len(requested) > limit or len(ideas) > room or total > fetched,
@@ -245,34 +232,6 @@ async def _research(
             }
             for reference in ad_groups
         ],
-    }
-
-
-async def _places(
-    client: GoogleAdsClient,
-    routing: dict[str, str],
-    locations: Sequence[str],
-    language: str | None,
-) -> dict[str, Any]:
-    """Checks the location and language keys exist and returns their names for the card."""
-    found = await read_locations(client, **routing, keys=locations) if locations else {}
-    missing = [key for key in locations if key not in found]
-    if missing:
-        raise ModelRetry(
-            f"Unknown location keys: {', '.join(missing)}. Find keys with "
-            "google_ads_search_targeting."
-        )
-    chosen = None
-    if language is not None:
-        languages = {option.key: option for option in await read_languages(client, **routing)}
-        if language not in languages:
-            raise ModelRetry(
-                f"Unknown language key {language}. Find keys with google_ads_search_targeting."
-            )
-        chosen = {"key": language, "name": languages[language].name}
-    return {
-        "locations": [{"key": key, "name": found[key].name} for key in dict.fromkeys(locations)],
-        "language": chosen,
     }
 
 

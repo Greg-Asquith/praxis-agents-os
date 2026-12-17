@@ -55,18 +55,23 @@ To let people connect Google Drive, complete these steps once per deployment:
    Client** and create a **Web application** client. Select **Use this client
    for an AI-powered agent**, and add `INTEGRATIONS_OAUTH_REDIRECT_URI` as an
    authorised redirect URI.
-3. Set `GOOGLE_DRIVE_OAUTH_CLIENT_ID` and `GOOGLE_DRIVE_OAUTH_CLIENT_SECRET`
+3. Under **Google Auth Platform > Data Access**, add the scopes Drive asks for:
+   `openid`, `email`, `drive.readonly`, `drive.file`, `documents`,
+   `spreadsheets`, and `presentations`.
+4. Set `GOOGLE_DRIVE_OAUTH_CLIENT_ID` and `GOOGLE_DRIVE_OAUTH_CLIENT_SECRET`
    to that client's values. On GCP, bind both through
    `RUNTIME_SECRET_BINDINGS` (`deploy/gcp/.env.example`).
-4. Add `google_drive` to `INTEGRATIONS_ENABLED_PROVIDERS` and restart the API
+5. Add `google_drive` to `INTEGRATIONS_ENABLED_PROVIDERS` and restart the API
    and worker.
 
 Enable both the Drive and Sheets MCP services (step 1): the Sheets tools run
 on the Drive connection, and fail with `mcp_service_disabled` until
 `sheetsmcp.googleapis.com` is on. Each person then connects their own Drive
-from the integrations page. Drive asks for `openid`, `email`, `drive.readonly`, and `drive.file`. A connection
-made before Drive asked for `drive.file` stays read-only until the person
-chooses **Reconnect** from its menu. The connection keeps working, and keeps
+from the integrations page. `documents`, `spreadsheets`, and `presentations`
+allow edits to any Doc, Sheet, or deck the person can edit. No tool uses them
+yet. A connection keeps the scopes it was made with until the person chooses
+**Reconnect** from its menu, so one made before Drive asked for `drive.file`
+stays read-only. The connection keeps working, and keeps
 its chosen account, while they sign in.
 
 Each MCP service allows 5,000 requests a day per project on Google's Standard

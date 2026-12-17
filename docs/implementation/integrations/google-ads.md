@@ -1709,6 +1709,51 @@ variants. Text from Google is cut to 200 characters. The audit record
 holds counts only, not the agent's search text. Large results are previewed for the
 model and saved in full, like reports.
 
+### Keyword forecasts
+
+`google_ads_forecast_keywords` is a read with auto approval. It asks Keyword Planner
+(`GenerateKeywordForecastMetrics`) what one Search campaign would deliver over a future
+period, at up to three budgets or biddings. It shares its account choice and place-name
+lookup with keyword research (`tools/utils/planning.py`). `tools/utils/forecast_plans.py`
+turns the campaign into what Google takes, and `operations/keyword_forecast.py` sends it.
+
+The arguments are as follows:
+
+| Argument | What it does |
+| --- | --- |
+| `campaign`, `ad_groups` | A draft in the Search schema `google_ads_create_campaign` takes, so the agent can create the same draft afterwards. Ads aren't needed. |
+| `live_campaign` | A campaign reference, in place of a draft. The tool reads its budget, bidding, locations, languages, and the keywords that are on in ad groups that are on. If no ad group is on, it uses the paused ones. It refuses a campaign with more than 20,000 keywords. |
+| `variants` | Up to 3 settings to compare, each a `daily_budget`, a `bidding`, or both. Without any, the campaign is forecast as it is. |
+| `languages` | Language keys for a draft, because a Search draft has none. |
+| `locations` | Up to 50 location keys that stand in for a live campaign's own locations and radius. |
+| `start_date`, `end_date` | Tomorrow and 30 days by default, up to a year from today, in the account's time zone. |
+
+Google forecasts three strategies: manual CPC, Maximise Clicks, and Maximise
+Conversions. A target CPA campaign is forecast as Maximise Conversions without its
+target. For any other strategy, the agent must give every variant a bidding. Manual CPC
+takes one bid for the whole campaign, so the tool sends the middle of the keywords' own
+bids. A shared budget or a campaign total needs a `daily_budget` in every variant.
+
+Google returns totals for the campaign only. Every strategy has cost and average cost
+per click. Clicks come only with manual CPC and Maximise Clicks, and conversions and
+cost per conversion only with Maximise Conversions. Counts are rounded to one decimal, and
+a cost per conversion is dropped when the conversions round to 0.0. Version 26 of the API has no
+impressions, click-through rate, or figures for each ad group or keyword.
+
+`not_counted` lists what the forecast leaves out, so the card and the agent can say so:
+negative keywords, excluded locations, radius targets, search partners, the Display
+Network, a target CPA, and different keyword bids. A live campaign always lists negative
+keywords, because the tool doesn't read them. A campaign that targets only a radius is
+refused, because Google would forecast every location. The refusal tells the agent to ask
+which towns or regions the radius covers and forecast the campaign again with them as
+`locations`, not to estimate from past results. The rest is still the campaign's own, so
+the card offers **Use This Budget** rather than **Create This Campaign**.
+
+Google allows 60 of these requests a minute for each account, so the variants go one at
+a time. A variant Google refuses, such as a budget under its minimum, carries the reason
+as its `problem` beside the others. If Google refuses them all, the call fails. The audit
+record holds counts only.
+
 ### Invoices
 
 `google_ads_list_invoices` lists the monthly invoices Google issued to every
@@ -2357,6 +2402,26 @@ asks for approval as usual. The button takes up to 100 keywords, one ad group's 
 It is unavailable where the conversation can't take a turn, such as a shared
 transcript, and the card has no selection while only the preview of a large result
 has loaded.
+
+### Forecast Keywords card
+
+`lib/forecast-keywords.ts` parses the result and builds the wording. The card says what
+was forecast on one line, then `components/forecast-keywords-table.tsx` shows one row per
+variant, with the columns Google gave figures for. A refused variant shows Google's
+reason in a red line under the table. A note says these are Google's estimates and what
+they don't count.
+
+The operator chooses a forecast and clicks one button, which sends their own governed
+turn through `useInstructionAction`:
+
+- For a draft, **Create This Campaign**, with the chosen budget in the label when it
+  differs from the draft's. The turn always names the budget and bidding, because one
+  conversation can forecast several. The agent then prepares `google_ads_create_campaign`
+  for approval.
+- For a live campaign, **Use This Budget**, **Use This Bidding**, or **Use This Budget
+  and Bidding**. There's no button for the settings the campaign already has.
+
+The turn names the campaign by its ID or as the draft, never by its name.
 
 ### List Invoices card
 

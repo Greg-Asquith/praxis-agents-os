@@ -418,7 +418,10 @@ The Drive read tests cover framing, link and address filtering, the text and
 image bounds, and the image result; live-model resistance remains unverified.
 `google_drive_create_file` and `google_drive_copy_file` are external writes
 that need the `drive.file` grant, which reaches only files Praxis creates or
-the person opens with it. Discovery marks a grant without it read-only, and
+the person opens with it. The sign-in also asks for `documents`,
+`spreadsheets`, and `presentations`, which reach every Doc, Sheet, and deck the
+person can edit; no tool uses them yet. Discovery marks a grant without
+`drive.file` read-only, and
 the tools refuse such an account before any request. Both default to `auto`
 so the person isn't asked twice when Google shows its own confirmation, and
 an operator can switch either to approval. The wrappers build Google's

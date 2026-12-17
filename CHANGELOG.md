@@ -12,6 +12,12 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Forecast a Google Ads Search campaign before you spend anything:
+  `google_ads_forecast_keywords` asks Keyword Planner what a draft or a live
+  campaign would cost and deliver over a future period, at up to three
+  budgets or biddings side by side. Choose one on the card, and the agent
+  prepares the campaign, or the change to it, for your approval. The card
+  says what Google's estimate doesn't count, such as negative keywords.
 - Give an agent its own **Default Context**. Choose it in the agent's **What
   can it use?** step, and new conversations and schedules with that agent
   start with those accounts instead of each person's or the workspace's
@@ -860,6 +866,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Google Drive's sign-in now also asks to edit Docs, Sheets, and Slides, ready
+  for the editing tools. Add the three scopes to the OAuth project, then choose
+  **Reconnect** on each Drive connection. Until then it works as before.
 - Google Drive and Google Sheets keep working when Google adds to its tools.
   Praxis now stops a tool only when Google's change would break the request.
 - Disconnecting a Google account from one product leaves your other Google

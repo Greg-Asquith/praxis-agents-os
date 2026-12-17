@@ -28,6 +28,7 @@ import { googleAdsRemoveObjectsPresenter } from "@/integrations/google_ads/prese
 import { googleAdsUpdateKeywordsPresenter } from "@/integrations/google_ads/presenters/update-keywords"
 import { googleAdsUpdateAssetsPresenter } from "@/integrations/google_ads/presenters/update-assets"
 import { googleAdsUpdateAssetGroupsPresenter } from "@/integrations/google_ads/presenters/update-asset-groups"
+import { googleAdsForecastKeywordsPresenter } from "@/integrations/google_ads/presenters/forecast-keywords"
 import { googleAdsResearchKeywordsPresenter } from "@/integrations/google_ads/presenters/research-keywords"
 import { googleAdsUploadMediaPresenter } from "@/integrations/google_ads/presenters/upload-media"
 import { googleAdsListInvoicesPresenter } from "@/integrations/google_ads/presenters/list-invoices"
@@ -63,6 +64,7 @@ export default {
     googleAdsRemoveObjectsPresenter,
     googleAdsUpdateAssetsPresenter,
     googleAdsUpdateAssetGroupsPresenter,
+    googleAdsForecastKeywordsPresenter,
     googleAdsResearchKeywordsPresenter,
     googleAdsUploadMediaPresenter,
     googleAdsListInvoicesPresenter,
