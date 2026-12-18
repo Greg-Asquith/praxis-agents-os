@@ -105,7 +105,7 @@ def unsupported_features(archive: zipfile.ZipFile) -> set[str]:
     features: set[str] = set()
     pictures: set[str] = set()
     for drawing in _drawings(archive):
-        relationships = _relationships(archive, drawing.part)
+        relationships = part_relationships(archive, drawing.part)
         if any(
             relationship.target is None or relationship.kind not in {_CHART, _IMAGE}
             for relationship in relationships.values()
@@ -166,7 +166,7 @@ def drawing_facts(
     """
     facts: dict[str, Counter[Fact]] = {}
     for drawing in _drawings(archive):
-        relationships = _relationships(archive, drawing.part)
+        relationships = part_relationships(archive, drawing.part)
         sheet_rewrite = (
             (lambda text, sheet=drawing.sheet: rewrite(text, sheet)) if rewrite else None
         )
@@ -250,7 +250,7 @@ class _Context:
             return ("image", _digest(self.archive, relationship.target))
         if relationship.kind == _CHART:
             chart = _Context(
-                self.archive, _relationships(self.archive, relationship.target), self.rewrite
+                self.archive, part_relationships(self.archive, relationship.target), self.rewrite
             )
             return _canonical(_xml(self.archive, relationship.target), chart)
         return ("other", relationship.kind)
@@ -457,14 +457,14 @@ def _chart_features(archive: zipfile.ZipFile, part: str) -> set[str]:
         features.add("pivot charts")
     if any(
         relationship.kind not in _CHART_STYLE_RELS
-        for relationship in _relationships(archive, part).values()
+        for relationship in part_relationships(archive, part).values()
     ):
         features.add("shapes or data inside charts")
     return features
 
 
 def _chart_parts(archive: zipfile.ZipFile, part: str) -> list[str]:
-    relationships = _relationships(archive, part)
+    relationships = part_relationships(archive, part)
     root = _xml(archive, part)
     parts = []
     for tag in ("absoluteAnchor", "oneCellAnchor", "twoCellAnchor"):
@@ -531,22 +531,22 @@ def _drawings(archive: zipfile.ZipFile) -> Iterator[_Drawing]:
     workbook = next(
         (
             relationship.target
-            for relationship in _relationships(archive, "").values()
+            for relationship in part_relationships(archive, "").values()
             if relationship.kind == _OFFICE_DOCUMENT and relationship.target
         ),
         "xl/workbook.xml",
     )
-    sheets = _relationships(archive, workbook)
+    sheets = part_relationships(archive, workbook)
     for sheet in _xml(archive, workbook).iter(f"{_SPREADSHEET}sheet"):
         relationship = sheets.get(sheet.get(f"{_R}id", ""))
         if relationship is None or relationship.kind != _WORKSHEET or relationship.target is None:
             continue
-        for drawing in _relationships(archive, relationship.target).values():
+        for drawing in part_relationships(archive, relationship.target).values():
             if drawing.kind == _DRAWING and drawing.target:
                 yield _Drawing(sheet.get("name", ""), drawing.target)
 
 
-def _relationships(archive: zipfile.ZipFile, part: str) -> dict[str, _Relationship]:
+def part_relationships(archive: zipfile.ZipFile, part: str) -> dict[str, _Relationship]:
     """Returns a part's relationships by id, in file order. External targets are None."""
     directory, filename = posixpath.split(part)
     rels = posixpath.join(directory, "_rels", f"{filename}.rels")

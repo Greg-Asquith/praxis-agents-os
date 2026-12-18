@@ -6,7 +6,8 @@ import { sharePointWritePresenter } from "@/integrations/sharepoint/presenters/w
 export const sharePointUpdateFilePresenter = sharePointWritePresenter({
   tool: "sharepoint_update_file",
   copy: { verb: "Update", object: "file", effect: "replaced" },
+  approval: { approveLabel: "Approve & Replace", title: "Review file before replacing" },
   parseArgs: sharePointUpdateFileArgs,
   prompt:
-    "Replace this file with the reviewed content. SharePoint keeps the previous version. A changed version stops the replacement.",
+    "SharePoint keeps the previous version. If someone changes the file first, nothing is replaced.",
 })

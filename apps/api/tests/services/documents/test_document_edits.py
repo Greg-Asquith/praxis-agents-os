@@ -381,24 +381,71 @@ def _workbook(build: Callable[[Any], None]) -> bytes:
     return _saved(workbook)
 
 
-async def test_workbook_with_parts_openpyxl_drops_is_refused(pool: DocumentWorkerPool) -> None:
-    relationship = (
-        '<Relationship Id="rIdCustom" Target="../customXml/item1.xml" Type="http://schemas.'
-        'openxmlformats.org/officeDocument/2006/relationships/customXml"/></Relationships>'
+def _sharepoint_workbook(item_target: str = 'Target="itemProps1.xml"') -> bytes:
+    """A workbook with the custom XML part and properties SharePoint adds."""
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    link = (
+        f'<Relationship Id="rId99" Target="../customXml/item1.xml" Type="{office}/customXml"/>'
+        "</Relationships>"
+    )
+    override = (
+        '<Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.'
+        'openxmlformats-officedocument.customXmlProperties+xml"/></Types>'
     )
 
-    def link(part: str, content: bytes) -> bytes:
-        if part != "xl/_rels/workbook.xml.rels":
-            return content
-        return content.replace(b"</Relationships>", relationship.encode())
+    def rewrite(part: str, content: bytes) -> bytes:
+        if part == "xl/_rels/workbook.xml.rels":
+            return content.replace(b"</Relationships>", link.encode())
+        if part == "[Content_Types].xml":
+            return content.replace(b"</Types>", override.encode())
+        return content
 
-    data = rewrite_package(
-        sales_workbook(), link, extra={"customXml/item1.xml": b"<data>Keep me</data>"}
+    item_rels = (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="rId1" Type="{office}/customXmlProps" {item_target}/></Relationships>'
     )
-    operations = [{"op": "set_cells", "sheet": "Notes", "anchor": "A1", "values": [["note"]]}]
+    extra = {
+        "customXml/item1.xml": b'<?mso-contentType?><p:properties xmlns:p="urn:p">Keep</p:properties>',
+        "customXml/itemProps1.xml": b'<ds:datastoreItem xmlns:ds="urn:ds" ds:itemID="{1}"/>',
+        "customXml/_rels/item1.xml.rels": item_rels.encode(),
+    }
+    return rewrite_package(sales_workbook(), rewrite, extra=extra)
+
+
+_NOTE = {"op": "set_cells", "sheet": "Notes", "anchor": "A1", "values": [["note"]]}
+
+
+async def test_edits_keep_sharepoint_custom_xml(pool: DocumentWorkerPool) -> None:
+    from openpyxl import load_workbook
+
+    data = _sharepoint_workbook()
+    _, output = await _edit(pool, "xlsx", data, [_NOTE])
+    # The links must survive a second edit of the saved workbook too.
+    _, output = await _edit(pool, "xlsx", output, [{**_NOTE, "anchor": "A2"}])
+
+    with (
+        zipfile.ZipFile(io.BytesIO(data)) as source,
+        zipfile.ZipFile(io.BytesIO(output)) as saved,
+    ):
+        parts = [part for part in source.namelist() if part.startswith("customXml/")]
+        assert {part: saved.read(part) for part in parts} == {
+            part: source.read(part) for part in parts
+        }
+        assert saved.read("xl/_rels/workbook.xml.rels").count(b"/customXml/item1.xml") == 1
+        assert saved.read("[Content_Types].xml").count(b"/customXml/itemProps1.xml") == 1
+    assert [row[0].value for row in load_workbook(io.BytesIO(output))["Notes"]["A1:A2"]] == [
+        "note",
+        "note",
+    ]
+
+
+async def test_custom_xml_with_links_an_edit_cannot_restore_is_refused(
+    pool: DocumentWorkerPool,
+) -> None:
+    external = 'Target="https://example.com/props.xml" TargetMode="External"'
 
     with pytest.raises(DocumentRequestError, match="custom XML data, which editing would remove"):
-        await _edit(pool, "xlsx", data, operations)
+        await _edit(pool, "xlsx", _sharepoint_workbook(external), [_NOTE])
 
 
 async def test_merge_over_a_populated_cell_is_refused(pool: DocumentWorkerPool) -> None:

@@ -7,5 +7,5 @@ export const sharePointCreateFolderPresenter = sharePointWritePresenter({
   tool: "sharepoint_create_folder",
   copy: { verb: "Create", object: "folder", effect: "created" },
   parseArgs: sharePointCreateFolderArgs,
-  prompt: "Create this folder in the selected destination. Existing folders and files are kept.",
+  prompt: "This adds a new folder. Existing folders and files are kept.",
 })

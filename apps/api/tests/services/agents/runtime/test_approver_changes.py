@@ -12,6 +12,21 @@ def test_reference_display_parts_the_server_rewrites_are_not_a_change() -> None:
     assert describe_approver_changes(proposed, {"target": {**proposed["target"], "id": "2"}})
 
 
+def test_a_name_the_server_fills_in_is_not_a_change_but_another_target_is() -> None:
+    file = {
+        "version": 1,
+        "entity_kind": "sharepoint_drive_item",
+        "drive_id": "drive",
+        "item_id": "file",
+        "label": "SharePoint item",
+        "name": None,
+    }
+    resolved = file | {"label": "report.pdf", "name": "report.pdf"}
+
+    assert describe_approver_changes({"file": file}, {"file": resolved}) is None
+    assert describe_approver_changes({"file": file}, {"file": resolved | {"item_id": "other"}})
+
+
 def test_a_reference_swapped_for_one_with_another_identity_field_is_a_change() -> None:
     page_post = {"entity_kind": "post", "page_id": "7", "post_id": "1"}
     instagram_post = {"entity_kind": "post", "instagram_user_id": "8", "post_id": "1"}

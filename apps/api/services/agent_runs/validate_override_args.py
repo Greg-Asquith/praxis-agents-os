@@ -16,6 +16,7 @@ from core.exceptions.general import AppValidationError
 from models.agent_run import AgentRun
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
+from services.agent_runs.utils import same_entity_references
 
 if TYPE_CHECKING:
     from services.agents.runtime.tools.contract import RuntimeToolDefinition, ToolFieldColumn
@@ -44,6 +45,9 @@ async def validate_and_canonicalize_override_args(
         )
     original_args = _original_tool_args(tool_call, tool_name=tool_name)
     effective_args = dict(override_args) if override_args is not None else dict(original_args)
+    _restore_locked_references(
+        definition, original_args=original_args, effective_args=effective_args
+    )
     _validate_locked_changes(
         definition,
         original_args=original_args,
@@ -87,6 +91,23 @@ def _original_tool_args(tool_call: Any, *, tool_name: str) -> dict[str, Any]:
         field="decisions",
         details={"tool_name": tool_name},
     )
+
+
+def _restore_locked_references(
+    definition: "RuntimeToolDefinition",
+    *,
+    original_args: Mapping[str, Any],
+    effective_args: dict[str, Any],
+) -> None:
+    """Puts back the agent's own reference when a locked target differs only in display details."""
+    for field in definition.presentation.arg_fields:
+        if field.editable or field.format not in {"entity", "entity_list"}:
+            continue
+        if field.key not in original_args or field.key not in effective_args:
+            continue
+        original = original_args[field.key]
+        if same_entity_references(field, original, effective_args[field.key]):
+            effective_args[field.key] = original
 
 
 def _validate_locked_changes(

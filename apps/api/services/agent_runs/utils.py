@@ -355,30 +355,32 @@ def _matches_structured_review(
 
 
 def _matches_review(field: "ToolFieldPresentation", selected: Any, reviewed: Any) -> bool:
-    from pydantic import ValidationError
-
-    from services.agents.runtime.entity_references.registry import get_entity_resolver
-
     if field.format == "entity" and selected is None:
         return True
     if field.format not in {"entity", "entity_list"}:
         return selected == reviewed
     if field.format == "entity_list" and (selected is None or reviewed is None):
         return selected is None and reviewed is None
+    return same_entity_references(field, selected, reviewed)
+
+
+def same_entity_references(field: "ToolFieldPresentation", first: Any, second: Any) -> bool:
+    """Compares an entity field by identity, so display details don't count as a change."""
+    from pydantic import ValidationError
+
+    from services.agents.runtime.entity_references.registry import get_entity_resolver
+
     resolver = get_entity_resolver(field.entity_kind) if field.entity_kind else None
-    if reviewed is None or resolver is None:
+    if resolver is None:
+        return False
+    if field.format == "entity":
+        first, second = [first], [second]
+    if not isinstance(first, list) or not isinstance(second, list):
         return False
     adapter = resolver.reference_adapter()
     try:
-        if field.format == "entity":
-            return (
-                adapter.validate_python(selected).identity()
-                == adapter.validate_python(reviewed).identity()
-            )
-        if not isinstance(selected, list) or not isinstance(reviewed, list):
-            return False
-        return [adapter.validate_python(item).identity() for item in selected] == [
-            adapter.validate_python(item).identity() for item in reviewed
+        return [adapter.validate_python(item).identity() for item in first] == [
+            adapter.validate_python(item).identity() for item in second
         ]
     except ValidationError:
         return False

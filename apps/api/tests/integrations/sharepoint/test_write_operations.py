@@ -143,6 +143,34 @@ async def test_missing_or_wrong_hash_reports_unverified(hash_value, reconcile):
         assert state.item["version"] == '"version-1"'
 
 
+@pytest.mark.parametrize("response_lost", [False, True])
+async def test_rewritten_office_file_is_saved_only_with_a_commit_receipt(response_lost):
+    # SharePoint adds library properties to Office files, so the stored size and hash differ.
+    stored = uploaded(b"stored with library properties", name="Plan.xlsx")
+
+    def handler(request):
+        if request.method == "POST":
+            return session_response(request)
+        if request.method == "PUT" and response_lost:
+            raise httpx2.ReadError("The response was lost.", request=request)
+        if request.method == "GET" and request.url.path == "/upload":
+            return httpx2.Response(404)
+        return httpx2.Response(200, json=stored)
+
+    state = DriveWriteState()
+    async with graph(handler) as client:
+        write = upload_item(
+            client, drive_id="drive", parent_id=None, name="Plan.xlsx", data=b"sent", state=state
+        )
+        if response_lost:
+            with pytest.raises(IntegrationUnverifiedMutationError):
+                await write
+        else:
+            assert (await write)["version"] == '"version-1"'
+            assert state.hash_matched is False and state.bytes_sent == len(b"sent")
+    assert state.committed is (not response_lost)
+
+
 @pytest.mark.parametrize("matches", [False, True])
 async def test_lost_final_response_reconciles_once(matches, monkeypatch):
     calls = []
@@ -190,6 +218,10 @@ async def test_replace_requires_current_version_and_conditional_session(at_sessi
                 200, json=uploaded(eTag='"version-1"' if at_session else '"version-2"')
             )
         assert request.headers["If-Match"] == '"version-1"'
+        # SharePoint refuses "fail" here, because the file being replaced already exists.
+        assert json.loads(request.content) == {
+            "item": {"@microsoft.graph.conflictBehavior": "replace"}
+        }
         return httpx2.Response(412)
 
     async with graph(handler) as client:

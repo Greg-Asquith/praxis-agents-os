@@ -43,7 +43,8 @@ type ApprovalSpec<Args> = {
   ) => ReactNode
   title?: string | ((args: Args) => string)
   // Drops fields the server says offer no choice, such as a picker with one option.
-  visibleFields?: (fields: ApprovalField[], args: unknown) => ApprovalField[]
+  // `currentArgs` includes this card's unsaved edits.
+  visibleFields?: (fields: ApprovalField[], args: unknown, currentArgs: unknown) => ApprovalField[]
   // `retained` is the request as the server last held it, before this card's unsaved edits.
   validateArgs?: (value: unknown, retained: Args) => string | null
 }
@@ -279,8 +280,9 @@ function renderApproval<Args, Result>(
     )
   }
   const allFields = ui?.arg_fields ?? []
-  const fields = variant.approval.visibleFields?.(allFields, activity.args) ?? allFields
   const currentArgs = mergeApprovalArgs(activity.args, approvalDecision.decision.edits)
+  const fields =
+    variant.approval.visibleFields?.(allFields, activity.args, currentArgs) ?? allFields
   const currentParsedArgs = variant.approval.parseArgs(currentArgs)
   const displayError = approvalDisplayError(currentArgs)
   const argsError = displayError

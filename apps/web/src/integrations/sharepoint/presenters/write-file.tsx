@@ -7,6 +7,5 @@ export const sharePointWriteFilePresenter = sharePointWritePresenter({
   tool: "sharepoint_write_file",
   copy: { verb: "Save", object: "file", effect: "saved" },
   parseArgs: sharePointWriteFileArgs,
-  prompt:
-    "Save the reviewed content as a new file in the selected destination. No existing file is replaced.",
+  prompt: "This adds a new file. Existing files aren’t replaced.",
 })

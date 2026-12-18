@@ -1,5 +1,7 @@
 // apps/web/src/integrations/sharepoint/components/file-source.tsx
 
+import { useEffect, useRef } from "react"
+
 import type { ToolApprovalDecisionControls } from "@/components/tool-ui/approval-types"
 import { Button } from "@/components/ui/button"
 import { editApprovalFields } from "@/integrations/approval-edits"
@@ -15,66 +17,85 @@ export function SharePointFileSource({
   controls: ToolApprovalDecisionControls
   disabled: boolean
 }) {
-  if (args.fieldKey === "parent") return null
+  const { onReview } = controls
+  const { edits } = controls.decision
   const details = args.sourceDetails?.id === args.source?.id ? args.sourceDetails : null
-  const selectFileContent = () => {
-    editApprovalFields(controls, disabled, { content: null })
-  }
-  const selectTextContent = () => {
-    editApprovalFields(controls, disabled, { source: null, content: args.content ?? "" })
+  const uncheckedId =
+    controls.decision.decision === "pending" && args.content === null && !details
+      ? (args.source?.id ?? null)
+      : null
+  const picked = Object.hasOwn(edits, "source") || Object.hasOwn(edits, "content")
+  const requestedId = useRef<string | null>(null)
+  useEffect(() => {
+    if (!uncheckedId) {
+      requestedId.current = null
+      return
+    }
+    // One automatic check per choice, so a failed check waits for the operator.
+    if (!picked || disabled || !onReview || requestedId.current === uncheckedId) return
+    requestedId.current = uncheckedId
+    onReview()
+  }, [disabled, onReview, picked, uncheckedId])
+
+  if (args.fieldKey === "parent") return null
+  const pending = controls.decision.decision === "pending"
+  const restoreProposedText = () => {
+    if (disabled) return
+    const { content: _content, source: _source, ...rest } = edits
+    controls.onDecisionChange({ decision: "pending", edits: rest, message: "" })
   }
   return (
-    <div className="grid min-w-0 gap-2">
-      {details ? (
-        <div className="bg-muted rounded-md px-3 py-2 text-sm">
-          <p className="font-medium wrap-break-word">{details.name}</p>
-          <p className="text-muted-foreground wrap-break-word">
-            {details.contentType} · {formatBytes(details.sizeBytes)}
-          </p>
-          <p className="text-muted-foreground mt-1 text-xs">
-            Approval uses this reviewed version of the File.
-          </p>
-        </div>
-      ) : args.source ? (
-        <p className="text-muted-foreground text-sm">
-          Review the selected File to check its type, size, and version.
+    <div className="grid min-w-0 justify-items-start gap-2 text-sm">
+      {args.source && args.content === null ? (
+        <p className="text-muted-foreground text-xs">
+          {details ? (
+            <>
+              {formatBytes(details.sizeBytes)} ·{" "}
+              <a
+                className="text-link hover:text-primary underline underline-offset-2"
+                href={`/files?fileId=${encodeURIComponent(details.id)}`}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Open File
+              </a>
+            </>
+          ) : controls.submitting ? (
+            "Checking this File…"
+          ) : (
+            "This File hasn’t been checked yet."
+          )}
         </p>
       ) : null}
-      {controls.decision.decision === "pending" ? (
-        <div className="flex flex-wrap gap-2">
-          {args.source && args.content === null ? (
-            <Button
-              disabled={disabled || !controls.onReview}
-              onClick={controls.onReview}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              Review selected File
-            </Button>
-          ) : null}
-          {args.content !== null ? (
-            <Button
-              disabled={disabled}
-              onClick={selectFileContent}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {args.source ? "Use selected File instead of text" : "Use a workspace File instead"}
-            </Button>
-          ) : (
-            <Button
-              disabled={disabled}
-              onClick={selectTextContent}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Use text instead
-            </Button>
-          )}
-        </div>
+      {uncheckedId && !disabled && !controls.error && onReview ? (
+        <Button onClick={onReview} size="sm" type="button" variant="outline">
+          Check File
+        </Button>
+      ) : null}
+      {pending && args.content !== null ? (
+        <Button
+          className="text-muted-foreground px-0"
+          disabled={disabled}
+          onClick={() => {
+            editApprovalFields(controls, disabled, { content: null })
+          }}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          Use a File Instead
+        </Button>
+      ) : pending && Object.hasOwn(edits, "content") ? (
+        <Button
+          className="text-muted-foreground px-0"
+          disabled={disabled}
+          onClick={restoreProposedText}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          Use the Proposed Text
+        </Button>
       ) : null}
     </div>
   )

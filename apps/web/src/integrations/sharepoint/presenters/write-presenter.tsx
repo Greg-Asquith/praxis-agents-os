@@ -2,7 +2,6 @@
 
 import { SharePointWriteOutcome } from "@/integrations/sharepoint/components/write-outcome"
 import { SharePointWriteSummary } from "@/integrations/sharepoint/components/write-summary"
-import { SharePointFileSource } from "@/integrations/sharepoint/components/file-source"
 import {
   validateSharePointWriteArgs,
   type SharePointWriteArgs,
@@ -12,6 +11,7 @@ import {
   sharePointWriteRecovery,
   sharePointWriteResult,
 } from "@/integrations/sharepoint/lib/write-results"
+import { sharePointApprovalFields } from "@/integrations/sharepoint/lib/approval-fields"
 import { sharePointProvider } from "@/integrations/sharepoint/provider"
 import type { IntegrationWriteCopySpec } from "@/integrations/write-copy"
 import {
@@ -21,10 +21,12 @@ import {
 
 export function sharePointWritePresenter({
   tool,
+  approval,
   copy,
   parseArgs,
   prompt,
 }: {
+  approval?: { approveLabel: string; title: string }
   tool: string
   copy: IntegrationWriteCopySpec
   parseArgs: (value: unknown) => SharePointWriteArgs | null
@@ -33,17 +35,18 @@ export function sharePointWritePresenter({
   const render = defineIntegrationWriteVariant(sharePointProvider, {
     copy: { ...copy, check: "Check the library in SharePoint before trying again." },
     approval: {
+      ...approval,
       parseArgs,
       prompt,
       validateArgs: (value) => validateSharePointWriteArgs(parseArgs(value)),
+      renderFields: "summary",
       renderInvalidDraft: true,
+      visibleFields: (fields, proposed, current) =>
+        sharePointApprovalFields(fields, parseArgs(proposed), parseArgs(current)),
       renderSummary: (value, _fallback, _onFieldEdit, disabled, controls) => {
         const args = parseArgs(value)
         return args ? (
-          <div className="grid gap-3">
-            <SharePointWriteSummary args={args} tool={tool} />
-            <SharePointFileSource args={args} controls={controls} disabled={disabled} />
-          </div>
+          <SharePointWriteSummary args={args} controls={controls} disabled={disabled} tool={tool} />
         ) : null
       },
     },

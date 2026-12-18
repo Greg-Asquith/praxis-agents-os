@@ -91,6 +91,62 @@ async def test_locked_field_override_is_rejected() -> None:
     assert exc_info.value.details["locked_fields"] == ["artifact_type"]
 
 
+SHAREPOINT_UPDATE = {
+    "file": {
+        "version": 1,
+        "entity_kind": "sharepoint_drive_item",
+        "drive_id": "drive",
+        "item_id": "file",
+    },
+    "expected_version": '"version-1"',
+    "content": "Text",
+}
+
+
+async def _override_sharepoint_update(override):
+    return await validate_and_canonicalize_override_args(
+        AsyncMock(),
+        actor=SimpleNamespace(),
+        workspace=SimpleNamespace(),
+        membership=SimpleNamespace(),
+        run=SimpleNamespace(conversation_id=uuid4()),
+        tool_call=_call("sharepoint_update_file", SHAREPOINT_UPDATE),
+        override_args=override,
+    )
+
+
+async def test_locked_reference_ignores_submitted_display_details(monkeypatch) -> None:
+    resolve = AsyncMock(side_effect=lambda _authorized, *, values, **_kwargs: values)
+    monkeypatch.setattr(
+        "services.agents.runtime.entity_references.service.authorize_entity_field", AsyncMock()
+    )
+    monkeypatch.setattr(
+        "services.agents.runtime.entity_references.service.resolve_authorized_references", resolve
+    )
+    file = SHAREPOINT_UPDATE["file"] | {"label": "Browser hint", "name": "Browser hint"}
+
+    await _override_sharepoint_update(SHAREPOINT_UPDATE | {"file": file})
+
+    # Only the agent's own reference reaches the resolver, never the submitted details.
+    assert resolve.await_args.kwargs["values"] == [SHAREPOINT_UPDATE["file"]]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("file", SHAREPOINT_UPDATE["file"] | {"drive_id": "other"}),
+        ("file", SHAREPOINT_UPDATE["file"] | {"item_id": "other"}),
+        ("file", None),
+        ("expected_version", '"version-2"'),
+    ],
+)
+async def test_locked_sharepoint_target_and_version_cannot_change(field, value) -> None:
+    with pytest.raises(AppValidationError, match="not editable") as exc_info:
+        await _override_sharepoint_update(SHAREPOINT_UPDATE | {field: value})
+
+    assert exc_info.value.details["locked_fields"] == [field]
+
+
 async def test_declared_editable_field_override_is_preserved() -> None:
     override = {
         "title": "Revised plan",

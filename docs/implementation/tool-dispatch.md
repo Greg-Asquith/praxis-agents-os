@@ -169,6 +169,8 @@ The following contracts apply in this area:
 - Approval overrides are governed by the server-owned field declarations:
   locked values cannot change, and entity values must be structured references
   that are reauthorised immediately before resume.
+  A locked entity field compares by reference identity. If only display details
+  differ, the server keeps the agent's original reference and resolves it again.
   Entity lookups carry the calling tool's integration binding. Write pickers
   search writable resources only; exact resolution rejects read-only targets
   before resolving credentials or fetching provider metadata. The same shared
@@ -481,7 +483,8 @@ revision covers both sets of evidence. Resume defaults to the retained
 arguments and rejects unreviewed source identities. Tools may supply an
 `approval_input_model` for cross-field validation before review or resume.
 
-The client submits review only from an explicit action, then reloads the
+The client submits review only after an operator's action, such as clicking
+**Check Changes** or picking a different SharePoint source File. It then reloads the
 approval and transcript before accepting a decision. A review changes the
 run's revision, but only the reviewed card redraws and clears its edits, since
 the retained arguments now hold them. `useInlineApprovals` keeps each card's
@@ -501,9 +504,10 @@ When an approval runs with different arguments from the proposal,
 the changed fields (`services/agents/runtime/approver_changes.py`). For a list
 of rows it counts the rows the approver changed and cancelled, and names them
 by the agent's own labels. The note never carries values or text a person
-typed. The comparison ignores keys that start with `_`, the display parts of
-entity references, and reference fields the agent didn't send, so
-canonicalising a target isn't reported as a change.
+typed. The comparison ignores keys that start with `_` and compares entity
+references by identity, so canonicalising a target isn't reported as a change.
+When a reference has no registered resolver or doesn't validate, the comparison
+ignores its display parts and any fields the agent didn't send.
 
 The note travels in the decision's metadata. After the tool succeeds,
 dispatch gives the model `{"approver_changes": note, "result": value}` and

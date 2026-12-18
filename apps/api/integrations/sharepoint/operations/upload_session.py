@@ -13,6 +13,7 @@ from services.integrations.microsoft_graph import MicrosoftGraphClient
 from .utils import ITEM_SELECT, file_error, invalid_response, object_payload
 from .write_utils import (
     DriveWriteState,
+    is_office_file,
     unverified_write,
     verify_uploaded_item,
     written_item,
@@ -78,7 +79,8 @@ async def _committed_item(
     except IntegrationError:
         raise unverified_write(target.operation, state) from None
     state.hash_matched = await asyncio.to_thread(verify_uploaded_item, payload, data=data)
-    if not state.hash_matched:
+    # SharePoint rewrites Office files as it stores them, so the commit receipt confirms those.
+    if not state.hash_matched and not is_office_file(payload["name"]):
         raise unverified_write(target.operation, state)
     state.bytes_sent = len(data)
     return result
@@ -249,13 +251,15 @@ async def run_upload_session(
 
 
 async def _create_session(client: MicrosoftGraphClient, *, target: UploadTarget) -> str:
+    # A replacement always meets its own file, so If-Match guards it instead of "fail".
+    conflict = "replace" if target.item_id is not None else "fail"
     try:
         payload = object_payload(
             await client.post(
                 target.session_path,
                 operation=target.operation,
                 policy=IntegrationRequestPolicy.MUTATION,
-                json={"item": {"@microsoft.graph.conflictBehavior": "fail"}},
+                json={"item": {"@microsoft.graph.conflictBehavior": conflict}},
                 headers={"If-Match": target.expected_version} if target.expected_version else None,
             ),
             operation=target.operation,

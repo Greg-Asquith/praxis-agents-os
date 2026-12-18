@@ -45,7 +45,7 @@ from services.documents.operations.workbook import WorkbookOperation
         "references to deleted cells become #REF! with a warning. Column, bar, line, pie, and "
         "area charts and PNG and JPEG pictures are kept, and their references follow a rename "
         "or a move. Workbooks with other charts, shapes, chart sheets, slicers, threaded "
-        "comments, form controls, custom XML data, or dynamic array formulas, or more than "
+        "comments, form controls, or dynamic array formulas, or more than "
         f"{settings.DOCUMENT_TOOLS_EDIT_MAX_CELLS:,} cells, can't be edited; build the result "
         "with create_workbook instead."
     ),

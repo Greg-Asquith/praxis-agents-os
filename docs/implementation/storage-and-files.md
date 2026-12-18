@@ -820,8 +820,8 @@ Approval retains its File ID, revision ID, and content hash. Execution checks
 that the revision is still current and that stored bytes match it before any
 provider request. Empty sources fail before storage access. The shared storage
 reader checks metadata and bounds actual streamed bytes by the reviewed size
-before verifying SHA-256. Changing a source through the approval File picker
-requires **Review selected File** before approval. The server retains that
+before verifying SHA-256. When an approver picks a different source File, the
+card checks it automatically before approval. The server retains that
 revision and rejects later source changes; it never selects a newer revision
 during execution. Platform Files require a workspace copy first. The existing
 document tools supply the editing step; failed SharePoint saves keep

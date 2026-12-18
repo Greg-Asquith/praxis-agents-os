@@ -599,8 +599,10 @@ The shared entity editor verifies the selected destination.
 Name validation mirrors the server's character, length, and reserved-name
 rules. Empty text, invalid Unicode, and prohibited control characters block
 approval with a correction message. HTML and Markdown remain escaped text
-in the multiline editor. Replacement cards identify the file and explain
-that SharePoint keeps its previous version.
+in the multiline editor. Replacement cards show the file to replace and its
+location once, then the File or text that replaces it. They leave out the
+version token, which the server checks, and explain that SharePoint keeps its
+previous version.
 
 Outcome cards show the public item name, parent location relative to the
 library, byte size, and an **Open in SharePoint** link through the shared HTTP
@@ -636,7 +638,8 @@ or unsupported provider MIME values fail before pending intent.
 Every file write uses an upload session, including small text files. Replacement
 preparation reads the scoped metadata and checks the reviewed `eTag` before
 pending intent. Execution checks it again and sends `If-Match` when creating
-the session. A mismatch reports `version_conflict` and asks for a fresh read.
+the session. Replacement sessions set `conflictBehavior` to `replace`, and new
+files set it to `fail` so they never overwrite an existing file. A mismatch reports `version_conflict` and asks for a fresh read.
 The version is a bounded opaque token; pass it unchanged. Invalid session
 responses and replacement metadata fail as undispatched content mutations.
 Failures after a possible commit retain an unverified outcome.
@@ -652,7 +655,10 @@ attempts to cancel its session. Cancellation during
 the final fragment retains an uncertain outcome and is never replayed.
 
 Committed files are checked against their byte count and locally computed
-QuickXorHash. Missing or mismatched evidence reports `unverified_mutation`.
+QuickXorHash. Missing or mismatched evidence reports `unverified_mutation`,
+except for `.docx`, `.pptx`, and `.xlsx` files. SharePoint can change those as it
+stores them, so a final response that acknowledges the approved item confirms
+the write, and the evidence still records `hash_matched: false`.
 An ambiguous final response triggers one session-status read and one scoped
 metadata read. A final upload response acknowledging the committed item is
 required to attribute a write to this attempt. Missing ranges mean the session
@@ -708,11 +714,16 @@ A missing or changed pin reports `source_changed`; missing or inaccessible
 Files report `source_unavailable`. The shared storage reader checks metadata,
 bounds streamed bytes by the retained revision size, and verifies SHA-256.
 Contradictory bytes report `source_changed`. Approval cards show the reviewed
-File name, type, and size and use the existing workspace File picker.
-Choose exactly one of text content or a File. After changing the File, click
-**Review selected File**, check the refreshed details, then approve. This
-explicit review also lets you select the latest revision of the same File.
-Switching to text clears the File selection. HTML and Markdown text stay escaped.
+File name and size, link to the File, and use the existing workspace File
+picker. Cards show either the text or the File picker, never both.
+Choose exactly one of text content or a File. The proposed File is checked when
+the approval is created, so you can approve it directly. When you pick a
+different File, the card submits one review automatically and shows the
+refreshed details. If that check fails, click **Try Again**. After another edit
+clears the error, click **Check File** instead. If the proposed File
+changes before execution, the replacement stops and needs a fresh proposal.
+**Use a File Instead** swaps proposed text for a File. Until that File is checked,
+**Use the Proposed Text** restores the text. HTML and Markdown text stay escaped.
 
 The review endpoint retains canonical executable arguments separately from the
 original model call and stores the source revision in server-owned display

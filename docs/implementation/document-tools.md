@@ -374,9 +374,13 @@ loading it:
   Drawings, charts, and pictures pass only when every one is in the qualified
   set below. Anything else refuses the edit, including chart sheets, threaded
   comments, slicers, timelines, data models, queries and connections, form
-  controls, embedded objects, pictures in cells, dynamic array metadata, and
-  custom XML data such as SharePoint properties. The message names the
-  features and the sheets with drawings.
+  controls, embedded objects, pictures in cells, and dynamic array metadata.
+  The message names the features and the sheets with drawings.
+- It keeps custom XML data, such as the content type and library properties
+  SharePoint adds to workbooks. `services/documents/xlsx_custom_xml.py` copies
+  those parts from the source unchanged after the save and links them again.
+  It refuses custom XML that the workbook or package doesn't link to directly,
+  or that links to anything but its own properties part.
 - It refuses workbooks whose load warns that an extension will be removed,
   such as extended data validation, conditional formatting, or sparklines.
 

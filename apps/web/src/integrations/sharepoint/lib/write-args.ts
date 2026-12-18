@@ -130,8 +130,8 @@ export function validateSharePointWriteArgs(args: SharePointWriteArgs | null): s
   if (error || args.fieldKey === "parent") return error
   if (args.content !== null && args.source)
     return "Choose either text content or a workspace File, not both."
-  if (args.content === null && !args.source) return "Enter text content or choose a workspace File."
+  if (args.content === null && !args.source) return "Choose a File to continue."
   if (args.source && args.source.id !== args.sourceDetails?.id)
-    return "Review the selected File before approving."
+    return "The selected File must be checked before you can approve."
   return null
 }

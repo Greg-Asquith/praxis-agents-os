@@ -72,7 +72,7 @@ describe("SharePoint write argument parsing", () => {
       expect(sharePointUpdateFileArgs({ ...base, ...patch })).toBeNull()
     }
     expect(validateSharePointWriteArgs(sharePointUpdateFileArgs({ ...base, content: null }))).toBe(
-      "Enter text content or choose a workspace File."
+      "Choose a File to continue."
     )
   })
 

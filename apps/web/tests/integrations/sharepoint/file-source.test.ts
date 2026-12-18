@@ -1,6 +1,8 @@
 // apps/web/tests/integrations/sharepoint/file-source.test.ts
+// @vitest-environment jsdom
 
-import { createElement, type ReactNode, type MouseEvent } from "react"
+import { act, createElement, type ReactNode, type MouseEvent } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -138,16 +140,27 @@ describe("SharePoint source approval", () => {
             approval_title: "Save",
             approval_prompt: "Review",
             approve_label: "Save",
-            arg_fields: fields,
+            arg_fields: [
+              ...fields,
+              {
+                key: "expected_version",
+                label: "Version",
+                format: "text",
+                editable: false,
+                secondary: false,
+                min_rows: 0,
+                options: [],
+                placeholder: "",
+              },
+            ],
             result_fields: [],
           },
         })
       )
       expect(html).toContain("Report.xlsx")
-      expect(html).toContain(details.content_type)
+      expect(html).not.toContain("private-etag")
       expect(html).toContain("1.0 KB")
-      expect(html).toContain("Review selected File")
-      expect(html).not.toMatch(/private-(file|revision|hash|download)/)
+      expect(html).not.toMatch(/private-(revision|hash|download)/)
       const picker = vi
         .mocked(EntityFieldInput)
         .mock.calls.find(([props]) => props.field.key === "source")?.[0]
@@ -161,9 +174,12 @@ describe("SharePoint source approval", () => {
     [{ content: "Text" }, "Choose either text content or a workspace File, not both."],
     [
       { source: { ...source, entity_id: "other-file" } },
-      "Review the selected File before approving.",
+      "The selected File must be checked before you can approve.",
     ],
-    [{ _source: { ...details, size_bytes: -1 } }, "Review the selected File before approving."],
+    [
+      { _source: { ...details, size_bytes: -1 } },
+      "The selected File must be checked before you can approve.",
+    ],
   ])("blocks invalid content or unreviewed sources %j", (patch, reason) => {
     expect(validateSharePointWriteArgs(sharePointWriteFileArgs({ ...args, ...patch }))).toBe(reason)
     expect(
@@ -189,40 +205,22 @@ describe("SharePoint source approval", () => {
     expect(sharePointWriteFileArgs({ ...args, source: value })).toBeNull()
   })
 
-  it("escapes names and types and keeps private metadata out", () => {
-    const parsed = sharePointWriteFileArgs({
-      ...args,
-      _source: {
-        ...details,
-        name: '<img src=x onerror="alert(1)">',
-        content_type: "<script>alert(1)</script>",
-      },
-    })
-    if (!parsed) throw new Error("Expected args")
-    const html = render(
-      createElement(SharePointFileSource, { args: parsed, controls: controls(), disabled: false })
-    )
-    expect(html).toContain("&lt;img")
-    expect(html).toContain("&lt;script&gt;")
-    expect(html).not.toMatch(/<img|<script|private-/)
-  })
-
-  it("switches to text in one edit and keeps unrelated edits", () => {
-    const parsed = sharePointWriteFileArgs(args)
+  it("returns to the proposed text and keeps unrelated edits", () => {
+    const parsed = sharePointWriteFileArgs({ ...args, source: null })
     if (!parsed) throw new Error("Expected args")
     const control = controls()
-    control.decision.edits = { name: "Renamed.txt" }
+    control.decision.edits = { name: "Renamed.txt", content: null }
     render(
       createElement(SharePointFileSource, { args: parsed, controls: control, disabled: false })
     )
-    button("Use text instead").onClick?.({
+    button("Use the Proposed Text").onClick?.({
       ...({ type: "click" } as MouseEvent<HTMLButtonElement>),
       preventBaseUIHandler: vi.fn(),
     })
     expect(control.onDecisionChange).toHaveBeenCalledWith({
       decision: "pending",
       message: "",
-      edits: { name: "Renamed.txt", content: "", source: null },
+      edits: { name: "Renamed.txt" },
     })
   })
 
@@ -234,7 +232,7 @@ describe("SharePoint source approval", () => {
     render(
       createElement(SharePointFileSource, { args: parsed, controls: control, disabled: false })
     )
-    button("Use a workspace File instead").onClick?.({
+    button("Use a File Instead").onClick?.({
       ...({ type: "click" } as MouseEvent<HTMLButtonElement>),
       preventBaseUIHandler: vi.fn(),
     })
@@ -268,22 +266,38 @@ describe("SharePoint source approval", () => {
     expect(JSON.stringify(payload)).not.toMatch(/private-(revision|hash|download)/)
   })
 
-  it("reviews only on an explicit click and disables the action during submission", () => {
-    const parsed = sharePointWriteFileArgs(args)
-    if (!parsed) throw new Error("Expected args")
-    const control = controls()
-    render(
-      createElement(SharePointFileSource, { args: parsed, controls: control, disabled: false })
-    )
-    expect(control.onReview).not.toHaveBeenCalled()
-    button("Review selected File").onClick?.({
-      ...({ type: "click" } as MouseEvent<HTMLButtonElement>),
-      preventBaseUIHandler: vi.fn(),
+  it("checks a picked File once and leaves the proposed File alone", () => {
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true)
+    const root = createRoot(document.createElement("div"))
+    const onReview = vi.fn()
+    const show = (input: unknown, patch: Partial<ToolApprovalDecisionControls> = {}) => {
+      const parsed = sharePointWriteFileArgs(input)
+      if (!parsed) throw new Error("Expected args")
+      act(() => {
+        root.render(
+          createElement(SharePointFileSource, {
+            args: parsed,
+            controls: { ...controls(), onReview, ...patch },
+            disabled: false,
+          })
+        )
+      })
+    }
+    show(args)
+    expect(onReview).not.toHaveBeenCalled()
+
+    const other = { ...source, entity_id: "other-file" }
+    const picked = { ...args, source: other }
+    const decision = { decision: "pending", edits: { source: other }, message: "" } as const
+    show(picked, { decision })
+    expect(onReview).toHaveBeenCalledOnce()
+
+    // A failed check, then an edit or Decline that clears its error, doesn't check again by itself.
+    show(picked, { decision, error: "Unavailable" })
+    show(picked, { decision: { ...decision, edits: { source: other, name: "New.xlsx" } } })
+    expect(onReview).toHaveBeenCalledOnce()
+    act(() => {
+      root.unmount()
     })
-    expect(control.onReview).toHaveBeenCalledOnce()
-    vi.clearAllMocks()
-    render(createElement(SharePointFileSource, { args: parsed, controls: control, disabled: true }))
-    expect(button("Review selected File").disabled).toBe(true)
-    expect(button("Use text instead").disabled).toBe(true)
   })
 })

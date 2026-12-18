@@ -7,7 +7,7 @@ in memory, so workbooks above the cell limit are refused before loading.
 openpyxl drops shapes, chart sheets, and some extensions when it saves, so
 workbooks with them are refused rather than saved without them. Charts and
 pictures in the qualified set are kept and checked after the save; see
-`xlsx_preservation`.
+`xlsx_preservation`. Custom XML is copied across; see `xlsx_custom_xml`.
 """
 
 import io
@@ -26,6 +26,11 @@ from services.documents.editing import EditLog, OperationError, run_operations
 from services.documents.packages import open_archive, open_workbook_view, save_package
 from services.documents.precheck import PackageLimits
 from services.documents.reading import DocumentRequestError, name
+from services.documents.xlsx_custom_xml import (
+    CUSTOM_XML_PARTS,
+    has_unlinked_custom_xml,
+    restore_custom_xml,
+)
 from services.documents.xlsx_formulas import (
     CellMove,
     UnmovableFormulaError,
@@ -139,6 +144,8 @@ def edit_workbook(
     output = save_package(workbook, limits)
     if drawings:
         _check_drawings_kept(data, output, editor)
+    with zipfile.ZipFile(io.BytesIO(data)) as source:
+        output = restore_custom_xml(source, output, limits)
     return result, output
 
 
@@ -166,9 +173,12 @@ def _check_editable(data: bytes, archive: zipfile.ZipFile, max_cells: int) -> No
             if not part.endswith("/")
             and not _KEPT_PARTS.match(part.lower())
             and not DRAWING_PARTS.match(part.lower())
+            and not CUSTOM_XML_PARTS.match(part.lower())
         }
         | unsupported_features(archive)
     )
+    if has_unlinked_custom_xml(archive):
+        features = sorted({*features, _DROPPED_PARTS["customxml/"]})
     if not features:
         return
     view = open_workbook_view(data, data_only=False)
