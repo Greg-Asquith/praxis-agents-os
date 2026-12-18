@@ -161,7 +161,7 @@ export function InvitationsTableContent({
       <CardHeader>
         <CardTitle>Invitations</CardTitle>
         <CardDescription>Pending invitations for {workspaceName}.</CardDescription>
-        {hasInvitations && onRevoke ? (
+        {onRevoke ? (
           <CardAction>
             <CreateInvitationDialog />
           </CardAction>
@@ -200,7 +200,6 @@ export function InvitationsTableContent({
           </table.AppTable>
         ) : (
           <EmptyState
-            action={onRevoke ? <CreateInvitationDialog /> : undefined}
             description="Invite a teammate when they need access to this workspace."
             icon={<MailPlusIcon className="size-5" />}
             size="compact"

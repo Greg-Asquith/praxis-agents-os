@@ -45,13 +45,10 @@ function invitationLink(token: string) {
 export function CreateInvitationDialog() {
   const { workspace } = useActiveWorkspace()
   const createInvitationMutation = useCreateInvitationMutation()
-  const copyCode = useClipboardCopy()
-  const copyLink = useClipboardCopy()
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [createdInvitation, setCreatedInvitation] =
     useState<WorkspaceInvitationCreateResponse | null>(null)
-  const token = createdInvitation?.token ?? null
   const [role, setRole] = useState<WorkspaceRole>("member")
 
   function handleOpenChange(next: boolean) {
@@ -66,7 +63,6 @@ export function CreateInvitationDialog() {
   function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
-    setCreatedInvitation(null)
 
     const formData = new FormData(event.currentTarget)
 
@@ -97,134 +93,151 @@ export function CreateInvitationDialog() {
         Invite
       </DialogTrigger>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Invite member</DialogTitle>
-          <DialogDescription>
-            Send access to {workspace.name}. Choose the role before creating the invite.
-          </DialogDescription>
-        </DialogHeader>
-        <form id="create-invitation-form" onSubmit={handleSubmit}>
-          <FieldGroup>
-            {error && (
-              <Alert variant="destructive">
-                <AlertTitle>Invitation not created</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-            {createdInvitation ? (
-              <Alert>
-                <AlertTitle>Invitation created</AlertTitle>
-                <AlertDescription>
-                  Invitations are not emailed. Copy the link and send it to the invitee yourself —
-                  it works for {createdInvitation.invitation.email} only and expires on{" "}
-                  {formatDateTime(createdInvitation.invitation.expires_at)}.
-                </AlertDescription>
-              </Alert>
-            ) : null}
-            {token && (
-              <Field>
-                <FieldLabel htmlFor="invitation-token">Token</FieldLabel>
-                <Input id="invitation-token" readOnly value={token} />
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      void copyCode.copy(token)
-                    }}
-                  >
-                    {copyCode.copied ? (
-                      <CheckIcon data-icon="inline-start" />
-                    ) : (
-                      <CopyIcon data-icon="inline-start" />
-                    )}
-                    {copyCode.copied ? "Copied Code" : "Copy Code"}
-                  </Button>
-                  <Button
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      void copyLink.copy(invitationLink(token))
-                    }}
-                  >
-                    {copyLink.copied ? (
-                      <CheckIcon data-icon="inline-start" />
-                    ) : (
-                      <CopyIcon data-icon="inline-start" />
-                    )}
-                    {copyLink.copied ? "Copied Link" : "Copy Link"}
-                  </Button>
-                </div>
-              </Field>
-            )}
-            <Field>
-              <FieldLabel htmlFor="invitation-email">Email</FieldLabel>
-              <Input
-                id="invitation-email"
-                name="email"
-                placeholder="teammate@example.com"
-                required
-                type="email"
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="invitation-role">Role</FieldLabel>
-              <Select
-                onValueChange={(value) => {
-                  setRole(value === "admin" || value === "read_only" ? value : "member")
-                }}
-                value={role}
-              >
-                <SelectTrigger id="invitation-role" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  <SelectGroup>
-                    {ROLE_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="invitation-days">Expires in days</FieldLabel>
-              <Input
-                defaultValue={7}
-                id="invitation-days"
-                max={30}
-                min={1}
-                name="expires_in_days"
-                required
-                type="number"
-              />
-              <FieldDescription>Choose between 1 and 30 days.</FieldDescription>
-            </Field>
-          </FieldGroup>
-        </form>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            type="button"
-            onClick={() => {
+        {createdInvitation ? (
+          <InvitationLinkStep
+            invitation={createdInvitation}
+            onDone={() => {
               handleOpenChange(false)
             }}
-          >
-            Close
-          </Button>
-          <Button
-            disabled={createInvitationMutation.isPending}
-            form="create-invitation-form"
-            type="submit"
-          >
-            {createInvitationMutation.isPending ? "Creating" : "Create Invite"}
-          </Button>
-        </DialogFooter>
+          />
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Invite Member</DialogTitle>
+              <DialogDescription>
+                Create an invite link for {workspace.name}. You'll send the link to your teammate
+                yourself.
+              </DialogDescription>
+            </DialogHeader>
+            <form id="create-invitation-form" onSubmit={handleSubmit}>
+              <FieldGroup>
+                {error && (
+                  <Alert variant="destructive">
+                    <AlertTitle>Invitation Not Created</AlertTitle>
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+                <Field>
+                  <FieldLabel htmlFor="invitation-email">Email</FieldLabel>
+                  <Input
+                    id="invitation-email"
+                    name="email"
+                    placeholder="teammate@example.com"
+                    required
+                    type="email"
+                  />
+                  <FieldDescription>Only this email can use the invite.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="invitation-role">Role</FieldLabel>
+                  <Select
+                    onValueChange={(value) => {
+                      setRole(value === "admin" || value === "read_only" ? value : "member")
+                    }}
+                    value={role}
+                  >
+                    <SelectTrigger id="invitation-role" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="start">
+                      <SelectGroup>
+                        {ROLE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="invitation-days">Expires in days</FieldLabel>
+                  <Input
+                    defaultValue={7}
+                    id="invitation-days"
+                    max={30}
+                    min={1}
+                    name="expires_in_days"
+                    required
+                    type="number"
+                  />
+                  <FieldDescription>Choose between 1 and 30 days.</FieldDescription>
+                </Field>
+              </FieldGroup>
+            </form>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() => {
+                  handleOpenChange(false)
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={createInvitationMutation.isPending}
+                form="create-invitation-form"
+                type="submit"
+              >
+                {createInvitationMutation.isPending ? "Creating" : "Create Invite"}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function InvitationLinkStep({
+  invitation,
+  onDone,
+}: {
+  invitation: WorkspaceInvitationCreateResponse
+  onDone: () => void
+}) {
+  const copyLink = useClipboardCopy()
+  const link = invitationLink(invitation.token)
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Invite Created</DialogTitle>
+        <DialogDescription>
+          Send this link to {invitation.invitation.email}. It works for that email only and expires
+          on {formatDateTime(invitation.invitation.expires_at)}.
+        </DialogDescription>
+      </DialogHeader>
+      <Field>
+        <FieldLabel htmlFor="invitation-link">Invite Link</FieldLabel>
+        <Input
+          id="invitation-link"
+          readOnly
+          value={link}
+          onFocus={(event) => {
+            event.currentTarget.select()
+          }}
+        />
+      </Field>
+      <DialogFooter>
+        <Button variant="outline" type="button" onClick={onDone}>
+          Done
+        </Button>
+        <Button
+          type="button"
+          onClick={() => {
+            void copyLink.copy(link)
+          }}
+        >
+          {copyLink.copied ? (
+            <CheckIcon data-icon="inline-start" />
+          ) : (
+            <CopyIcon data-icon="inline-start" />
+          )}
+          {copyLink.copied ? "Copied Link" : "Copy Link"}
+        </Button>
+      </DialogFooter>
+    </>
   )
 }
