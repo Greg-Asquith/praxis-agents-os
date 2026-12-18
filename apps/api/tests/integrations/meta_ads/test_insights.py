@@ -2,18 +2,27 @@
 
 """Validate report bounds, numeric rows, paging, and background recovery."""
 
+import asyncio
 import importlib
 import json
+import time
 from datetime import date
 from unittest.mock import AsyncMock
+from urllib.parse import parse_qsl
 
 import httpx2
 import pytest
 from pydantic_ai import ModelRetry
 
-from core.exceptions.integration import IntegrationReportTooLargeError, IntegrationValidationError
+from core.exceptions.integration import (
+    IntegrationRateLimitError,
+    IntegrationReportTooLargeError,
+    IntegrationTimeoutError,
+    IntegrationValidationError,
+)
+from core.settings import settings
 from integrations.meta_ads.client import META_GRAPH_API_VERSION, MetaAdsClient
-from integrations.meta_ads.operations.run_insights import run_insights
+from integrations.meta_ads.operations.run_insights import ReportProgress, run_insights
 from integrations.meta_ads.operations.values import numeric_value
 from integrations.meta_ads.tools.utils.validation import months_before, validated_insights_request
 from services.integrations.http import IntegrationRequestPolicy
@@ -62,8 +71,12 @@ async def run(provider, query=None, **kwargs):
         account_id="1",
         request=query or request(),
         max_rows=10_000,
-        poll_seconds=20,
-        **kwargs,
+        **{
+            "poll_seconds": 20,
+            "deadline": time.monotonic() + 200,
+            "progress": ReportProgress(),
+            **kwargs,
+        },
     )
 
 
@@ -272,6 +285,99 @@ async def test_background_report_read_error_is_not_a_correctable_request():
         with pytest.raises(IntegrationValidationError) as failure:
             await run(MetaAdsClient(static_token, client=http))
     assert failure.value.error_code != "meta_ads_invalid_insights"
+
+
+async def test_a_stalled_first_page_becomes_one_background_report_that_survives_a_missed_check(
+    monkeypatch,
+):
+    monkeypatch.setattr(module, "_FIRST_PAGE_SECONDS", 0.05)
+    monkeypatch.setattr(module, "_STATUS_CHECK_SECONDS", 0.05)
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(module.asyncio, "sleep", lambda _seconds: real_sleep(0))
+    direct, submitted, checks = [], [], []
+
+    async def handler(request):
+        path = request.url.path.rsplit("/v", 1)[-1].split("/", 1)[1]
+        if path == "act_1/insights" and request.method == "GET":
+            direct.append(dict(request.url.params))
+            await asyncio.Event().wait()
+        if request.method == "POST":
+            submitted.append(dict(parse_qsl(request.content.decode())))
+            return httpx2.Response(200, json={"report_run_id": "99"}, request=request)
+        if path == "99":
+            checks.append(path)
+            if len(checks) == 1:
+                await asyncio.Event().wait()
+            status = {"async_status": "Job Completed", "async_percent_completion": 100}
+            return httpx2.Response(200, json=status, request=request)
+        assert path == "99/insights"
+        if request.url.params.get("after"):
+            return httpx2.Response(200, json={"data": [row(spend="2")]}, request=request)
+        page = {
+            "data": [row(spend="1")],
+            "paging": {"next": f"https://graph.facebook.com{request.url.path}?after=two"},
+        }
+        return httpx2.Response(200, json=page, request=request)
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http:
+        result = await run(MetaAdsClient(static_token, client=http))
+
+    assert result.mode == "background"
+    assert [item.metrics["spend"] for item in result.rows] == [1.0, 2.0]
+    assert len(direct) == 1 and len(checks) == 2
+    assert submitted == direct
+
+
+@pytest.mark.parametrize("loss", ["timeout", "gateway"])
+async def test_a_lost_submission_reply_never_submits_a_second_report(monkeypatch, loss):
+    monkeypatch.setattr(settings, "INTEGRATIONS_HTTP_RETRY_BACKOFF_FACTOR", 0)
+    posts = []
+
+    def handler(request):
+        if request.method == "POST":
+            posts.append(request)
+            if loss == "timeout":
+                raise httpx2.ReadTimeout("lost", request=request)
+            return httpx2.Response(504, text="Gateway Timeout", request=request)
+        error = {"code": 100, "error_subcode": 1487534, "message": "Too much data"}
+        return httpx2.Response(400, json={"error": error}, request=request)
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http:
+        with pytest.raises(IntegrationTimeoutError) as failure:
+            await run(MetaAdsClient(static_token, client=http))
+
+    assert len(posts) == 1
+    assert failure.value.error_code == "meta_ads_reply_lost"
+
+
+@pytest.mark.parametrize("failure", ["throttle", "second_page", "cut_off_body"])
+async def test_a_refusal_or_a_timeout_after_rows_never_starts_a_background_report(
+    monkeypatch, failure
+):
+    monkeypatch.setattr(settings, "INTEGRATIONS_HTTP_RETRY_BACKOFF_FACTOR", 0)
+    methods = []
+
+    class CutOffBody(httpx2.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'{"data": ['
+            raise httpx2.ReadTimeout("stalled")
+
+    def handler(request):
+        methods.append(request.method)
+        if failure == "throttle":
+            return httpx2.Response(400, json={"error": {"code": 17}}, request=request)
+        if failure == "cut_off_body":
+            return httpx2.Response(200, stream=CutOffBody(), request=request)
+        if request.url.params.get("after"):
+            raise httpx2.ReadTimeout("lost", request=request)
+        page = {"data": [row()], "paging": next_page("two")}
+        return httpx2.Response(200, json=page, request=request)
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http:
+        with pytest.raises((IntegrationRateLimitError, IntegrationTimeoutError)):
+            await run(MetaAdsClient(static_token, client=http))
+
+    assert "POST" not in methods
 
 
 async def test_byte_budget_stops_before_next_page():

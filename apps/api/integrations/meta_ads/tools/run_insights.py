@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
 
-from core.exceptions.integration import IntegrationTimeoutError
+from core.exceptions.integration import IntegrationError, IntegrationTimeoutError
 from core.settings import settings
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import (
@@ -29,20 +29,26 @@ from services.integrations.operations import (
     run_audited_integration_operation,
 )
 from services.integrations.report_results import REPORT_RESULT_GUIDANCE, ReportResultBudget
+from services.integrations.utils import integration_failure_code
 from utils.metadata import metadata_str
 
-from ..operations.run_insights import run_insights
+from ..operations.run_insights import ReportProgress, run_insights
 from ..settings import meta_ads_settings
 from ..throttle import ensure_account_available
-from .schemas.insights import MetaAdsInsightsFilter, MetaAdsInsightsLevel, MetaAdsInsightsOutput
-from .utils.audit import insights_audit_detail
+from .schemas.insights import (
+    MetaAdsInsightsData,
+    MetaAdsInsightsFilter,
+    MetaAdsInsightsLevel,
+    MetaAdsInsightsOutput,
+)
+from .utils.audit import insights_audit_detail, insights_failure_detail
 from .utils.bindings import META_ADS_BINDING, RESULTS_FIELD
 from .utils.client import meta_ads_available, meta_ads_client
 from .utils.form_schema import INSIGHTS_FORM_SCHEMA
 from .utils.validation import validated_insights_request
 
 # Reserve result delivery separately from each selected account's terminal audit.
-_EXECUTION_SECONDS = 135.0
+_EXECUTION_SECONDS = 225.0
 _AUDIT_SECONDS_PER_ACCOUNT = 3.0
 
 
@@ -84,20 +90,25 @@ async def meta_ads_run_insights(
     budget = ReportResultBudget("meta_ads", "run_insights")
 
     async def operation(entry: ResolvedContextEntry) -> Any:
-        async def execute() -> Any:
+        progress = ReportProgress()
+        remaining = deadline - time.monotonic()
+
+        async def report() -> MetaAdsInsightsData:
             try:
-                remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError
                 async with asyncio.timeout(remaining):
+                    progress.enter("setup")
                     ensure_account_available(entry.external_id, operation="run_insights")
                     client = await meta_ads_client(ctx, entry)
-                    result = await run_insights(
+                    return await run_insights(
                         client,
                         account_id=entry.external_id,
                         request=request,
                         max_rows=meta_ads_settings.META_ADS_INSIGHTS_MAX_ROWS,
                         poll_seconds=meta_ads_settings.META_ADS_INSIGHTS_POLL_SECONDS,
+                        deadline=deadline,
+                        progress=progress,
                         max_response_bytes=budget.remaining,
                     )
             except TimeoutError:
@@ -108,6 +119,19 @@ async def meta_ads_run_insights(
                     operation="run_insights",
                     error_code="meta_ads_insights_deadline",
                 ) from None
+
+        async def execute() -> Any:
+            try:
+                result = await report()
+            except (asyncio.CancelledError, IntegrationError) as exc:
+                exc.operation_detail = insights_failure_detail(
+                    entry.external_id,
+                    request,
+                    progress,
+                    limit_seconds=remaining,
+                    error_code=integration_failure_code(exc),
+                )
+                raise
             result = result.model_copy(
                 update={
                     "currency": metadata_str(entry.permissions_metadata.get("currency")) or "",
@@ -164,8 +188,8 @@ DEFINITION = RuntimeToolDefinition(
         "Breakdowns: age, gender, country, region, publisher_platform, platform_position, "
         "device_platform, impression_device (not alone). Action breakdowns: action_type, "
         "action_device, action_destination, only with action fields. time_increment is all_days, "
-        "monthly, or 1-90. Large queries run as bounded background reports. limit defaults to "
-        "100; inspect truncated before treating returned rows as a complete report."
+        "monthly, or 1-90. Large or slow queries run as bounded background reports, and a call "
+        "can take up to four minutes. limit defaults to 100; inspect truncated before treating returned rows as a complete report."
     )
     + REPORT_RESULT_GUIDANCE,
     provider="meta_ads",
@@ -174,7 +198,7 @@ DEFINITION = RuntimeToolDefinition(
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
-    timeout=150,
+    timeout=240,
     output_model=MetaAdsInsightsOutput,
     max_public_result_chars=settings.AGENT_STRUCTURED_RESULT_MAX_CHARS,
     preview_list_path="results.*.data.rows",

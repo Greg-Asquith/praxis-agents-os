@@ -6,14 +6,21 @@ import asyncio
 import json
 import re
 import time
+from dataclasses import dataclass, field as dataclass_field
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
-from core.exceptions.integration import IntegrationValidationError
+import httpx2
+
+from core.exceptions.integration import (
+    IntegrationConnectionError,
+    IntegrationTimeoutError,
+    IntegrationValidationError,
+)
 from services.integrations.http import IntegrationRequestPolicy
 from services.integrations.report_results import ReportResultBudget, report_result_max_bytes
 
-from ..client import MetaAdsClient, ad_account_path
+from ..client import NO_REPLY_CODE, MetaAdsClient, ad_account_path, transfer_timeout
 from ..insights_fields import (
     ACTION_FIELDS,
     COUNT_FIELDS,
@@ -39,6 +46,34 @@ _OPERATION = "run_insights"
 _REPORT_OPERATION = "read_insights_report"
 _PAGE_SIZE = 1000
 _NARROW_REPORT = "Narrow the date range, level, or breakdowns and try again."
+# A direct report that hasn't started arriving by now runs in the background instead.
+_FIRST_PAGE_SECONDS = 30.0
+_REPORT_TRANSFER_SECONDS = 60.0
+# One stalled status check can't use the whole polling allowance.
+_STATUS_CHECK_SECONDS = 15.0
+
+type ReportPhase = Literal[
+    "not_started",
+    "setup",
+    "direct_rows",
+    "submission",
+    "polling",
+    "background_rows",
+    "conversion_names",
+]
+
+
+@dataclass
+class ReportProgress:
+    """The step one account's report reached, and its time limit, for failure evidence."""
+
+    phase: ReportPhase = "not_started"
+    limit_seconds: float | None = None
+    started: float = dataclass_field(default_factory=time.monotonic)
+
+    def enter(self, phase: ReportPhase, limit_seconds: float | None = None) -> None:
+        self.phase, self.limit_seconds = phase, limit_seconds
+        self.started = time.monotonic()
 
 
 async def run_insights(
@@ -48,8 +83,15 @@ async def run_insights(
     request: MetaAdsInsightsInput,
     max_rows: int,
     poll_seconds: float,
+    deadline: float,
+    progress: ReportProgress,
     max_response_bytes: int | None = None,
 ) -> MetaAdsInsightsData:
+    """Reads a report directly, or in the background when Meta asks for that or is slow to reply.
+
+    The caller enforces `deadline`, a `time.monotonic()` value. Only the conversion name
+    lookup reads it here, so a slow lookup ends early enough to keep the report.
+    """
     limit = min(request.limit, max_rows)
     if limit < 1 or poll_seconds <= 0:
         raise invalid_response("Meta Ads report limits must be positive.", operation=_OPERATION)
@@ -61,21 +103,42 @@ async def run_insights(
     params, fields, notes = _parameters(request, limit)
     path = f"{ad_account_path(account_id)}/insights"
     mode: Literal["direct", "background"] = "direct"
+    progress.enter("direct_rows")
     try:
         rows, truncated = await _read_rows(
-            client, path, params, account_id, limit, budget, operation=_OPERATION
+            client,
+            path,
+            params,
+            account_id,
+            limit,
+            budget,
+            operation=_OPERATION,
+            first_reply_seconds=_FIRST_PAGE_SECONDS,
         )
-    except IntegrationValidationError as exc:
-        if exc.error_code != "meta_ads_insights_too_large":
+    except (IntegrationTimeoutError, IntegrationValidationError) as exc:
+        if exc.error_code not in ("meta_ads_insights_too_large", NO_REPLY_CODE):
             raise
         mode = "background"
-        job_path = await _background_report(client, path, params, account_id, poll_seconds, budget)
+        job_path = await _background_report(
+            client, path, params, account_id, poll_seconds, budget, progress
+        )
+        progress.enter("background_rows")
         rows, truncated = await _read_rows(
-            client, job_path, {}, account_id, limit, budget, operation=_REPORT_OPERATION
+            client,
+            job_path,
+            {},
+            account_id,
+            limit,
+            budget,
+            operation=_REPORT_OPERATION,
+            http_timeout=transfer_timeout(_REPORT_TRANSFER_SECONDS),
         )
     typed_rows = [_row(row, request, fields) for row in rows]
+    progress.enter("conversion_names")
     notes.extend(
-        await enrich_conversion_names(client, account_id=account_id, rows=typed_rows, budget=budget)
+        await enrich_conversion_names(
+            client, account_id=account_id, rows=typed_rows, budget=budget, deadline=deadline
+        )
     )
     return MetaAdsInsightsData(
         rows=typed_rows,
@@ -158,6 +221,8 @@ async def _read_rows(
     budget: ReportResultBudget,
     *,
     operation: str,
+    http_timeout: httpx2.Timeout | None = None,
+    first_reply_seconds: float | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
     # Each non-final page holds at least one row, so the limit bounds the page count.
     return await read_pages(
@@ -170,6 +235,8 @@ async def _read_rows(
         operation=operation,
         page_size=_PAGE_SIZE,
         max_pages=limit,
+        http_timeout=http_timeout,
+        first_reply_seconds=first_reply_seconds,
     )
 
 
@@ -180,7 +247,14 @@ async def _background_report(
     account_id: str,
     poll_seconds: float,
     budget: ReportResultBudget,
+    progress: ReportProgress,
 ) -> str:
+    """Submits one report and waits for it; returns the path to its rows.
+
+    A submission whose reply is lost is never repeated, because Meta may be running it. A
+    missed status check is tried again against the same report.
+    """
+    progress.enter("submission", _REPORT_TRANSFER_SECONDS)
     ensure_account_available(account_id, operation=_OPERATION)
     payload = await client.graph_post(
         path,
@@ -188,6 +262,8 @@ async def _background_report(
         operation=_OPERATION,
         policy=_READ,
         max_response_bytes=budget.remaining,
+        http_timeout=transfer_timeout(_REPORT_TRANSFER_SECONDS),
+        stop_on_lost_reply=True,
     )
     budget.add(payload)
     report_id = payload.get("report_run_id")
@@ -195,6 +271,7 @@ async def _background_report(
         raise invalid_response(
             "Meta Ads returned an invalid background report.", operation=_OPERATION
         )
+    progress.enter("polling", poll_seconds)
     deadline = time.monotonic() + poll_seconds
     delay = 1
     while (remaining := deadline - time.monotonic()) > 0:
@@ -208,9 +285,12 @@ async def _background_report(
                     policy=_READ,
                     max_response_bytes=budget.remaining,
                     usage_account_id=account_id,
+                    reply_seconds=_STATUS_CHECK_SECONDS,
                 )
         except TimeoutError:
             break
+        except (IntegrationConnectionError, IntegrationTimeoutError):
+            status = {}
         budget.add(status)
         state = status.get("async_status")
         if state in {"Job Failed", "Job Skipped"}:

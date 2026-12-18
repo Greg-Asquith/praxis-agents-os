@@ -3,6 +3,7 @@
 """Custom conversion and custom event discovery, and account-scoped Insights naming."""
 
 import json
+import time
 from unittest.mock import AsyncMock
 
 import pytest
@@ -16,7 +17,7 @@ from core.exceptions.integration import (
 from integrations.meta_ads.client import META_GRAPH_API_VERSION, MetaAdsClient
 from integrations.meta_ads.operations.list_conversions import list_conversions
 from integrations.meta_ads.operations.list_custom_conversions import list_custom_conversions
-from integrations.meta_ads.operations.run_insights import run_insights
+from integrations.meta_ads.operations.run_insights import ReportProgress, run_insights
 from integrations.meta_ads.tools.schemas.insights import MetaAdsInsightsInput
 from services.integrations.report_results import ReportResultBudget
 
@@ -74,6 +75,8 @@ async def _report(client, *, account_id="1", **kwargs):
         ),
         max_rows=100,
         poll_seconds=1,
+        deadline=time.monotonic() + 60,
+        progress=ReportProgress(),
         **kwargs,
     )
 
@@ -168,6 +171,8 @@ async def test_insights_names_custom_events_without_a_lookup():
         ),
         max_rows=100,
         poll_seconds=1,
+        deadline=time.monotonic() + 60,
+        progress=ReportProgress(),
     )
     event, standard = result.rows[0].actions["conversions"]
     assert (event.custom_event_name, event.value) == ("Menu View", 8)

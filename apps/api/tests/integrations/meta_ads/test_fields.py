@@ -3,6 +3,7 @@
 """Checks stable Insights field categories before and after provider reads."""
 
 import importlib
+import time
 from datetime import date
 from unittest.mock import AsyncMock
 
@@ -11,7 +12,7 @@ from pydantic_ai import ModelRetry
 
 from core.exceptions.integration import IntegrationValidationError
 from integrations.meta_ads.client import MetaAdsClient
-from integrations.meta_ads.operations.run_insights import run_insights
+from integrations.meta_ads.operations.run_insights import ReportProgress, run_insights
 from integrations.meta_ads.tools.utils.validation import validated_insights_request
 
 
@@ -32,7 +33,13 @@ async def report(fields, rows, **changes):
         "data": [{"date_start": "2026-09-01", "date_stop": "2026-09-10", **row} for row in rows]
     }
     result = await run_insights(
-        provider, account_id="1", request=query(fields, **changes), max_rows=100, poll_seconds=10
+        provider,
+        account_id="1",
+        request=query(fields, **changes),
+        max_rows=100,
+        poll_seconds=10,
+        deadline=time.monotonic() + 60,
+        progress=ReportProgress(),
     )
     return result, provider.graph_get.call_args.kwargs["params"]
 

@@ -7,6 +7,7 @@ import hashlib
 import importlib
 import json
 import re
+import time
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -27,7 +28,7 @@ from integrations.meta_ads.tools.upload_media import meta_ads_upload_media, uplo
 from services.integrations.context.domain import ResolvedActiveContext
 from services.integrations.files import FileReference
 from services.integrations.operations import checkpoint_integration_operation
-from tests.integrations.meta_ads.support import context_entry, static_token
+from tests.integrations.meta_ads.support import context_entry, runtime_ctx, static_token
 
 IMAGE = b"\x89PNG image bytes"
 VIDEO = b"0123456789" * 3
@@ -95,12 +96,15 @@ class MediaGraph:
         transfer_reply="ok",
         finish_reply="ok",
         video_status="processing",
+        stall_phase=None,
     ):
         self.image_reply = image_reply
         self.start_reply = start_reply
         self.transfer_reply = transfer_reply
         self.finish_reply = finish_reply
         self.video_status = video_status
+        # The video phase whose request reaches Meta but never gets a reply.
+        self.stall_phase = stall_phase
         self.images: dict[str, dict] = {}
         self.image_posts = 0
         self.phases: list[str] = []
@@ -112,8 +116,15 @@ class MediaGraph:
         if request.method == "GET":
             return await self.read(request, edge)
         if edge == "adimages":
-            return self.image(request)
-        return self.video_phase(request, form(request))
+            response = self.image(request)
+            if self.image_reply == "stall":
+                await asyncio.Event().wait()
+            return response
+        values = form(request)
+        if self.stall_phase == values["upload_phase"]:
+            self.phases.append(self.stall_phase)
+            await asyncio.Event().wait()
+        return self.video_phase(request, values)
 
     def image(self, request):
         self.image_posts += 1
@@ -187,7 +198,7 @@ class MediaGraph:
         )
 
 
-async def run_upload(graph: MediaGraph, sources, *, poll_seconds=0):
+async def run_upload(graph: MediaGraph, sources, *, poll_seconds=0, seconds=60.0):
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle)) as http:
         return await upload_media(
             MetaAdsClient(static_token, client=http),
@@ -195,6 +206,7 @@ async def run_upload(graph: MediaGraph, sources, *, poll_seconds=0):
             scope_label="Acme",
             sources=sources,
             poll_seconds=poll_seconds,
+            deadline=time.monotonic() + seconds,
         )
 
 
@@ -428,10 +440,8 @@ def test_upload_needs_exactly_one_writable_account():
         upload_entry(deps)
 
 
-async def test_worker_stopped_mid_upload_leaves_the_video_id_in_audit_evidence(monkeypatch):
-    store(monkeypatch, VIDEO)
-    video = source(VIDEO, "video/mp4", ".mp4")
-    graph = MediaGraph(transfer_reply="cancel")
+async def run_upload_tool(monkeypatch, graph: MediaGraph, sources):
+    """Runs the audited tool without an approval; returns its result and every audit record."""
     recorded: list[tuple[dict, list[str]]] = []
 
     async def audit(*_args, **kwargs):
@@ -445,33 +455,29 @@ async def test_worker_stopped_mid_upload_leaves_the_video_id_in_audit_evidence(m
         "services.integrations.operations.record_integration_operation_audit_event", audit
     )
     module = "integrations.meta_ads.tools.upload_media"
-    monkeypatch.setattr(f"{module}.resolve_media_source", AsyncMock(return_value=video))
-    http = httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle))
-
-    async def client(_ctx, _entry):
-        return MetaAdsClient(static_token, client=http)
-
-    monkeypatch.setattr(f"{module}.meta_ads_client", client)
+    monkeypatch.setattr(f"{module}.resolve_media_source", AsyncMock(side_effect=sources))
     entry = replace(context_entry("123"), write_allowed=True)
-    ctx = SimpleNamespace(
-        deps=SimpleNamespace(
-            active_context=ResolvedActiveContext(entries=(entry,)),
-            db=None,
-            workspace=SimpleNamespace(id=uuid4()),
-            agent=SimpleNamespace(id=uuid4(), name="Ads agent"),
-            run=SimpleNamespace(id=uuid4(), user_id=uuid4()),
-        ),
-        tool_call_approved=False,
-        tool_name="meta_ads_upload_media",
-        tool_call_id="call-meta-upload",
+    ctx = runtime_ctx(entry, tool_name="meta_ads_upload_media")
+    ctx.tool_call_approved = False
+    references = [FileReference(entity_id=item.file.id, label=item.file.name) for item in sources]
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(graph.handle)) as http:
+        client = AsyncMock(return_value=MetaAdsClient(static_token, client=http))
+        monkeypatch.setattr(f"{module}.meta_ads_client", client)
+        try:
+            return await meta_ads_upload_media(ctx, files=references), recorded
+        except asyncio.CancelledError:
+            return None, recorded
+
+
+async def test_worker_stopped_mid_upload_leaves_the_video_id_in_audit_evidence(monkeypatch):
+    store(monkeypatch, VIDEO)
+    graph = MediaGraph(transfer_reply="cancel")
+
+    result, recorded = await run_upload_tool(
+        monkeypatch, graph, [source(VIDEO, "video/mp4", ".mp4")]
     )
 
-    async with http:
-        with pytest.raises(asyncio.CancelledError):
-            await meta_ads_upload_media(
-                ctx, files=[FileReference(entity_id=video.file.id, label="spring.mp4")]
-            )
-
+    assert result is None
     checkpointed = [(kwargs, phases) for kwargs, phases in recorded if kwargs.get("checkpoints")]
     first, terminal = checkpointed[0], checkpointed[-1]
     # Recorded once Meta named the video, before any bytes were sent.
@@ -480,6 +486,82 @@ async def test_worker_stopped_mid_upload_leaves_the_video_id_in_audit_evidence(m
     assert first[0]["checkpoints"][0].references == {"video_id": "77", "upload_session_id": "5"}
     assert terminal[0]["status"].value != "pending"
     assert terminal[0]["checkpoints"][0].references["video_id"] == "77"
+
+
+@pytest.mark.parametrize(
+    ("graph", "expected", "phases"),
+    [
+        (
+            {"stall_phase": "transfer"},
+            ("failed", "UPLOAD_OUT_OF_TIME", "transfer"),
+            ["start", "transfer", "cancel"],
+        ),
+        (
+            {"stall_phase": "finish", "video_status": "unknown"},
+            ("unverified", "UPLOAD_NOT_CONFIRMED", "publish"),
+            ["start", "transfer", "transfer", "finish", "cancel"],
+        ),
+        (
+            {"stall_phase": "finish", "video_status": "ready"},
+            ("applied", None, None),
+            ["start", "transfer", "transfer", "finish"],
+        ),
+        (
+            {"video_status": "stall"},
+            ("applied", None, None),
+            ["start", "transfer", "transfer", "finish"],
+        ),
+    ],
+    ids=["transfer", "unconfirmed_finish", "recovered_finish", "after_publication"],
+)
+async def test_the_tool_deadline_returns_what_the_audit_records(
+    monkeypatch, graph, expected, phases
+):
+    streams = store(monkeypatch, VIDEO)
+    tool_module = importlib.import_module("integrations.meta_ads.tools.upload_media")
+    monkeypatch.setattr(tool_module, "_EXECUTION_SECONDS", 0.3)
+    served = MediaGraph(**graph)
+    untouched = source(IMAGE, "image/png", ".png")
+    # A video whose processing is read back has no File after it left to send.
+    later = [] if "stall_phase" not in graph else [untouched]
+
+    result, recorded = await run_upload_tool(
+        monkeypatch, served, [source(VIDEO, "video/mp4", ".mp4"), *later]
+    )
+
+    status, error_code, phase = expected
+    assert served.phases == phases
+    assert (streams.open, served.image_posts) == (0, 0)
+    MetaAdsMediaUploadOutput.model_validate(result)
+    rows = result["results"][0]["data"]["uploads"]
+    terminal = recorded[-1][0]
+    outcomes = terminal["operation_detail"].outcome_groups[0].outcomes
+    (effect,) = outcomes[0].effects
+    assert (effect.status, effect.error_code, effect.fields.get("phase")) == (
+        status,
+        error_code,
+        phase,
+    )
+    assert effect.fields["video_id"] == "77"
+    assert terminal["checkpoints"][0].references["video_id"] == "77"
+    assert rows[0]["error_code"] == error_code
+    if status == "applied":
+        assert rows[0]["media"]["video_id"] == effect.external_ref == "77"
+    else:
+        assert rows[0]["outcome"] == status
+    if later:
+        assert rows[1]["error_code"] == outcomes[1].effects[0].error_code == "NOT_DISPATCHED"
+
+
+async def test_an_image_cut_off_while_publishing_is_found_instead_of_sent_again(monkeypatch):
+    store(monkeypatch, IMAGE)
+    graph = MediaGraph(image_reply="stall")
+
+    uploads, ledger = await run_upload(graph, [source(IMAGE, "image/png", ".png")], seconds=0.1)
+
+    assert graph.image_posts == 1
+    assert (uploads[0].outcome, uploads[0].recovered) == ("uploaded", True)
+    assert ledger.external_refs == (uploads[0].media.image_hash,)
 
 
 async def test_approved_upload_fails_when_the_file_changed_after_review(monkeypatch):

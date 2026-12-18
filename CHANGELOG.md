@@ -1154,6 +1154,12 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- Slow Meta Ads reports move to a background report after 30 seconds instead
+  of repeating the same request, and a missed progress check no longer loses
+  the report. A call can now take up to four minutes.
+- Large Meta Ads uploads have up to 10 minutes. When time runs out, you still
+  get each File's outcome, and a File that Meta may already have is never sent
+  again.
 - Google Ads changes that only work together, such as a location added with
   the campaign's EU political answer, are checked together before approval.
   The card could show Google's refusal of one part on its own.

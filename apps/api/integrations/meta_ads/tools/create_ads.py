@@ -2,6 +2,7 @@
 
 """Approval-only tool that creates new ads, or ads from existing posts, in existing ad sets."""
 
+import time
 from typing import Annotated, Any
 
 from pydantic import Field
@@ -75,6 +76,8 @@ from .utils.mutation_evidence import (
 )
 
 _OPERATION = "create_ads"
+# Leaves two minutes of the 300-second timeout to check, create, and read back the ads.
+_UPLOAD_SECONDS = 180.0
 
 type AdDesigns = Annotated[
     list[MetaAdsAdDesign],
@@ -106,6 +109,7 @@ async def meta_ads_create_ads(
         Field(description="Meta automatic changes the operator asked to turn on; others stay off."),
     ] = None,
 ) -> dict[str, Any]:
+    upload_deadline = time.monotonic() + _UPLOAD_SECONDS
     values = {
         "ads": ads,
         "page": page,
@@ -143,6 +147,7 @@ async def meta_ads_create_ads(
             instagram_user_id=request.instagram_user_id,
             promoted_objects=prepared.promoted_objects,
             checked=prepared.checked,
+            upload_deadline=upload_deadline,
         ),
         result=lambda run, entry, prepared: {
             "account_id": entry.external_id,

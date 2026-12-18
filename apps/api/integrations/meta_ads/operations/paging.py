@@ -5,6 +5,8 @@
 from collections.abc import Callable
 from typing import Any
 
+import httpx2
+
 from services.integrations.http import IntegrationRequestPolicy
 from services.integrations.report_results import ReportResultBudget
 
@@ -25,12 +27,14 @@ async def read_pages(
     page_size: int = 100,
     max_pages: int = 10,
     include: Callable[[dict[str, Any]], bool] | None = None,
+    http_timeout: httpx2.Timeout | None = None,
+    first_reply_seconds: float | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
     # Only included rows count towards the limit, so filtered reads request full pages.
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     query = dict(params)
-    for _ in range(max_pages):
+    for page_number in range(max_pages):
         ensure_account_available(account_id, operation=operation)
         query["limit"] = page_size if include else min(limit - len(rows), page_size)
         payload = await client.graph_get(
@@ -40,6 +44,8 @@ async def read_pages(
             policy=IntegrationRequestPolicy.READ,
             max_response_bytes=budget.remaining,
             usage_account_id=account_id,
+            http_timeout=http_timeout,
+            reply_seconds=first_reply_seconds if page_number == 0 else None,
         )
         budget.add(payload)
         page = payload.get("data")

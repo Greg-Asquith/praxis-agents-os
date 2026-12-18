@@ -229,7 +229,7 @@ async def test_known_throttle_is_audited_without_resolving_credentials(monkeypat
 
 
 def test_read_tool_uses_shared_retention_and_governance_contract():
-    assert DEFINITION.timeout == 150
+    assert DEFINITION.timeout == 240
     assert DEFINITION.code_eligible
     assert DEFINITION.effect == "read"
     assert DEFINITION.egress == "provider_query"
@@ -356,9 +356,17 @@ async def test_execution_deadline_preserves_completed_accounts_and_audits_unstar
 
 
 @pytest.mark.parametrize(
-    "phase", ["credentials", "submission", "retry", "polling", "paging", "conversion_lookup"]
+    ("phase", "audited_phase"),
+    [
+        ("credentials", "setup"),
+        ("submission", "submission"),
+        ("retry", "direct_rows"),
+        ("polling", "polling"),
+        ("paging", "direct_rows"),
+        ("conversion_lookup", None),
+    ],
 )
-async def test_complete_account_budget_covers_every_wait(monkeypatch, phase):
+async def test_complete_account_budget_covers_every_wait(monkeypatch, phase, audited_phase):
     import asyncio
     import importlib
     from dataclasses import replace
@@ -375,6 +383,9 @@ async def test_complete_account_budget_covers_every_wait(monkeypatch, phase):
     module = importlib.import_module("integrations.meta_ads.tools.run_insights")
     monkeypatch.setattr(module, "_EXECUTION_SECONDS", 0.5)
     monkeypatch.setattr(module, "_AUDIT_SECONDS_PER_ACCOUNT", 0)
+    enrichment = importlib.import_module("integrations.meta_ads.operations.enrich_conversions")
+    # The lookup ends just before the shared deadline.
+    monkeypatch.setattr(enrichment, "_RETURN_SECONDS", 0.05)
     audit = AsyncMock(return_value=uuid4())
     monkeypatch.setattr(
         "services.integrations.operations.record_integration_operation_audit_event", audit
@@ -461,14 +472,28 @@ async def test_complete_account_budget_covers_every_wait(monkeypatch, phase):
             ctx,
             tool,
         )
+    assert audit.await_count == 3
+    if phase == "conversion_lookup":
+        # The slow lookup costs only the name; the metrics and the ID are kept.
+        data = result["results"][1]["data"]
+        (action,) = data["rows"][0]["actions"]["actions"]
+        assert (action["value"], action["custom_conversion_id"]) == (2.0, "901")
+        assert action["custom_conversion_name"] is None
+        assert any("unresolved" in note for note in data["notes"])
+        assert cancelled[0] == phase
+        return
     assert [item["status"] for item in result["results"]] == ["success", "error", "error"]
-    if phase != "conversion_lookup":
-        assert result["results"][0]["data"]["rows"][0]["metrics"]["spend"] == 5
+    assert result["results"][0]["data"]["rows"][0]["metrics"]["spend"] == 5
     assert [item["error_code"] for item in result["results"][1:]] == [
         "meta_ads_insights_deadline"
     ] * 2
-    assert audit.await_count == 3
     assert all("act_333" not in str(request.url) for request in requests)
+    recorded = [
+        call.kwargs["operation_detail"].intent_groups[0].items[0].fields
+        for call in audit.await_args_list[1:]
+    ]
+    assert [fields["phase"] for fields in recorded] == [audited_phase, "not_started"]
+    assert 0 < recorded[0]["account_limit_seconds"] <= 0.5
     if phase == "retry":
         assert len(requests) == 2
     else:

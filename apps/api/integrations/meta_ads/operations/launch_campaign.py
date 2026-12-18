@@ -354,7 +354,9 @@ async def _create_all(
     for index in range(len(run.ad_sets)):
         if _out_of_time(run, deadline) or not await _create_ad_set(client, account_id, run, index):
             return
-    if _out_of_time(run, deadline) or not await _upload(client, account_id, scope_label, run):
+    if _out_of_time(run, deadline) or not await _upload(
+        client, account_id, scope_label, run, deadline
+    ):
         return
     for item in run.plan.ad_sets:
         if _out_of_time(run, deadline) or not await _create_ads(
@@ -451,7 +453,9 @@ async def _create_ad_set(
     return True
 
 
-async def _upload(client: MetaAdsClient, account_id: str, scope_label: str, run: LaunchRun) -> bool:
+async def _upload(
+    client: MetaAdsClient, account_id: str, scope_label: str, run: LaunchRun, deadline: float
+) -> bool:
     """Uploads the Files that ads still to be created use; returns whether the build continues."""
     needed = {
         media_key(item)
@@ -464,7 +468,12 @@ async def _upload(client: MetaAdsClient, account_id: str, scope_label: str, run:
         return True
     try:
         run.uploads, ledger = await upload_media(
-            client, account_id=account_id, scope_label=scope_label, sources=sources, poll_seconds=0
+            client,
+            account_id=account_id,
+            scope_label=scope_label,
+            sources=sources,
+            poll_seconds=0,
+            deadline=deadline,
         )
     except (asyncio.CancelledError, Exception) as exc:
         run.upload_parents = _with_unsent(run, keyed_uploads(getattr(exc, "ledger", None)))

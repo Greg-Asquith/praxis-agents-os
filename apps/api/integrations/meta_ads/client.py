@@ -7,7 +7,8 @@ import hashlib
 import hmac
 import json
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -23,8 +24,10 @@ from core.exceptions.integration import (
     IntegrationPermissionError,
     IntegrationRateLimitError,
     IntegrationReportTooLargeError,
+    IntegrationTimeoutError,
     IntegrationValidationError,
 )
+from core.settings import settings
 from services.integrations.http import (
     IntegrationRequestPolicy,
     consume_stream_with_retries,
@@ -49,6 +52,15 @@ _OBJECT_LIMITS = {
 # Meta asks for at least 30 seconds between tries, and longer each time.
 _EDIT_SPACING_WAITS = (31, 45)
 _RETIRED_INTERESTS = '[{"deprecated_interest_id"'
+# Meta sent no part of a successful reply in time.
+NO_REPLY_CODE = "meta_ads_no_reply"
+# Meta may have acted on a request whose reply was lost, so it isn't sent again.
+REPLY_LOST_CODE = "meta_ads_reply_lost"
+
+
+def transfer_timeout(seconds: float) -> httpx2.Timeout:
+    """Allows longer reads and writes while keeping the shared connection and pool limits."""
+    return httpx2.Timeout(settings.INTEGRATIONS_HTTP_TIMEOUT_SECONDS, read=seconds, write=seconds)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +100,14 @@ class MetaAdsClient:
         params: dict[str, Any] | None = None,
         max_response_bytes: int | None = None,
         usage_account_id: str | None = None,
+        http_timeout: httpx2.Timeout | None = None,
+        reply_seconds: float | None = None,
     ) -> dict[str, Any]:
+        """Reads one path.
+
+        `reply_seconds` bounds the wait for a successful reply to start, retries included. A
+        read that gets none raises `IntegrationTimeoutError` with `NO_REPLY_CODE`.
+        """
         return await self._request(
             "GET",
             path,
@@ -97,6 +116,8 @@ class MetaAdsClient:
             params=params,
             max_response_bytes=max_response_bytes,
             usage_account_id=usage_account_id,
+            http_timeout=http_timeout,
+            reply_seconds=reply_seconds,
         )
 
     async def graph_post(
@@ -108,7 +129,14 @@ class MetaAdsClient:
         policy: IntegrationRequestPolicy,
         max_response_bytes: int | None = None,
         usage_account_id: str | None = None,
+        http_timeout: httpx2.Timeout | None = None,
+        stop_on_lost_reply: bool = False,
     ) -> dict[str, Any]:
+        """Posts one form.
+
+        `stop_on_lost_reply` keeps the policy's retries for errors Meta reports, but raises
+        `REPLY_LOST_CODE` instead of sending again once Meta may have acted on the request.
+        """
         return await self._request(
             "POST",
             path,
@@ -117,6 +145,8 @@ class MetaAdsClient:
             data=data,
             max_response_bytes=max_response_bytes,
             usage_account_id=usage_account_id,
+            http_timeout=http_timeout,
+            stop_on_lost_reply=stop_on_lost_reply,
         )
 
     async def graph_post_form(
@@ -128,6 +158,7 @@ class MetaAdsClient:
         operation: str,
         max_response_bytes: int | None = None,
         usage_account_id: str | None = None,
+        http_timeout: httpx2.Timeout | None = None,
     ) -> dict[str, Any]:
         """Sends one multipart change, such as a media upload. Only the edit limit is resent."""
         return await self._request(
@@ -139,6 +170,7 @@ class MetaAdsClient:
             files=files,
             max_response_bytes=max_response_bytes,
             usage_account_id=usage_account_id,
+            http_timeout=http_timeout,
         )
 
     async def _request(self, method: str, path: str, **request: Any) -> dict[str, Any]:
@@ -172,6 +204,9 @@ class MetaAdsClient:
         files: dict[str, tuple[str, bytes, str]] | None = None,
         max_response_bytes: int | None = None,
         usage_account_id: str | None = None,
+        http_timeout: httpx2.Timeout | None = None,
+        reply_seconds: float | None = None,
+        stop_on_lost_reply: bool = False,
     ) -> dict[str, Any]:
         url = _graph_url(path)
         token = await resolve_before_dispatch(self._access_token)
@@ -186,6 +221,8 @@ class MetaAdsClient:
         account_match = re.match(r"/?act_([0-9]+)(?:/|$)", path)
         account_id = account_match[1] if account_match else (usage_account_id or "")
         last_detail = ""
+        replied = False
+        reply_limit = asyncio.timeout(reply_seconds)
 
         def map_error(response: httpx2.Response) -> IntegrationError | None:
             nonlocal last_detail
@@ -194,9 +231,19 @@ class MetaAdsClient:
             error = _meta_response_error(response, operation=operation, has_secret=bool(secret))
             if error is not None:
                 error.meta_error = _meta_error_facts(response)
+            elif (
+                stop_on_lost_reply
+                and response.status_code >= 500
+                and not _meta_error_payload(response)
+            ):
+                # A gateway error doesn't say whether Meta received the request.
+                return _reply_lost(operation)
             return error
 
         async def consume(response: httpx2.Response) -> httpx2.Response:
+            nonlocal replied
+            replied = True
+            reply_limit.reschedule(None)
             record_usage(account_id, response.headers)
             maximum = (
                 max_response_bytes if max_response_bytes is not None else report_result_max_bytes()
@@ -205,23 +252,37 @@ class MetaAdsClient:
 
         try:
             with suppress_request_logging():
-                response = await consume_stream_with_retries(
-                    method,
-                    url,
-                    operation=operation,
-                    provider_key="meta_ads",
-                    policy=policy,
-                    client=self._client,
-                    headers={"Authorization": f"Bearer {token}"},
-                    params=query,
-                    data=body_data,
-                    **({"files": files} if files is not None else {}),
-                    consume=consume,
-                    include_original_error=False,
-                    response_error_mapper=map_error,
-                    follow_redirects=False,
-                )
+                async with reply_limit:
+                    response = await consume_stream_with_retries(
+                        method,
+                        url,
+                        operation=operation,
+                        provider_key="meta_ads",
+                        policy=policy,
+                        client=self._client,
+                        headers={"Authorization": f"Bearer {token}"},
+                        params=query,
+                        data=body_data,
+                        **({"files": files} if files is not None else {}),
+                        **({"timeout": http_timeout} if http_timeout is not None else {}),
+                        attempt_context=(lambda: _sent_once(operation))
+                        if stop_on_lost_reply
+                        else None,
+                        consume=consume,
+                        include_original_error=False,
+                        response_error_mapper=map_error,
+                        follow_redirects=False,
+                    )
+        except TimeoutError:
+            # The transport maps its own timeouts, so only the reply limit raises this.
+            raise _no_reply(operation) from None
         except IntegrationError as exc:
+            if (
+                reply_seconds is not None
+                and not replied
+                and isinstance(exc, IntegrationTimeoutError)
+            ):
+                raise _no_reply(operation) from None
             _sanitise_error(exc, (token, proof, secret), last_detail)
             raise exc from None
         try:
@@ -264,6 +325,36 @@ class MetaAdsClient:
             seen.add(cursor)
             query["after"] = cursor
         return rows, True
+
+
+@asynccontextmanager
+async def _sent_once(operation: str) -> AsyncIterator[None]:
+    """Stops the transport's retries after a failure that may follow a delivered request."""
+    try:
+        yield
+    except (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout):
+        raise
+    except (TimeoutError, httpx2.RequestError):
+        raise _reply_lost(operation) from None
+
+
+def _reply_lost(operation: str) -> IntegrationTimeoutError:
+    return IntegrationTimeoutError(
+        "Meta Ads didn't confirm this request, so it wasn't sent again. Wait a few minutes "
+        "before you try again.",
+        provider_key="meta_ads",
+        operation=operation,
+        error_code=REPLY_LOST_CODE,
+    )
+
+
+def _no_reply(operation: str) -> IntegrationTimeoutError:
+    return IntegrationTimeoutError(
+        "Meta Ads didn't reply in time.",
+        provider_key="meta_ads",
+        operation=operation,
+        error_code=NO_REPLY_CODE,
+    )
 
 
 def _request_values(values: dict[str, Any] | None) -> dict[str, Any]:

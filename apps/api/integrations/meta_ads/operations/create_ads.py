@@ -182,11 +182,13 @@ async def create_ads(
     instagram_user_id: str | None,
     promoted_objects: Mapping[str, MetaAdsPromotedObject | None],
     checked: frozenset[int],
+    upload_deadline: float,
 ) -> CreateAdsRun:
     """Uploads Files, checks unchecked ads with Meta, creates every ad, then reads them back.
 
     Ads in `checked` already passed Meta's dry run. A dry-run rejection here stops every
-    ad before any is created. Later ads continue after one fails.
+    ad before any is created. Later ads continue after one fails. Uploads stop at
+    `upload_deadline`, a `time.monotonic()` value, and ads that need a File left out are skipped.
 
     Raises:
         asyncio.CancelledError: With a `ledger` attribute: ads being sent are unverified,
@@ -203,6 +205,7 @@ async def create_ads(
                     scope_label=scope_label,
                     sources=sources,
                     poll_seconds=0,
+                    deadline=upload_deadline,
                 )
             except (asyncio.CancelledError, Exception) as exc:
                 run.upload_parents = keyed_uploads(getattr(exc, "ledger", None))

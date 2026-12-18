@@ -2,6 +2,7 @@
 
 """Launching a Meta campaign: build order, where a build stops, and what it reports as on."""
 
+import asyncio
 import json
 import time
 from dataclasses import replace
@@ -117,13 +118,13 @@ def launch(**overrides) -> MetaAdsLaunchCampaignRequest:
     return MetaAdsLaunchCampaignRequest.model_validate(values)
 
 
-def plan(request: MetaAdsLaunchCampaignRequest):
+def plan(request: MetaAdsLaunchCampaignRequest, sources=()):
     return plan_launch(
         request,
         campaign=plan_campaign(request.campaign, currency="GBP", start_time=None, end_time=None),
         currency="GBP",
         terms={item.key: AdSetTerms(None, None, EuNames("not_needed")) for item in request.ad_sets},
-        sources=[],
+        sources=list(sources),
         media={("image", "abc"): CreativeImage("abc")},
     )
 
@@ -478,6 +479,37 @@ async def test_usage_at_three_quarters_of_the_hourly_allowance_fails_fast(monkey
     assert entry["status"] == "error"
     assert "12 minutes" in entry["error_message"]
     assert graph.creates == []
+
+
+async def test_a_stalled_image_upload_stops_the_build_at_its_deadline(monkeypatch):
+    posts = []
+
+    class StalledUpload(LaunchGraph):
+        async def respond(self, request: httpx2.Request) -> httpx2.Response:
+            if request.method == "POST" and request.url.path.endswith("/adimages"):
+                posts.append(request)
+                await asyncio.Event().wait()
+            return LaunchGraph.handle(self, request)
+
+    graph = StalledUpload()
+    graph.handle = graph.respond
+    source = file_source()
+    monkeypatch.setattr(
+        "integrations.meta_ads.operations.upload_media.read_pinned_file_source",
+        AsyncMock(return_value=b"image"),
+    )
+    image = FileReference(entity_id=source.file.id, label="spring.png").model_dump(mode="json")
+    request = launch(ads=[ad("Hero", "prospecting", media=image), ad("Offer", "retargeting")])
+
+    run, status = await run_launch(
+        graph, request, launch_plan=plan(request, [source]), deadline=time.monotonic() + 0.5
+    )
+
+    # The image may have reached Meta, so nothing is sent again and no ad is created.
+    assert len(posts) == 1
+    assert graph.created("ads") == []
+    assert len(graph.created("adsets")) == 2
+    assert (run.stopped, status) == ("unverified", AuditStatus.UNVERIFIED)
 
 
 async def test_a_file_changed_after_approval_fails_in_preparation(monkeypatch):

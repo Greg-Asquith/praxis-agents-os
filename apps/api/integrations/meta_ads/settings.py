@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class MetaAdsSettings(BaseSettings):
-    META_ADS_INSIGHTS_POLL_SECONDS: int = Field(default=90, ge=1, le=120)
+    META_ADS_INSIGHTS_POLL_SECONDS: int = Field(default=120, ge=1, le=120)
     META_ADS_INSIGHTS_MAX_ROWS: int = Field(default=1_000, ge=1, le=100_000)
     META_ADS_APP_SECRET: SecretStr | None = None
     # Meta accepts images up to 30 MB and videos up to 4 GB.

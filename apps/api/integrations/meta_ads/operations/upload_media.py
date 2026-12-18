@@ -9,6 +9,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+import httpx2
+
 from core.exceptions.integration import IntegrationError, IntegrationFailureDisposition
 from services.audit_events import IntegrationOperationCheckpoint
 from services.integrations.files import RevisionStream, read_pinned_file_source
@@ -16,7 +18,7 @@ from services.integrations.http import IntegrationRequestPolicy
 from services.integrations.operations import checkpoint_integration_operation
 from services.integrations.report_results import ReportResultBudget
 
-from ..client import MetaAdsClient, ad_account_path
+from ..client import MetaAdsClient, ad_account_path, transfer_timeout
 from ..references import MetaAdsMediaReference
 from ..throttle import ensure_account_available
 from .list_assets import read_image_references, video_reference, video_status
@@ -38,6 +40,10 @@ _POLL_INTERVAL_SECONDS = 5
 # Bounds the first status reads even when no processing wait is configured.
 _MIN_READ_SECONDS = 10
 _CANCEL_TIMEOUT_SECONDS = 5
+# Reads and writes that carry File bytes, or publish them.
+_TRANSFER_SECONDS = 120.0
+# Bounds the one check of an uncertain upload after the deadline has passed.
+_LATE_LOOKUP_SECONDS = 8
 _READINESS_MESSAGES = {
     "processing": (
         "Meta is still processing this video. List the account's videos to check it's ready "
@@ -53,9 +59,14 @@ _UNCONFIRMED = (
     "Meta Ads didn't confirm this upload. Check the media library before uploading again."
 )
 _NOT_PUBLISHED = "Meta Ads didn't finish this upload, so the video isn't in the media library."
+_OUT_OF_TIME = (
+    "Time ran out before this File was uploaded, so it isn't in the media library. Upload it "
+    "again on its own."
+)
 
 type MediaUploadOutcome = Literal["uploaded", "processing", "failed", "unverified"]
 type MediaReadiness = Literal["ready", "processing", "failed", "unknown"]
+type UploadPhase = Literal["read_file", "start", "transfer", "publish"]
 
 
 @dataclass
@@ -69,6 +80,14 @@ class MediaUpload:
     media: MetaAdsMediaReference | None = None
     # Set once the request that publishes the File has been sent.
     publishing: bool = False
+    # The MD5 an uploaded image is found by when Meta's reply is unclear.
+    expected_hash: str | None = None
+    # The video upload session, kept so an unclear finish can still be cancelled.
+    session_id: str | None = None
+    # The step the upload reached; None until the upload starts.
+    phase: UploadPhase | None = None
+    elapsed_ms: int = 0
+    limit_seconds: float = 0.0
     fields: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -99,32 +118,82 @@ async def upload_media(
     scope_label: str,
     sources: Sequence[MediaSource],
     poll_seconds: int,
+    deadline: float,
 ) -> tuple[list[MediaUpload], MetaAdsMutationLedger]:
     """Uploads in order, then reads every upload back and waits for videos to process.
+
+    No upload or read starts after `deadline`, a `time.monotonic()` value. A File it
+    interrupts is cleaned up or checked once, later Files are never sent, and the call still
+    returns every outcome. Cleanup can take `_LATE_LOOKUP_SECONDS` past the deadline.
 
     `sources` are in the order of the pending `media:upload` intents, so a video's ID is
     checkpointed against its File's intent before any bytes are sent. A cancellation or
     unexpected error raises with a `ledger` attribute holding what was proved so far.
     """
     uploads = [MediaUpload(source, fields={"media_type": source.media_type}) for source in sources]
-    for index, upload in enumerate(uploads):
-        try:
+    try:
+        for index, upload in enumerate(uploads):
+            if time.monotonic() >= deadline:
+                break
+            await _upload_file(client, account_id, scope_label, upload, index, deadline)
+        for upload in uploads:
+            upload.effect = upload.effect or _missing_effect(upload)
+        await _read_back(client, account_id, scope_label, uploads, poll_seconds, deadline)
+    except (asyncio.CancelledError, Exception) as exc:
+        for upload in uploads:
+            upload.effect = upload.effect or _interrupted_effect(upload, exc)
+        exc.ledger = _upload_ledger(uploads)
+        raise
+    return uploads, _upload_ledger(uploads)
+
+
+async def _upload_file(
+    client: MetaAdsClient,
+    account_id: str,
+    scope_label: str,
+    upload: MediaUpload,
+    index: int,
+    deadline: float,
+) -> None:
+    """Uploads one File, settling it here when the deadline, not a cancellation, stops it."""
+    started = time.monotonic()
+    upload.phase = "read_file"
+    upload.limit_seconds = round(deadline - started, 1)
+    try:
+        async with asyncio.timeout(deadline - started) as limit:
             if upload.source.media_type == "image":
                 await _upload_image(client, account_id, scope_label, upload)
             else:
                 await _upload_video(client, account_id, upload, index)
-        except (asyncio.CancelledError, Exception) as exc:
-            upload.effect = _interrupted_effect(upload, exc)
-            for pending in uploads[index + 1 :]:
-                pending.effect = _not_dispatched(pending)
-            exc.ledger = _upload_ledger(uploads)
+    except TimeoutError:
+        if not limit.expired():
             raise
+        if upload.effect is None:
+            await _settle_out_of_time(client, account_id, scope_label, upload)
+    finally:
+        upload.elapsed_ms = int((time.monotonic() - started) * 1000)
+
+
+async def _settle_out_of_time(
+    client: MetaAdsClient, account_id: str, scope_label: str, upload: MediaUpload
+) -> None:
+    """Checks once whether an upload cut off while publishing reached Meta; never resends it."""
+    if not upload.publishing:
+        upload.effect = MetaAdsMutationEffect(
+            fields=freeze_fields(upload.fields),
+            outcome="failed",
+            error_code="UPLOAD_OUT_OF_TIME",
+            message=_OUT_OF_TIME,
+        )
+        return
     try:
-        await _read_back(client, account_id, scope_label, uploads, poll_seconds)
-    except (asyncio.CancelledError, Exception) as exc:
-        exc.ledger = _upload_ledger(uploads)
-        raise
-    return uploads, _upload_ledger(uploads)
+        async with asyncio.timeout(_LATE_LOOKUP_SECONDS):
+            if upload.source.media_type == "image":
+                await _reconcile_image(client, account_id, scope_label, upload)
+            else:
+                await _reconcile_video(client, account_id, upload)
+    except TimeoutError:
+        upload.effect = upload.effect or _unverified(upload)
 
 
 def _upload_ledger(uploads: Sequence[MediaUpload]) -> MetaAdsMutationLedger:
@@ -145,7 +214,14 @@ def _terminal_effect(upload: MediaUpload) -> MetaAdsMutationEffect:
     """Adds readiness and recovery to a published upload, since processing can still fail."""
     effect = upload.effect or _missing_effect(upload)
     if effect.outcome != "applied":
-        return effect
+        if upload.phase is None:
+            return effect
+        step = {
+            "phase": upload.phase,
+            "elapsed_ms": str(upload.elapsed_ms),
+            "limit_seconds": str(upload.limit_seconds),
+        }
+        return replace(effect, fields=freeze_fields({**dict(effect.fields), **step}))
     fields = {**dict(effect.fields), "media_status": upload.readiness}
     if upload.recovered:
         fields["recovered"] = "true"
@@ -180,9 +256,10 @@ async def _upload_image(
         upload.effect = _failed(upload, exc)
         return
     # Meta's image hash is expected to be the MD5 of the bytes; reconciliation relies on it.
-    expected_hash = hashlib.md5(data, usedforsecurity=False).hexdigest()
+    upload.expected_hash = hashlib.md5(data, usedforsecurity=False).hexdigest()
     revision = upload.source.revision
     name = _upload_name(upload.source)
+    upload.phase = "publish"
     upload.publishing = True
     try:
         ensure_account_available(account_id, operation=_OPERATION)
@@ -192,6 +269,7 @@ async def _upload_image(
             files={"filename": (name, data, revision.content_type)},
             operation=_OPERATION,
             usage_account_id=account_id,
+            http_timeout=transfer_timeout(_TRANSFER_SECONDS),
         )
         image_hash = _uploaded_hash(payload)
     except IntegrationError as exc:
@@ -200,11 +278,24 @@ async def _upload_image(
             return
         image_hash = None
     if image_hash is None:
-        image_hash = await _find_image(client, account_id, scope_label, expected_hash)
-        upload.recovered = image_hash is not None
-    if image_hash is None:
+        await _reconcile_image(client, account_id, scope_label, upload)
+        return
+    _apply_image(upload, image_hash)
+
+
+async def _reconcile_image(
+    client: MetaAdsClient, account_id: str, scope_label: str, upload: MediaUpload
+) -> None:
+    """After an unclear reply, an image with the same content in the library counts as uploaded."""
+    found = await _find_image(client, account_id, scope_label, upload.expected_hash or "")
+    if found is None:
         upload.effect = _unverified(upload)
         return
+    upload.recovered = True
+    _apply_image(upload, found)
+
+
+def _apply_image(upload: MediaUpload, image_hash: str) -> None:
     upload.media_id = image_hash
     upload.fields["image_hash"] = image_hash
     upload.effect = _applied(upload)
@@ -238,6 +329,7 @@ async def _upload_video(
         session_id = await _transfer_video(client, account_id, path, stream, upload, intent_index)
     if session_id is None:
         return
+    upload.phase = "publish"
     upload.publishing = True
     try:
         reply = await _post(
@@ -249,6 +341,7 @@ async def _upload_video(
                 "upload_session_id": session_id,
                 "title": upload.source.file.name[:255],
             },
+            http_timeout=transfer_timeout(_TRANSFER_SECONDS),
         )
         if reply == {"success": True}:
             upload.effect = _applied(upload)
@@ -258,7 +351,7 @@ async def _upload_video(
             upload.effect = MetaAdsMutationEffect.from_error(upload.fields, exc)
             await _cancel(client, account_id, path, session_id)
             return
-    await _reconcile_video(client, account_id, path, session_id, upload)
+    await _reconcile_video(client, account_id, upload)
 
 
 async def _transfer_video(
@@ -275,12 +368,13 @@ async def _transfer_video(
     leaves it in the audit trail. A checkpoint that can't be recorded stops the upload.
     """
     session_id: str | None = None
+    upload.phase = "start"
     try:
         start = await _post(
             client, account_id, path, {"upload_phase": "start", "file_size": str(stream.size)}
         )
         # Kept before the video ID is checked, so a bad ID still lets the session be cancelled.
-        session_id = _digits(start, "upload_session_id")
+        session_id = upload.session_id = _digits(start, "upload_session_id")
         video_id = _digits(start, "video_id")
         upload.media_id = video_id
         upload.fields["video_id"] = video_id
@@ -291,6 +385,7 @@ async def _transfer_video(
                 references={"video_id": video_id, "upload_session_id": session_id},
             )
         )
+        upload.phase = "transfer"
         await _send_chunks(client, account_id, path, stream, session_id, start, upload.source)
         await stream.verify()
     except (Exception, asyncio.CancelledError) as exc:
@@ -331,6 +426,7 @@ async def _send_chunks(
             files={"video_file_chunk": (_upload_name(source), chunk, "application/octet-stream")},
             operation=_OPERATION,
             usage_account_id=account_id,
+            http_timeout=transfer_timeout(_TRANSFER_SECONDS),
         )
         start, end = _offsets(reply, stream.size, previous=end)
 
@@ -347,9 +443,7 @@ def _offsets(reply: dict[str, Any], size: int, *, previous: int) -> tuple[int, i
     return start, end
 
 
-async def _reconcile_video(
-    client: MetaAdsClient, account_id: str, path: str, session_id: str, upload: MediaUpload
-) -> None:
+async def _reconcile_video(client: MetaAdsClient, account_id: str, upload: MediaUpload) -> None:
     """After an unclear finish, a video Meta is processing or has ready counts as uploaded."""
     try:
         payload = await client.graph_get(
@@ -366,7 +460,9 @@ async def _reconcile_video(
         upload.recovered = True
         upload.effect = _applied(upload)
         return
-    await _cancel(client, account_id, path, session_id)
+    if upload.session_id is not None:
+        path = f"{ad_account_path(account_id)}/advideos"
+        await _cancel(client, account_id, path, upload.session_id)
     upload.effect = _unverified(upload)
 
 
@@ -376,14 +472,34 @@ async def _read_back(
     scope_label: str,
     uploads: Sequence[MediaUpload],
     poll_seconds: int,
+    deadline: float,
 ) -> None:
     """Builds references from what Meta shows, polling videos until ready or out of time.
 
-    A failed read keeps the upload applied with a reference built from what was sent.
+    A read that fails, or that `deadline` ends, keeps the upload applied with the last state
+    read, or a reference built from what was sent.
     """
     applied = [upload for upload in uploads if upload.effect and upload.effect.outcome == "applied"]
     for upload in applied:
         upload.media = _sent_reference(upload, account_id, scope_label)
+    remaining = deadline - time.monotonic()
+    if not applied or remaining <= 0:
+        return
+    try:
+        async with asyncio.timeout(remaining) as limit:
+            await _read_uploads(client, account_id, scope_label, applied, poll_seconds)
+    except TimeoutError:
+        if not limit.expired():
+            raise
+
+
+async def _read_uploads(
+    client: MetaAdsClient,
+    account_id: str,
+    scope_label: str,
+    applied: Sequence[MediaUpload],
+    poll_seconds: int,
+) -> None:
     await _read_images(client, account_id, scope_label, applied)
     videos = [upload for upload in applied if upload.source.media_type == "video"]
     started = time.monotonic()
@@ -468,7 +584,11 @@ def _sent_reference(
 
 
 async def _post(
-    client: MetaAdsClient, account_id: str, path: str, data: dict[str, str]
+    client: MetaAdsClient,
+    account_id: str,
+    path: str,
+    data: dict[str, str],
+    http_timeout: httpx2.Timeout | None = None,
 ) -> dict[str, Any]:
     ensure_account_available(account_id, operation=_OPERATION)
     return await client.graph_post(
@@ -477,6 +597,7 @@ async def _post(
         operation=_OPERATION,
         policy=IntegrationRequestPolicy.MUTATION,
         usage_account_id=account_id,
+        http_timeout=http_timeout,
     )
 
 
@@ -551,11 +672,14 @@ def _failed(upload: MediaUpload, exc: IntegrationError) -> MetaAdsMutationEffect
 
 
 def _unverified(upload: MediaUpload) -> MetaAdsMutationEffect:
+    message = _UNCONFIRMED
+    if video_id := upload.fields.get("video_id"):
+        message = f"{message} Meta's ID for the video is {video_id}."
     return MetaAdsMutationEffect(
         fields=freeze_fields(upload.fields),
         outcome="unverified",
         error_code="UPLOAD_NOT_CONFIRMED",
-        message=_UNCONFIRMED,
+        message=message,
     )
 
 
@@ -566,6 +690,8 @@ def _missing_effect(upload: MediaUpload) -> MetaAdsMutationEffect:
 
 def _interrupted_effect(upload: MediaUpload, exc: BaseException) -> MetaAdsMutationEffect:
     """Keeps a File whose publishing request was sent unverified, never failed or retried."""
+    if upload.phase is None:
+        return _not_dispatched(upload)
     if upload.publishing:
         return _unverified(upload)
     if isinstance(exc, IntegrationError):

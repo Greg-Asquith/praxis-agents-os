@@ -2,6 +2,7 @@
 
 """Counts and request parameters for Meta read audit evidence."""
 
+import time
 from typing import Any
 
 from services.audit_events import (
@@ -11,8 +12,10 @@ from services.audit_events import (
     PendingIntegrationOperationDetail,
     TerminalIntegrationOperationDetail,
     terminal_applied_operation_detail,
+    terminal_failed_operation_detail,
 )
 
+from ...operations.run_insights import ReportProgress
 from ...operations.targeting import MetaAdsTargeting
 from ..schemas.activities import MetaAdsActivitiesData, MetaAdsActivitiesInput
 from ..schemas.assets import MetaAdsAssetKind, MetaAdsAssetsData
@@ -33,18 +36,22 @@ def _read_audit_detail(
     account_id: str, key: str, fields: dict[str, Any]
 ) -> TerminalIntegrationOperationDetail:
     """Builds read evidence from caller-selected counts and request parameters."""
-    return terminal_applied_operation_detail(
-        PendingIntegrationOperationDetail(
-            target=IntegrationOperationTarget(entity_type="ad_account", external_id=account_id),
-            intent_groups=[
-                IntegrationOperationIntentGroup(
-                    key=key,
-                    action="read",
-                    entity_type="ad_account",
-                    items=[IntegrationOperationIntent(fields=fields)],
-                )
-            ],
-        )
+    return terminal_applied_operation_detail(_read_request(account_id, key, fields))
+
+
+def _read_request(
+    account_id: str, key: str, fields: dict[str, Any]
+) -> PendingIntegrationOperationDetail:
+    return PendingIntegrationOperationDetail(
+        target=IntegrationOperationTarget(entity_type="ad_account", external_id=account_id),
+        intent_groups=[
+            IntegrationOperationIntentGroup(
+                key=key,
+                action="read",
+                entity_type="ad_account",
+                items=[IntegrationOperationIntent(fields=fields)],
+            )
+        ],
     )
 
 
@@ -175,14 +182,39 @@ def insights_audit_detail(
     return _read_audit_detail(
         account_id,
         "insights",
-        {
-            "level": request.level,
-            "since": str(request.since),
-            "until": str(request.until),
-            "field_count": len(request.fields),
-            "breakdowns": list(request.breakdowns),
-            "attribution_mode": "explicit" if request.attribution_windows else "unified",
-            "mode": result.mode,
-            "row_count": result.row_count,
-        },
+        {**_insights_request(request), "mode": result.mode, "row_count": result.row_count},
     )
+
+
+def insights_failure_detail(
+    account_id: str,
+    request: MetaAdsInsightsInput,
+    progress: ReportProgress,
+    *,
+    limit_seconds: float,
+    error_code: str,
+) -> TerminalIntegrationOperationDetail:
+    """Records the step that stopped a report, and the time it took against its limits."""
+    step = {
+        "phase": progress.phase,
+        "phase_elapsed_ms": int((time.monotonic() - progress.started) * 1000),
+        "phase_limit_seconds": progress.limit_seconds,
+        "account_limit_seconds": round(max(0.0, limit_seconds), 1),
+    }
+    return terminal_failed_operation_detail(
+        _read_request(account_id, "insights", {**_insights_request(request), **step}),
+        action="read",
+        ambiguous=False,
+        error_code=error_code[:100],
+    )
+
+
+def _insights_request(request: MetaAdsInsightsInput) -> dict[str, Any]:
+    return {
+        "level": request.level,
+        "since": str(request.since),
+        "until": str(request.until),
+        "field_count": len(request.fields),
+        "breakdowns": list(request.breakdowns),
+        "attribution_mode": "explicit" if request.attribution_windows else "unified",
+    }

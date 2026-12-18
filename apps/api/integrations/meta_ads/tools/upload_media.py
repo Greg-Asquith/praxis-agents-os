@@ -3,6 +3,7 @@
 """Uploads workspace images and videos to one ad account's media library after approval."""
 
 import asyncio
+import time
 from collections.abc import Sequence
 from typing import Annotated, Any
 
@@ -55,6 +56,9 @@ from .utils.mutation_evidence import (
 
 _OPERATION = "upload_media"
 _MAX_FILES = 20
+_TIMEOUT_SECONDS = 600.0
+# Leaves 20 seconds to clean up, record the audit, and return every File's outcome.
+_EXECUTION_SECONDS = _TIMEOUT_SECONDS - 20.0
 type MediaFiles = Annotated[
     list[FileReference],
     Field(min_length=1, max_length=_MAX_FILES, description="Workspace image or video Files."),
@@ -62,6 +66,7 @@ type MediaFiles = Annotated[
 
 
 async def meta_ads_upload_media(ctx: RunContext[RuntimeDeps], files: MediaFiles) -> dict[str, Any]:
+    deadline = time.monotonic() + _EXECUTION_SECONDS
     _require_distinct(files)
     selected = upload_entry(ctx.deps)
     # Auto runs have no approval to pin against; approved runs must match what was shown.
@@ -96,6 +101,7 @@ async def meta_ads_upload_media(ctx: RunContext[RuntimeDeps], files: MediaFiles)
                     scope_label=entry.display_name,
                     sources=sources,
                     poll_seconds=meta_ads_settings.META_ADS_VIDEO_PROCESSING_POLL_SECONDS,
+                    deadline=deadline,
                 )
             except (asyncio.CancelledError, Exception) as exc:
                 attach_interrupted_evidence(exc, pending_detail, identity_key="file_id")
@@ -219,6 +225,9 @@ DEFINITION = RuntimeToolDefinition(
         "upload returns a media reference to pass to ad creation as is. Upload videos before "
         "creating ads with them: Meta processes a video for a few minutes, and a video "
         "not returned as ready can be used only once meta_ads_list_assets shows it ready. "
+        "Upload a large video in its own direct call, with one File and not from run_code: an "
+        "upload can take up to 10 minutes, which a script's time limit can cut short. Never "
+        "upload an unverified File again before checking meta_ads_list_assets. "
         "Uploading doesn't create ads or spend money."
     ),
     provider="meta_ads",
@@ -231,7 +240,7 @@ DEFINITION = RuntimeToolDefinition(
     # Sends workspace content to Meta without setting up spend, so admins may trust it.
     supports_auto=True,
     takes_ctx=True,
-    timeout=300,
+    timeout=_TIMEOUT_SECONDS,
     args_validator=_validate_args,
     output_model=MetaAdsMediaUploadOutput,
     integration_binding=META_ADS_WRITE_BINDING,

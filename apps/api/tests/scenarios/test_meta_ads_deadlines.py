@@ -131,4 +131,6 @@ async def test_code_mode_deadline_cancels_background_report_without_partial_deli
     assert by_account["111"].status == "success"
     assert by_account["222"].status == "failure"
     assert by_account["222"].details["error_code"] == "CancelledError"
+    stopped = by_account["222"].details["operation_detail"]["intent_groups"][0]["items"][0]
+    assert stopped["fields"]["phase"] == "polling"
     assert "meta-test-access-token" not in json.dumps([row.details for row in result.audit_rows])

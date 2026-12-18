@@ -167,7 +167,7 @@ agency's app. Do not treat the permission level as evidence of a rate limit.
 
 `meta_ads_run_insights` reads every selected `meta_ads_ad_account` through the
 shared context, authorisation, audit, and retained-result paths. It defaults to
-`auto`, supports Code Mode, and has a 150-second timeout. Account failures stay
+`auto`, supports Code Mode, and has a 240-second timeout. Account failures stay
 separate, so another selected account can still return its report. Mixed
 success and error results retain every completed report. The tool requests a
 whole-call query correction only when every account reports an invalid
@@ -245,17 +245,36 @@ The implementation applies these reporting rules:
   guidance.
 - Recent report values can change for up to 28 days.
 
-When Meta returns code 100 with subcode 1487534, the operation submits a
-background report using the read retry policy. It polls with increasing delays
-within `META_ADS_INSIGHTS_POLL_SECONDS`, which defaults to 90 and accepts 1-120.
-Only `Job Completed` with 100% completion allows row retrieval. Failed,
-skipped, and timed-out jobs return guidance to narrow the report. Report IDs
-stay inside the operation; resuming jobs in another tool call is pending.
+The operation moves a direct report to the background in two cases: Meta returns
+code 100 with subcode 1487534, or no part of a successful first page arrives
+within 30 seconds, retries included. The background report uses the same account
+and query. A credential failure, throttle, or invalid query never starts one, and
+neither does a timeout once rows have started to arrive.
+
+The background report works as follows:
+
+1. **Submission** has 60-second read and write timeouts. Transient errors that
+   Meta reports follow the read retry policy. If the reply is lost, or a gateway
+   error without a Graph error body comes back, Meta may already be running the
+   report, so it isn't submitted again. The account fails with
+   `meta_ads_reply_lost`.
+2. **Polling** uses increasing delays within `META_ADS_INSIGHTS_POLL_SECONDS`,
+   which defaults to 120 and accepts 1-120. Each status check waits up to 15
+   seconds for a reply. A missed check is tried again against the same report.
+3. **Row retrieval** starts only after `Job Completed` with 100% completion, with
+   60-second read and write timeouts.
+
+Failed, skipped, and timed-out jobs return guidance to narrow the report. Report
+IDs stay inside the operation; resuming jobs in another tool call is pending.
+
+Custom conversion names come from one lookup of up to 30 seconds. If it times
+out, or the shared deadline is about to pass, the report keeps its metrics and
+conversion IDs with a note that the names are unresolved.
 
 Direct execution reserves 15 seconds for result delivery and three seconds
-per selected account for terminal audits inside the 150-second tool timeout.
-The remaining work allowance is shared across accounts: 132 seconds for one
-account, down to 75 seconds for the maximum 20 accounts. Credential
+per selected account for terminal audits inside the 240-second tool timeout.
+The remaining work allowance is shared across accounts: 222 seconds for one
+account, down to 165 seconds for the maximum 20 accounts. Credential
 resolution, direct reads, submission, retries, polling, and paging all consume
 the same allowance.
 Sequential accounts use the remaining time. A per-account polling allowance
@@ -266,9 +285,10 @@ shared audit runner. Prior audit time also reduces the next account's work
 allowance. The audit reserve matches the shared runner's per-account
 finalisation bound. External cancellation still stops execution.
 
-Code Mode has a separate cumulative script deadline, 60 seconds by default,
-which includes all nested calls and interpreter work. A background report can
-outlast that enclosing deadline even within its provider polling allowance.
+Code Mode has a separate cumulative script deadline,
+`AGENT_CODE_MODE_TIMEOUT_SECONDS`, which is 300 seconds by default and includes
+all nested calls and interpreter work. A longer tool timeout doesn't extend the
+time a script has left, so a report started late in a script can be cut short.
 Script cancellation can discard the whole script result, including earlier
 account reports, while completed operation audits remain. Nested partial
 result delivery after script cancellation and shared deadline propagation
@@ -285,6 +305,20 @@ names render as plain text.
 Audits contain the account target, requested level and dates, field count,
 breakdowns, attribution mode, execution mode, and row count. They omit report
 rows, filter values, names, raw usage headers, and provider messages.
+
+A failed or cancelled report's audit also records where it stopped. Use these
+fields to diagnose a timeout:
+
+| Field | Meaning |
+| --- | --- |
+| `phase` | `not_started`, `setup`, `direct_rows`, `submission`, `polling`, `background_rows`, or `conversion_names` |
+| `phase_elapsed_ms` | Time spent in that phase |
+| `phase_limit_seconds` | The phase's own limit, or null when only the account limit applies |
+| `account_limit_seconds` | Shared time left when the account started |
+
+The audit event's `latency_ms`, `http_requests`, and `http_attempts` cover the
+whole account operation. The access token resolves with the first request, so
+a timeout in `direct_rows` with no `http_attempts` means the token never resolved.
 
 ### Exact account money conversion
 
@@ -1422,7 +1456,8 @@ writable Meta account in Active Context; with none or several, the agent is
 asked to have the operator select exactly one. It defaults to approval and,
 unlike other Meta writes, supports **auto**, because it sends workspace
 content to Meta without setting up spend. It supports Code Mode and has a
-300-second timeout.
+600-second timeout. A script's own time limit is shorter, so agents are told to
+upload a large video in a direct call with one File.
 
 Files must follow Meta's media policy:
 
@@ -1485,6 +1520,24 @@ The tool works as follows:
    reads when the wait is 0, and no read starts once it runs out. A failed or
    slow read keeps the upload with its last known state.
 
+Image transfers, video chunks, and `finish` have 120-second read and write
+timeouts; connection and pool limits stay at the shared values.
+
+The tool stops work 580 seconds after it starts, which leaves 20 seconds for
+cleanup, the audit, and the result. Reaching this deadline isn't a cancellation:
+the tool still returns every File's outcome, and the audit records the same ones.
+
+| File when the deadline passes | Outcome |
+| --- | --- |
+| Already confirmed | Uploaded, with its reference and last known status |
+| Before publication, such as during `transfer` | `UPLOAD_OUT_OF_TIME`; the storage stream closes and the session gets a best-effort `cancel` |
+| Being published | One lookup of up to 8 seconds by image hash or video ID; unverified when that doesn't confirm it |
+| Not started | `NOT_DISPATCHED` |
+
+An upload that was being published is never sent again. Ad creation's own image
+uploads stop 180 seconds into the 300-second tool, and ads that need a missing
+image are skipped. A campaign launch's uploads stop at its build time limit.
+
 Each result row has the File, its media type, `uploaded`, `processing`,
 `failed`, or `unverified`, `recovered`, and, when Meta has it, a
 `MetaAdsMediaReference` to pass to ad creation. A video still processing
@@ -1498,7 +1551,9 @@ includes.
 
 Terminal evidence adds, per File, the image hash or video ID, `media_status`
 (`ready`, `processing`, `failed`, or `unknown`), and `recovered` when an
-unclear reply was settled. A published video that Meta then fails to process
+unclear reply was settled. A failed or unverified File that was started also has
+`phase` (`read_file`, `start`, `transfer`, or `publish`), `elapsed_ms`, and
+`limit_seconds`, the time left when it started. A published video that Meta then fails to process
 stays an applied upload with `media_status` `failed`. A cancelled upload, or
 one stopped by an unexpected error, keeps what it proved: a File being
 published is unverified, Files already uploaded stay applied, and Files not
@@ -1506,7 +1561,7 @@ reached are not dispatched.
 
 Meta's upload replies, the image hash rule, chunk sizes, the `title` sent on
 `finish`, and video processing times are documented or expected behaviour
-that hasn't been checked against a live account; see
+that hasn't been checked against a live account. Neither have the time limits; see
 [Live qualification record](#live-qualification-record).
 
 ### Creating ads
@@ -2672,6 +2727,7 @@ permission access levels, and anonymised asset aliases for these checks:
 | Connection UI          | Owned and partner discovery, selection beside a Google Ads account, and read-only reporting access                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Status change          | `POST /{id}` reply for a status change; throttle and permission rejection codes; Ads Manager deep links for a campaign, an ad set, and an ad; ad set placement, destination, and promoted-object fields; campaign budget fields; `CAMPAIGN_PAUSED` and `ADSET_PAUSED` for children that are on                                                                                                                                                                                                                                                                                    |
 | Budget increases       | `capabilities` containing `CAN_USE_BUDGET_SCHEDULING_API`; `GET /{id}/budget_schedules` field shapes (`time_start` format, `budget_value` units); `POST` reply with `id`; whether the edge accepts `validate_only`; what Meta stores for `MULTIPLIER`; whether Meta rejects overlapping periods; whether a high-demand period can be deleted                                                                                                                                                                                                                                      |
+| Time limits            | How long representative Insights reports take to send a first page and to finish in the background, and whether a report dropped after 30 seconds keeps using the account's allowance; upload times for a large image and for 100 MB and 1 GB videos, against the 120-second request and 580-second work limits |
 | Budget change          | `validate_only` reply and rejection for a budget below the minimum; `POST /{id}` reply for `daily_budget` and `lifetime_budget`; the `613`/`1487632` limit on ad set budget changes; budget `event_type` names in `activities`                                                                                                                                                                                                                                                                                                                                                    |
 | Campaign edits         | `validate_only` on a campaign update; `spend_cap` read back after removal; `adset_bid_amounts` on a switch to `COST_CAP` and `LOWEST_COST_WITH_BID_CAP`, and whether it's refused without a switch; whether a `roas_goal` switch can carry each ad set's floor; whether campaign `stop_time` binds the ad sets; Insights `spend` with `date_preset=maximum` for a campaign with no delivery                                                                                                                                                                                       |
 | Ad set edits           | `validate_only` on an ad set update; a new start date after delivery; leaving `roas_goal` at ad set level; the `learning_stage_info` shape on an active ad set; spend control read-back for an unset cap; a goal and a promoted object change on a delivered ad set; attribution windows per goal, the engaged-view write value, and a change after delivery; `frequency_control_specs=[]` removing a cap; `adset_schedule` read-back; whether ad sets in legacy Advantage+ campaigns accept updates; bid `event_type` names in `activities`; the time for 50 ad sets in sequence |
