@@ -98,10 +98,9 @@ export function runFailureOutcome(run: AgentRun): RunInterruptionOutcome | null 
         code: run.error_code ?? "run_failed",
         message:
           run.error_message ??
-          "This run stopped before it finished. Send a new message to try again.",
+          `This run stopped before it finished. Check which actions finished before asking the agent to continue. If you contact support, quote reference ${run.id}.`,
       }),
-      completedActions: [],
-      actionsTruncated: false,
+      ...recoveryEvidence(run.completion_json?.["recovery"]),
     }
   )
 }

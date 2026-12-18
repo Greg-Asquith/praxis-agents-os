@@ -4,8 +4,10 @@
 
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
 from pydantic_ai import UsageLimitExceeded
+from pydantic_ai.capabilities.hooks import HookTimeoutError
 from pydantic_ai.exceptions import (
     ContentFilterError,
     ModelAPIError,
@@ -25,7 +27,7 @@ from services.agents.runtime.execution_control import ExecutionInterruptedError,
 from services.agents.runtime.usage_limits import BudgetLimitExceeded
 
 DEFAULT_RUN_ERROR_CODE = "agent_run_failed"
-DEFAULT_RUN_ERROR_MESSAGE = "The agent run failed unexpectedly."
+CHECKPOINT_HOOK = ("after_node_run", "checkpoint_node")
 
 
 @dataclass(frozen=True)
@@ -48,7 +50,15 @@ _BUDGET_KINDS = {
 }
 
 
-def public_run_error(exc: Exception) -> PublicRunError:
+def unknown_run_error_message(run_id: UUID) -> str:
+    """Returns the message for a failure with no specific reason, naming the run for support."""
+    return (
+        "The run stopped because of an unexpected problem. Check which actions finished before "
+        f"asking the agent to continue. If you contact support, quote reference {run_id}."
+    )
+
+
+def public_run_error(exc: Exception, *, run_id: UUID) -> PublicRunError:
     """Return the explicit public mapping for an execute-run exception."""
     from services.agent_runs.continuation_state import AgentRunResumeRequiresRecoveryError
     from services.agents.runtime.code_mode.state import CodeModeResumeRequiresRecoveryError
@@ -69,6 +79,14 @@ def public_run_error(exc: Exception) -> PublicRunError:
             InterruptionReason.REQUESTED_CANCELLATION: "The agent run was stopped.",
         }
         return PublicRunError(code=exc.reason.value, message=messages[exc.reason])
+    if isinstance(exc, HookTimeoutError) and (exc.hook_name, exc.func_name) == CHECKPOINT_HOOK:
+        return PublicRunError(
+            code="agent_checkpoint_timeout",
+            message=(
+                "The run stopped because saving progress took too long. Check which actions "
+                "finished before asking the agent to continue."
+            ),
+        )
     if isinstance(exc, ModelConfigurationError):
         return PublicRunError(
             code=str(getattr(exc, "error_code", "model_configuration_error")),
@@ -126,7 +144,7 @@ def public_run_error(exc: Exception) -> PublicRunError:
         )
     return PublicRunError(
         code=DEFAULT_RUN_ERROR_CODE,
-        message=DEFAULT_RUN_ERROR_MESSAGE,
+        message=unknown_run_error_message(run_id),
     )
 
 

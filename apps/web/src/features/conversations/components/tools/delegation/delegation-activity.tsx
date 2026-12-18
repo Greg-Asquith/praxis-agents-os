@@ -24,7 +24,8 @@ export function DelegationActivity({
   const renderToolCallRow = use(ToolCallRowRendererContext)
   const { data } = useQuery({
     ...conversationMessagesQueryOptions(conversationId),
-    refetchInterval: live ? LIVE_REFRESH_MS : false,
+    // A failed read has already retried, so it stops here instead of repeating every refresh.
+    refetchInterval: (query) => (live && query.state.error === null ? LIVE_REFRESH_MS : false),
   })
   const items = useMemo(
     () => (data ? delegateActivityItems(data.messages, live, data.runs) : []),

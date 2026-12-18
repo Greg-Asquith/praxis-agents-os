@@ -1,19 +1,20 @@
 // apps/web/tests/features/conversations/conversation-recovery-reads.test.ts
 
-import { environmentManager, QueryObserver } from "@tanstack/react-query"
+import { environmentManager, focusManager, QueryObserver } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { shouldRenderConversationStream } from "@/features/conversations/hooks/use-conversation-run-state"
 import { resolveConversationActiveRun } from "@/features/conversations/run-state"
 import { createQueryClient } from "@/app/query-client"
 import { conversationRecoveryQueryOptions } from "@/features/conversations/api/get-conversation-recovery"
 import { conversationsQueryKeys } from "@/features/conversations/api/list-conversations"
 import {
   conversationActiveRunRefetchInterval,
+  conversationReadsAutomatically,
   createConversationRecoveryCounter,
 } from "@/features/conversations/conversation-heal-polling"
 import type { AgentRun, ConversationActiveRunResponse } from "@/features/conversations/types"
 import { apiRequest } from "@/lib/api/client"
+import { ApiError } from "@/lib/api/errors"
 import { setActiveUserId, setActiveWorkspaceSlug } from "@/lib/workspace"
 
 vi.mock("@/lib/api/client", () => ({ apiRequest: vi.fn(), setApiRequestHeadersProvider: vi.fn() }))
@@ -233,17 +234,56 @@ describe("coordinated conversation recovery reads", () => {
     expect(messageSignal?.aborted).toBe(true)
     expect(apiRequest).toHaveBeenCalledTimes(2)
   })
-  it("removes disconnected live activity when a durable terminal outcome has no assistant message", () => {
+  it("stops rereading a failing history, keeps its newer status, and reloads on request", async () => {
+    const options = conversationRecoveryQueryOptions(client, "conversation")
+    const count = createConversationRecoveryCounter()
+    const running = { ...projection(), active_run: { ...run, status: "running" as const } }
+    const failed = {
+      ...projection(),
+      active_run: null,
+      latest_run: { ...run, status: "failed" as const, error_code: "agent_checkpoint_timeout" },
+    }
+    client.setQueryData(options.queryKey, running)
+    client.setQueryData(conversationsQueryKeys.messages("conversation"), messages)
+    let failing = true
+    vi.mocked(apiRequest).mockImplementation((path) => {
+      if (path.endsWith("active-run")) return Promise.resolve(failed)
+      return failing
+        ? Promise.reject(new ApiError({ status: 500, message: "Unavailable", problem: null }))
+        : Promise.resolve(messages)
+    })
+    const observer = new QueryObserver(client, {
+      ...options,
+      staleTime: 0,
+      refetchOnWindowFocus: (query) =>
+        conversationReadsAutomatically(query.state.error, count(query.state)),
+      refetchInterval: (query) =>
+        conversationActiveRunRefetchInterval(
+          query.state.data,
+          query.state.error,
+          false,
+          Date.now(),
+          count(query.state)
+        ),
+    })
+    stop = observer.subscribe(vi.fn())
+    await vi.advanceTimersByTimeAsync(60_000)
+    const reads = vi.mocked(apiRequest).mock.calls.length
+    expect(reads).toBe(18)
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(apiRequest).toHaveBeenCalledTimes(reads)
+    expect(observer.getCurrentResult().data).toEqual(running)
+    expect(observer.getCurrentResult().error).toMatchObject({ projection: failed })
+    expect(client.getQueryData(conversationsQueryKeys.messages("conversation"))).toEqual(messages)
+
+    failing = false
+    await client.query({ ...options, staleTime: 0 })
+    expect(observer.getCurrentResult().data).toEqual(failed)
     expect(
-      shouldRenderConversationStream({
-        activeRun: null,
-        conversationId: "conversation",
-        hasPersistedStreamResponse: false,
-        streamConversationId: "conversation",
-        submittingApprovalRunId: null,
-        durableRunSettled: true,
-      })
-    ).toBe(false)
+      vi.mocked(apiRequest).mock.calls.every(([, request]) => (request?.method ?? "GET") === "GET")
+    ).toBe(true)
   })
   it("retries a revision change between status and approval reads before publishing", async () => {
     let statusReads = 0

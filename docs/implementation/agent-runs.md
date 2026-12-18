@@ -133,9 +133,12 @@ concurrently with tools. Each checkpoint has a three-second deadline and checks
 the invocation owner under the existing family locks. A tool-return request is
 saved before it's sent, and Pydantic AI adds its instruction record
 (`instruction-baseline` and `instruction-delta` parts) as it sends it, so the
-next checkpoint copies those parts into the saved row. The same applies to the
-interactive prompt, saved before the run starts. A later turn reads them to
-keep the same system prompt. Completed tool calls
+next checkpoint saves those parts in the row's metadata under
+`sent_instructions`. The same applies to the interactive prompt, saved before
+the run starts. Never add them to `parts`: Postgres stores the whole column
+again when any of it changes, including every attachment, which can exceed the
+deadline. History loading puts them back in the message, so a later turn keeps
+the same system prompt, and the approval digest covers them. Completed tool calls
 commit before the next request; retrying or invalid tool
 calls roll back their staged database work and reload runtime state before
 model continuation. Each tool gets three retries (`TOOL_RETRIES` in
@@ -157,6 +160,10 @@ web test contract without writing files.
 
 The following contracts apply in this area:
 
+- `GET /conversations/{id}/messages` returns each attachment as `kind`,
+  `identifier`, and `media_type`, for owners and viewers. File bytes stay in the
+  stored model history, and previews load through the file routes with their own
+  access checks. Owners never receive `sent_instructions`.
 - SSE handling lives in `src/features/conversations/stream/`: a hand-written
   parser, a typed versioned event protocol, and a reducer. The parser throws
   on unknown event names, so a new server-side event breaks stale clients.
@@ -208,13 +215,23 @@ outcomes; a connected stream retains precedence.
 
 Network failures, HTTP 429, and server errors retain two bounded query retries.
 After those retries exhaust, recovery waits four, eight, 16, then at most 30
-seconds between read sequences. A successful sequence resets the delay. The
+seconds between read sequences. A successful sequence resets the delay.
+When the run status loads but the messages fail, the page shows that newer
+status, the run's failure reason, and the messages it already has. It stops
+after three failed sequences and offers **Reload History**, which only repeats
+the reads. Refocusing the tab doesn't restart them; a restored network
+connection does. The page says the history couldn't load and doesn't guess why.
+A delegate's activity stops refreshing when a read fails after its retries. The
 active-run query owns retries, so dependent reads do not multiply them. Session,
 access, and missing-resource errors stop automatic recovery. Intentional
 cancellation stops the request. Queries respect tab visibility and online state.
 Healthy parked approvals wait for their expiry deadline, with conversation-local
 focus and reconnect refresh even when expiry is disabled. Global query defaults
 remain unchanged.
+
+An ended stream stays visible until a message page read after the run ended
+replaces it. Saved messages alone don't prove that, because checkpoints save
+them while the run works.
 
 The route mounts before status and transcript reads, so an initial failure can
 recover on the page. The transcript retains its last known content during an
@@ -590,6 +607,31 @@ raising. A person's cancel still cancels the waiting run.
 Each invocation wraps its sink in `InvocationSink`, which drops every event
 after the first `done`. A cancel or failure that arrives after the final events
 were sent can't send a second terminal pair.
+
+### Stop reasons and logs
+
+`public_run_error` in `runtime/execute/errors.py` maps an exception to the code
+and message that the stream sends and the run row saves, so both survive a
+refresh. A `checkpoint_node` timeout is `agent_checkpoint_timeout`; other hook
+timeouts keep their own classification. A failure with no specific reason is
+`agent_run_failed`, and its message quotes the run ID as a support reference.
+Nothing retries automatically after a failure.
+
+`transition_run_status` logs one `Agent run outcome` record when a run reaches a
+final status, whoever settles it: an error for a failed run, otherwise an info
+record. It carries the run, conversation, workspace, and trace IDs, the reason
+code, the elapsed time, and the run deadline. An execution failure adds
+`failure_stage`, the exception type, and its code location. A checkpoint failure
+also adds `checkpoint_step`, the time each step took, the checkpoint deadline,
+and the attachment count and bytes. Workers log a failure only when settlement
+didn't, which includes a failure before the run starts.
+
+A failed message read appears in the request log as `Request failed`. A
+response that the hosting platform rejects after the API sends it isn't logged
+by the API, so check the platform's request logs for those.
+
+Never add exception text to these records. It can quote prompts, file contents,
+signed URLs, or credentials.
 
 Persistence precedes final stream events. A closed or detached stream does
 not prevent settlement. Exhausted accounting persistence produces bounded

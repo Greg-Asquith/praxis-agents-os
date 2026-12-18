@@ -27,6 +27,16 @@ class ExecutionPhase(StrEnum):
     RELEASED = "released"
 
 
+class ExecutionStage(StrEnum):
+    """Names the part of an execution that a failure log reports."""
+
+    QUEUED = "queued"
+    SETUP = "setup"
+    MODEL_AND_TOOLS = "model_and_tools"
+    CHECKPOINT = "checkpoint"
+    FINALISATION = "finalisation"
+
+
 # Phases only move forward; finalising and release may repeat.
 _NEXT_PHASES: dict[ExecutionPhase, frozenset[ExecutionPhase]] = {
     ExecutionPhase.QUEUED: frozenset(
@@ -65,6 +75,8 @@ class ExecutionControl:
     deadline: float
     lease_deadline: float
     phase: ExecutionPhase = ExecutionPhase.QUEUED
+    # Unlike the phase, this keeps the stage that failed while the run settles.
+    stage: ExecutionStage = ExecutionStage.QUEUED
     root: ExecutionControl | None = None
     reason: InterruptionReason | None = None
     # Set on the root control only; specialists read it through `root`.

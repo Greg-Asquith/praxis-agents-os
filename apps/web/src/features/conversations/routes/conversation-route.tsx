@@ -32,7 +32,10 @@ import {
   getConversationComposerDisabledReason,
   resolveConversationActiveRun,
 } from "@/features/conversations/run-state"
-import { conversationRunInterruptionOutcome } from "@/features/conversations/run-error-copy"
+import {
+  conversationRunInterruptionOutcome,
+  runFailureOutcome,
+} from "@/features/conversations/run-error-copy"
 import {
   EMPTY_CONVERSATION_MESSAGES,
   streamActiveRunFromState,
@@ -115,15 +118,18 @@ function ConversationDetail({
         } satisfies ConversationActiveRunResponse)
       : undefined
   const recovery = useConversationRecovery(conversationId, streamConnected, initialActiveRun)
-  const { messagesQuery, activeRunQuery, approvalStateQuery } = recovery
+  const { messagesQuery, projection, historyUnavailable, approvalStateQuery } = recovery
   const messages = messagesQuery.data?.messages ?? EMPTY_CONVERSATION_MESSAGES.messages
   const activeRun = resolveConversationActiveRun(
-    activeRunQuery.data?.active_run,
+    projection?.active_run,
     streamActiveRun,
     streamConnected
   )
-  const latestRun = activeRunQuery.data?.latest_run ?? null
-  const runInterruption = conversationRunInterruptionOutcome(activeRun, latestRun)
+  const latestRun = projection?.latest_run ?? null
+  // Without its saved messages, a failed run has no transcript row to carry its notice.
+  const runInterruption =
+    conversationRunInterruptionOutcome(activeRun, latestRun) ??
+    (historyUnavailable && activeRun === null && latestRun ? runFailureOutcome(latestRun) : null)
   const transcriptRun = activeRun ?? latestRun
   const runs = messagesQuery.data?.runs ?? EMPTY_CONVERSATION_MESSAGES.runs
   const [agentQuery, modelCatalogQuery] = useSuspenseQueries({
@@ -141,16 +147,15 @@ function ConversationDetail({
     visibleStreamApprovals,
   } = useConversationRunState({
     activeRun,
-    latestRun,
     conversationId,
-    messages,
+    runs,
     recoveredApprovals: approvalStateQuery.data?.approvals ?? [],
     recoveredDelegations: approvalStateQuery.data?.delegations ?? [],
     stream,
     submittingApprovalRunId,
   })
   const approvalRevision =
-    activeRunQuery.data?.approval_revision ??
+    projection?.approval_revision ??
     (stream.runId === activeRunId ? stream.approvalRevision : null) ??
     approvalStateQuery.data?.approval_revision ??
     null
@@ -250,8 +255,10 @@ function ConversationDetail({
   })
 
   const composerDisabledReason =
-    recovery.error || !activeRunQuery.data
-      ? "Wait for the conversation to refresh before sending a message."
+    recovery.error || !projection
+      ? historyUnavailable
+        ? "Reload the chat history before sending a message."
+        : "Wait for the conversation to refresh before sending a message."
       : getConversationComposerDisabledReason(activeRun)
   const approvalError = approvalStateQuery.error ? getErrorMessage(approvalStateQuery.error) : null
   const isResumingRun = activeRunId !== null && submittingApprovalRunId === activeRunId
@@ -322,12 +329,12 @@ function ConversationDetail({
                       void recovery.refresh().catch(() => undefined)
                     }}
                   >
-                    Retry
+                    {historyUnavailable ? "Reload History" : "Retry"}
                   </Button>
                 </AlertAction>
               </Alert>
             ) : null}
-            {messagesQuery.data || shouldRenderStream ? (
+            {messagesQuery.data || shouldRenderStream || runInterruption ? (
               <ConversationActionsContext value={sendInstruction}>
                 <MessageList
                   approvalError={approvalError}
@@ -367,10 +374,10 @@ function ConversationDetail({
           <div className="mx-auto flex w-full max-w-4xl items-center gap-2 px-6 py-3 text-sm">
             <LockKeyholeIcon className="text-muted-foreground size-4 shrink-0" />
             <span className="text-muted-foreground">Read-only delegated transcript</span>
-            {activeRunQuery.data?.root_conversation_id ? (
+            {projection?.root_conversation_id ? (
               <Link
                 to="/conversations/$conversationId"
-                params={{ conversationId: activeRunQuery.data.root_conversation_id }}
+                params={{ conversationId: projection.root_conversation_id }}
               >
                 Open main conversation
               </Link>

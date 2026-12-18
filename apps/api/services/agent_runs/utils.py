@@ -2,6 +2,7 @@
 
 """Helpers specific to the agent_runs service."""
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -33,6 +34,7 @@ from services.agent_runs.domain import (
     RunOutcome,
     can_transition,
 )
+from services.agent_runs.run_outcome_log import log_run_outcome
 from services.agents.runtime.approval_state import clear_suspended_run_metadata
 from services.agents.runtime.completion_contract import (
     COMPLETION_REPORT_KEY,
@@ -103,6 +105,7 @@ async def transition_run_status(
     error_message: str | None = None,
     outcome: RunOutcome | None = None,
     completion_json: dict[str, Any] | None = None,
+    failure: Mapping[str, object] | None = None,
 ) -> AgentRun:
     """Validate and apply a status change, stamping the matching timestamp.
 
@@ -176,6 +179,9 @@ async def transition_run_status(
         run.lease_expires_at = None
 
     await db.flush()
+    if target in TERMINAL_RUN_STATUSES:
+        # Final statuses never change again, so this is the run's only outcome record.
+        log_run_outcome(run, failure=failure)
     return run
 
 

@@ -17,6 +17,7 @@ from core.database import (
 )
 from models.conversation import CONVERSATION_SOURCE_DELEGATED, Conversation
 from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL, RUN_TRIGGER_DELEGATED
+from services.agent_runs.run_outcome_log import exception_log_fields
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.delegation.approvals import raise_delegate_approval_required
 from services.agents.runtime.delegation.constants import DELEGATE_TASK_PREVIEW_MAX_LENGTH
@@ -154,11 +155,11 @@ async def run_child_agent(
     except Exception as exc:
         await session.rollback()
         if child_run_id is not None:
-            await _settle_failed_child(session, child_run_id=child_run_id)
+            await _settle_failed_child(session, child_run_id=child_run_id, exc=exc)
         logger.warning(
             "Delegated agent run failed",
-            exc_info=True,
             extra={
+                **exception_log_fields(exc),
                 "agent_id": str(fallback_agent_id),
                 "child_run_id": str(child_run_id) if child_run_id else None,
                 "parent_run_id": str(ctx.deps.run.id),
@@ -176,12 +177,14 @@ async def run_child_agent(
         await session.close()
 
 
-async def _settle_failed_child(session: AsyncSession, *, child_run_id: UUID) -> None:
+async def _settle_failed_child(
+    session: AsyncSession, *, child_run_id: UUID, exc: Exception
+) -> None:
     """Fail a child the parent is about to report as failed, leaving final verdicts alone."""
     from services.agent_runs.settle_run_family import settle_run_family
     from services.agents.runtime.execute.errors import (
         DEFAULT_RUN_ERROR_CODE,
-        DEFAULT_RUN_ERROR_MESSAGE,
+        unknown_run_error_message,
     )
 
     try:
@@ -189,7 +192,8 @@ async def _settle_failed_child(session: AsyncSession, *, child_run_id: UUID) -> 
             session,
             run_id=child_run_id,
             error_code=DEFAULT_RUN_ERROR_CODE,
-            error_message=DEFAULT_RUN_ERROR_MESSAGE,
+            error_message=unknown_run_error_message(child_run_id),
+            failure=exception_log_fields(exc),
         )
         await session.commit()
     except Exception:

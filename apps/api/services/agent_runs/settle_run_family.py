@@ -2,6 +2,7 @@
 
 """Locks and settles execution families in root-first order."""
 
+from collections.abc import Mapping
 from uuid import UUID
 
 from sqlalchemy import select
@@ -55,6 +56,7 @@ async def settle_run_family(
     error_code: str | None = None,
     error_message: str | None = None,
     owner_instance_id: str | None = None,
+    failure: Mapping[str, object] | None = None,
 ) -> list[AgentRun]:
     """Settles a target and its non-terminal descendants while preserving terminal verdicts."""
     from services.agent_runs.utils import transition_run_status
@@ -115,6 +117,7 @@ async def settle_run_family(
             status,
             error_code=error_code if run.id == run_id else "run_parent_terminated",
             completion_json=completion_json if run.id == run_id else None,
+            failure=failure if run.id == run_id else None,
             error_message=error_message
             if run.id == run_id
             else "The specialist stopped because its parent run ended.",

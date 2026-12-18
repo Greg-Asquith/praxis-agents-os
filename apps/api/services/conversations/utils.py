@@ -34,6 +34,19 @@ from services.workspaces.utils import (
 )
 from utils.metadata import metadata_uuid
 
+_ATTACHMENT_REFERENCE_FIELDS = ("kind", "identifier", "media_type")
+
+
+def with_attachment_references(value: Any) -> Any:
+    """Returns a copy of saved message JSON that names each attachment instead of including its bytes."""
+    if isinstance(value, dict):
+        if value.get("kind") == "binary" and "media_type" in value:
+            return {key: value[key] for key in _ATTACHMENT_REFERENCE_FIELDS if key in value}
+        return {key: with_attachment_references(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [with_attachment_references(item) for item in value]
+    return value
+
 
 def default_conversation_visibility(
     workspace: Workspace, *, shared_by_user_id: UUID

@@ -168,6 +168,20 @@ async def test_saved_tool_results_keep_the_normal_transcript_contract(db_session
     owner = await db_async_client.get(path, headers=case.owner_headers)
     assert owner.status_code == 200
     assert SECRET in owner.text
+    assert b64encode(SECRET.encode()).decode() not in owner.text
+    [attachment] = [
+        item
+        for row in owner.json()["messages"]
+        for part in row["parts"]["parts"]
+        if isinstance(part.get("content"), list)
+        for item in part["content"]
+        if isinstance(item, dict)
+    ]
+    assert attachment == {
+        "kind": "binary",
+        "identifier": str(file_id),
+        "media_type": "application/pdf",
+    }
     assert owner.json()["access"] == "owner"
 
 

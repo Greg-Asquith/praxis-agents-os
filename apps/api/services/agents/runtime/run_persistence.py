@@ -316,6 +316,7 @@ async def persist_failed_run(
     owner_instance_id: str | None = None,
     interrupted_history: InterruptedHistory | None = None,
     history_wait: float = 1.0,
+    failure: Mapping[str, object] | None = None,
 ) -> AgentRun | None:
     """Mark a started run failed without losing diagnostic state."""
     family = await lock_run_family(db, run_id=run_id)
@@ -359,6 +360,7 @@ async def persist_failed_run(
         run_id=run.id,
         error_code=error_code,
         error_message=error_message,
+        failure=failure,
     )
     if completion_json is not None and run.error_code != "agent_run_resume_requires_recovery":
         recovery = (run.completion_json or {}).get("recovery")

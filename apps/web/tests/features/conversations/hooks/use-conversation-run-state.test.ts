@@ -3,62 +3,50 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  hasPersistedRunResponse,
   shouldRenderConversationStream,
+  transcriptHasSettledRun,
 } from "@/features/conversations/hooks/use-conversation-run-state"
-import type { ConversationMessage } from "@/features/conversations/types"
+import type { AgentRun } from "@/features/conversations/types"
 
-function message({
-  role,
-  runId,
-}: {
-  role: "assistant" | "user"
-  runId: string
-}): ConversationMessage {
+function runs(status: AgentRun["status"]): Record<string, AgentRun> {
   return {
-    id: `${role}-message`,
-    conversation_id: "conversation-1",
-    role,
-    parts: {},
-    metadata: { agent_run_id: runId },
-    tool_name: null,
-    error: null,
-    sequence: role === "user" ? 1 : 2,
-    client_message_id: role === "user" ? "client-message-1" : null,
-    created_at: "2026-07-17T15:00:00Z",
-    updated_at: "2026-07-17T15:00:00Z",
+    "run-1": {
+      id: "run-1",
+      conversation_id: "conversation-1",
+      agent_id: "agent-1",
+      workspace_id: "workspace-1",
+      user_id: "user-1",
+      parent_run_id: null,
+      delegation_depth: 0,
+      trigger: "interactive",
+      status,
+      model_name: null,
+      started_at: null,
+      completed_at: null,
+      failed_at: null,
+      lease_expires_at: null,
+      error_code: null,
+      error_message: null,
+      outcome: null,
+      completion_json: null,
+      created_at: "2026-07-17T15:00:00Z",
+      updated_at: "2026-07-17T15:00:00Z",
+    },
   }
 }
 
 describe("conversation stream persistence handoff", () => {
-  it("does not treat the eagerly persisted user prompt as the streamed response", () => {
-    expect(hasPersistedRunResponse([message({ role: "user", runId: "run-1" })], "run-1")).toBe(
-      false
-    )
-  })
+  it("keeps an ended stream visible until a page read after the run ended replaces it", () => {
+    const visible = (status: AgentRun["status"]) =>
+      shouldRenderConversationStream({
+        activeRun: null,
+        conversationId: "conversation-1",
+        savedRunSettled: transcriptHasSettledRun(runs(status), "run-1"),
+        streamConversationId: "conversation-1",
+        submittingApprovalRunId: null,
+      })
 
-  it("recognizes the persisted assistant response for the streamed run", () => {
-    expect(
-      hasPersistedRunResponse(
-        [message({ role: "user", runId: "run-1" }), message({ role: "assistant", runId: "run-1" })],
-        "run-1"
-      )
-    ).toBe(true)
-  })
-
-  it("keeps the settled stream visible until its persisted response is renderable", () => {
-    const common = {
-      activeRun: null,
-      conversationId: "conversation-1",
-      streamConversationId: "conversation-1",
-      submittingApprovalRunId: null,
-    }
-
-    expect(shouldRenderConversationStream({ ...common, hasPersistedStreamResponse: false })).toBe(
-      true
-    )
-    expect(shouldRenderConversationStream({ ...common, hasPersistedStreamResponse: true })).toBe(
-      false
-    )
+    expect(visible("running")).toBe(true)
+    expect(visible("failed")).toBe(false)
   })
 })

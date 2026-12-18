@@ -14,7 +14,11 @@ import {
   conversationMessagesQueryOptions,
   listMessages,
 } from "@/features/conversations/api/list-messages"
-import { ConversationProjectionChangedError } from "@/features/conversations/conversation-heal-polling"
+import {
+  ConversationHistoryUnavailableError,
+  ConversationProjectionChangedError,
+  isConversationReadRecoverable,
+} from "@/features/conversations/conversation-heal-polling"
 import { activeUserQueryScope, activeWorkspaceQueryScope } from "@/lib/workspace"
 
 export function conversationRecoveryQueryOptions(client: QueryClient, conversationId: string) {
@@ -40,13 +44,19 @@ export function conversationRecoveryQueryOptions(client: QueryClient, conversati
         response.active_run?.status === "awaiting_approval" ? response.active_run.id : null
       // Publish a recovered status only with its corresponding transcript and proposal.
       const [, approval] = await Promise.all([
-        client.query({
-          ...messagesOptions,
-          staleTime: 0,
-          retry: false,
-          queryFn: ({ signal }) =>
-            listMessages(conversationId, AbortSignal.any([context.signal, signal])),
-        }),
+        client
+          .query({
+            ...messagesOptions,
+            staleTime: 0,
+            retry: false,
+            queryFn: ({ signal }) =>
+              listMessages(conversationId, AbortSignal.any([context.signal, signal])),
+          })
+          .catch((error: unknown) => {
+            throw isConversationReadRecoverable(error)
+              ? new ConversationHistoryUnavailableError(response, error)
+              : error
+          }),
         approvalRunId !== null
           ? client.query({
               ...agentRunApprovalStateQueryOptions(approvalRunId, response.approval_revision),

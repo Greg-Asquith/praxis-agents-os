@@ -12,6 +12,7 @@ from core.exceptions.general import ConflictError
 from core.settings import settings
 from models.conversation import Conversation, ConversationMessage
 from services.agents.runtime.persistence import (
+    SENT_INSTRUCTIONS_KEY,
     SYNTHESIZED_TOOL_RETURN_CONTENT,
     persist_new_messages,
 )
@@ -90,23 +91,29 @@ async def test_resume_rebuilds_the_starting_window_and_closes_only_earlier_calls
     assert "approval-call" not in returns
 
 
+@pytest.mark.parametrize("changed", ["args", "instructions"])
 async def test_resume_is_refused_when_a_stored_row_changes_after_the_pause(
-    db_session_factory: async_sessionmaker[AsyncSession],
+    db_session_factory: async_sessionmaker[AsyncSession], changed: str
 ) -> None:
     context, run = await _pause_after_turns(db_session_factory)
     async with db_session_factory() as db:
         await set_session_tenant_context(
             db, workspace_id=context.workspace_id, user_id=context.user_id
         )
-        row = await db.scalar(
-            select(ConversationMessage)
-            .where(ConversationMessage.conversation_id == context.conversation_id)
-            .order_by(ConversationMessage.sequence.desc())
-            .limit(1)
-        )
-        parts = dict(row.parts)
-        parts["parts"] = [{**parts["parts"][0], "args": {"a": 200, "b": 3}}]
-        row.parts = parts
+        rows = (
+            await db.scalars(
+                select(ConversationMessage)
+                .where(ConversationMessage.conversation_id == context.conversation_id)
+                .order_by(ConversationMessage.sequence)
+            )
+        ).all()
+        if changed == "args":
+            parts = dict(rows[-1].parts)
+            parts["parts"] = [{**parts["parts"][0], "args": {"a": 200, "b": 3}}]
+            rows[-1].parts = parts
+        else:
+            assert rows[0].metadata_json[SENT_INSTRUCTIONS_KEY]
+            rows[0].metadata_json = {**rows[0].metadata_json, SENT_INSTRUCTIONS_KEY: []}
         await db.commit()
 
     with pytest.raises(ConflictError, match="changed after this approval"):

@@ -7,7 +7,9 @@ import { agentRunApprovalStateQueryOptions } from "@/features/conversations/api/
 import { conversationRecoveryQueryOptions } from "@/features/conversations/api/get-conversation-recovery"
 import { conversationMessagesQueryOptions } from "@/features/conversations/api/list-messages"
 import {
+  ConversationHistoryUnavailableError,
   conversationActiveRunRefetchInterval,
+  conversationReadsAutomatically,
   createConversationRecoveryCounter,
   isConversationReadRecoverable,
 } from "@/features/conversations/conversation-heal-polling"
@@ -32,7 +34,7 @@ export function useConversationRecovery(
     refetchOnMount: "always",
     ...(initialActiveRun ? { initialData: initialActiveRun } : {}),
     refetchOnWindowFocus: (query) =>
-      query.state.error === null || isConversationReadRecoverable(query.state.error),
+      conversationReadsAutomatically(query.state.error, counter.count(query.state)),
     refetchOnReconnect: (query) =>
       query.state.error === null || isConversationReadRecoverable(query.state.error),
     refetchInterval: (query) =>
@@ -48,9 +50,15 @@ export function useConversationRecovery(
     ...conversationMessagesQueryOptions(conversationId),
     enabled: false,
   })
-  const active = activeRunQuery.data?.active_run
+  // A status that loaded without its messages is newer than the last one published.
+  const historyError =
+    activeRunQuery.error instanceof ConversationHistoryUnavailableError
+      ? activeRunQuery.error
+      : null
+  const projection = historyError?.projection ?? activeRunQuery.data
+  const active = projection?.active_run
   const approvalStateQuery = useQuery({
-    ...agentRunApprovalStateQueryOptions(active?.id ?? "", activeRunQuery.data?.approval_revision),
+    ...agentRunApprovalStateQueryOptions(active?.id ?? "", projection?.approval_revision),
     enabled: false,
   })
 
@@ -65,7 +73,8 @@ export function useConversationRecovery(
 
   return {
     pendingWorkflows,
-    activeRunQuery,
+    projection,
+    historyUnavailable: historyError !== null,
     messagesQuery,
     approvalStateQuery,
     refresh: () => client.query({ ...options, staleTime: 0 }),

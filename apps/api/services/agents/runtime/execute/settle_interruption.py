@@ -20,7 +20,7 @@ from services.ai_usage.agent_run_accounting import AgentRunMeteringContext
 
 from .bounded_finalisation import bounded_finalisation
 from .finalize import finalize_cancelled_run, finalize_interrupted_usage, finalize_stopped_run
-from .utils import warn_accounting_incomplete
+from .utils import failure_log_fields, warn_accounting_incomplete
 
 
 async def settle_interruption(
@@ -75,6 +75,11 @@ async def settle_interruption(
                     else None
                 ),
                 history_wait=max_wait / 2,
+                failure=failure_log_fields(
+                    exc,
+                    execution_control=execution_control,
+                    interrupted_history=interrupted_history,
+                ),
             )
         elif interrupted_usage is not None:
             operation = finalize_interrupted_usage(interrupted_usage)

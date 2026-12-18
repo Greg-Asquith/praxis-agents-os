@@ -6,6 +6,7 @@ import {
   approvalExpiryOutcome,
   conversationApprovalExpiryOutcome,
   conversationRunInterruptionOutcome,
+  runFailureOutcome,
   runInterruptionOutcome,
 } from "@/features/conversations/run-error-copy"
 import type { AgentRun } from "@/features/conversations/types"
@@ -110,6 +111,26 @@ describe("token budget failures", () => {
 })
 
 describe("root continuation recovery", () => {
+  it("keeps action evidence beside an ordinary failure reason", () => {
+    const run = failedRun("agent_checkpoint_timeout")
+    run.completion_json = {
+      recovery: {
+        actions: [
+          {
+            owner_run_id: "root",
+            tool_call_id: "send",
+            tool_name: "send_email",
+            status: "uncertain",
+          },
+        ],
+      },
+    }
+    expect(runFailureOutcome(run)).toMatchObject({
+      kind: "run_failed",
+      message: run.error_message,
+      uncertainActions: [{ id: "root:send", toolName: "send_email" }],
+    })
+  })
   it("retains action evidence after cancellation without changing the stopped outcome", () => {
     const run = failedRun("run_cancelled")
     run.status = "cancelled"

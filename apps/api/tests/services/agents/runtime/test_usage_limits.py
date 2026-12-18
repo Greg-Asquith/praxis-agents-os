@@ -2,6 +2,8 @@
 
 """Checks cumulative ceiling composition at framework boundaries."""
 
+from uuid import uuid4
+
 import pytest
 from pydantic import ValidationError
 from pydantic_ai import Agent, RunContext
@@ -108,7 +110,7 @@ async def test_restored_weighted_usage_keeps_absolute_inherited_boundary() -> No
     assert len(requests) == 1
     assert usage.input_tokens == 1000 and usage.cache_read_tokens == 900
     assert usage.output_tokens == 11 and usage.requests == 2
-    public = public_run_error(error.value)
+    public = public_run_error(error.value, run_id=uuid4())
     assert public.completion_json == {
         "error_code": "usage_limit_exceeded",
         "tripped_budget": {"kind": "total_tokens", "limit": 200, "scope": "inherited"},

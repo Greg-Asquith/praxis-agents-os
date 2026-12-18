@@ -21,6 +21,7 @@ from models.conversation import Conversation
 from services.agent_runs.continuation_state import AgentRunResumeRequiresRecoveryError
 from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL, RUN_STATUS_RUNNING
 from services.agent_runs.execution_state import require_execution_owner
+from services.agent_runs.run_outcome_log import exception_log_fields
 from services.agent_runs.settle_run_family import lock_run_family
 from services.agents.delegation_approval import (
     DELEGATED_APPROVAL_CHILD_AGENT_NAME_KEY,
@@ -190,8 +191,8 @@ async def resume_approved_delegate_run(
         await session.rollback()
         logger.warning(
             "Delegated agent resume failed",
-            exc_info=True,
             extra={
+                **exception_log_fields(exc),
                 "agent_id": str(agent_id),
                 "child_run_id": str(child_run_id),
                 "parent_run_id": str(ctx.deps.run.id),

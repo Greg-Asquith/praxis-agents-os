@@ -6,9 +6,28 @@ import asyncio
 import logging
 from uuid import UUID
 
+from services.agent_runs.run_outcome_log import exception_log_fields
+from services.agents.runtime.execution_control import ExecutionControl, ExecutionStage
+from services.agents.runtime.interrupted_history import InterruptedHistory
 from services.ai_usage.agent_run_accounting import AgentRunMeteringContext
 
 logger = logging.getLogger(__name__)
+
+
+def failure_log_fields(
+    exc: BaseException,
+    *,
+    execution_control: ExecutionControl | None,
+    interrupted_history: InterruptedHistory | None,
+) -> dict[str, object]:
+    """Describes where an execution stopped, including the checkpoint step if one was running."""
+    checkpoint = interrupted_history.checkpoint.progress if interrupted_history else None
+    stage = execution_control.stage if execution_control else ExecutionStage.SETUP
+    return {
+        "failure_stage": (ExecutionStage.CHECKPOINT if checkpoint else stage).value,
+        **exception_log_fields(exc),
+        **(checkpoint.log_fields() if checkpoint else {}),
+    }
 
 
 def warn_accounting_incomplete(metering: AgentRunMeteringContext | None, run_id: UUID) -> None:

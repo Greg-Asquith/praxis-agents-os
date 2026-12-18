@@ -10,12 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.conversation import ConversationMessage
 from models.user import User
 from models.workspace import Workspace
+from services.agents.runtime.persistence import SENT_INSTRUCTIONS_KEY
 from services.conversations.schemas import ConversationMessageRead, ConversationMessagesResponse
 from services.conversations.shared_projection import (
     load_completed_tool_calls,
     project_shared_message,
 )
-from services.conversations.utils import get_conversation_for_read, load_message_runs
+from services.conversations.utils import (
+    get_conversation_for_read,
+    load_message_runs,
+    with_attachment_references,
+)
 
 
 async def list_conversation_messages(
@@ -81,7 +86,7 @@ async def list_conversation_messages(
             project_shared_message(message, completed_calls=completed_calls) for message in messages
         ]
     else:
-        message_reads = [ConversationMessageRead.from_message(message) for message in messages]
+        message_reads = [_owner_message(message) for message in messages]
 
     return ConversationMessagesResponse(
         access="viewer" if viewer else "owner",
@@ -89,4 +94,15 @@ async def list_conversation_messages(
         runs=await load_message_runs(db, conversation=conversation, messages=messages),
         total=total or 0,
         has_more=has_more,
+    )
+
+
+def _owner_message(message: ConversationMessage) -> ConversationMessageRead:
+    """Projects an owner's saved message without file bytes or model instructions."""
+    read = ConversationMessageRead.from_message(message)
+    metadata = read.metadata_json
+    if metadata is not None:
+        metadata = {key: value for key, value in metadata.items() if key != SENT_INSTRUCTIONS_KEY}
+    return read.model_copy(
+        update={"parts": with_attachment_references(read.parts), "metadata_json": metadata}
     )

@@ -29,6 +29,7 @@ from services.agent_runs.domain import (
     RUN_TRIGGER_INTERACTIVE,
     RUN_TRIGGER_SCHEDULED,
 )
+from services.agent_runs.run_outcome_log import mark_run_settled
 from services.agent_runs.start_with_lease import start_agent_run_with_lease
 from services.agents.delegation_approval import (
     DELEGATED_APPROVAL_KIND,
@@ -125,12 +126,13 @@ async def admitted_setup(
             )
         raise
     except Exception as exc:
+        raised = exc
         if control is not None:
             if isinstance(exc, TimeoutError):
                 control.interrupt(InterruptionReason.DURATION_EXPIRED)
                 exc = ExecutionInterruptedError(control.reason)
             control.advance(ExecutionPhase.FINALISING)
-            await settle_failure(
+            settled_run = await settle_failure(
                 db,
                 event_sink=sink,
                 started=True,
@@ -141,7 +143,10 @@ async def admitted_setup(
                 workspace_id=control.workspace_id,
                 user_id=control.user_id,
                 max_wait=CANCEL_FINALIZE_TIMEOUT,
+                execution_control=control,
             )
+            if settled_run is not None:
+                mark_run_settled(raised, control.run_id)
         raise
 
 

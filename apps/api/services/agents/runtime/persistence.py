@@ -32,6 +32,9 @@ PYDANTIC_AI_MESSAGE_SOURCE = "pydantic_ai"
 # Transcript-only rows; history loaders read Pydantic AI rows only, so models never see these.
 PROGRESS_REVIEW_MESSAGE_SOURCE = "progress_review"
 _CAPABILITY_LOAD_TOOL_KIND = "capability-load"
+# Instruction parts a saved request gained when it was sent. They live in row metadata because
+# changing `parts` makes Postgres store every attachment in the message again.
+SENT_INSTRUCTIONS_KEY = "sent_instructions"
 
 
 async def load_message_history(
@@ -148,7 +151,7 @@ async def load_captured_history_span(
                 ConversationMessage.sequence,
                 _row_digest(),
                 ConversationMessage.parts,
-                ConversationMessage.metadata_json["agent_run_id"].astext.label("agent_run_id"),
+                ConversationMessage.metadata_json,
             )
             .where(*_span_filters(conversation_id, span.start_sequence, span.end_sequence))
             .order_by(ConversationMessage.sequence)
@@ -156,7 +159,7 @@ async def load_captured_history_span(
     ).all()
     if _span_digest(row[:3] for row in rows) != span.digest:
         return None
-    own_rows = [row.agent_run_id == str(run_id) for row in rows]
+    own_rows = [(row.metadata_json or {}).get("agent_run_id") == str(run_id) for row in rows]
     return close_dangling_tool_calls(
         _with_run_ids(_messages_from_rows(rows), own_rows), keep_open=keep_open
     )
@@ -209,9 +212,10 @@ def _span_filters(conversation_id: UUID, start_sequence: int | None, end_sequenc
 
 
 def _row_digest():
-    return func.encode(
-        func.sha256(func.convert_to(cast(ConversationMessage.parts, Text), "UTF8")), "hex"
+    content = cast(ConversationMessage.parts, Text) + func.coalesce(
+        ConversationMessage.metadata_json[SENT_INSTRUCTIONS_KEY].astext, ""
     )
+    return func.encode(func.sha256(func.convert_to(content, "UTF8")), "hex")
 
 
 def _span_digest(rows: Iterable[Sequence[Any]]) -> str:
@@ -224,7 +228,16 @@ def _span_digest(rows: Iterable[Sequence[Any]]) -> str:
 def _messages_from_rows(rows: Sequence[Any]) -> list[ModelMessage]:
     if not rows:
         return []
-    return list(ModelMessagesTypeAdapter.validate_python([row.parts for row in rows]))
+    return list(ModelMessagesTypeAdapter.validate_python([_sent_message(row) for row in rows]))
+
+
+def _sent_message(row: Any) -> dict[str, Any]:
+    """Returns the stored message with the instruction parts it was sent with."""
+    sent = (row.metadata_json or {}).get(SENT_INSTRUCTIONS_KEY)
+    if not sent:
+        return row.parts
+    stored = row.parts.get("parts", [])
+    return {**row.parts, "parts": [*stored, *(part for part in sent if part not in stored)]}
 
 
 SYNTHESIZED_TOOL_RETURN_CONTENT = (

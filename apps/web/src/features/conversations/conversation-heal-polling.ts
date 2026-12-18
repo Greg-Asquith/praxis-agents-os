@@ -9,6 +9,8 @@ import type { ConversationActiveRunResponse } from "@/features/conversations/typ
 
 export const CONVERSATION_HEAL_POLL_INTERVAL_MS = 4_000
 export const APPROVAL_EXPIRY_HEAL_POLL_INTERVAL_MS = 5_000
+// Each read sequence already retries twice, so this allows nine reads before it waits for a person.
+const MAX_HISTORY_READ_SEQUENCES = 3
 const MAX_TIMER_DELAY_MS = 2_147_000_000
 
 export function conversationHealPollInterval(
@@ -60,12 +62,39 @@ export class ConversationProjectionChangedError extends Error {
   }
 }
 
+// Carries the run status that loaded just before the saved messages failed to.
+export class ConversationHistoryUnavailableError extends Error {
+  readonly projection: ConversationActiveRunResponse
+
+  constructor(projection: ConversationActiveRunResponse, cause: unknown) {
+    super("The saved messages could not be loaded.", { cause })
+    this.name = "ConversationHistoryUnavailableError"
+    this.projection = projection
+  }
+}
+
 export function isConversationReadRecoverable(error: unknown) {
   if (error instanceof CancelledError || (error instanceof Error && error.name === "AbortError")) {
     return false
   }
   if (error instanceof ApiError) return error.status === 429 || error.status >= 500
-  return error instanceof TypeError || error instanceof ConversationProjectionChangedError
+  return (
+    error instanceof TypeError ||
+    error instanceof ConversationProjectionChangedError ||
+    error instanceof ConversationHistoryUnavailableError
+  )
+}
+
+// A history that keeps failing waits for Reload History, or for the network to return.
+export function conversationReadsAutomatically(error: unknown, failureCount: number) {
+  if (error === null) return true
+  if (
+    error instanceof ConversationHistoryUnavailableError &&
+    failureCount >= MAX_HISTORY_READ_SEQUENCES
+  ) {
+    return false
+  }
+  return isConversationReadRecoverable(error)
 }
 
 export function conversationReadRetry(failureCount: number, error: unknown) {
@@ -73,7 +102,7 @@ export function conversationReadRetry(failureCount: number, error: unknown) {
 }
 
 function conversationRecoveryDelay(error: unknown, failureCount = 1) {
-  return isConversationReadRecoverable(error)
+  return conversationReadsAutomatically(error, failureCount)
     ? Math.min(4_000 * 2 ** Math.min(Math.max(failureCount - 1, 0), 3), 30_000)
     : false
 }
@@ -91,6 +120,9 @@ export function createConversationRecoveryCounter() {
 }
 
 export function conversationRecoveryMessage(error: unknown) {
+  if (error instanceof ConversationHistoryUnavailableError) {
+    return "The chat history couldn't be loaded. Reloading it won't send your message again or repeat any action."
+  }
   if (error instanceof ApiError) {
     if (error.status === 401) return "Your session has ended. Sign in again to continue."
     if (error.status === 403) return "You no longer have access to this conversation."

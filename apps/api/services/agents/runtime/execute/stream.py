@@ -84,28 +84,31 @@ async def consume_stream(
                     replace(result.request, run_id=ctx.run_id, conversation_id=ctx.conversation_id),
                 ]
             messages_so_far[:] = messages
-            async with session_lock:
-                await checkpoint_messages(
-                    deps.db,
-                    run=run,
-                    conversation=deps.conversation,
-                    owner_instance_id=deps.execution_control.owner_instance_id,
-                    messages=messages,
-                    checkpoint=interrupted_history.checkpoint,
-                    usage=ctx.usage,
-                    skip_initial_user_prompt=interrupted_history.skip_initial_user_prompt,
-                    eager_tool_return_ids=interrupted_history.eager_tool_return_ids,
-                    client_message_id=client_message_id,
-                    tool_approval_metadata_by_call_id=(
-                        build_deferred_tool_result_metadata(
-                            message_history=history,
-                            new_messages=messages,
-                            deferred_tool_results=deferred_tool_results,
-                        )
-                        if deferred_tool_results is not None
-                        else None
-                    ),
-                )
+            checkpoint = interrupted_history.checkpoint
+            with checkpoint.track(deadline_seconds=CHECKPOINT_TIMEOUT) as progress:
+                async with session_lock:
+                    await checkpoint_messages(
+                        deps.db,
+                        run=run,
+                        conversation=deps.conversation,
+                        owner_instance_id=deps.execution_control.owner_instance_id,
+                        messages=messages,
+                        checkpoint=checkpoint,
+                        progress=progress,
+                        usage=ctx.usage,
+                        skip_initial_user_prompt=interrupted_history.skip_initial_user_prompt,
+                        eager_tool_return_ids=interrupted_history.eager_tool_return_ids,
+                        client_message_id=client_message_id,
+                        tool_approval_metadata_by_call_id=(
+                            build_deferred_tool_result_metadata(
+                                message_history=history,
+                                new_messages=messages,
+                                deferred_tool_results=deferred_tool_results,
+                            )
+                            if deferred_tool_results is not None
+                            else None
+                        ),
+                    )
             return result
 
     if checkpoint_hooks is not None and metering is not None:

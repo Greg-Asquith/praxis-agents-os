@@ -29,6 +29,7 @@ from models.agent import AgentScheduleRun
 from models.agent_run import AgentRun
 from services.agent_runs import reap_abandoned_runs
 from services.agent_runs.domain import RUN_STATUS_CANCELLED, RUN_STATUS_PENDING
+from services.agent_runs.run_outcome_log import log_unsettled_failure
 from services.agent_schedules.domain import RUN_STATUS_CLAIMED
 from services.agent_schedules.finalize_schedule_run_execution import (
     finalize_schedule_run_execution,
@@ -137,15 +138,15 @@ async def _execute_claimed_schedule_run(
                 "conversation_id": str(conversation_id),
             },
         )
-    except Exception:
-        logger.exception(
+    except Exception as exc:
+        log_unsettled_failure(
+            logger,
             "Scheduled agent run execution failed",
-            extra={
-                "schedule_id": str(prepared.schedule_id),
-                "schedule_run_id": str(prepared.schedule_run_id),
-                "agent_run_id": str(agent_run_id),
-                "conversation_id": str(conversation_id),
-            },
+            exc,
+            run_id=agent_run_id,
+            conversation_id=str(conversation_id),
+            schedule_id=str(prepared.schedule_id),
+            schedule_run_id=str(prepared.schedule_run_id),
         )
 
     finally:

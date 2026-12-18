@@ -5,7 +5,6 @@ import { useEffect, useMemo } from "react"
 import type { ConversationWorkspaceContextValue } from "@/features/conversations/conversation-workspace-context"
 import type {
   AgentRun,
-  ConversationMessage,
   PendingDelegatedApproval,
   PendingToolApproval,
 } from "@/features/conversations/types"
@@ -13,9 +12,8 @@ import { formatStreamError } from "@/features/conversations/run-error-copy"
 
 type UseConversationRunStateParams = {
   activeRun: AgentRun | null
-  latestRun?: AgentRun | null
   conversationId: string
-  messages: ConversationMessage[]
+  runs: Readonly<Record<string, AgentRun>>
   recoveredApprovals: PendingToolApproval[]
   recoveredDelegations: PendingDelegatedApproval[]
   stream: ConversationWorkspaceContextValue["stream"]
@@ -24,9 +22,8 @@ type UseConversationRunStateParams = {
 
 export function useConversationRunState({
   activeRun,
-  latestRun,
   conversationId,
-  messages,
+  runs,
   recoveredApprovals,
   recoveredDelegations,
   stream,
@@ -54,17 +51,11 @@ export function useConversationRunState({
     () => Object.keys(streamApprovalsById).length,
     [streamApprovalsById]
   )
-  const hasPersistedStreamResponse = useMemo(
-    () => hasPersistedRunResponse(messages, streamRunId),
-    [messages, streamRunId]
-  )
-  const durableRunSettled =
-    !streamIsConnected && activeRun === null && latestRun?.id === streamRunId
+  const savedRunSettled = !streamIsConnected && transcriptHasSettledRun(runs, streamRunId)
   const shouldRenderStream = shouldRenderConversationStream({
-    durableRunSettled,
+    savedRunSettled,
     activeRun,
     conversationId,
-    hasPersistedStreamResponse,
     streamConversationId,
     submittingApprovalRunId,
   })
@@ -121,10 +112,8 @@ export function useConversationRunState({
       submittingApprovalRunId !== activeRunId &&
       streamRunId === activeRunId &&
       recoveredApprovals.length > 0
-    const streamMatchesPersistedSettledRun =
-      activeRunId === null && (hasPersistedStreamResponse || durableRunSettled)
 
-    if (!streamMatchesPendingApproval && !streamMatchesPersistedSettledRun) {
+    if (!streamMatchesPendingApproval && !savedRunSettled) {
       return
     }
 
@@ -141,8 +130,7 @@ export function useConversationRunState({
     activeRunId,
     activeRunStatus,
     conversationId,
-    hasPersistedStreamResponse,
-    durableRunSettled,
+    savedRunSettled,
     streamApprovalCount,
     streamConversationId,
     streamIsStreaming,
@@ -221,41 +209,30 @@ function isPendingDelegatedApproval(
   return delegation !== null && delegation !== undefined
 }
 
-export function hasPersistedRunResponse(
-  messages: ConversationMessage[],
+// Messages are saved while a run works, and its status can load when they don't. Only a page
+// read after the run ended proves that saved messages can replace the visible stream.
+export function transcriptHasSettledRun(
+  runs: Readonly<Record<string, AgentRun>>,
   streamRunId: string | null
 ) {
-  // The user prompt is persisted eagerly with this run id. Only an assistant
-  // row proves that query data can replace the visible streamed response.
-  return (
-    streamRunId !== null &&
-    messages.some(
-      (message) =>
-        message.role === "assistant" && message.metadata?.["agent_run_id"] === streamRunId
-    )
-  )
+  const status = streamRunId === null ? undefined : runs[streamRunId]?.status
+  return status === "completed" || status === "failed" || status === "cancelled"
 }
 
 export function shouldRenderConversationStream({
   activeRun,
-  durableRunSettled = false,
+  savedRunSettled,
   conversationId,
-  hasPersistedStreamResponse,
   streamConversationId,
   submittingApprovalRunId,
 }: {
   activeRun: { id: string; status: string } | null
-  durableRunSettled?: boolean
+  savedRunSettled: boolean
   conversationId: string
-  hasPersistedStreamResponse: boolean
   streamConversationId: string | null
   submittingApprovalRunId: string | null
 }) {
-  if (durableRunSettled || streamConversationId !== conversationId) {
-    return false
-  }
-
-  if (activeRun === null && hasPersistedStreamResponse) {
+  if (savedRunSettled || streamConversationId !== conversationId) {
     return false
   }
 

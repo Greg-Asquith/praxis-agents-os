@@ -23,6 +23,7 @@ from services.agent_runs.domain import (
     RUN_TRIGGER_DELEGATED,
     RUN_TRIGGER_INTERACTIVE,
 )
+from services.agent_runs.run_outcome_log import mark_run_settled
 from services.agents.runtime.approval_events import (
     add_approval_display_args,
     build_deferred_tool_result_metadata,
@@ -32,6 +33,7 @@ from services.agents.runtime.execution_control import (
     ExecutionControl,
     ExecutionInterruptedError,
     ExecutionPhase,
+    ExecutionStage,
     InterruptionReason,
     execution_control_for_run,
 )
@@ -144,6 +146,7 @@ async def execute_run(
                     run, root=root_execution
                 )
                 execution_control.advance(ExecutionPhase.EXECUTING)
+                execution_control.stage = ExecutionStage.SETUP
                 if execution_control.root is None:
                     execution_control.request_grant = RequestGrant.restore(
                         run.metadata_json, enabled=agent.progress_reviews_enabled
@@ -262,6 +265,7 @@ async def execute_run(
                     ],
                 )
                 try:
+                    execution_control.stage = ExecutionStage.MODEL_AND_TOOLS
                     checkpoint_hooks = Hooks()
                     built_agent.runtime_agent.usage_limits.check_tokens(usage_accumulator)
                     with PydanticAgent.parallel_tool_call_execution_mode("sequential"):
@@ -300,6 +304,7 @@ async def execute_run(
                             ),
                         )
 
+                execution_control.stage = ExecutionStage.FINALISATION
                 if terminal_result is None:
                     raise RuntimeError("Pydantic AI stream ended without a terminal result")
                 # Approval previews can read providers at length, so they run under the run deadline, not the finalise timeout.
@@ -348,6 +353,7 @@ async def execute_run(
                 new_message_count=result.new_message_count + eager_message_count,
             )
         except Exception as exc:
+            raised = exc
             if (
                 isinstance(exc, TimeoutError)
                 and execution_control is not None
@@ -369,7 +375,10 @@ async def execute_run(
                 workspace_id=run_workspace_id,
                 user_id=run_user_id,
                 interrupted_history=interrupted_history,
+                execution_control=execution_control,
             )
+            if failed_run is not None:
+                mark_run_settled(raised, run_id)
             if isinstance(exc, BudgetLimitExceeded) and exc.inherited:
                 raise
             if failed_run is not None and failed_run.status == RUN_STATUS_AWAITING_APPROVAL:

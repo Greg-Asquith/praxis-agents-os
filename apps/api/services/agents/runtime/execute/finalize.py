@@ -3,7 +3,7 @@
 """Persist terminal execute_run outcomes and emit terminal events."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from typing import Any
 from uuid import UUID
@@ -19,6 +19,7 @@ from core.database import (
 )
 from models.agent_run import AgentRun
 from models.conversation import Conversation
+from services.agent_runs.build_family_recovery_evidence import RECOVERY_ERROR_CODE
 from services.agent_runs.domain import (
     RUN_STATUS_AWAITING_APPROVAL,
     RUN_STATUS_COMPLETED,
@@ -242,17 +243,9 @@ async def emit_failure_events(
     user_id: UUID | None = None,
     interrupted_history: InterruptedHistory | None = None,
     history_wait: float = 1.0,
+    failure: Mapping[str, object] | None = None,
 ) -> AgentRun | None:
-    public_error = public_run_error(exc)
-    logger.error(
-        "Agent run execution failed",
-        exc_info=(type(exc), exc, exc.__traceback__),
-        extra={
-            "agent_run_id": str(run_id),
-            "run_started": started,
-            "public_error_code": public_error.code,
-        },
-    )
+    public_error = public_run_error(exc, run_id=run_id)
     await db.rollback()
     if started:
         if workspace_id is None or user_id is None:
@@ -273,15 +266,29 @@ async def emit_failure_events(
                         owner_instance_id=owner_instance_id,
                         interrupted_history=interrupted_history,
                         history_wait=attempt_wait,
+                        failure=failure,
                     )
                 break
             except InterruptedHistoryRetryRequiredError:
                 if attempt_wait == 0:
                     raise
         if failed_run is not None:
+            if failed_run.status != RUN_STATUS_FAILED or failed_run.error_code not in {
+                public_error.code,
+                RECOVERY_ERROR_CODE,
+            }:
+                logger.warning(
+                    "Agent run error left its saved outcome unchanged",
+                    extra={
+                        "agent_run_id": str(run_id),
+                        "run_status": failed_run.status,
+                        **(failure or {}),
+                    },
+                )
             await emit_final_events(event_sink, failed_run)
             return failed_run
     else:
+        # The run has no row to settle, so the caller logs the failure.
         await event_sink.emit(
             ErrorEvent(code=public_error.code, message=public_error.message),
         )
@@ -356,9 +363,10 @@ async def finalize_stopped_run(
     metering: AgentRunMeteringContext | None = None,
     interrupted_history: InterruptedHistory | None = None,
     history_wait: float = 1.0,
+    failure: Mapping[str, object] | None = None,
 ) -> None:
     """Settles an interrupted invocation in its own tenant session."""
-    error = public_run_error(ExecutionInterruptedError(reason))
+    error = public_run_error(ExecutionInterruptedError(reason), run_id=run_id)
     for attempt_wait in (history_wait, 0.0):
         try:
             async with get_async_db_session_factory()() as db:
@@ -372,6 +380,7 @@ async def finalize_stopped_run(
                     owner_instance_id=owner_instance_id,
                     interrupted_history=interrupted_history,
                     history_wait=attempt_wait,
+                    failure=failure,
                 )
                 if run is not None:
                     await emit_final_events(event_sink, run)

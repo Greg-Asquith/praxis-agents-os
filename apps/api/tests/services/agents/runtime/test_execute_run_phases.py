@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from models.agent import Agent
 from models.agent_run import AgentRun
 from models.conversation import Conversation, ConversationMessage
-from services.agent_runs import create_agent_run
+from services.agent_runs import create_agent_run, run_outcome_log
 from services.agent_runs.domain import (
     RUN_STATUS_COMPLETED,
     RUN_STATUS_FAILED,
@@ -41,7 +41,6 @@ from tests.support.sinks import CollectingSink
 pytestmark = pytest.mark.asyncio
 
 execute_run_impl = importlib.import_module("services.agents.runtime.execute.execute_run")
-finalize_module = importlib.import_module("services.agents.runtime.execute.finalize")
 
 
 @dataclass(frozen=True)
@@ -72,7 +71,7 @@ async def test_post_start_stream_failure_persists_failed_run_and_event_order(
     context = await _persist_runtime_context(db_session)
     sink = ClosingCollectingSink(run_id=context.run_id, conversation_id=context.conversation_id)
     sensitive_text = "sensitive-provider-token-post-start"
-    monkeypatch.setattr(finalize_module.logger, "disabled", False)
+    monkeypatch.setattr(run_outcome_log.logger, "disabled", False)
 
     async def failing_stream(_messages: list[ModelMessage], _info: AgentInfo):
         raise RuntimeError(sensitive_text)
@@ -81,7 +80,7 @@ async def test_post_start_stream_failure_persists_failed_run_and_event_order(
     with (
         caplog.at_level(
             logging.ERROR,
-            logger=finalize_module.logger.name,
+            logger=run_outcome_log.logger.name,
         ),
         pytest.raises(RuntimeError, match=sensitive_text),
     ):
@@ -102,7 +101,7 @@ async def test_post_start_stream_failure_persists_failed_run_and_event_order(
     assert stored_run is not None
     assert stored_run.status == RUN_STATUS_FAILED
     assert stored_run.error_code == "agent_run_failed"
-    assert stored_run.error_message == "The agent run failed unexpectedly."
+    assert str(context.run_id) in (stored_run.error_message or "")
     assert sensitive_text not in (stored_run.error_message or "")
 
     assert [event.event for event in sink.events] == [
@@ -114,28 +113,25 @@ async def test_post_start_stream_failure_persists_failed_run_and_event_order(
     assert sink.events[0].data["status"] == RUN_STATUS_RUNNING
     assert sink.events[1].data["status"] == RUN_STATUS_FAILED
     assert sink.events[2].data["code"] == "agent_run_failed"
-    assert sink.events[2].data["message"] == "The agent run failed unexpectedly."
+    assert sink.events[2].data["message"] == stored_run.error_message
     assert sensitive_text not in str([event.data for event in sink.events])
     assert sink.events[-1].data["status"] == RUN_STATUS_FAILED
     assert sink.closed
-    assert sensitive_text in caplog.text
-    failure_record = next(
-        record for record in caplog.records if record.getMessage() == "Agent run execution failed"
-    )
-    assert failure_record.agent_run_id == str(context.run_id)
-    assert failure_record.run_started is True
+    [outcome] = [record for record in caplog.records if record.getMessage() == "Agent run outcome"]
+    assert outcome.agent_run_id == str(context.run_id)
+    assert outcome.failure_stage == "model_and_tools"
+    assert outcome.exception_type == "RuntimeError"
+    assert sensitive_text not in str([vars(record) for record in caplog.records])
 
 
 async def test_pre_start_unknown_failure_uses_public_error_contract(
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     context = await _persist_runtime_context(db_session)
     await db_session.commit()
     sink = ClosingCollectingSink(run_id=context.run_id, conversation_id=context.conversation_id)
     sensitive_text = "sensitive-database-dsn-pre-start"
-    monkeypatch.setattr(finalize_module.logger, "disabled", False)
 
     def fail_validation(*_args, **_kwargs) -> None:
         raise RuntimeError(sensitive_text)
@@ -146,13 +142,7 @@ async def test_pre_start_unknown_failure_uses_public_error_contract(
         fail_validation,
     )
 
-    with (
-        caplog.at_level(
-            logging.ERROR,
-            logger=finalize_module.logger.name,
-        ),
-        pytest.raises(RuntimeError, match=sensitive_text),
-    ):
+    with pytest.raises(RuntimeError, match=sensitive_text):
         await execute_run(
             db_session,
             conversation_id=context.conversation_id,
@@ -169,14 +159,8 @@ async def test_pre_start_unknown_failure_uses_public_error_contract(
     assert stored_run.error_message is None
     assert [event.event for event in sink.events] == ["error", "done"]
     assert sink.events[0].data["code"] == "agent_run_failed"
-    assert sink.events[0].data["message"] == "The agent run failed unexpectedly."
+    assert str(context.run_id) in sink.events[0].data["message"]
     assert sensitive_text not in str([event.data for event in sink.events])
-    assert sensitive_text in caplog.text
-    failure_record = next(
-        record for record in caplog.records if record.getMessage() == "Agent run execution failed"
-    )
-    assert failure_record.agent_run_id == str(context.run_id)
-    assert failure_record.run_started is False
     assert sink.closed
 
 

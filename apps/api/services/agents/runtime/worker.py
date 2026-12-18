@@ -24,6 +24,7 @@ from services.agent_runs.domain import (
     RUN_STATUS_PENDING,
     RUN_STATUS_RUNNING,
 )
+from services.agent_runs.run_outcome_log import log_unsettled_failure
 from services.agents.runtime.execute.setup import admitted_setup
 from services.agents.runtime.execute_run import execute_run
 from services.agents.runtime.execution_control import ExecutionControl
@@ -76,11 +77,15 @@ async def run_turn_worker(
             execution_control=execution_control,
             expected_status=RUN_STATUS_PENDING,
         )
-    except Exception:
+    except Exception as exc:
         await session.rollback()
-        logger.exception(
+        log_unsettled_failure(
+            logger,
             "Detached agent turn failed",
-            extra={"run_id": str(run_id), "owner_instance_id": owner_instance_id},
+            exc,
+            run_id=run_id,
+            conversation_id=str(conversation_id),
+            owner_instance_id=owner_instance_id,
         )
     finally:
         await session.close()
@@ -147,12 +152,16 @@ async def run_resume_worker(
             deferred_tool_results=deferred_tool_results,
             usage=restored_run_usage(run),
         )
-    except Exception:
+    except Exception as exc:
         failed = True
         await session.rollback()
-        logger.exception(
+        log_unsettled_failure(
+            logger,
             "Detached agent resume failed",
-            extra={"run_id": str(run_id), "owner_instance_id": owner_instance_id},
+            exc,
+            run_id=run_id,
+            conversation_id=str(conversation_id),
+            owner_instance_id=owner_instance_id,
         )
     finally:
         await session.close()

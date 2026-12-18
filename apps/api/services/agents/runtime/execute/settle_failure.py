@@ -8,12 +8,13 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.agent_run import AgentRun
+from services.agents.runtime.execution_control import ExecutionControl
 from services.agents.runtime.interrupted_history import InterruptedHistory
 from services.agents.runtime.sinks import EventSink
 from services.ai_usage.agent_run_accounting import AgentRunMeteringContext
 
 from .finalize import emit_failure_events
-from .utils import warn_accounting_incomplete
+from .utils import failure_log_fields, warn_accounting_incomplete
 
 
 async def settle_failure(
@@ -29,6 +30,7 @@ async def settle_failure(
     workspace_id: UUID | None = None,
     user_id: UUID | None = None,
     interrupted_history: InterruptedHistory | None = None,
+    execution_control: ExecutionControl | None = None,
 ) -> AgentRun | None:
     if metering is not None:
         metering.freeze()
@@ -46,6 +48,11 @@ async def settle_failure(
                 user_id=user_id,
                 interrupted_history=interrupted_history,
                 history_wait=max_wait / 2,
+                failure=failure_log_fields(
+                    exc,
+                    execution_control=execution_control,
+                    interrupted_history=interrupted_history,
+                ),
             )
     except Exception:
         warn_accounting_incomplete(metering, run_id)

@@ -4,8 +4,10 @@
 
 import asyncio
 import importlib
+import logging
 from dataclasses import replace
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from pydantic_ai.capabilities.hooks import HookTimeoutError
@@ -16,8 +18,11 @@ from sqlalchemy import select
 from core.database import set_session_tenant_context
 from models.agent_run import AgentRun
 from models.conversation import ConversationMessage
+from services.agent_runs import run_outcome_log
 from services.agents.runtime.approval_state import load_suspended_run_state
+from services.agents.runtime.execute.errors import public_run_error
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
+from services.agents.runtime.worker import run_turn_worker
 from tests.support.approvals import suspended_history
 from tests.support.scenario import (
     ScenarioBarrier,
@@ -27,6 +32,7 @@ from tests.support.scenario import (
     run_scenario,
     scripted_model,
 )
+from tests.support.sinks import CollectingSink
 
 
 @pytest.mark.parametrize("finish", ["shutdown"])
@@ -167,8 +173,10 @@ async def test_checkpointed_write_approval_stages_once_and_updates_saved_call(
 
 @pytest.mark.parametrize("boundary", ["tool_return"])
 async def test_checkpoint_timeout_rolls_back_before_interrupted_settlement(
-    committed_db_session_factory, monkeypatch, boundary
+    committed_db_session_factory, monkeypatch, caplog, boundary
 ):
+    monkeypatch.setattr(run_outcome_log.logger, "disabled", False)
+    caplog.set_level(logging.INFO, logger=run_outcome_log.logger.name)
     checkpoint_module = importlib.import_module("services.agents.runtime.checkpoint_messages")
     stream_module = importlib.import_module("services.agents.runtime.execute.stream")
     persist = checkpoint_module.persist_new_messages
@@ -186,15 +194,20 @@ async def test_checkpoint_timeout_rolls_back_before_interrupted_settlement(
     context = await build_scenario_agent(
         committed_db_session_factory, tool_names=["test_add_numbers"]
     )
+    sink = CollectingSink(run_id=context.run_id, conversation_id=context.conversation_id)
     async with asyncio.timeout(30):
-        with pytest.raises(HookTimeoutError):
-            await run_scenario(
-                committed_db_session_factory,
-                context,
-                model=scripted_model(
-                    turns=[ToolTurn((ToolCall("test_add_numbers", {"a": 2, "b": 3}, "sum"),))]
-                ),
-            )
+        # The worker runs the same path and must not log the settled failure again.
+        await run_turn_worker(
+            run_id=context.run_id,
+            conversation_id=context.conversation_id,
+            workspace_id=context.workspace_id,
+            user_id=context.user_id,
+            user_prompt="Add the numbers.",
+            sink=sink,
+            model=scripted_model(
+                turns=[ToolTurn((ToolCall("test_add_numbers", {"a": 2, "b": 3}, "sum"),))]
+            ),
+        )
     async with committed_db_session_factory() as db:
         await set_session_tenant_context(
             db, workspace_id=context.workspace_id, user_id=context.user_id
@@ -208,6 +221,15 @@ async def test_checkpoint_timeout_rolls_back_before_interrupted_settlement(
             )
         )
     assert run.status == "failed"
+    assert run.error_code == "agent_checkpoint_timeout"
+    [streamed] = [event.data for event in sink.events if event.event == "error"]
+    assert (streamed["code"], streamed["message"]) == (run.error_code, run.error_message)
+    [outcome] = [record for record in caplog.records if record.levelno >= logging.ERROR]
+    assert outcome.agent_run_id == str(context.run_id)
+    assert outcome.reason_code == "agent_checkpoint_timeout"
+    assert outcome.failure_stage == "checkpoint"
+    assert outcome.checkpoint_step == "save_messages"
+    assert outcome.checkpoint_deadline_seconds == 2.0
     assert [row.role for row in rows] == ["user", "assistant", "tool"]
     assert rows[1].parts["parts"][0]["tool_call_id"] == "sum"
     returned = rows[-1].parts["parts"][0]
@@ -216,6 +238,11 @@ async def test_checkpoint_timeout_rolls_back_before_interrupted_settlement(
         assert returned["content"] == 5
     else:
         assert returned["outcome"] == "interrupted"
+
+
+def test_other_hook_timeouts_are_not_reported_as_checkpoint_timeouts():
+    error = HookTimeoutError(hook_name="after_node_run", func_name="other_hook", timeout=1.0)
+    assert public_run_error(error, run_id=uuid4()).code == "agent_run_failed"
 
 
 async def test_failed_suspension_closes_checkpointed_approval_beside_completed_tool(
