@@ -6,6 +6,7 @@ import type { ToolApprovalDecisionControls } from "@/components/tool-ui/approval
 import { Button } from "@/components/ui/button"
 import { editApprovalFields } from "@/integrations/approval-edits"
 import type { SharePointWriteArgs } from "@/integrations/sharepoint/lib/write-args"
+import { workspaceFileHref } from "@/lib/file"
 import { formatBytes } from "@/lib/format"
 
 export function SharePointFileSource({
@@ -53,7 +54,7 @@ export function SharePointFileSource({
               {formatBytes(details.sizeBytes)} ·{" "}
               <a
                 className="text-link hover:text-primary underline underline-offset-2"
-                href={`/files?fileId=${encodeURIComponent(details.id)}`}
+                href={workspaceFileHref(details.id)}
                 rel="noopener noreferrer"
                 target="_blank"
               >

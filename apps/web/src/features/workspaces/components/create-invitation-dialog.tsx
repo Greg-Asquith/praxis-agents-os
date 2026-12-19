@@ -151,7 +151,7 @@ export function CreateInvitationDialog() {
                   </Select>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="invitation-days">Expires in days</FieldLabel>
+                  <FieldLabel htmlFor="invitation-days">Expires In Days</FieldLabel>
                   <Input
                     defaultValue={7}
                     id="invitation-days"

@@ -55,7 +55,7 @@ _RETIRED_INTERESTS = '[{"deprecated_interest_id"'
 # Meta sent no part of a successful reply in time.
 NO_REPLY_CODE = "meta_ads_no_reply"
 # Meta may have acted on a request whose reply was lost, so it isn't sent again.
-REPLY_LOST_CODE = "meta_ads_reply_lost"
+_REPLY_LOST_CODE = "meta_ads_reply_lost"
 
 
 def transfer_timeout(seconds: float) -> httpx2.Timeout:
@@ -135,7 +135,7 @@ class MetaAdsClient:
         """Posts one form.
 
         `stop_on_lost_reply` keeps the policy's retries for errors Meta reports, but raises
-        `REPLY_LOST_CODE` instead of sending again once Meta may have acted on the request.
+        `_REPLY_LOST_CODE` instead of sending again once Meta may have acted on the request.
         """
         return await self._request(
             "POST",
@@ -344,7 +344,7 @@ def _reply_lost(operation: str) -> IntegrationTimeoutError:
         "before you try again.",
         provider_key="meta_ads",
         operation=operation,
-        error_code=REPLY_LOST_CODE,
+        error_code=_REPLY_LOST_CODE,
     )
 
 

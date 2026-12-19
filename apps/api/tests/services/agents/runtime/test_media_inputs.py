@@ -251,6 +251,8 @@ async def test_vertex_video_input_carries_uri_and_sampling(
         "start_offset": "12.500s",
         "end_offset": "90.000s",
         "media_resolution": {"level": "MEDIA_RESOLUTION_LOW"},
+        # Gemini ignores the sampling above unless processing is static.
+        "media_processing": "STATIC",
     }
 
 

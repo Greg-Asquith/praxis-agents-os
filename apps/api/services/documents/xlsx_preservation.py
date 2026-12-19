@@ -585,7 +585,7 @@ def _info(archive: zipfile.ZipFile, part: str) -> zipfile.ZipInfo:
 def _read(archive: zipfile.ZipFile, part: str) -> bytes:
     info = _info(archive, part)
     if info.file_size > _MAX_PART_BYTES:
-        raise DocumentRequestError("A chart or drawing in the workbook is too large to edit.")
+        raise DocumentRequestError("Part of the workbook is too large to edit.")
     return archive.read(info)
 
 
@@ -598,4 +598,4 @@ def _xml(archive: zipfile.ZipFile, part: str) -> Any:
     try:
         return fromstring(_read(archive, part), forbid_dtd=True)
     except (ParseError, DefusedXmlException):
-        raise DocumentRequestError("A drawing part of the workbook isn't valid XML.") from None
+        raise DocumentRequestError("Part of the workbook isn't valid XML.") from None

@@ -47,7 +47,7 @@ async def test_vertex_search_approval_edit_and_result_reach_next_model_request(
                     }
                 ],
                 "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5},
-                "modelVersion": "gemini-3.8-flash",
+                "modelVersion": "gemini-4-hydrogen",
             },
         )
 
@@ -98,7 +98,7 @@ async def test_vertex_search_approval_edit_and_result_reach_next_model_request(
     assert resumed.run.status == "completed"
     [request] = requests
     assert request.url.host == "aiplatform.eu.rep.googleapis.com"
-    assert request.url.path.endswith("/models/gemini-3.8-flash:generateContent")
+    assert request.url.path.endswith("/models/gemini-4-hydrogen:generateContent")
     assert request.headers["authorization"] == "Bearer test-adc"
     body = json.loads(request.content)
     assert body["tools"] == [{"googleSearch": {}}]
@@ -114,4 +114,4 @@ async def test_vertex_search_approval_edit_and_result_reach_next_model_request(
     assert returned.content["query"] == query
     assert returned.content["answer"] == answer
     assert returned.content["sources"] == [{"url": source["uri"], "title": source["title"]}]
-    assert returned.content["model"] == "gemini-3.8-flash"
+    assert returned.content["model"] == "gemini-4-hydrogen"

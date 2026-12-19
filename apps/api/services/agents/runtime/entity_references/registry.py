@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from services.agents.runtime.entity_references.domain import (
     EntityChoice,
@@ -66,3 +66,14 @@ def register_entity_resolver(definition: EntityResolverDefinition) -> None:
 
 def get_entity_resolver(entity_kind: str) -> EntityResolverDefinition | None:
     return ENTITY_RESOLVERS.get(entity_kind)
+
+
+def reference_identity(entity_kind: Any, value: Any) -> tuple[str, ...] | None:
+    """Returns a reference's identity, or None when no resolver for the kind can read it."""
+    resolver = get_entity_resolver(entity_kind) if isinstance(entity_kind, str) else None
+    if resolver is None:
+        return None
+    try:
+        return resolver.reference_adapter().validate_python(value).identity()
+    except ValidationError:
+        return None

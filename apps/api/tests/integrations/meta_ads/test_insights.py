@@ -15,6 +15,7 @@ import pytest
 from pydantic_ai import ModelRetry
 
 from core.exceptions.integration import (
+    IntegrationConnectionError,
     IntegrationRateLimitError,
     IntegrationReportTooLargeError,
     IntegrationTimeoutError,
@@ -266,6 +267,13 @@ async def test_background_timeout_uses_bounded_backoff(fake_clock):
     with pytest.raises(IntegrationValidationError, match="in time"):
         await run(provider)
     assert fake_clock == [1, 2, 4, 5, 5, 3]
+
+
+async def test_background_report_with_no_answered_check_reports_the_outage(fake_clock):
+    provider = client(too_large(), *[IntegrationConnectionError("Meta Ads is unavailable.")] * 10)
+    provider.graph_post.return_value = {"report_run_id": "99"}
+    with pytest.raises(IntegrationConnectionError):
+        await run(provider)
 
 
 async def test_background_report_read_error_is_not_a_correctable_request():

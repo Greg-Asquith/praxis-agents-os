@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.conversation import ConversationMessage
 from models.user import User
 from models.workspace import Workspace
-from services.agents.runtime.persistence import SENT_INSTRUCTIONS_KEY
+from services.agents.runtime.persistence import INSTRUCTION_PART_KINDS, SENT_INSTRUCTIONS_KEY
 from services.conversations.schemas import ConversationMessageRead, ConversationMessagesResponse
 from services.conversations.shared_projection import (
     load_completed_tool_calls,
@@ -103,6 +103,12 @@ def _owner_message(message: ConversationMessage) -> ConversationMessageRead:
     metadata = read.metadata_json
     if metadata is not None:
         metadata = {key: value for key, value in metadata.items() if key != SENT_INSTRUCTIONS_KEY}
-    return read.model_copy(
-        update={"parts": with_attachment_references(read.parts), "metadata_json": metadata}
-    )
+    parts = with_attachment_references(read.parts)
+    if isinstance(parts, dict) and isinstance(parts.get("parts"), list):
+        kept = [
+            part
+            for part in parts["parts"]
+            if not (isinstance(part, dict) and part.get("part_kind") in INSTRUCTION_PART_KINDS)
+        ]
+        parts = {**parts, "parts": kept}
+    return read.model_copy(update={"parts": parts, "metadata_json": metadata})

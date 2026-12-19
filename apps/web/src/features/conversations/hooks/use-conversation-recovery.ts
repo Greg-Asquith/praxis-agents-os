@@ -51,10 +51,21 @@ export function useConversationRecovery(
     enabled: false,
   })
   // A status that loaded without its messages is newer than the last one published.
-  const historyError =
+  const failedHistory =
     activeRunQuery.error instanceof ConversationHistoryUnavailableError
       ? activeRunQuery.error
       : null
+  // A page with no published status drops its error while it rereads, so keep the last one.
+  const [lastFailedHistory, setLastFailedHistory] = useState<{
+    error: ConversationHistoryUnavailableError
+    scope: string
+  }>()
+  if (failedHistory && lastFailedHistory?.error !== failedHistory) {
+    setLastFailedHistory({ error: failedHistory, scope })
+  }
+  const rereading =
+    activeRunQuery.isPending && activeRunQuery.isFetching && lastFailedHistory?.scope === scope
+  const historyError = failedHistory ?? (rereading ? lastFailedHistory.error : null)
   const projection = historyError?.projection ?? activeRunQuery.data
   const active = projection?.active_run
   const approvalStateQuery = useQuery({

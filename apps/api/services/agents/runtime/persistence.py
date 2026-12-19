@@ -32,9 +32,9 @@ PYDANTIC_AI_MESSAGE_SOURCE = "pydantic_ai"
 # Transcript-only rows; history loaders read Pydantic AI rows only, so models never see these.
 PROGRESS_REVIEW_MESSAGE_SOURCE = "progress_review"
 _CAPABILITY_LOAD_TOOL_KIND = "capability-load"
-# Instruction parts a saved request gained when it was sent. They live in row metadata because
-# changing `parts` makes Postgres store every attachment in the message again.
+# Instruction parts a request gained when sent; kept out of `parts` so attachments aren't rewritten.
 SENT_INSTRUCTIONS_KEY = "sent_instructions"
+INSTRUCTION_PART_KINDS = frozenset({"instruction-baseline", "instruction-delta"})
 
 
 async def load_message_history(

@@ -28,9 +28,15 @@ from services.agents.models.domain import (
     ResolvedModel,
     has_vertex_model_id,
 )
-from services.agents.models.registry import find_decision_model, find_model, get_model
+from services.agents.models.registry import (
+    find_decision_model,
+    find_model,
+    get_model,
+    list_models,
+)
 from services.agents.models.utils import (
     has_provider_api_key,
+    is_default_candidate,
     is_model_available,
     is_vertex_model_enabled,
     openai_data_residency_region,
@@ -120,6 +126,26 @@ def _pricing_region(provider: str, model: str) -> str | None:
     if provider == PROVIDER_ANTHROPIC:
         return settings.ANTHROPIC_VERTEX_LOCATION
     return None
+
+
+def google_standard_model() -> str:
+    """Return Google's first Standard model this deployment can default to, for its helpers."""
+    return next(
+        (
+            info.model
+            for info in list_models()
+            if info.provider == PROVIDER_GOOGLE
+            and info.model_type == "standard"
+            and is_default_candidate(info)
+        ),
+        # Without Google configured, callers find this one unavailable.
+        "gemini-helium",
+    )
+
+
+def video_understanding_model() -> str:
+    """Return the Google model that watches video: the setting, else the Standard default."""
+    return settings.VIDEO_UNDERSTANDING_MODEL or google_standard_model()
 
 
 def configured_helper_providers(
@@ -288,19 +314,24 @@ def resolve_dream_model() -> ResolvedModel:
     return resolve_catalog_model(settings.MEMORY_DREAM_MODEL_PROVIDER, settings.MEMORY_DREAM_MODEL)
 
 
+def resolve_decision_model(provider: str, model: str) -> ResolvedModel:
+    """Resolve a model that answers through its provider's Decisions API."""
+    return ResolvedModel(
+        provider=provider,
+        model=model,
+        transport_model=model,
+        settings={},
+        max_steps=1,
+        pricing_region=_pricing_region(provider, model),
+    )
+
+
 def resolve_progress_review_model() -> ResolvedModel:
     """Resolve the fixed model that reviews a run's progress at its step limit."""
     provider = settings.AGENT_RUN_PROGRESS_REVIEW_PROVIDER
-    # A provider with Decisions always uses its one Decisions model, which isn't on Vertex.
-    decisions_model = DECISIONS_MODELS.get(provider)
-    if decisions_model and provider_transport(provider) == "direct":
-        return ResolvedModel(
-            provider=provider,
-            model=decisions_model,
-            transport_model=decisions_model,
-            settings={},
-            max_steps=1,
-        )
+    # A provider with Decisions always uses its one Decisions model.
+    if decisions_model := DECISIONS_MODELS.get(provider):
+        return resolve_decision_model(provider, decisions_model)
     # Structured output can need one retry after an invalid verdict.
     return resolve_catalog_model(provider, settings.AGENT_RUN_PROGRESS_REVIEW_MODEL, max_steps=2)
 

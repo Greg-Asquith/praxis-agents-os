@@ -1,6 +1,7 @@
 // apps/web/src/integrations/google_ads/lib/invoices.ts
 
 import type { DataRow, DataTableTab } from "@/components/ui/data-table"
+import { workspaceFileHref } from "@/lib/file"
 import { formatGoogleAdsAccountId } from "@/lib/format"
 import { isNullableString, isOneOf, isRecord, parseList } from "@/lib/guards"
 
@@ -46,7 +47,7 @@ function parsePdfHref(value: unknown): string | null | undefined {
   if (value === null || value === undefined) return null
   const file = isRecord(value) ? value["file"] : null
   const fileId = isRecord(file) ? file["entity_id"] : null
-  return typeof fileId === "string" && FILE_ID.test(fileId) ? `/files?fileId=${fileId}` : undefined
+  return typeof fileId === "string" && FILE_ID.test(fileId) ? workspaceFileHref(fileId) : undefined
 }
 
 function lineTexts(lines: unknown, key: string): string[] {

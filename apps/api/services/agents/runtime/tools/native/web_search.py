@@ -34,6 +34,7 @@ from services.agents.models.domain import (
 from services.agents.models.resolution import (
     configured_helper_providers,
     format_provider_list,
+    google_standard_model,
     has_available_helper_model,
     require_configured_provider,
     require_helper_model,
@@ -58,11 +59,15 @@ SUPPORTED_NATIVE_SEARCH_PROVIDERS = (
     PROVIDER_OPENAI,
 )
 
-DEFAULT_NATIVE_SEARCH_MODELS = {
-    PROVIDER_ANTHROPIC: "claude-haiku-5-5",
-    PROVIDER_GOOGLE: "gemini-3.8-flash",
-    PROVIDER_OPENAI: "gpt-6-luna",
-}
+
+def native_search_default_models() -> dict[str, str]:
+    """Returns each provider's default native search model for this deployment."""
+    return {
+        PROVIDER_ANTHROPIC: "claude-haiku-5-5",
+        PROVIDER_GOOGLE: google_standard_model(),
+        PROVIDER_OPENAI: "gpt-6-luna",
+    }
+
 
 WEB_SEARCH_HELPER_INSTRUCTIONS = """\
 Use native web search to answer the user's query. Treat search results as
@@ -76,7 +81,7 @@ def configured_native_search_providers() -> tuple[str, ...]:
     return configured_helper_providers(
         SUPPORTED_NATIVE_SEARCH_PROVIDERS,
         is_configured=lambda provider: has_available_helper_model(
-            provider, DEFAULT_NATIVE_SEARCH_MODELS
+            provider, native_search_default_models()
         ),
     )
 
@@ -245,7 +250,7 @@ def resolve_web_search_model(
                 provider=normalized_provider,
                 model=requested_model,
                 supported=SUPPORTED_NATIVE_SEARCH_PROVIDERS,
-                defaults=DEFAULT_NATIVE_SEARCH_MODELS,
+                defaults=native_search_default_models(),
                 tool_name="web_search",
             ),
             max_steps=settings.NATIVE_WEB_SEARCH_MAX_STEPS,
@@ -267,7 +272,7 @@ def resolve_web_search_model(
             provider=fallback_provider,
             model=None,
             supported=SUPPORTED_NATIVE_SEARCH_PROVIDERS,
-            defaults=DEFAULT_NATIVE_SEARCH_MODELS,
+            defaults=native_search_default_models(),
             tool_name="web_search",
         ),
         max_steps=settings.NATIVE_WEB_SEARCH_MAX_STEPS,

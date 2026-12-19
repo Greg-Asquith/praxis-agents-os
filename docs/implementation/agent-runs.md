@@ -163,7 +163,9 @@ The following contracts apply in this area:
 - `GET /conversations/{id}/messages` returns each attachment as `kind`,
   `identifier`, and `media_type`, for owners and viewers. File bytes stay in the
   stored model history, and previews load through the file routes with their own
-  access checks. Owners never receive `sent_instructions`.
+  access checks. Owners never receive model instructions: the route removes the
+  `sent_instructions` metadata key and the instruction parts saved inside a
+  request. Viewers receive only display parts and the run ID.
 - SSE handling lives in `src/features/conversations/stream/`: a hand-written
   parser, a typed versioned event protocol, and a reducer. The parser throws
   on unknown event names, so a new server-side event breaks stale clients.
@@ -219,8 +221,9 @@ seconds between read sequences. A successful sequence resets the delay.
 When the run status loads but the messages fail, the page shows that newer
 status, the run's failure reason, and the messages it already has. It stops
 after three failed sequences and offers **Reload History**, which only repeats
-the reads. Refocusing the tab doesn't restart them; a restored network
-connection does. The page says the history couldn't load and doesn't guess why.
+the reads. While that run is still pending or running, the page keeps reading
+every 30 seconds so its status stays current. Refocusing the tab doesn't
+restart the reads; a restored network connection does. The page says the history couldn't load and doesn't guess why.
 A delegate's activity stops refreshing when a read fails after its retries. The
 active-run query owns retries, so dependent reads do not multiply them. Session,
 access, and missing-resource errors stop automatic recovery. Intentional
@@ -342,14 +345,13 @@ Environment settings choose the reviewer, like the other utility models:
   `OpenAIDecisionsModel` and `GoogleDecisionsModel`, which validate the
   answer. `ALLOW_MODEL_REQUESTS` blocks both. Each API serves one model, so
   `openai` always uses `gpt-6-luna` and `google` always uses
-  `gemini-decision-1`, whatever the model setting says. Decisions returns no
+  `gemini-decision-2`, whatever the model setting says. Decisions returns no
   text, so the reason is the chosen verdict's description. A confidence below
   `AGENT_RUN_PROGRESS_REVIEW_MIN_CONFIDENCE` (default 0.6) asks a person, and
   so does an OpenAI refusal. Gemini reports a safety block as an HTTP error,
   which asks a person through the reviewer-failure path.
-- Gemini Decisions is only on the Gemini Developer API. With
-  `GOOGLE_VERTEX_AI=true`, provider `google` uses the model setting, such as
-  `gemini-3.8-flash`, with structured output instead.
+- Gemini Decisions runs on either Google transport. On Vertex it is in Preview
+  (see [Gemini Decision 2](model-providers.md#gemini-decision-2)).
 - Structured-output reviewers, such as `anthropic` with `claude-haiku-5-5`,
   return a verdict, a reason, and optional guidance of 300 characters at most.
 
@@ -618,11 +620,15 @@ timeouts keep their own classification. A failure with no specific reason is
 Nothing retries automatically after a failure.
 
 `transition_run_status` logs one `Agent run outcome` record when a run reaches a
-final status, whoever settles it: an error for a failed run, otherwise an info
-record. It carries the run, conversation, workspace, and trace IDs, the reason
-code, the elapsed time, and the run deadline. An execution failure adds
-`failure_stage`, the exception type, and its code location. A checkpoint failure
-also adds `checkpoint_step`, the time each step took, the checkpoint deadline,
+final status, whoever settles it. A failed run logs an error, or a warning when
+a rule or a person ended it: an expired approval, a usage limit, a stopped
+parent, or a requested stop. Other final statuses log an info record. It carries the run, parent run, conversation, and workspace IDs, the
+reason code, the elapsed time, and the run deadline, plus the trace ID when a
+request or worker settles the run. A failed run adds `failure_stage`, which is
+`outside_execution` when a sweep, a request, or a parent run settled it. An
+execution failure also adds the exception type and the code location of each
+exception in its chain, root cause first, without any exception text. A
+checkpoint failure also adds `checkpoint_step`, the time each step took, the checkpoint deadline,
 and the attachment count and bytes. Workers log a failure only when settlement
 didn't, which includes a failure before the run starts.
 

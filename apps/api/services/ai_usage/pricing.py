@@ -212,7 +212,7 @@ _ANTHROPIC_PRICES = (
     _price("anthropic", "claude-haiku-4-5", date(2026, 5, 27), "1", "0.1", "1.25", "5"),
 )
 
-# Standard Gemini Developer API rates as of 2026-12-16. Context-cache storage
+# Standard Gemini Developer API rates as of 2026-12-18. Context-cache storage
 # duration and non-standard execution tiers are outside the ledger contract.
 # https://ai.google.dev/gemini-api/docs/pricing
 _GOOGLE_PRICES = (
@@ -233,9 +233,14 @@ _GOOGLE_PRICES = (
     # https://ai.google.dev/gemini-api/docs/pricing#gemini-4-hydrogen
     _price("google", "gemini-4-hydrogen", date(2026, 11, 12), "1.5", "0.075", "0", "7.5"),
     _price("google", "gemini-4-hydrogen", date(2027, 1, 12), "1.5", "0.075", "1.875", "7.5"),
-    # Checked 2026-11-13: input only, as Decisions writes no output and has no caching.
+    # Helium standard rates checked 2026-12-18; Vertex `global` matches.
+    # https://ai.google.dev/gemini-api/docs/pricing#gemini-helium
+    _price("google", "gemini-helium", date(2026, 12, 18), "1.5", "0.075", "0", "7.5"),
+    _price("google", "gemini-helium", date(2027, 1, 12), "1.5", "0.075", "1.875", "7.5"),
+    # Checked 2026-12-18: input only, as Decisions writes no output and has no caching.
     # https://ai.google.dev/gemini-api/docs/pricing#gemini-decision
     _price("google", "gemini-decision-1", date(2026, 11, 11), "0.1", "0", "0", "0"),
+    _price("google", "gemini-decision-2", date(2026, 12, 15), "0.1", "0", "0", "0"),
     _price("google", "gemini-3.8-flash", date(2026, 9, 2), "0.75", "0.075", "0.75", "3.75"),
     _price("google", "gemini-3.8-flash", date(2027, 1, 1), "1.5", "0.15", "1.5", "7.5"),
     _price("google", "gemini-3.7-flash", date(2026, 8, 13), "0.75", "0.075", "0.75", "3.75"),
@@ -308,8 +313,8 @@ _META_PRICES = (
     _price("meta", "muse-spark-1.3", date(2026, 12, 16), "1.25", "0.15", "1.25", "4.25"),
     _price("meta", "llama-4-maverick", date(2026, 9, 7), "0.35", "0.35", "0.35", "1.15"),
     _price("meta", "llama-4-scout", date(2026, 9, 7), "0.25", "0.25", "0.25", "0.70"),
-    # Meta's list rates, checked 2026-12-08; Vertex rates unconfirmed. No long-prompt premium.
-    # https://dev.meta.ai/resources/blog/build-with-muse-ember-1-1
+    # Meta and Vertex list the same rates, checked 2026-12-18. No long-prompt premium.
+    # https://cloud.google.com/model-garden/partner-models/pricing
     _price("meta", "muse-ember-1.1", date(2026, 12, 8), "0.07", "0.002", "0.07", "0.35"),
 )
 

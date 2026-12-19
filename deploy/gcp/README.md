@@ -181,7 +181,8 @@ deploy again. Bootstrap enables the Vertex AI API and grants the API and worker
 service accounts access through its existing approval prompts. Google model
 and embedding usage is billed to `GCP_PROJECT_ID` through Application Default
 Credentials. `GOOGLE_VERTEX_LOCATION` defaults to `auto`: the catalog selects
-`eu` for every catalogued Gemini chat model.
+`eu` for every catalogued Gemini chat model except Gemini Helium, which Vertex
+serves only from `global` and `us`. Defaults use Gemini 4 Hydrogen in its place.
 Embeddings retain their `global` default. Existing environment files with an
 explicit `global` value keep that routing; set `auto` to adopt model defaults.
 An explicit location must be supported by every Gemini model you use. The
@@ -206,6 +207,7 @@ The catalogue uses the following Vertex locations for Gemini chat models.
 |---|---|---|
 | [4 Carbon](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-carbon) | `global`, `us`, `eu` | `eu` |
 | [4 Neon](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-neon) | `global`, `us`, `eu` | `eu` |
+| [Helium](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/helium) | `global`, `us` | `global` |
 | [4 Hydrogen](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-hydrogen) | `global`, `us`, `eu` | `eu` |
 | [3.8 Flash](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash) | `global`, `us`, `eu` | `eu` |
 | [3.5 Flash-Lite](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-5-flash-lite) | `global`, `us`, `eu` | `eu` |
@@ -217,9 +219,10 @@ describes EU machine-learning processing boundaries. The `global` endpoint
 provides no control over processing region. No catalogued Gemini chat model
 offers single-country endpoints; `eu` supports Standard PayGo.
 These defaults apply to Vertex AI;
-the direct Gemini Developer API does not use this location setting. Gemini
-Decisions is not on Vertex, so a `google` progress reviewer uses
-`AGENT_RUN_PROGRESS_REVIEW_MODEL` with structured output there.
+the direct Gemini Developer API does not use this location setting. Google
+classifiers and `google` progress reviewers use Gemini Decision 2, which
+supports `global`, `us`, and `eu`, with `eu` as the automatic default. It is in
+Preview on Vertex, without a data residency commitment.
 
 For OpenAI data residency, create the OpenAI project in the region you need and
 set `OPENAI_BASE_URL` to its regional host, such as

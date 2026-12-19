@@ -288,7 +288,7 @@ async def emit_failure_events(
             await emit_final_events(event_sink, failed_run)
             return failed_run
     else:
-        # The run has no row to settle, so the caller logs the failure.
+        # The run never started, so the caller logs the failure.
         await event_sink.emit(
             ErrorEvent(code=public_error.code, message=public_error.message),
         )

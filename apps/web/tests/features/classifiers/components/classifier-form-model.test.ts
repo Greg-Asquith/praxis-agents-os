@@ -40,9 +40,9 @@ const modelCatalog: ModelCatalogResponse = {
     {
       context_window: 262_144,
       default_settings: {},
-      display_name: "Gemini Decision 1",
-      id: "google:gemini-decision-1",
-      model: "gemini-decision-1",
+      display_name: "Gemini Decision 2",
+      id: "google:gemini-decision-2",
+      model: "gemini-decision-2",
       model_type: "light",
       provider: "google",
       supports_structured_output: false,
@@ -189,7 +189,7 @@ describe("classifier form model", () => {
   it("offers automatic plus configured structured-output models only", () => {
     expect(buildClassifierModelOptions(modelCatalog, null)).toEqual([
       { label: "Automatic (recommended)", value: "automatic" },
-      { label: "Google · Gemini Decision 1", value: "google:gemini-decision-1" },
+      { label: "Google · Gemini Decision 2", value: "google:gemini-decision-2" },
       { label: "OpenAI · GPT 6 Luna", value: "openai:gpt-6-luna" },
     ])
   })

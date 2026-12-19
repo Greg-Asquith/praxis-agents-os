@@ -209,8 +209,7 @@ function isPendingDelegatedApproval(
   return delegation !== null && delegation !== undefined
 }
 
-// Messages are saved while a run works, and its status can load when they don't. Only a page
-// read after the run ended proves that saved messages can replace the visible stream.
+// Only a page read after the run ended proves saved messages can replace the visible stream.
 export function transcriptHasSettledRun(
   runs: Readonly<Record<string, AgentRun>>,
   streamRunId: string | null

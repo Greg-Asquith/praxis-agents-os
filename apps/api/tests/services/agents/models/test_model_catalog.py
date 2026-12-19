@@ -30,6 +30,7 @@ from services.agents.models.domain import (
     PROVIDER_XAI,
     ModelConfigurationError,
 )
+from services.agents.models.resolution import google_standard_model
 
 
 def _agent(**overrides):
@@ -144,6 +145,33 @@ def test_direct_meta_catalog_exposes_muse_models_and_excludes_vertex_only_llama(
             _agent(model_provider="meta", model="llama-4-scout"),
             workspace=None,
         )
+
+
+@pytest.mark.parametrize(
+    ("vertex", "location", "default", "offers_helium"),
+    [
+        (False, "auto", "gemini-helium", True),
+        (True, "global", "gemini-helium", True),
+        # Automatic routing keeps defaults in the EU, where Vertex doesn't serve Helium.
+        (True, "auto", "gemini-4-hydrogen", True),
+        (True, "eu", "gemini-4-hydrogen", False),
+    ],
+)
+def test_google_standard_default_stays_where_vertex_routes_it(
+    monkeypatch, vertex, location, default, offers_helium
+):
+    _clear_model_provider_settings(monkeypatch)
+    monkeypatch.setattr(settings, "GOOGLE_API_KEY", SecretStr("google-test"))
+    monkeypatch.setattr(settings, "GOOGLE_VERTEX_AI", vertex)
+    monkeypatch.setattr(settings, "GOOGLE_VERTEX_PROJECT", "test-project")
+    monkeypatch.setattr(settings, "GOOGLE_VERTEX_LOCATION", location)
+
+    response = list_model_catalog()
+    [google] = [entry for entry in response.providers if entry.provider == PROVIDER_GOOGLE]
+
+    assert google.model_type_defaults["standard"] == f"google:{default}"
+    assert google_standard_model() == default
+    assert ("google:gemini-helium" in {model.id for model in response.models}) is offers_helium
 
 
 # Resolution

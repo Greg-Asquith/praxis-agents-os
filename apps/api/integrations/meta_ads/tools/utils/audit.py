@@ -205,7 +205,7 @@ def insights_failure_detail(
         _read_request(account_id, "insights", {**_insights_request(request), **step}),
         action="read",
         ambiguous=False,
-        error_code=error_code[:100],
+        error_code=error_code,
     )
 
 

@@ -27,7 +27,7 @@ from services.agents.runtime.execution_control import ExecutionInterruptedError,
 from services.agents.runtime.usage_limits import BudgetLimitExceeded
 
 DEFAULT_RUN_ERROR_CODE = "agent_run_failed"
-CHECKPOINT_HOOK = ("after_node_run", "checkpoint_node")
+_CHECKPOINT_HOOK = ("after_node_run", "checkpoint_node")
 
 
 @dataclass(frozen=True)
@@ -79,7 +79,7 @@ def public_run_error(exc: Exception, *, run_id: UUID) -> PublicRunError:
             InterruptionReason.REQUESTED_CANCELLATION: "The agent run was stopped.",
         }
         return PublicRunError(code=exc.reason.value, message=messages[exc.reason])
-    if isinstance(exc, HookTimeoutError) and (exc.hook_name, exc.func_name) == CHECKPOINT_HOOK:
+    if isinstance(exc, HookTimeoutError) and (exc.hook_name, exc.func_name) == _CHECKPOINT_HOOK:
         return PublicRunError(
             code="agent_checkpoint_timeout",
             message=(

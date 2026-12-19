@@ -33,6 +33,10 @@ standard rates ($5 input, $0.50 cached input, $6.25 cache write, and $30
 output) from 1 December 2026.
 See the [GPT-5.6 Sol model card](https://developers.openai.com/api/docs/models/gpt-5.6-sol).
 
+Gemini Helium rates apply from 18 December 2026: $1.50 input, $0.075 cached
+input, and $7.50 output per million tokens. From 12 January 2027, cache writes
+cost $1.875. See [Helium pricing](model-providers.md#gemini-helium).
+
 Gemini 4 Argon rates apply from 13 October 2026: $2 input, $0.10 cached input,
 and $10 output per million tokens. From 1 December 2026, these rates become
 $4, $0.20, and $20. Thinking tokens count as output. Implicit caching has no
@@ -155,7 +159,7 @@ The following contracts apply in this area:
   refusals included, carry the reported input, cached, and output tokens and
   price at `gpt-6-luna` token rates; Decisions-specific rates are pending.
   Gemini Decisions rows carry input tokens only and price at
-  `gemini-decision-1`'s $0.10 per million input tokens.
+  `gemini-decision-2`'s $0.10 per million input tokens.
 - `memory_dreaming` records learning from past conversations: one
   row per extraction call, with the conversation, and one per scope's
   consolidation call. Each run also sums its tokens in

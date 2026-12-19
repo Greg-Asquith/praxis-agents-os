@@ -211,7 +211,7 @@ def _upload_ledger(uploads: Sequence[MediaUpload]) -> MetaAdsMutationLedger:
 
 
 def _terminal_effect(upload: MediaUpload) -> MetaAdsMutationEffect:
-    """Adds readiness and recovery to a published upload, since processing can still fail."""
+    """Adds readiness to a published upload, and the step that stopped an unfinished one."""
     effect = upload.effect or _missing_effect(upload)
     if effect.outcome != "applied":
         if upload.phase is None:
@@ -326,8 +326,8 @@ async def _upload_video(
     async with RevisionStream(
         revision, provider_key="meta_ads", operation="media_source"
     ) as stream:
-        session_id = await _transfer_video(client, account_id, path, stream, upload, intent_index)
-    if session_id is None:
+        transferred = await _transfer_video(client, account_id, path, stream, upload, intent_index)
+    if not transferred:
         return
     upload.phase = "publish"
     upload.publishing = True
@@ -338,7 +338,7 @@ async def _upload_video(
             path,
             {
                 "upload_phase": "finish",
-                "upload_session_id": session_id,
+                "upload_session_id": upload.session_id,
                 "title": upload.source.file.name[:255],
             },
             http_timeout=transfer_timeout(_TRANSFER_SECONDS),
@@ -349,7 +349,7 @@ async def _upload_video(
     except IntegrationError as exc:
         if _rejected(exc):
             upload.effect = MetaAdsMutationEffect.from_error(upload.fields, exc)
-            await _cancel(client, account_id, path, session_id)
+            await _cancel(client, account_id, upload)
             return
     await _reconcile_video(client, account_id, upload)
 
@@ -361,20 +361,19 @@ async def _transfer_video(
     stream: RevisionStream,
     upload: MediaUpload,
     intent_index: int,
-) -> str | None:
-    """Sends and verifies every byte; returns the session to finish, or None after a failure.
+) -> bool:
+    """Sends and verifies every byte; returns whether the upload's session is ready to finish.
 
     The video ID is checkpointed before the first chunk, so a worker that stops mid-upload
     leaves it in the audit trail. A checkpoint that can't be recorded stops the upload.
     """
-    session_id: str | None = None
     upload.phase = "start"
     try:
         start = await _post(
             client, account_id, path, {"upload_phase": "start", "file_size": str(stream.size)}
         )
         # Kept before the video ID is checked, so a bad ID still lets the session be cancelled.
-        session_id = upload.session_id = _digits(start, "upload_session_id")
+        upload.session_id = session_id = _digits(start, "upload_session_id")
         video_id = _digits(start, "video_id")
         upload.media_id = video_id
         upload.fields["video_id"] = video_id
@@ -390,13 +389,12 @@ async def _transfer_video(
         await stream.verify()
     except (Exception, asyncio.CancelledError) as exc:
         # Nothing is published before finish, so a failure here leaves no usable video.
-        if session_id is not None:
-            await _cancel(client, account_id, path, session_id)
+        await _cancel(client, account_id, upload)
         if not isinstance(exc, IntegrationError):
             raise
         upload.effect = _failed(upload, exc)
-        return None
-    return session_id
+        return False
+    return True
 
 
 async def _send_chunks(
@@ -460,9 +458,7 @@ async def _reconcile_video(client: MetaAdsClient, account_id: str, upload: Media
         upload.recovered = True
         upload.effect = _applied(upload)
         return
-    if upload.session_id is not None:
-        path = f"{ad_account_path(account_id)}/advideos"
-        await _cancel(client, account_id, path, upload.session_id)
+    await _cancel(client, account_id, upload)
     upload.effect = _unverified(upload)
 
 
@@ -601,18 +597,20 @@ async def _post(
     )
 
 
-async def _cancel(client: MetaAdsClient, account_id: str, path: str, session_id: str) -> None:
-    """Asks Meta to drop an unfinished upload; best effort, since nothing was published.
+async def _cancel(client: MetaAdsClient, account_id: str, upload: MediaUpload) -> None:
+    """Asks Meta to drop an unfinished video session; best effort, since nothing was published.
 
     A known account throttle skips it rather than sending another request Meta would refuse.
     """
+    if upload.session_id is None:
+        return
     try:
         async with asyncio.timeout(_CANCEL_TIMEOUT_SECONDS):
             await _post(
                 client,
                 account_id,
-                path,
-                {"upload_phase": "cancel", "upload_session_id": session_id},
+                f"{ad_account_path(account_id)}/advideos",
+                {"upload_phase": "cancel", "upload_session_id": upload.session_id},
             )
     except (IntegrationError, TimeoutError):
         pass

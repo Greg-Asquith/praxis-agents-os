@@ -224,6 +224,34 @@ _CATALOG: tuple[ModelInfo, ...] = (
         vertex_default_location="eu",
         vertex_supported_locations=("global", "us", "eu"),
     ),
+    # The first Standard model a deployment can default to runs Google's helpers too.
+    # https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/helium (2026-12-18).
+    ModelInfo(
+        provider=PROVIDER_GOOGLE,
+        model="gemini-helium",
+        display_name="Gemini Helium",
+        context_window=1_048_576,
+        model_type="standard",
+        supports_thinking=True,
+        supports_vision=True,
+        vertex_model="gemini-helium",
+        # Vertex doesn't serve Helium from `eu`.
+        vertex_default_location="global",
+        vertex_supported_locations=("global", "us"),
+    ),
+    # https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-hydrogen
+    ModelInfo(
+        provider=PROVIDER_GOOGLE,
+        model="gemini-4-hydrogen",
+        display_name="Gemini 4 Hydrogen",
+        context_window=1_048_576,
+        model_type="standard",
+        supports_thinking=True,
+        supports_vision=True,
+        vertex_model="gemini-4-hydrogen",
+        vertex_default_location="eu",
+        vertex_supported_locations=("global", "us", "eu"),
+    ),
     # Google: Vertex regions checked against model cards on 2026-09-07.
     # https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/locations
     ModelInfo(
@@ -236,19 +264,6 @@ _CATALOG: tuple[ModelInfo, ...] = (
         supports_thinking=True,
         supports_vision=True,
         vertex_model="gemini-3.8-flash",
-        vertex_default_location="eu",
-        vertex_supported_locations=("global", "us", "eu"),
-    ),
-    # https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-hydrogen
-    ModelInfo(
-        provider=PROVIDER_GOOGLE,
-        model="gemini-4-hydrogen",
-        display_name="Gemini 4 Hydrogen",
-        context_window=1_048_576,
-        model_type="standard",
-        supports_thinking=True,
-        supports_vision=True,
-        vertex_model="gemini-4-hydrogen",
         vertex_default_location="eu",
         vertex_supported_locations=("global", "us", "eu"),
     ),
@@ -404,16 +419,20 @@ _INDEX: dict[tuple[str, str], ModelInfo] = {(info.provider, info.model): info fo
 
 # Decisions-only models answer typed questions and write no text, so agents can't select them.
 _DECISION_MODELS: tuple[ModelInfo, ...] = (
-    # https://ai.google.dev/gemini-api/docs/models/gemini-decision-1
+    # https://ai.google.dev/gemini-api/docs/models/gemini-decision-2
     ModelInfo(
         provider=PROVIDER_GOOGLE,
         model=GEMINI_DECISION_MODEL,
-        display_name="Gemini Decision 1",
+        display_name="Gemini Decision 2",
         context_window=262_144,
         model_type="light",
         supports_tools=False,
         supports_vision=True,
         supports_structured_output=False,
+        # Preview: https://docs.cloud.google.com/gemini/platform/models/gemini/decision (2026-12-18).
+        vertex_model="gemini-decision-2",
+        vertex_default_location="eu",
+        vertex_supported_locations=("global", "us", "eu"),
     ),
 )
 

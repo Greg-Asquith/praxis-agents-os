@@ -33,6 +33,7 @@ from services.agents.models.resolution import (
     has_available_helper_model,
     require_configured_provider,
     require_helper_model,
+    resolve_decision_model,
 )
 from services.agents.models.utils import is_model_available
 from services.agents.runtime.context import RuntimeDeps
@@ -63,8 +64,6 @@ DEFAULT_CLASSIFIER_MODELS = {
     PROVIDER_ANTHROPIC: "claude-haiku-5-5",
     PROVIDER_GOOGLE: GEMINI_DECISION_MODEL,
 }
-# Gemini Decisions isn't on Vertex, so Google falls back to a structured-output model there.
-_VERTEX_GOOGLE_CLASSIFIER_MODEL = "gemini-3.5-flash-lite"
 
 CLASSIFIER_MAX_LABEL_CHARS = 100
 CLASSIFIER_BATCH_SIZE = 100
@@ -93,20 +92,13 @@ class ClassifyOutput(BaseModel):
     model: str = Field(description="Model used by the helper model.")
 
 
-def classifier_default_models() -> dict[str, str]:
-    """Returns each provider's default classifier model for this deployment's transport."""
-    decision_model = find_decision_model(PROVIDER_GOOGLE, GEMINI_DECISION_MODEL)
-    if decision_model is not None and is_model_available(decision_model):
-        return DEFAULT_CLASSIFIER_MODELS
-    return {**DEFAULT_CLASSIFIER_MODELS, PROVIDER_GOOGLE: _VERTEX_GOOGLE_CLASSIFIER_MODEL}
-
-
 def configured_classifier_providers() -> tuple[str, ...]:
     """Returns configured providers supported by the classifier helper."""
-    defaults = classifier_default_models()
     return configured_helper_providers(
         SUPPORTED_CLASSIFIER_PROVIDERS,
-        is_configured=lambda provider: has_available_helper_model(provider, defaults),
+        is_configured=lambda provider: has_available_helper_model(
+            provider, DEFAULT_CLASSIFIER_MODELS
+        ),
     )
 
 
@@ -258,8 +250,7 @@ def resolve_classifier_model(
 
 
 def _require_classifier_model(provider: str, model: str | None) -> ResolvedModel:
-    defaults = classifier_default_models()
-    resolved_model = model or defaults.get(provider)
+    resolved_model = model or DEFAULT_CLASSIFIER_MODELS.get(provider)
     decision_model = find_decision_model(provider, resolved_model) if resolved_model else None
     if decision_model is not None:
         if not is_model_available(decision_model):
@@ -267,19 +258,13 @@ def _require_classifier_model(provider: str, model: str | None) -> ResolvedModel
                 f"{decision_model.display_name} isn't available on this deployment. "
                 "Choose another model or omit model."
             )
-        return ResolvedModel(
-            provider=provider,
-            model=decision_model.model,
-            transport_model=decision_model.model,
-            settings={},
-            max_steps=1,
-        )
+        return resolve_decision_model(provider, decision_model.model)
     return replace(
         require_helper_model(
             provider=provider,
             model=model,
             supported=SUPPORTED_CLASSIFIER_PROVIDERS,
-            defaults=defaults,
+            defaults=DEFAULT_CLASSIFIER_MODELS,
             tool_name="classify",
             require_structured_output=True,
         ),

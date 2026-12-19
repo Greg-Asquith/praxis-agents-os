@@ -318,7 +318,8 @@ revision the caller can see, then picks the input by transport:
 | Vertex, other storage, or a platform File | Inline `BinaryContent` | The tool's `inline_max_bytes` (18 MiB for video tools) |
 
 `VideoInputOptions` sets the frame rate, start and end offsets, and media
-resolution. The server builds every URI from the revision's object key and
+resolution. When any is set, it also requests static processing, because
+Gemini Helium's automatic processing doesn't accept custom sampling. The server builds every URI from the revision's object key and
 refuses a key outside the caller's workspace. A model never supplies a URI,
 bucket, or object name.
 
@@ -364,7 +365,7 @@ The provider is the first one the deployment has, in this order:
 |---|---|---|---|
 | Chirp 3 (`chirp_3`) | Vertex (`GOOGLE_VERTEX_AI`) with GCS storage | 19 minutes | `BatchRecognize` in `VIDEO_TRANSCRIPTION_SPEECH_LOCATION` (`eu` or `us`, default `eu`) reads the staged chunk by `gs://` URI, with word timings, punctuation, and speaker labels that restart with each chunk. A language without a region, such as `en`, is sent as `auto`. |
 | `whisper-1` | `OPENAI_API_KEY` | 60 minutes and 25 MB | Receives the chunk bytes. Punctuation comes from the response text. No speaker labels. |
-| Gemini 3.8 Flash | Google on either transport | 8 minutes | Receives the chunk bytes and answers with structured words and speaker letters. Its word times are about a second out at p95, so it comes last. |
+| Gemini Helium, or Gemini 4 Hydrogen where Vertex routes to the EU | Google on either transport | 8 minutes | Receives the chunk bytes and answers with structured words and speaker letters. Word times from 3.8 Flash were about a second out at p95, and newer models are unmeasured, so it comes last. |
 
 In February 2027, retire the `whisper-1` fallback before OpenAI shuts it
 down on 26 February. Use Chirp 3 for new transcripts that need precise word
@@ -441,7 +442,7 @@ tear.
 
 | Setting | Default | Purpose |
 |---|---:|---|
-| `VIDEO_UNDERSTANDING_MODEL` | `gemini-3.8-flash` | Google catalogue model that watches the video. |
+| `VIDEO_UNDERSTANDING_MODEL` | Blank | Google catalogue model that watches the video. Blank uses Google's Standard default (see [Gemini Helium](model-providers.md#gemini-helium)). |
 | `VIDEO_MOMENTS_WINDOW_SECONDS` | `2400` | Longest stretch one call watches (300 to 3600). |
 | `VIDEO_SNAP_SHOT_TOLERANCE_MS` | `700` | How far a snapped cut can move to a shot change (0 to 3000). |
 

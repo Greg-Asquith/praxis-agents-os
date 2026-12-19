@@ -66,7 +66,7 @@ class VideoInputOptions:
     resolution: VideoResolution | None = None
 
     def vendor_metadata(self) -> dict[str, Any] | None:
-        """Returns Gemini's `video_metadata` fields plus the per-part media resolution."""
+        """Returns Gemini's `video_metadata` fields plus the per-part resolution and processing."""
         metadata: dict[str, Any] = {}
         if self.fps is not None:
             metadata["fps"] = self.fps
@@ -76,6 +76,9 @@ class VideoInputOptions:
             metadata["end_offset"] = f"{self.end_seconds:.3f}s"
         if self.resolution is not None:
             metadata["media_resolution"] = {"level": f"MEDIA_RESOLUTION_{self.resolution.upper()}"}
+        if metadata:
+            # Helium's automatic processing ignores the sampling set above.
+            metadata["media_processing"] = "STATIC"
         return metadata or None
 
 

@@ -5,9 +5,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from pydantic import ValidationError
-
-from services.agents.runtime.entity_references.registry import get_entity_resolver
+from services.agents.runtime.entity_references.registry import reference_identity
 
 APPROVER_CHANGES_METADATA_KEY = "approver_changes"
 # Display parts of an entity reference; the server rewrites them when it resolves the target.
@@ -127,26 +125,14 @@ def _same(proposed: Any, approved: Any) -> bool:
     if isinstance(proposed, Mapping) and isinstance(approved, Mapping):
         keys = set(proposed) | set(approved)
         if "entity_kind" in proposed and "entity_kind" in approved:
-            same_target = _same_identity(proposed, approved)
-            if same_target is not None:
-                return same_target
+            identities = [
+                reference_identity(item["entity_kind"], dict(item)) for item in (proposed, approved)
+            ]
+            if None not in identities:
+                return identities[0] == identities[1]
             # The server adds to a reference, such as a Page's picture, but never drops its identity.
             keys = set(proposed) - _REFERENCE_DISPLAY_KEYS
         return all(_same(proposed.get(key), approved.get(key)) for key in keys)
     if isinstance(proposed, list | tuple) and isinstance(approved, list | tuple):
         return len(proposed) == len(approved) and all(map(_same, proposed, approved))
     return proposed == approved
-
-
-def _same_identity(proposed: Mapping[str, Any], approved: Mapping[str, Any]) -> bool | None:
-    """Compares two references by identity, or returns None when either can't be read as one."""
-    kind = proposed["entity_kind"]
-    resolver = get_entity_resolver(kind) if isinstance(kind, str) else None
-    if resolver is None or approved["entity_kind"] != kind:
-        return None
-    adapter = resolver.reference_adapter()
-    try:
-        first, second = (adapter.validate_python(dict(item)) for item in (proposed, approved))
-    except ValidationError:
-        return None
-    return first.identity() == second.identity()

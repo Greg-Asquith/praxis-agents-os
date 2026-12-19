@@ -234,7 +234,7 @@ async def test_ordinary_failure_with_uncertain_effects_requires_recovery(recover
         db,
         run_id=root.id,
         error_code="agent_run_failed",
-        error_message="The agent run failed unexpectedly.",
+        error_message="Something went wrong.",
     )
     await db.refresh(root)
     assert root.error_code == "agent_run_resume_requires_recovery"

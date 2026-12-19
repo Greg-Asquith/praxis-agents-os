@@ -13,7 +13,7 @@ from services.agents.models.domain import (
     PROVIDER_GOOGLE,
     ModelConfigurationError,
 )
-from services.agents.models.registry import get_model
+from services.agents.models.registry import find_decision_model, get_model
 from services.agents.models.utils import (
     close_retrying_http_client,
     retrying_http_client,
@@ -41,7 +41,11 @@ def google_vertex_location(model: str | None = None) -> str:
     if model in _GLOBAL_MEDIA_MODELS:
         default_location, supported_locations = "global", ("global",)
     else:
-        info = get_model(PROVIDER_GOOGLE, model) if model is not None else None
+        info = (
+            find_decision_model(PROVIDER_GOOGLE, model) or get_model(PROVIDER_GOOGLE, model)
+            if model is not None
+            else None
+        )
         default_location = info.vertex_default_location if info is not None else "global"
         supported_locations = info.vertex_supported_locations if info is not None else ()
     location = settings.GOOGLE_VERTEX_LOCATION

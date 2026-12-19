@@ -114,7 +114,9 @@ async def test_admitted_deadline_bounds_context_loading(committed_db_session_fac
         assert run.status == "failed" and run.error_code == "run_duration_expired"
 
 
-async def test_provider_wait_expires_without_an_observer(committed_db_session_factory, monkeypatch):
+async def test_provider_wait_expires_without_an_observer(
+    committed_db_session_factory, monkeypatch, caplog
+):
     context = await build_scenario_agent(committed_db_session_factory)
     monkeypatch.setattr(settings, "AGENT_RUN_MAX_DURATION_SECONDS", 3)
     monkeypatch.setattr(settings, "AGENT_RUN_HEARTBEAT_INTERVAL_SECONDS", 0.05)
@@ -147,6 +149,9 @@ async def test_provider_wait_expires_without_an_observer(committed_db_session_fa
         assert run.status == "failed"
         assert run.error_code == "run_duration_expired"
     assert sink.events[-1].data["status"] == "failed"
+    [outcome] = [record for record in caplog.records if record.getMessage() == "Agent run outcome"]
+    assert outcome.exception_cause_type == "TimeoutError"
+    assert "consume_stream" in outcome.exception_frames
 
 
 async def test_queued_deadline_prevents_worker_entry(committed_db_session_factory):

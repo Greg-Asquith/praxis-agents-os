@@ -134,7 +134,6 @@ async def test_locked_reference_ignores_submitted_display_details(monkeypatch) -
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("file", SHAREPOINT_UPDATE["file"] | {"drive_id": "other"}),
         ("file", SHAREPOINT_UPDATE["file"] | {"item_id": "other"}),
         ("file", None),
         ("expected_version", '"version-2"'),

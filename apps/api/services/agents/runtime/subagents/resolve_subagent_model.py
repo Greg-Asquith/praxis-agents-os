@@ -7,7 +7,7 @@ from models.workspace import Workspace
 from services.agents.models import find_model, list_models
 from services.agents.models.domain import PROVIDER_AZURE, ModelType
 from services.agents.models.resolution import effective_model_pair, workspace_default_model
-from services.agents.models.utils import is_model_available
+from services.agents.models.utils import is_default_candidate, is_model_available
 
 _TIER_RANK: dict[ModelType, int] = {"light": 0, "standard": 1, "powerful": 2, "max": 3}
 
@@ -65,7 +65,7 @@ def _tier_candidate(provider: str, model_tier: ModelType):
             if info.provider == provider
             and info.model_type == model_tier
             and info.supports_tools
-            and is_model_available(info)
+            and is_default_candidate(info)
         ),
         None,
     )

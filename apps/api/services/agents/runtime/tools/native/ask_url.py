@@ -42,6 +42,7 @@ from services.agents.models.domain import (
 from services.agents.models.resolution import (
     configured_helper_providers,
     format_provider_list,
+    google_standard_model,
     has_available_helper_model,
     require_configured_provider,
     require_helper_model,
@@ -66,10 +67,14 @@ AskUrlProvider = Literal["anthropic", "google"]
 
 SUPPORTED_ASK_URL_PROVIDERS = (PROVIDER_ANTHROPIC, PROVIDER_GOOGLE)
 
-DEFAULT_ASK_URL_MODELS = {
-    PROVIDER_ANTHROPIC: "claude-haiku-5-5",
-    PROVIDER_GOOGLE: "gemini-3.8-flash",
-}
+
+def ask_url_default_models() -> dict[str, str]:
+    """Returns each provider's default page question model for this deployment."""
+    return {
+        PROVIDER_ANTHROPIC: "claude-haiku-5-5",
+        PROVIDER_GOOGLE: google_standard_model(),
+    }
+
 
 ASK_URL_HELPER_INSTRUCTIONS = """\
 Fetch exactly the URL in the user's request with the native web-fetch tool, then
@@ -89,7 +94,7 @@ def configured_ask_url_providers() -> tuple[str, ...]:
         for provider in configured_helper_providers(
             SUPPORTED_ASK_URL_PROVIDERS,
             is_configured=lambda provider: has_available_helper_model(
-                provider, DEFAULT_ASK_URL_MODELS
+                provider, ask_url_default_models()
             ),
         )
         if not (provider == PROVIDER_GOOGLE and blocked_domains_configured)
@@ -282,7 +287,7 @@ def resolve_ask_url_model(
                 provider=normalized_provider,
                 model=requested_model,
                 supported=SUPPORTED_ASK_URL_PROVIDERS,
-                defaults=DEFAULT_ASK_URL_MODELS,
+                defaults=ask_url_default_models(),
                 tool_name="ask_url",
             ),
             max_steps=settings.NATIVE_WEB_FETCH_MAX_STEPS,
@@ -304,7 +309,7 @@ def resolve_ask_url_model(
             provider=fallback_provider,
             model=None,
             supported=SUPPORTED_ASK_URL_PROVIDERS,
-            defaults=DEFAULT_ASK_URL_MODELS,
+            defaults=ask_url_default_models(),
             tool_name="ask_url",
         ),
         max_steps=settings.NATIVE_WEB_FETCH_MAX_STEPS,

@@ -46,6 +46,11 @@ minor release. Patch releases contain backward-compatible fixes only.
   Muse Video 2 makes clips of 4 to 30 seconds with sound, in six shapes, from
   up to 20 reference images, and edits the clips it made.
 - GPT-6.3 Astra, the new default OpenAI Max model.
+- Gemini Helium, the new default Google Standard model. Web search, page
+  questions, video understanding, and Gemini transcription use it too. Vertex
+  doesn't serve Helium from the EU, so deployments on
+  `GOOGLE_VERTEX_LOCATION=auto` or `eu` default to Gemini 4 Hydrogen at the
+  same price. Agents already set to Gemini 3.8 Flash keep it.
 - Agents have a Video Generation Prompting guide that covers reference images,
   text in a shot, sound, edits, and stories made from several clips.
 - **Reconnect** a working sign-in from its connection's menu, for example so
@@ -635,7 +640,7 @@ minor release. Patch releases contain backward-compatible fixes only.
 - `transcribe_video` transcribes the speech in a workspace video with word
   timings and saves it as an SRT File in the video's folder. Each video
   revision is transcribed once, by Chirp 3 on Vertex deployments,
-  `whisper-1` with an OpenAI key, or otherwise Gemini 3.8 Flash, and the
+  `whisper-1` with an OpenAI key, or otherwise Google's default Standard model, and the
   transcript is kept for later video tools. Long videos are split at
   silences. On GCP, bootstrap enables the Speech-to-Text API when
   `GOOGLE_VERTEX_AI=true`.
@@ -643,7 +648,7 @@ minor release. Patch releases contain backward-compatible fixes only.
   brief, such as five 30 to 60 second clips about pricing, with start and end
   snapped to whole sentences and shot changes. Long videos are watched in
   overlapping 40 minute windows. `ask_video` answers a question about a video,
-  or part of one, with timestamps. Both use Gemini 3.8 Flash
+  or part of one, with timestamps. Both use Google's default Standard model
   (`VIDEO_UNDERSTANDING_MODEL`). With them available, chat and **Add to chat**
   in Files accept video, and the Files detail view shows a video's duration
   and dimensions.
@@ -704,9 +709,10 @@ minor release. Patch releases contain backward-compatible fixes only.
   edits insert and delete rows and columns, with formulas, names, tables,
   formatting rules, and charts following the cells, and keep column, bar,
   line, pie, and area charts and PNG and JPEG pictures; a chart or picture
-  the save would change fails the edit. Workbooks with other charts, shapes,
-  custom XML, or other content an edit would remove, or with more than
-  1,500,000 cells, can't be edited.
+  the save would change fails the edit. Edits keep the custom XML that
+  SharePoint adds to a workbook. Workbooks with other charts, shapes, or other
+  content an edit would remove, or with more than 1,500,000 cells, can't be
+  edited.
 - An Office Documents skill teaches every agent to edit a person's file
   rather than recreate it, write formulas for derived values, check every
   figure it reports, and describe what changed. Saved reports, attachments,
@@ -866,6 +872,13 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- Gemini Decision 2 replaces Gemini Decision 1 for progress reviews and
+  classifiers, at the same price. It now runs on Vertex too, where Google
+  offers it in Preview without a data residency commitment. Saved classifiers
+  move automatically. Replace `NATIVE_CLASSIFIER_MODEL=gemini-decision-1` if you
+  set it.
+- `VIDEO_UNDERSTANDING_MODEL` is blank by default and follows the default
+  Google Standard model. An explicit value still applies.
 - A PDF with any page that has no text layer, such as a scanned or blank
   page, now reports that it needs OCR instead of converting its other pages.
   The document converter changed this in the release that fixes its zip
@@ -1154,6 +1167,25 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- A conversation with a large attachment no longer fails partway through and
+  then refuses to load. Its history now loads without the attachment's
+  contents. If the history can't load, the page keeps showing the run's
+  status and offers **Reload History**.
+- A run that fails for an unknown reason shows a reference you can quote to
+  support.
+- Replacing a SharePoint file with a Word, Excel, or PowerPoint File no longer
+  ends as unconfirmed when SharePoint changes the file as it stores it, and a
+  replacement no longer fails with a name conflict.
+- Workbooks that SharePoint has added its library properties to can be
+  edited.
+- SharePoint replacement cards check the File the agent proposed when the
+  approval is created, so you can approve without clicking **Review selected
+  File**. A different File you pick is checked automatically.
+- The first invitation to a workspace now shows its link. The dialog closed
+  before you could copy it. Invitations show one link to copy instead of a
+  link and a code.
+- A Meta Ads background report that Meta never answers for now reports the
+  outage instead of asking you to narrow the report.
 - Slow Meta Ads reports move to a background report after 30 seconds instead
   of repeating the same request, and a missed progress check no longer loses
   the report. A call can now take up to four minutes.

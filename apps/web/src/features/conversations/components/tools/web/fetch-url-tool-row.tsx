@@ -26,6 +26,7 @@ import { useCreateDocumentFromUrlMutation } from "@/features/knowledge/api/creat
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { canEditWorkspace } from "@/features/workspaces/permissions"
 import { getErrorMessage } from "@/lib/api/errors"
+import { workspaceFileHref } from "@/lib/file"
 import { formatDateTime, urlDomain } from "@/lib/format"
 
 const HEADING = <ToolHeading icon={LinkIcon}>Fetch URL</ToolHeading>
@@ -150,7 +151,7 @@ function FetchUrlActions({
     <div className="grid justify-items-end gap-1">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {savedFileId ? (
-          <Done href={`/files?fileId=${savedFileId}`} label="Saved to Files" />
+          <Done href={workspaceFileHref(savedFileId)} label="Saved to Files" />
         ) : savable ? (
           <ActionButton
             icon={<FolderDownIcon />}

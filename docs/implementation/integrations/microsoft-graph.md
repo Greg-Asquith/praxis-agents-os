@@ -638,8 +638,9 @@ or unsupported provider MIME values fail before pending intent.
 Every file write uses an upload session, including small text files. Replacement
 preparation reads the scoped metadata and checks the reviewed `eTag` before
 pending intent. Execution checks it again and sends `If-Match` when creating
-the session. Replacement sessions set `conflictBehavior` to `replace`, and new
-files set it to `fail` so they never overwrite an existing file. A mismatch reports `version_conflict` and asks for a fresh read.
+the session. A version mismatch reports `version_conflict` and asks for a fresh
+read. Replacement sessions set `conflictBehavior` to `replace`, and new files
+set it to `fail` so they never overwrite an existing file.
 The version is a bounded opaque token; pass it unchanged. Invalid session
 responses and replacement metadata fail as undispatched content mutations.
 Failures after a possible commit retain an unverified outcome.

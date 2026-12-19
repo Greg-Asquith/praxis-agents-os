@@ -181,4 +181,5 @@ async def test_reviewed_replacement_resumes_with_the_resolved_target(
     assert "approver_changes" not in str([message.parts for message in completed.messages])
     assert provider.post.await_args.args[0].startswith("/drives/drive/items/file")
     assert provider.post.await_args.kwargs["headers"] == {"If-Match": '"version-1"'}
+    provider.upload_fragment.assert_awaited_once()
     assert provider.upload_fragment.await_args.args[1] == DATA

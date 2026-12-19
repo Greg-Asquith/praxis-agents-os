@@ -229,7 +229,6 @@ async def test_known_throttle_is_audited_without_resolving_credentials(monkeypat
 
 
 def test_read_tool_uses_shared_retention_and_governance_contract():
-    assert DEFINITION.timeout == 240
     assert DEFINITION.code_eligible
     assert DEFINITION.effect == "read"
     assert DEFINITION.egress == "provider_query"

@@ -14,6 +14,7 @@ import httpx2
 
 from core.exceptions.integration import (
     IntegrationConnectionError,
+    IntegrationError,
     IntegrationTimeoutError,
     IntegrationValidationError,
 )
@@ -103,7 +104,7 @@ async def run_insights(
     params, fields, notes = _parameters(request, limit)
     path = f"{ad_account_path(account_id)}/insights"
     mode: Literal["direct", "background"] = "direct"
-    progress.enter("direct_rows")
+    progress.enter("direct_rows", _FIRST_PAGE_SECONDS)
     try:
         rows, truncated = await _read_rows(
             client,
@@ -274,6 +275,8 @@ async def _background_report(
     progress.enter("polling", poll_seconds)
     deadline = time.monotonic() + poll_seconds
     delay = 1
+    unanswered: IntegrationError | None = None
+    answered = False
     while (remaining := deadline - time.monotonic()) > 0:
         try:
             async with asyncio.timeout(remaining):
@@ -289,8 +292,10 @@ async def _background_report(
                 )
         except TimeoutError:
             break
-        except (IntegrationConnectionError, IntegrationTimeoutError):
-            status = {}
+        except (IntegrationConnectionError, IntegrationTimeoutError) as exc:
+            status, unanswered = {}, exc
+        else:
+            answered = True
         budget.add(status)
         state = status.get("async_status")
         if state in {"Job Failed", "Job Skipped"}:
@@ -305,6 +310,9 @@ async def _background_report(
             return f"{report_id}/insights"
         await asyncio.sleep(min(delay, max(0, deadline - time.monotonic())))
         delay = min(delay * 2, 5)
+    # Meta never answered a check, so the report wasn't slow; narrowing it wouldn't help.
+    if unanswered is not None and not answered:
+        raise unanswered
     raise invalid_response(
         f"Meta Ads did not complete the background report in time. {_NARROW_REPORT}",
         operation=_OPERATION,

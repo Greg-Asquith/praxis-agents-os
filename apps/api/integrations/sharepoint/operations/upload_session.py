@@ -5,6 +5,7 @@
 import asyncio
 import re
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from core.exceptions.integration import IntegrationError, IntegrationFailureDisposition
 from services.integrations.http import IntegrationRequestPolicy
@@ -13,7 +14,6 @@ from services.integrations.microsoft_graph import MicrosoftGraphClient
 from .utils import ITEM_SELECT, file_error, invalid_response, object_payload
 from .write_utils import (
     DriveWriteState,
-    is_office_file,
     unverified_write,
     verify_uploaded_item,
     written_item,
@@ -22,6 +22,8 @@ from .write_utils import (
 FRAGMENT_BYTES = 10 * 1024 * 1024
 MAX_RESUMES = 3
 _MISSING_RANGE = re.compile(r"([0-9]{1,20})-(?:[0-9]{1,20})?")
+# SharePoint rewrites these as it stores them, so their uploaded hash can differ.
+_REWRITTEN_EXTENSIONS = frozenset({".docx", ".pptx", ".xlsx"})
 
 
 @dataclass(frozen=True)
@@ -79,8 +81,9 @@ async def _committed_item(
     except IntegrationError:
         raise unverified_write(target.operation, state) from None
     state.hash_matched = await asyncio.to_thread(verify_uploaded_item, payload, data=data)
-    # SharePoint rewrites Office files as it stores them, so the commit receipt confirms those.
-    if not state.hash_matched and not is_office_file(payload["name"]):
+    # The commit receipt confirms a File that SharePoint rewrites.
+    extension = PurePosixPath(str(payload.get("name", ""))).suffix.casefold()
+    if not state.hash_matched and extension not in _REWRITTEN_EXTENSIONS:
         raise unverified_write(target.operation, state)
     state.bytes_sent = len(data)
     return result

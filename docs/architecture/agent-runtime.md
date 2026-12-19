@@ -398,8 +398,9 @@ apps/api/
   metadata. Google models use the Gemini Developer API with an API
   key by default. When `GOOGLE_VERTEX_AI` is enabled, they use Vertex AI with
   Application Default Credentials. `GOOGLE_VERTEX_LOCATION=auto` selects
-  catalog defaults: `eu` for Gemini Flash and Flash-Lite, `global` for Gemini
-  3.1 Pro. Embeddings retain `global` under `auto`. An explicit location
+  catalog defaults: `global` for Gemini Helium, which Vertex doesn't serve from
+  `eu`, and `eu` for other Gemini chat models. A default never picks a model
+  that `auto` would route outside the EU. Embeddings retain `global` under `auto`. An explicit location
   overrides the defaults and must be supported by the selected Gemini model.
   Unsupported combinations fail before client construction, without region
   fallback. The SDK routes `eu` and `us` through multi-region hostnames.

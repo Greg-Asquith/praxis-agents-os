@@ -27,6 +27,11 @@ export const WORKSPACE_FILE_MIME_TYPES: Readonly<Record<string, string>> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 
+// The link the Files page opens a File from.
+export function workspaceFileHref(fileId: string) {
+  return `/files?fileId=${encodeURIComponent(fileId)}`
+}
+
 export function contentTypeForFile(file: File) {
   if (file.type) {
     return file.type

@@ -11,6 +11,7 @@ export const CONVERSATION_HEAL_POLL_INTERVAL_MS = 4_000
 export const APPROVAL_EXPIRY_HEAL_POLL_INTERVAL_MS = 5_000
 // Each read sequence already retries twice, so this allows nine reads before it waits for a person.
 const MAX_HISTORY_READ_SEQUENCES = 3
+const MAX_RECOVERY_DELAY_MS = 30_000
 const MAX_TIMER_DELAY_MS = 2_147_000_000
 
 export function conversationHealPollInterval(
@@ -85,7 +86,7 @@ export function isConversationReadRecoverable(error: unknown) {
   )
 }
 
-// A history that keeps failing waits for Reload History, or for the network to return.
+// A history that keeps failing waits for Reload History, the network, or its run's next status.
 export function conversationReadsAutomatically(error: unknown, failureCount: number) {
   if (error === null) return true
   if (
@@ -102,8 +103,13 @@ export function conversationReadRetry(failureCount: number, error: unknown) {
 }
 
 function conversationRecoveryDelay(error: unknown, failureCount = 1) {
-  return conversationReadsAutomatically(error, failureCount)
-    ? Math.min(4_000 * 2 ** Math.min(Math.max(failureCount - 1, 0), 3), 30_000)
+  if (conversationReadsAutomatically(error, failureCount)) {
+    return Math.min(4_000 * 2 ** Math.min(Math.max(failureCount - 1, 0), 3), MAX_RECOVERY_DELAY_MS)
+  }
+  // A run that's still working keeps its status current after its history stops reloading.
+  return error instanceof ConversationHistoryUnavailableError &&
+    isRunStatusPolling(error.projection.active_run?.status)
+    ? MAX_RECOVERY_DELAY_MS
     : false
 }
 

@@ -27,13 +27,13 @@ from services.agent_runs.record_usage import record_run_usage
 from services.agent_runs.settle_run_family import lock_run_family
 from services.agents.runtime.execution_control import ExecutionInterruptedError, InterruptionReason
 from services.agents.runtime.persistence import (
+    INSTRUCTION_PART_KINDS,
     SENT_INSTRUCTIONS_KEY,
     persist_new_messages,
     unpersisted_messages,
 )
 
 # Pydantic AI adds these to a request as it sends it, which can be after the request was saved.
-_INSTRUCTION_PART_KINDS = frozenset({"instruction-baseline", "instruction-delta"})
 
 
 @dataclass
@@ -128,7 +128,7 @@ async def checkpoint_messages(
 
     if len(messages) <= checkpoint.message_count:
         return
-    progress.count_attachments(messages)
+    progress.count_attachments(messages[checkpoint.message_count :])
     progress.enter("lock_run")
     family = await lock_run_family(db, run_id=run.id)
     if (
@@ -182,7 +182,7 @@ async def _save_sent_instructions(
     if row_id is None or not isinstance(message, ModelRequest):
         return
     # Select the parts before serialising, so attachments are never encoded here.
-    recorded = [part for part in message.parts if part.part_kind in _INSTRUCTION_PART_KINDS]
+    recorded = [part for part in message.parts if part.part_kind in INSTRUCTION_PART_KINDS]
     if not recorded:
         return
     [sent] = ModelMessagesTypeAdapter.dump_python([ModelRequest(parts=recorded)], mode="json")

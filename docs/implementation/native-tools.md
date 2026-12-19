@@ -6,8 +6,10 @@ or image generation. Backend paths are relative to
 
 ## Web search
 
-Selecting Google without a model override uses `gemini-3.8-flash` for
-`web_search`; selecting OpenAI uses `gpt-6-luna`. Omitting both provider and
+Selecting Google without a model override uses Google's Standard default for
+`web_search` and `ask_url`: `gemini-helium`, or `gemini-4-hydrogen` where Vertex
+routes Gemini to the EU (see [Gemini Helium](model-providers.md#gemini-helium)).
+Selecting OpenAI uses `gpt-6-luna`. Omitting both provider and
 model retains the eligible agent model.
 Search results include the executed query, answer, and provider sources in the
 model-visible tool return, including queries edited during approval. Tool
@@ -39,11 +41,10 @@ results do not qualify these versions.
 ## Classification and workspace tools
 
 The OpenAI classification default and provider fallback use `gpt-6-luna`.
-The Google default is `gemini-decision-1` through the Gemini Decisions API.
-With `GOOGLE_VERTEX_AI=true`, where Decisions isn't served, it is
-`gemini-3.5-flash-lite` with structured output. An explicit classifier model or
-environment override takes precedence. A saved `gemini-decision-1` selection on
-a Vertex deployment returns a model-visible retry instead of falling back.
+The Google default is `gemini-decision-2` through the Gemini Decisions API, on
+the Gemini API and Vertex. An explicit classifier model or environment override
+takes precedence. On a Vertex location that doesn't serve Decisions, a saved
+`gemini-decision-2` selection returns a model-visible retry.
 
 The following contracts apply in this area:
 
@@ -58,7 +59,7 @@ The following contracts apply in this area:
   helper-step bounds settings-owned; the internal 100-item batch size stays a
   runtime constant. Adding helper-authored rationale or confidence output
   reopens the trust decision.
-- Classification on `gemini-decision-1` sends each batch as one Decisions
+- Classification on `gemini-decision-2` sends each batch as one Decisions
   request. The escaped item prompt is the shared input, billed once. Each item
   gets one `choice` question whose options are the closed labels and whose
   instructions name only the item's index, so item text never reaches question

@@ -21,7 +21,6 @@ from .utils import file_error, invalid_response, is_local_item, item_result
 _RESERVED_NAMES = {".lock", "con", "prn", "aux", "nul", "_vti_", "desktop.ini"} | {
     f"{prefix}{number}" for prefix in ("com", "lpt") for number in range(10)
 }
-_OFFICE_EXTENSIONS = {".docx", ".pptx", ".xlsx"}
 _TEXT_TYPES = {
     extension: entry.content_type
     for entry in FILE_CONTRACT
@@ -108,10 +107,6 @@ def text_content_type(name: str, *, operation: str) -> str:
             operation=operation,
         )
     return content_type
-
-
-def is_office_file(name: str) -> bool:
-    return PurePosixPath(name).suffix.casefold() in _OFFICE_EXTENSIONS
 
 
 def verify_uploaded_item(item: dict, *, data: bytes) -> bool:

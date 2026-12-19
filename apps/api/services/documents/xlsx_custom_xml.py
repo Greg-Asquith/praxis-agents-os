@@ -8,10 +8,10 @@ copies them from the source unchanged and links them again.
 """
 
 import io
+import posixpath
 import re
 import shutil
 import zipfile
-from typing import Any
 
 from services.documents.precheck import PackageLimits, precheck_package
 from services.documents.xlsx_preservation import part_relationships
@@ -29,11 +29,12 @@ CUSTOM_XML_PARTS = re.compile(r"^customxml/(?:[^/]+\.xml|_rels/[^/]+\.xml\.rels)
 
 
 def has_unlinked_custom_xml(archive: zipfile.ZipFile) -> bool:
-    """Whether any custom XML part falls outside the links an edit can restore."""
+    """Checks whether any custom XML part falls outside the links an edit can restore."""
     parts = _custom_xml_parts(archive)
     linked: set[str] = set()
     for item in {item for items in _linked_items(archive).values() for item in items}:
-        linked |= {item, _relationships_part(item)}
+        directory, filename = posixpath.split(item)
+        linked |= {item, posixpath.join(directory, "_rels", f"{filename}.rels")}
         for relationship in part_relationships(archive, item).values():
             if relationship.kind != _CUSTOM_XML_PROPERTIES or relationship.target not in parts:
                 return True
@@ -52,6 +53,7 @@ def restore_custom_xml(source: zipfile.ZipFile, output: bytes, limits: PackageLi
         for items in linked.values()
         for item in items
         for relationship in part_relationships(source, item).values()
+        if relationship.target
     }
     restored = io.BytesIO()
     with (
@@ -61,9 +63,19 @@ def restore_custom_xml(source: zipfile.ZipFile, output: bytes, limits: PackageLi
         owners = {rels: linked[owner] for owner, rels in _OWNERS.items()}
         for part in saved.namelist():
             if part == _CONTENT_TYPES:
-                target.writestr(part, _with_content_types(saved.read(part), properties))
+                overrides = [
+                    {"PartName": f"/{item}", "ContentType": _PROPERTIES_TYPE}
+                    for item in sorted(properties)
+                ]
+                tag = f"{_CONTENT_TYPES_NAMESPACE}Override"
+                target.writestr(part, _with_children(saved.read(part), tag, overrides))
             elif owners.get(part):
-                target.writestr(part, _with_links(saved.read(part), owners[part]))
+                links = [
+                    {"Id": f"rIdCustomXml{index}", "Type": _CUSTOM_XML, "Target": f"/{item}"}
+                    for index, item in enumerate(owners[part], start=1)
+                ]
+                tag = f"{_PACKAGE_NAMESPACE}Relationship"
+                target.writestr(part, _with_children(saved.read(part), tag, links))
             else:
                 _copy(saved, target, part)
         for part in sorted(parts):
@@ -89,44 +101,15 @@ def _linked_items(archive: zipfile.ZipFile) -> dict[str, list[str]]:
     }
 
 
-def _relationships_part(item: str) -> str:
-    directory, filename = item.rsplit("/", 1)
-    return f"{directory}/_rels/{filename}.rels"
-
-
 def _copy(source: zipfile.ZipFile, target: zipfile.ZipFile, part: str) -> None:
     with source.open(part) as reader, target.open(part, "w") as writer:
         shutil.copyfileobj(reader, writer)
 
 
-def _with_content_types(content: bytes, properties: set[str | None]) -> bytes:
-    root = _parse(content)
-    for part in sorted(filter(None, properties)):
-        override = root.makeelement(f"{_CONTENT_TYPES_NAMESPACE}Override")
-        override.set("PartName", f"/{part}")
-        override.set("ContentType", _PROPERTIES_TYPE)
-        root.append(override)
-    return _serialise(root)
-
-
-def _with_links(content: bytes, items: list[str]) -> bytes:
-    root = _parse(content)
-    for index, item in enumerate(items, start=1):
-        link = root.makeelement(f"{_PACKAGE_NAMESPACE}Relationship")
-        link.set("Id", f"rIdCustomXml{index}")
-        link.set("Type", _CUSTOM_XML)
-        link.set("Target", f"/{item}")
-        root.append(link)
-    return _serialise(root)
-
-
-def _parse(content: bytes) -> Any:
+def _with_children(content: bytes, tag: str, children: list[dict[str, str]]) -> bytes:
     from lxml import etree
 
-    return etree.fromstring(content, etree.XMLParser(resolve_entities=False, no_network=True))
-
-
-def _serialise(root: Any) -> bytes:
-    from lxml import etree
-
+    root = etree.fromstring(content, etree.XMLParser(resolve_entities=False, no_network=True))
+    for attributes in children:
+        etree.SubElement(root, tag, attributes)
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)

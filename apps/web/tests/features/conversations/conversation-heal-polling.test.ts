@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import {
   APPROVAL_EXPIRY_HEAL_POLL_INTERVAL_MS,
   CONVERSATION_HEAL_POLL_INTERVAL_MS,
+  ConversationHistoryUnavailableError,
   conversationActiveRunRefetchInterval,
   conversationHealPollInterval,
 } from "@/features/conversations/conversation-heal-polling"
@@ -55,6 +56,18 @@ describe("conversation heal polling", () => {
 
   it.each([null, "completed"] as const)("stops when the run status is %s", (status) => {
     expect(conversationHealPollInterval(status, null, false)).toBe(false)
+  })
+
+  it("keeps reading a working run's status after its history stops reloading", () => {
+    const interval = (status: AgentRun["status"]) =>
+      conversationHealPollInterval(
+        status,
+        new ConversationHistoryUnavailableError(activeRunResponse(status), null),
+        false,
+        3
+      )
+    expect(interval("running")).toBe(30_000)
+    expect(interval("failed")).toBe(false)
   })
 
   it("waits until the approval deadline instead of polling throughout the wait", () => {

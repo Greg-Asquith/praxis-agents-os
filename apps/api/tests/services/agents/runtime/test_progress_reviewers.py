@@ -13,12 +13,13 @@ from pydantic import SecretStr
 from pydantic_ai.models import override_allow_model_requests
 
 from core.settings import settings
-from services.agents.models import factory, resolve_progress_review_model
+from services.agents.models import factory
 from services.agents.models.utils import _build_retrying_http_client
 from services.agents.runtime.progress_review import decisions, review
 from services.agents.runtime.progress_review.digest import ProgressDigest
 from services.agents.runtime.progress_review.verdict import VERDICT_DESCRIPTIONS
 from tests.support.anthropic import anthropic_message_response
+from tests.support.google_native import mock_google_native
 
 DIGEST = ProgressDigest(text="## Run\nTask: Summarise spend.", signal=None)
 
@@ -157,26 +158,50 @@ async def test_gemini_decisions_request_and_answer_mapping(monkeypatch):
         "steer_refocus",
         VERDICT_DESCRIPTIONS["steer_refocus"],
     )
-    assert (result.provider, result.model) == ("google", "gemini-decision-1")
+    assert (result.provider, result.model) == ("google", "gemini-decision-2")
     [request] = requests
     assert request.url.path == "/v1beta/decisions"
     sent = json.loads(request.content)
-    assert (sent["model"], sent["input"]) == ("gemini-decision-1", DIGEST.text)
+    assert (sent["model"], sent["input"]) == ("gemini-decision-2", DIGEST.text)
     [question] = sent["questions"].values()
     assert question["type"] == "choice"
     assert list(question["criteria"]) == list(VERDICT_DESCRIPTIONS)
     event = meter.call_args.args[0]
-    assert (event.provider, event.model, event.input_tokens) == ("google", "gemini-decision-1", 900)
+    assert (event.provider, event.model, event.input_tokens) == ("google", "gemini-decision-2", 900)
 
 
-def test_google_reviewer_on_vertex_uses_structured_output(monkeypatch):
-    # Gemini Decisions isn't on Vertex, so a Vertex-only deployment keeps its configured model.
+async def test_google_reviewer_on_vertex_asks_decisions_in_the_eu(monkeypatch):
     monkeypatch.setattr(settings, "AGENT_RUN_PROGRESS_REVIEW_PROVIDER", "google")
-    monkeypatch.setattr(settings, "AGENT_RUN_PROGRESS_REVIEW_MODEL", "gemini-3.8-flash")
-    monkeypatch.setattr(settings, "GOOGLE_VERTEX_AI", True)
+    monkeypatch.setattr(settings, "GOOGLE_API_KEY", None)
     monkeypatch.setattr(settings, "GOOGLE_VERTEX_PROJECT", "test-project")
+    monkeypatch.setattr(settings, "GOOGLE_VERTEX_LOCATION", "auto")
+    meter = AsyncMock()
+    monkeypatch.setattr("services.ai_usage.run_metered_helper.record_ai_usage_durable", meter)
+    probabilities = {**dict.fromkeys(VERDICT_DESCRIPTIONS, 0.025), "steer_refocus": 0.9}
 
-    assert resolve_progress_review_model().model == "gemini-3.8-flash"
+    def respond(_request):
+        answer = {
+            "type": "choice",
+            "choice": "steer_refocus",
+            "confidence": 0.9,
+            "probabilities": probabilities,
+        }
+        return httpx.Response(
+            200,
+            json={
+                "answers": {"q0": answer},
+                "usage": {"total_input_tokens": 900, "total_output_tokens": 0},
+            },
+        )
+
+    async with mock_google_native(monkeypatch, respond, vertex=True) as requests:
+        result = await review.review_progress(_deps(), DIGEST)
+
+    assert (result.verdict, result.model) == ("steer_refocus", "gemini-decision-2")
+    [request] = requests
+    assert request.url.host == "aiplatform.eu.rep.googleapis.com"
+    assert request.url.path == "/v1beta1/projects/test-project/locations/eu/decisions"
+    assert request.headers["authorization"] == "Bearer test-adc"
 
 
 async def test_structured_reviewer_returns_a_bounded_verdict_without_caching(monkeypatch):

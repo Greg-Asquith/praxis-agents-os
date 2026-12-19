@@ -22,6 +22,7 @@ from services.agents.models.schemas import (
     ModelCatalogResponse,
 )
 from services.agents.models.utils import (
+    is_default_candidate,
     is_model_available,
     is_provider_configured,
     provider_transport,
@@ -104,7 +105,11 @@ def _catalog_entry(model: ModelInfo) -> ModelCatalogEntry:
 def _model_type_defaults(provider: str, models: list[ModelInfo]) -> dict[str, str]:
     defaults: dict[str, str] = {}
     for model in models:
-        if model.provider == provider and model.model_type not in defaults:
+        if (
+            model.provider == provider
+            and model.model_type not in defaults
+            and is_default_candidate(model)
+        ):
             defaults[model.model_type] = model.qualified_id
     return defaults
 

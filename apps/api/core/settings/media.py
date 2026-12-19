@@ -79,8 +79,11 @@ class MediaSettingsMixin:
         ),
     )
     VIDEO_UNDERSTANDING_MODEL: str = Field(
-        default="gemini-3.8-flash",
-        description="Google catalog model that watches video for find_video_moments and ask_video.",
+        default="",
+        description=(
+            "Google catalog model that watches video for find_video_moments and ask_video. "
+            "When blank, the deployment's default Google Standard model is used."
+        ),
     )
     VIDEO_MOMENTS_WINDOW_SECONDS: int = Field(
         default=2400,

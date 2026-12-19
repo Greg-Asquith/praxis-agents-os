@@ -361,6 +361,7 @@ async def execute_run(
             ):
                 execution_control.interrupt(InterruptionReason.DURATION_EXPIRED)
                 exc = ExecutionInterruptedError(InterruptionReason.DURATION_EXPIRED)
+                exc.__cause__ = raised
             if execution_control is not None:
                 execution_control.advance(ExecutionPhase.FINALISING)
             failed_run = await settle_failure(

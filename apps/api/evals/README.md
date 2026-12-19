@@ -14,7 +14,7 @@ EVALS_MODEL=openai:gpt-6-luna OPENAI_API_KEY=... make evals
 ```
 
 Run a change's evals on each default provider: `anthropic:claude-haiku-5-5`,
-`openai:gpt-6-luna`, and `google:gemini-3.8-flash`.
+`openai:gpt-6-luna`, and `google:gemini-helium`.
 
 The response judges, each case's `judge_rubric`, and the learning-from-conversations
 cases run on `EVALS_JUDGE_MODEL`, which defaults to `EVALS_MODEL`. The case
@@ -26,7 +26,7 @@ case fails for Haiku 5.5 unless another model judges:
 ```sh
 ANTHROPIC_VERTEX_AI=true GOOGLE_VERTEX_AI=true \
 EVALS_MODEL=anthropic:claude-haiku-5-5 \
-EVALS_JUDGE_MODEL=google:gemini-3.8-flash make evals
+EVALS_JUDGE_MODEL=google:gemini-4-hydrogen make evals
 ```
 
 `EVALS_MODEL` and `EVALS_JUDGE_MODEL` must use `provider:model` form. The runner

@@ -59,6 +59,64 @@ exposes **Muse Image 2** (`muse-image-2.0`, $0.01 per successful image, see
 [Video tools](video-tools.md#generation)) on the `meta` media route. Live calls
 against `api.meta.ai` remain unverified with a Praxis key.
 
+### Gemini Helium
+
+Google released `gemini-helium` on 18 December 2026 as the successor to
+`gemini-4-hydrogen`. Its name and ID have no "4", though Google documents it
+with the Gemini 4 family. The following details come from the
+[Gemini API model page](https://aistudio.google.com/docs/models/gemini-helium),
+[migration guide](https://aistudio.google.com/docs/whats-new-gemini-helium),
+[Google Cloud model page](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/helium),
+and [Google Cloud developer guide](https://docs.cloud.google.com/gemini/platform/models/guides/gemini-helium),
+checked on 18 December 2026.
+
+Helium accepts text, images, audio, video, and documents, returns text, and
+supports function calls, structured output, Google Search, and URL context.
+Input, thinking, and output share a 1,048,576-token context, with 65,536
+output tokens by default. Output beyond that needs background execution, which
+Praxis doesn't use.
+
+Vertex serves Helium from `global` and `us` only. Google's guide says `eu`
+isn't supported and recommends Hydrogen or Neon there. Google's Standard
+default, and the model its helpers use, is therefore the first catalogued
+Standard model that the deployment can default to:
+
+| Transport and `GOOGLE_VERTEX_LOCATION` | Default | Helium in the picker |
+| --- | --- | --- |
+| Gemini API | Helium | Yes |
+| Vertex `global` or `us` | Helium | Yes |
+| Vertex `auto` | Hydrogen, from `eu` | Yes, served from `global` |
+| Vertex `eu` | Hydrogen | No |
+
+`is_default_candidate` in `utils.py` applies this rule to provider type
+defaults and sub-agent tiers. `google_standard_model` in `resolution.py`
+applies it to web search, page questions, Gemini transcription, and video
+understanding. Choosing Helium by name under `auto` sends that agent's
+requests outside the EU endpoint. Saved agents and workspace defaults that
+name 3.8 Flash keep it.
+
+Helium accepts `minimal`, `low`, `medium`, `high` (the default), and `xhigh`
+thinking. Google doesn't document turning thinking off, so disabled thinking
+sends `minimal`. It rejects `thinking_budget` and penalties, and ignores
+custom temperature and top-p. Pydantic AI 2.82 has no Helium profile, so
+`provider_model_profile` supplies these levels. 3.8 Flash defaults to
+`medium`, so Helium can bill more thinking tokens for the same request.
+Transcription sends `medium` to leave room for a full audio chunk's output.
+
+The [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-helium)
+lists $1.50 input, $0.075 cache read, and $7.50 output per million tokens,
+the same as Hydrogen. Cache writes cost $1.875 from 12 January 2027. Through
+31 December 2026, 3.8 Flash costs half as much for input and output. From
+1 January 2027 its input and output rates match Helium's, and its cache reads
+cost $0.15. [Google Cloud pricing](https://cloud.google.com/vertex-ai/generative-ai/pricing)
+lists the same `global` rates and adds 10% for `us`.
+
+On 18 December 2026, small live calls from Praxis succeeded on the Gemini API
+and Vertex `global`: a tool loop with structured output at `minimal` and
+`xhigh`, and a sampled video range with static processing. Google Search
+succeeded on Vertex. Vertex `us`, URL context, transcription, and long video
+haven't been checked live.
+
 ### GPT-6.3 Astra
 
 OpenAI released `gpt-6.3-astra` on 11 December 2026. It is the OpenAI **Max**
@@ -112,9 +170,9 @@ MCP support outside its governed tool catalogue.
 Usage estimates use Meta's list rates of $0.07 input, $0.002 cached input,
 and $0.35 output per million tokens, with no long-prompt premium. See
 [Meta's announcement](https://dev.meta.ai/resources/blog/build-with-muse-ember-1-1).
-Google's partner pricing page couldn't be read on 8 December 2026, so Vertex
-rates are unconfirmed. Meta lists an introductory free period to 15 December
-2026 that estimates don't apply. On 8 December 2026 a Praxis project reached
+Google's partner pricing page listed the same Vertex rates on 18 December 2026.
+Both list an introductory free period to 15 December 2026 that estimates don't
+apply. On 8 December 2026 a Praxis project reached
 the endpoint with the model enabled. A completed run, streaming, and the
 remaining profile settings remain unverified. To expose the model, enable
 it in Model Garden and add `meta:muse-ember-1.1` to `VERTEX_PARTNER_MODELS`.
@@ -237,9 +295,11 @@ The [Gemini API model page](https://ai.google.dev/gemini-api/docs/models/gemini-
 checked on 13 November 2026, list `gemini-4-hydrogen` as generally available
 from 12 November 2026. Both transports use the same ID. On 13 November 2026,
 the Gemini API model list with the Praxis key returned Hydrogen with a
-1,048,576-token input limit and a 65,536-token output limit. Vertex access
-hasn't been checked. Hydrogen is a **Standard** model listed after
-`gemini-3.8-flash`, so 3.8 Flash remains Google's Standard default.
+1,048,576-token input limit and a 65,536-token output limit. On 18 December
+2026, a tool loop, Google Search, and a sampled video range succeeded on Vertex
+`eu`. Hydrogen is a **Standard** model listed after
+[Gemini Helium](#gemini-helium), and the Standard default where Vertex routes
+Gemini to the EU.
 
 Hydrogen accepts text, images, audio, video, and PDFs, and supports function
 calls and structured output. Vertex supports `global`, `us`, and `eu`;
@@ -255,19 +315,35 @@ uncached input and output. On 1 January 2027 its input and output rates
 match Hydrogen's, and its cache reads rise to $0.15. Thinking tokens count as output. Implicit
 caching has no separate write charge. Long decode is pending, as it is for Carbon.
 
-### Gemini Decision 1
+### Gemini Decision 2
 
-`gemini-decision-1` serves only the
+`gemini-decision-2` serves only the
 [Gemini Decisions API](https://ai.google.dev/gemini-api/docs/decisions-api),
-launched on 11 November 2026 on the Gemini Developer API (`v1beta`). It isn't
-on Vertex and isn't a selectable agent model. Praxis uses it, through Pydantic
-AI 2.68's `GoogleDecisionsModel`, for progress reviews (see
+on the Gemini Developer API (`v1beta`) and Vertex (`v1beta1`). Google released
+it on 15 December 2026. It isn't a selectable agent model. On Vertex it is in
+[Preview](https://docs.cloud.google.com/gemini/platform/models/gemini/decision)
+on `global`, `us`, and `eu`, and `GOOGLE_VERTEX_LOCATION=auto` uses `eu`. During
+Preview, Google makes no data residency commitment for it, even on `us` and
+`eu`. Praxis uses it, through Pydantic AI's `GoogleDecisionsModel`, for progress reviews (see
 [agent runs](agent-runs.md)) and as Google's default classifier model (see
 [native tools](native-tools.md)). The registry keeps it in a separate
 Decisions-only list. It takes up to 262,144 input tokens, returns zero
 output tokens, and has no context caching or Batch API support. The
 [pricing page](https://ai.google.dev/gemini-api/docs/pricing#gemini-decision),
-checked on 13 November 2026, lists $0.10 per million input tokens.
+checked on 18 December 2026, lists $0.10 per million input tokens, the same as
+version 1. [Google Cloud](https://cloud.google.com/vertex-ai/generative-ai/pricing)
+lists $0.10 on `global` and $0.11 elsewhere. Live `choice` questions succeeded
+on the Gemini API and on Vertex `eu` and `global` on 18 December 2026.
+
+Decision 2 replaces `gemini-decision-1`. Google hasn't deprecated version 1,
+but describes version 2 as more accurate and faster. Version 2 changes the
+confidence of `noul` and `score` answers. Praxis asks only `choice` questions,
+so `AGENT_RUN_PROGRESS_REVIEW_MIN_CONFIDENCE` keeps its default. Google
+recommends recalibrating thresholds on your own traffic, which is pending.
+Migration `core_0105` moves saved classifiers to version 2. Downgrading keeps
+version 2. Historical price rows remain. Apply the migration and replace any
+`NATIVE_CLASSIFIER_MODEL=gemini-decision-1` override before restarting the API
+and worker.
 
 ### Gemini 3.1 Pro retirement
 
@@ -350,8 +426,8 @@ overrides with `gemini-4-neon`.
 ### Gemini Flash retirement
 
 The catalogue excludes `gemini-3.6-flash` and `gemini-3.7-flash`.
-Google's **Standard** selection, web search, and URL fetching use
-`gemini-3.8-flash`. Historical price rows remain for past usage estimates.
+Google's **Standard** default is now [Gemini Helium](#gemini-helium), and
+`gemini-3.8-flash` remains selectable. Historical price rows remain for past usage estimates.
 Migration `core_0065` moves saved agent selections and Google workspace
 defaults from either retired model to 3.8. It includes inactive and deleted
 agents, and agents whose provider comes from a default. Other explicit
@@ -503,8 +579,9 @@ runbook for a deployed environment.
 
 Google Vertex model and embedding calls share a
 process-owned Google client per project, location, and retry policy.
-`GOOGLE_VERTEX_LOCATION=auto` uses catalogue defaults: every catalogued Gemini chat
-model uses `eu`, and embeddings retain `global`. Explicit locations must appear in the Gemini model's supported
+`GOOGLE_VERTEX_LOCATION=auto` uses catalogue defaults: Gemini Helium uses
+`global`, every other catalogued Gemini chat model uses `eu`, and embeddings
+retain `global`. An explicit location hides the Gemini models it doesn't serve. Explicit locations must appear in the Gemini model's supported
 locations. Clients use the SDK's multi-region hostname for `eu` and `us`.
 The image-only `gemini-nano-banana-3` and `gemini-nano-banana-2.1` models use
 `global` for `auto` and accept explicit `global`. Their location validation lives

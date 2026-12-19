@@ -22,15 +22,17 @@ from tests.support.google_native import mock_google_native
 
 
 @pytest.mark.parametrize(
-    ("model_id", "vertex", "thinking"),
+    ("model_id", "vertex", "thinking", "level"),
     [
-        ("gemini-4-hydrogen", False, "minimal"),
-        ("gemini-4-carbon", True, False),
-        ("gemini-4-neon", True, "minimal"),
+        ("gemini-helium", False, False, "MINIMAL"),
+        ("gemini-helium", False, "xhigh", "XHIGH"),
+        ("gemini-4-hydrogen", False, "minimal", "LOW"),
+        ("gemini-4-carbon", True, False, "LOW"),
+        ("gemini-4-neon", True, "minimal", "LOW"),
     ],
 )
 async def test_gemini_4_tool_loop_preserves_signatures_and_supported_thinking(
-    monkeypatch, model_id, vertex, thinking
+    monkeypatch, model_id, vertex, thinking, level
 ):
     monkeypatch.setattr(settings, "GOOGLE_API_KEY", SecretStr("test-key"))
     monkeypatch.setattr(settings, "GOOGLE_VERTEX_PROJECT", "test-project")
@@ -98,7 +100,7 @@ async def test_gemini_4_tool_loop_preserves_signatures_and_supported_thinking(
         assert request.url.host == "generativelanguage.googleapis.com"
         assert request.headers["x-goog-api-key"] == "test-key"
     config = bodies[0]["generationConfig"]
-    assert config.get("thinkingConfig", {}).get("thinking_level") == "LOW"
+    assert config.get("thinkingConfig", {}).get("thinking_level") == level
     assert "thinking_budget" not in config.get("thinkingConfig", {})
     assert config["responseMimeType"] == "application/json"
     assert bodies[1]["contents"][1]["parts"][0]["thoughtSignature"] == "c2lnbmVk"

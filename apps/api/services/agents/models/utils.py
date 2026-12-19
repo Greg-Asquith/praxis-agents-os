@@ -50,6 +50,13 @@ _PROVIDER_KEY_SETTING = {
 
 def provider_model_profile(provider: str, model: str) -> ModelProfile | None:
     """Supplies profile settings for catalogue models Pydantic AI does not cover."""
+    if provider == PROVIDER_GOOGLE and model == "gemini-helium":
+        # Pydantic AI 2.82 predates Helium, so it assumes Gemini 3 levels and penalties.
+        return {
+            "thinking_always_enabled": True,
+            "google_thinking_levels": frozenset({"MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"}),
+            "google_supports_penalties": False,
+        }
     if provider == PROVIDER_GOOGLE and model in {
         "gemini-4-carbon",
         "gemini-4-hydrogen",
@@ -219,7 +226,27 @@ def is_model_available(info: ModelInfo) -> bool:
         return False
     if provider_transport(info.provider) == "direct":
         return info.supports_direct
+    if info.provider == PROVIDER_GOOGLE and settings.GOOGLE_VERTEX_LOCATION not in (
+        "auto",
+        *info.vertex_supported_locations,
+    ):
+        return False
     return has_vertex_model_id(info.vertex_model) and is_vertex_model_enabled(info)
+
+
+def is_default_candidate(info: ModelInfo) -> bool:
+    """Return whether a default may pick this model without anyone naming it.
+
+    Automatic Vertex routing keeps Gemini in the EU, so a Gemini model served
+    only elsewhere has to be chosen by name.
+    """
+    leaves_eu = (
+        info.provider == PROVIDER_GOOGLE
+        and provider_transport(info.provider) == "google-cloud"
+        and settings.GOOGLE_VERTEX_LOCATION == "auto"
+        and info.vertex_default_location != "eu"
+    )
+    return is_model_available(info) and not leaves_eu
 
 
 def is_vertex_model_enabled(info: ModelInfo) -> bool:

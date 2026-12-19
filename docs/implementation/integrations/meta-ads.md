@@ -261,6 +261,8 @@ The background report works as follows:
 2. **Polling** uses increasing delays within `META_ADS_INSIGHTS_POLL_SECONDS`,
    which defaults to 120 and accepts 1-120. Each status check waits up to 15
    seconds for a reply. A missed check is tried again against the same report.
+   When no check is answered before the limit, the account fails with the last
+   check's error instead of asking for a narrower report.
 3. **Row retrieval** starts only after `Job Completed` with 100% completion, with
    60-second read and write timeouts.
 
@@ -313,7 +315,7 @@ fields to diagnose a timeout:
 | --- | --- |
 | `phase` | `not_started`, `setup`, `direct_rows`, `submission`, `polling`, `background_rows`, or `conversion_names` |
 | `phase_elapsed_ms` | Time spent in that phase |
-| `phase_limit_seconds` | The phase's own limit, or null when only the account limit applies |
+| `phase_limit_seconds` | The phase's request or wait limit, or null when only the account limit applies |
 | `account_limit_seconds` | Shared time left when the account started |
 
 The audit event's `latency_ms`, `http_requests`, and `http_attempts` cover the

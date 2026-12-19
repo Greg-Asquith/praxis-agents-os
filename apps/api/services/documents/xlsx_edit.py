@@ -166,21 +166,19 @@ def _check_editable(data: bytes, archive: zipfile.ZipFile, max_cells: int) -> No
             f"The workbook has more than the {max_cells:,} cells that edits support. "
             f"{_NEW_WORKBOOK}"
         )
-    features = sorted(
-        {
-            _dropped_feature(part.lower())
-            for part in archive.namelist()
-            if not part.endswith("/")
-            and not _KEPT_PARTS.match(part.lower())
-            and not DRAWING_PARTS.match(part.lower())
-            and not CUSTOM_XML_PARTS.match(part.lower())
-        }
-        | unsupported_features(archive)
-    )
+    dropped = {
+        _dropped_feature(part.lower())
+        for part in archive.namelist()
+        if not part.endswith("/")
+        and not _KEPT_PARTS.match(part.lower())
+        and not DRAWING_PARTS.match(part.lower())
+        and not CUSTOM_XML_PARTS.match(part.lower())
+    } | unsupported_features(archive)
     if has_unlinked_custom_xml(archive):
-        features = sorted({*features, _DROPPED_PARTS["customxml/"]})
-    if not features:
+        dropped.add(_DROPPED_PARTS["customxml/"])
+    if not dropped:
         return
+    features = sorted(dropped)
     view = open_workbook_view(data, data_only=False)
     try:
         sheets = sheets_with_drawings(view, archive)

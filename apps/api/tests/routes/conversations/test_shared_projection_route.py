@@ -17,15 +17,17 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
-from sqlalchemy import event
+from sqlalchemy import event, select
 
 from models.agent import Agent
 from models.agent_run import AgentRun
+from models.conversation import ConversationMessage
 from services.agents.runtime.persistence import persist_new_messages
 from tests.security.test_conversation_sharing import set_sharing, sharing_case
 
 pytestmark = pytest.mark.asyncio
 SECRET = "PRIVATE_HTTP_SENTINEL"
+INSTRUCTIONS = "SENT_INSTRUCTIONS_SENTINEL"
 
 
 async def test_saved_tool_results_keep_the_normal_transcript_contract(db_session, db_async_client):
@@ -126,12 +128,22 @@ async def test_saved_tool_results_keep_the_normal_transcript_contract(db_session
             }
         },
     )
+    prompt = await db_session.scalar(
+        select(ConversationMessage)
+        .where(ConversationMessage.conversation_id == case.conversation.id)
+        .order_by(ConversationMessage.sequence)
+        .limit(1)
+    )
+    prompt.metadata_json = {**(prompt.metadata_json or {}), "sent_instructions": [INSTRUCTIONS]}
+    instruction = {"part_kind": "instruction-delta", "content": INSTRUCTIONS}
+    prompt.parts = {**prompt.parts, "parts": [*prompt.parts["parts"], instruction]}
     await db_session.commit()
     assert (await set_sharing(db_async_client, case, "workspace")).status_code == 200
     path = f"/api/v1/conversations/{case.conversation.id}/messages"
     response = await db_async_client.get(path, headers=case.viewer_headers)
     assert response.status_code == 200, response.text
     assert SECRET not in response.text
+    assert INSTRUCTIONS not in response.text
     assert b64encode(SECRET.encode()).decode() not in response.text
     assert "PRIVATE_MESSAGE" not in response.text
     assert "Read this report" in response.text
@@ -168,6 +180,7 @@ async def test_saved_tool_results_keep_the_normal_transcript_contract(db_session
     owner = await db_async_client.get(path, headers=case.owner_headers)
     assert owner.status_code == 200
     assert SECRET in owner.text
+    assert INSTRUCTIONS not in owner.text
     assert b64encode(SECRET.encode()).decode() not in owner.text
     [attachment] = [
         item

@@ -196,7 +196,7 @@ def test_gemini_transcribes_only_when_no_closer_provider_is_configured(
     assert transcription_provider() is None
 
     monkeypatch.setattr(settings, "GOOGLE_API_KEY", SecretStr("google-test"))
-    assert transcription_provider().model == "gemini-3.8-flash"
+    assert transcription_provider().model == "gemini-helium"
 
     monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("openai-test"))
     assert transcription_provider().model == "whisper-1"

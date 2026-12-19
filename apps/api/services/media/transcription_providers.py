@@ -23,7 +23,11 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 from core.settings import settings
 from services.agents.models.domain import PROVIDER_GOOGLE, PROVIDER_OPENAI
 from services.agents.models.factory import build_model
-from services.agents.models.resolution import has_available_helper_model, resolve_catalog_model
+from services.agents.models.resolution import (
+    google_standard_model,
+    has_available_helper_model,
+    resolve_catalog_model,
+)
 from services.agents.models.utils import (
     has_provider_api_key,
     openai_data_residency_region,
@@ -48,7 +52,6 @@ CHIRP_MAX_CHUNK_MS = 19 * 60 * 1000
 WHISPER_MAX_CHUNK_MS = 60 * 60 * 1000
 WHISPER_MAX_BYTES = 25 * 1000 * 1000
 # Gemini writes about 80 output tokens a second of speech and takes half the audio's length.
-GEMINI_TRANSCRIPTION_MODEL = "gemini-3.8-flash"
 GEMINI_MAX_CHUNK_MS = 8 * 60 * 1000
 GEMINI_CONCURRENT_CHUNKS = 16
 GEMINI_INSTRUCTIONS = (
@@ -110,16 +113,15 @@ def transcription_provider() -> TranscriptionProvider | None:
             region=openai_data_residency_region(),
         )
     # Gemini's word times are about a second out at p95, so it comes last.
-    if has_available_helper_model(PROVIDER_GOOGLE, {PROVIDER_GOOGLE: GEMINI_TRANSCRIPTION_MODEL}):
+    gemini = google_standard_model()
+    if has_available_helper_model(PROVIDER_GOOGLE, {PROVIDER_GOOGLE: gemini}):
         return TranscriptionProvider(
             PROVIDER_GOOGLE,
-            GEMINI_TRANSCRIPTION_MODEL,
+            gemini,
             GEMINI_MAX_CHUNK_MS,
             _gemini,
             concurrency=GEMINI_CONCURRENT_CHUNKS,
-            region=resolve_catalog_model(
-                PROVIDER_GOOGLE, GEMINI_TRANSCRIPTION_MODEL
-            ).pricing_region,
+            region=resolve_catalog_model(PROVIDER_GOOGLE, gemini).pricing_region,
         )
     return None
 
@@ -241,7 +243,14 @@ async def _gemini(
 ) -> ChunkTranscript:
     data = await get_storage_provider().get_object(chunk.ref)
     helper = PydanticAgent(
-        build_model(resolve_catalog_model(PROVIDER_GOOGLE, GEMINI_TRANSCRIPTION_MODEL)),
+        build_model(
+            resolve_catalog_model(
+                PROVIDER_GOOGLE,
+                google_standard_model(),
+                # Gemini 4's default, high, could spend the output limit a full chunk needs.
+                settings_overrides={"thinking": "medium"},
+            )
+        ),
         name="praxis_video_transcription_google",
         instructions=GEMINI_INSTRUCTIONS,
         output_type=GeminiTranscript,

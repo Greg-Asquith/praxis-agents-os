@@ -161,7 +161,7 @@ async def test_moments_from_two_windows_are_snapped_merged_and_framed(
                 )
             )
         ).all()
-        assert (usage.model, usage.requests) == ("gemini-3.8-flash", 2)
+        assert (usage.model, usage.requests) == ("gemini-helium", 2)
 
 
 async def test_ask_video_watches_only_the_asked_range_and_frames_the_answer(

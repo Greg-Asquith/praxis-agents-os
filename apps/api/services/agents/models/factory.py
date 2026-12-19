@@ -129,6 +129,15 @@ def google_api_provider() -> "GoogleProvider":
     )
 
 
+def _google_provider(model: str) -> "GoogleProvider":
+    """Gemini Developer API by default; Vertex AI (ADC) when configured."""
+    from pydantic_ai.providers.google import GoogleProvider
+
+    if settings.GOOGLE_VERTEX_AI:
+        return GoogleProvider(client=get_google_vertex_client(model))
+    return google_api_provider()
+
+
 def build_decision_model(spec: ResolvedModel) -> "tuple[DecisionModel, DecisionModelSettings]":
     """Build a Decisions API model and the request settings its callers send."""
     if spec.provider == PROVIDER_OPENAI:
@@ -139,11 +148,11 @@ def build_decision_model(spec: ResolvedModel) -> "tuple[DecisionModel, DecisionM
             "extra_body": {"prompt_cache_options": {"mode": "explicit"}}
         }
         return OpenAIDecisionsModel(spec.transport_model, provider=openai_provider()), no_cache
-    if spec.provider == PROVIDER_GOOGLE and not settings.GOOGLE_VERTEX_AI:
+    if spec.provider == PROVIDER_GOOGLE:
         from pydantic_ai.models.google_decisions import GoogleDecisionsModel
 
         # Gemini Decisions has no context caching.
-        return GoogleDecisionsModel(spec.transport_model, provider=google_api_provider()), {}
+        return GoogleDecisionsModel(spec.transport_model, provider=_google_provider(spec.model)), {}
     raise ModelConfigurationError(
         f"No Decisions API serves '{spec.qualified_id}' on this deployment.",
         details={"provider": spec.provider, "model": spec.model},
@@ -162,17 +171,11 @@ def _build_openai_model(spec: ResolvedModel, model_settings) -> Model:
 
 
 def _build_google_model(spec: ResolvedModel, model_settings) -> Model:
-    """Gemini Developer API by default; Vertex AI (ADC) when configured."""
     from pydantic_ai.models.google import GoogleModel
-    from pydantic_ai.providers.google import GoogleProvider
 
-    if settings.GOOGLE_VERTEX_AI:
-        provider = GoogleProvider(client=get_google_vertex_client(spec.model))
-    else:
-        provider = google_api_provider()
     return GoogleModel(
         spec.transport_model,
-        provider=provider,
+        provider=_google_provider(spec.model),
         profile=provider_model_profile(spec.provider, spec.transport_model),
         settings=model_settings,
     )

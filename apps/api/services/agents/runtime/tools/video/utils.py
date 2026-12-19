@@ -15,7 +15,10 @@ from pydantic_ai.exceptions import ToolFailed
 from core.settings import settings
 from models.files import File, FileRevision
 from services.agents.models.domain import PROVIDER_GOOGLE
-from services.agents.models.resolution import has_available_helper_model
+from services.agents.models.resolution import (
+    has_available_helper_model,
+    video_understanding_model,
+)
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import FileReference, internal_entity_id
 from services.agents.runtime.stream_protocol import ToolProgressEvent
@@ -73,7 +76,7 @@ VideoDetail = Annotated[
 def video_understanding_available() -> bool:
     """Checks Gemini can watch workspace video; without long video input, only short ones."""
     return has_available_helper_model(
-        PROVIDER_GOOGLE, {PROVIDER_GOOGLE: settings.VIDEO_UNDERSTANDING_MODEL}
+        PROVIDER_GOOGLE, {PROVIDER_GOOGLE: video_understanding_model()}
     )
 
 
@@ -213,7 +216,7 @@ def understanding_usage(ctx: RunContext[RuntimeDeps]) -> AIUsageEventData:
     return usage_event(
         ctx,
         provider=PROVIDER_GOOGLE,
-        model=settings.VIDEO_UNDERSTANDING_MODEL,
+        model=video_understanding_model(),
         purpose=PURPOSE_VIDEO_UNDERSTANDING,
     )
 
@@ -235,7 +238,7 @@ async def record_video_understanding(
         operation="video_understanding",
         tool_name=tool_name,
         details={
-            "model": settings.VIDEO_UNDERSTANDING_MODEL,
+            "model": video_understanding_model(),
             "start_ms": start_ms,
             "end_ms": end_ms,
         },

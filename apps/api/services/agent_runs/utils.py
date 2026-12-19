@@ -180,7 +180,6 @@ async def transition_run_status(
 
     await db.flush()
     if target in TERMINAL_RUN_STATUSES:
-        # Final statuses never change again, so this is the run's only outcome record.
         log_run_outcome(run, failure=failure)
     return run
 
@@ -372,24 +371,16 @@ def _matches_review(field: "ToolFieldPresentation", selected: Any, reviewed: Any
 
 def same_entity_references(field: "ToolFieldPresentation", first: Any, second: Any) -> bool:
     """Compares an entity field by identity, so display details don't count as a change."""
-    from pydantic import ValidationError
+    from services.agents.runtime.entity_references.registry import reference_identity
 
-    from services.agents.runtime.entity_references.registry import get_entity_resolver
-
-    resolver = get_entity_resolver(field.entity_kind) if field.entity_kind else None
-    if resolver is None:
-        return False
     if field.format == "entity":
         first, second = [first], [second]
     if not isinstance(first, list) or not isinstance(second, list):
         return False
-    adapter = resolver.reference_adapter()
-    try:
-        return [adapter.validate_python(item).identity() for item in first] == [
-            adapter.validate_python(item).identity() for item in second
-        ]
-    except ValidationError:
-        return False
+    identities = [reference_identity(field.entity_kind, item) for item in first]
+    return None not in identities and identities == [
+        reference_identity(field.entity_kind, item) for item in second
+    ]
 
 
 def approval_review_required(field: str = "source") -> AppValidationError:

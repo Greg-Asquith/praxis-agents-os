@@ -17,10 +17,9 @@ from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.messages import BinaryContent, UploadedFile, VideoUrl
 from pydantic_ai.usage import UsageLimits
 
-from core.settings import settings
 from services.agents.models.domain import PROVIDER_GOOGLE
 from services.agents.models.factory import build_model
-from services.agents.models.resolution import resolve_catalog_model
+from services.agents.models.resolution import resolve_catalog_model, video_understanding_model
 from services.ai_usage.domain import AIUsageEventData
 from services.ai_usage.run_metered_helper import HelperUsage, run_tiered_helper
 from services.media.domain import VideoUnderstandingError
@@ -39,7 +38,7 @@ async def watch_video[T](
     usage: AIUsageEventData,
 ) -> list[T]:
     """Runs one model call per request, three at a time, metered as one helper invocation."""
-    resolved = resolve_catalog_model(PROVIDER_GOOGLE, settings.VIDEO_UNDERSTANDING_MODEL)
+    resolved = resolve_catalog_model(PROVIDER_GOOGLE, video_understanding_model())
     helper = PydanticAgent(
         build_model(resolved),
         name="praxis_video_understanding_google",

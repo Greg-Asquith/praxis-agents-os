@@ -189,7 +189,8 @@ DEFINITION = RuntimeToolDefinition(
         "device_platform, impression_device (not alone). Action breakdowns: action_type, "
         "action_device, action_destination, only with action fields. time_increment is all_days, "
         "monthly, or 1-90. Large or slow queries run as bounded background reports, and a call "
-        "can take up to four minutes. limit defaults to 100; inspect truncated before treating returned rows as a complete report."
+        "can take up to four minutes. limit defaults to 100; inspect truncated before treating "
+        "returned rows as a complete report."
     )
     + REPORT_RESULT_GUIDANCE,
     provider="meta_ads",
