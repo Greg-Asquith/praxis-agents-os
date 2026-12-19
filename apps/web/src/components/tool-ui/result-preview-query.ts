@@ -2,13 +2,13 @@
 
 import { queryOptions } from "@tanstack/react-query"
 
-import { type ResultPreview, resultListLength } from "@/components/tool-ui/result-preview"
+import { type RetainedResultPreview, resultListLength } from "@/components/tool-ui/result-preview"
 import { apiRequest } from "@/lib/api/client"
 import { createWorkspaceScopedQueryKeys } from "@/lib/workspace"
 
 const queryKeys = createWorkspaceScopedQueryKeys("retained-tool-results")
 
-export function retainedResultQueryOptions(preview: ResultPreview) {
+export function retainedResultQueryOptions(preview: RetainedResultPreview) {
   return queryOptions({
     queryKey: [...queryKeys.workspace(), preview.fileId],
     queryFn: async ({ signal }): Promise<unknown> => {

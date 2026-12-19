@@ -41,18 +41,23 @@ untrusted data, the whole content is wrapped in the `code_mode_workflow`
 `UntrustedNode`. The model can rewrite the script without spending the tool's
 retry budget; run usage limits bound repeated attempts. A failure on the
 resume path still degrades to recovery or a redraft result.
-Completed-run nested traces retain each complete normalised nested result as
-application-only presentation evidence, with no additional UI sampling or
-truncation, until one script's retained results reach
-`AGENT_CODE_MODE_STATE_MAX_BYTES`. Later results in that script keep their
-trace summary and carry `presentation_truncated`, so a script that reads far
-more than the transcript can hold doesn't keep it all in memory or in the
-conversation. Trace entries record a wall-clock start and, once settled, the
+Completed-run nested traces retain each normalised nested result as
+application-only presentation evidence, bounded per call by the tool's
+`max_public_result_chars` (or `AGENT_STRUCTURED_RESULT_MAX_CHARS` when unset)
+and per script by `AGENT_CODE_MODE_STATE_MAX_BYTES`. Oversized list-shaped
+nested results project to a file-free preview (`preview: true`, `data`,
+`lists`) validated against the tool's output model for both live SSE and
+persisted traces while the script still receives the complete value up to
+`AGENT_CODE_MODE_VALUE_MAX_BYTES`. Oversized non-previewable results, and
+later results once a script fills `AGENT_CODE_MODE_STATE_MAX_BYTES`, keep
+their bounded trace excerpt, emit that excerpt over SSE, and carry
+`presentation_truncated`, so a script that reads far more than the transcript
+can hold doesn't keep it all in memory, SSE frames, or Postgres JSONB. Trace entries record a wall-clock start and, once settled, the
 measured execution duration; a resumed approval times only its settlement
 execution. Suspended artifacts may omit the oldest presentation values only
 to meet the aggregate state ceiling, while retaining their trace summaries
 and explicit truncation markers. When a nested tool supplies a governed
-`public_result`, that richer value is the presentation evidence while only
+`public_result`, that value is the presentation evidence while only
 `return_value` enters the sandbox. That evidence must never enter model context. The governed
 nested-value and provider product bounds remain authoritative. Keep the
 script's model-facing final-result bound materially tighter than the
@@ -86,12 +91,13 @@ through the standard `ToolCallRow`; keep live state normalised by parent id,
 rebuild replay only from the persisted nested trace, and auto-expand any
 nested approval so operator consent is never hidden. Label the children as
 tool calls, not script steps: interpreter-side filtering, aggregation, and
-branching are meaningful work but are not separate trace children. Prefer a trace's
-structured presentation result over its excerpt so provider presenters work
-after reload. The presentation result is complete relative to the governed
-nested tool return: pagination may control the visible page, but must not
-discard rows, and copy/export actions use the complete retained result. A
-truncated legacy excerpt gets explanatory fallback copy, not malformed JSON.
+branching are meaningful work but are not separate trace children. Prefer a trace's structured presentation result over its excerpt so provider
+presenters work after reload. Results within the transcript budget retain every
+returned row; oversized nested results use a file-free preview that shows the
+preview counts without an **Open complete result** control. Pagination controls
+the visible page without discarding loaded rows, and copy/export actions use all
+rows loaded in the table. A truncated legacy excerpt gets explanatory fallback
+copy, not malformed JSON.
 Settled Code Mode rows also expose the complete outer tool result under an
 explicitly labelled model-output disclosure so operators can distinguish
 what the model received from the richer nested results retained for them.

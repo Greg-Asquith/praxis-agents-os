@@ -22,8 +22,8 @@ afterEach(() => {
 
 function options() {
   const preview = parseResultPreview(envelope("google_ads", cases[0]?.data))
-  if (!preview) throw new Error("Invalid test preview")
-  return retainedResultQueryOptions(preview)
+  if (!preview?.fileId) throw new Error("Invalid test preview")
+  return retainedResultQueryOptions({ ...preview, fileId: preview.fileId })
 }
 
 describe("retained result reads", () => {

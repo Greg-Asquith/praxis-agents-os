@@ -74,6 +74,15 @@ describe("retained report presentation", () => {
     expect(html).not.toContain("Preview:")
   })
 
+  it("renders file-free nested previews with row counts and no complete-result button", () => {
+    const { data, lists, preview } = envelope("google_ads", cases[0]?.data)
+    const nestedPreview = { preview, data, lists }
+    expect(parseResultPreview(nestedPreview)?.fileId).toBeNull()
+    const html = render(googleAdsReportPresenter, nestedPreview)
+    expect(html).toContain("Preview: 50 of 1,000 returned rows.")
+    expect(html).not.toContain("Open complete result")
+  })
+
   it.each([
     { file_id: "javascript:alert(1)" },
     { lists: { "results.0.data.rows": { shown: 51, total: 1000 } } },

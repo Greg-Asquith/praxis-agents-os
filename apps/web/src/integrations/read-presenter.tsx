@@ -95,7 +95,7 @@ export function defineIntegrationReadPresenter<Result>(
       }
       return envelope ? (
         <RetainedResult
-          key={envelope.fileId}
+          key={envelope.fileId ?? "preview"}
           preview={envelope}
           validate={(value) => parseFanOutData(value, variant.parseResult) !== null}
         >
@@ -147,7 +147,7 @@ export function defineIntegrationResultPresenter<Result>(
       }
       return envelope ? (
         <RetainedResult
-          key={envelope.fileId}
+          key={envelope.fileId ?? "preview"}
           preview={envelope}
           validate={(value) => variant.parseResult(value) !== null}
         >

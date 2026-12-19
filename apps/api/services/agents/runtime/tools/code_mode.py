@@ -33,12 +33,14 @@ _GUIDANCE = """Run a short Python script in a sandbox that calls your tools and 
 results. Only the script's final value returns to you. This is your only way to run code.
 
 Choose between direct calls and a script with these rules:
-- Call a tool directly for one call, or when you need to read a result before deciding the next step.
-- Use run_code for three or more calls, loops over results, maths, or filtering and aggregating
-  data you do not need to read.
-- Never wrap a single call in a script unless you are filtering/aggregating the result.
-- Run a report you mean to filter or total inside the script. A tool called there returns every
-  row to the script and saves no file, so you never read a saved result back.
+- Call a tool directly for a single simple lookup whose full result you will read directly (such as
+  one small summary, account list, or single-object read), or when you need to inspect a result
+  before deciding the next step.
+- Use run_code for three or more calls, loops over results, maths, comparisons, or any report or
+  query whose rows you will filter, rank, group, total, or compare, even when that is a single
+  report call. A report called in a script returns every row directly and saves no file.
+- Do not wrap a single simple lookup in a script when no filtering, aggregation, or follow-up
+  computation is needed.
 - Search for a deferred tool before using it, directly or in a script, so you know its arguments.
   Never guess a tool's arguments.
 

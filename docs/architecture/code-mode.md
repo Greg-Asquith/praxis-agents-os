@@ -60,11 +60,14 @@ learns one argument shape per tool.
 The model chooses between the two paths. The `run_code` description
 carries short, absolute rules:
 
-- Call a tool directly for one call, or when you need to read a result before
-  deciding the next step.
-- Use `run_code` for three or more calls, loops over results, maths, or
-  filtering and aggregating data you don't need to read.
-- Never wrap a single call in a script.
+- Call a tool directly for a single simple lookup whose full result you will
+  read directly, or when you need to inspect a result before deciding the next
+  step.
+- Use `run_code` for three or more calls, loops over results, maths,
+  comparisons, or any report or query whose rows you will filter, rank, group,
+  total, or compare, even for a single report call.
+- Do not wrap a single simple lookup in a script when no filtering, aggregation,
+  or follow-up computation is needed.
 - Search for a deferred tool before using it, directly or in a script, so
   you know its arguments.
 
@@ -391,16 +394,20 @@ completed script's. A new script's trace also records `session`: whether it
 continued an earlier session, the size of the session it left, and any reason
 the session was dropped.
 
-The completed run trace also retains the complete normalized nested result as
-**application-only presentation evidence**. Replay shows the governed value
-that the sandbox received, including every distributed resource and row,
-without it entering model context. One script retains results up to
-`AGENT_CODE_MODE_STATE_MAX_BYTES`; later results keep their trace summary and
-are marked `presentation_truncated`. Tools with a richer governed
-`public_result` contract use that complete user-only value for replay and live
-SSE while only `return_value` enters the sandbox. The settled Code Mode card
+The completed run trace retains each nested result as **application-only
+presentation evidence**, bounded per call by `max_public_result_chars` (or
+`AGENT_STRUCTURED_RESULT_MAX_CHARS` when unset) and per script by
+`AGENT_CODE_MODE_STATE_MAX_BYTES`. Results within that budget keep every row
+for replay without entering model context; oversized list-shaped results
+project to a file-free preview (`preview: true`, `data`, `lists`) for both
+live SSE and persisted traces while the script still receives the full value
+up to `AGENT_CODE_MODE_VALUE_MAX_BYTES`. Non-previewable oversized results and
+later results past `AGENT_CODE_MODE_STATE_MAX_BYTES` emit and store their
+bounded trace excerpt with `presentation_truncated`. Tools with a governed
+`public_result` contract use that user-only value for replay and live SSE
+while only `return_value` enters the sandbox. The settled Code Mode card
 separately renders the outer result as "Output sent to model": the bounded
-final expression, not a copy of the richer presentation values.
+final expression, not a copy of the presentation values.
 
 The web renders Code Mode rows exclusively from this metadata
 (`apps/web/src/features/conversations/components/`), and live and reloaded

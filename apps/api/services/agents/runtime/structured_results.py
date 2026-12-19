@@ -3,6 +3,7 @@
 """Builds bounded previews without changing retained tool data or past messages."""
 
 import json
+from collections.abc import Callable
 from copy import deepcopy
 from typing import Any, Literal
 from uuid import UUID
@@ -16,6 +17,14 @@ from services.documents.tables import list_name, result_list_paths
 class PreviewListCount(BaseModel):
     total: int = Field(ge=0)
     shown: int = Field(ge=0)
+
+
+class TranscriptResultPreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    preview: Literal[True] = True
+    data: JsonValue
+    lists: dict[str, PreviewListCount]
 
 
 class StructuredResultPreview(BaseModel):
@@ -57,6 +66,52 @@ def preview_structured_result(
     file_name: str,
 ) -> dict[str, Any]:
     """Returns the largest uniform row prefix that fits, preserving account coverage."""
+    return _project_list_preview(
+        result,
+        limit=limit,
+        preview_rows=preview_rows,
+        list_path=list_path,
+        build=lambda data, counts: StructuredResultPreview(
+            data=data,
+            lists=counts,
+            file_id=file_id,
+            file_name=file_name,
+            file_reference=FileReference(entity_id=file_id, label=file_name),
+        ).model_dump(mode="json"),
+    )
+
+
+def preview_presentation_result(
+    result: Any,
+    *,
+    limit: int,
+    preview_rows: int,
+    list_path: str | None,
+) -> dict[str, Any] | None:
+    """Returns a file-free transcript preview when the result has previewable lists."""
+    try:
+        return _project_list_preview(
+            result,
+            limit=limit,
+            preview_rows=preview_rows,
+            list_path=list_path,
+            build=lambda data, counts: TranscriptResultPreview(
+                data=data,
+                lists=counts,
+            ).model_dump(mode="json"),
+        )
+    except ValueError:
+        return None
+
+
+def _project_list_preview(
+    result: Any,
+    *,
+    limit: int,
+    preview_rows: int,
+    list_path: str | None,
+    build: Callable[[Any, dict[str, PreviewListCount]], dict[str, Any]],
+) -> dict[str, Any]:
     paths = result_list_paths(result, list_path)
     if not paths:
         raise ValueError("The result has no previewable lists. Narrow the query.")
@@ -74,13 +129,7 @@ def preview_structured_result(
             else:
                 data = preview
             counts[list_name(path)] = PreviewListCount(total=len(original), shown=len(preview))
-        envelope = StructuredResultPreview(
-            data=data,
-            lists=counts,
-            file_id=file_id,
-            file_name=file_name,
-            file_reference=FileReference(entity_id=file_id, label=file_name),
-        ).model_dump(mode="json")
+        envelope = build(data, counts)
         if len(result_json(envelope)) <= limit:
             best = envelope
             low = rows + 1

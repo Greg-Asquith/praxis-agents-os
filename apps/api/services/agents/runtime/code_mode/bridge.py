@@ -69,15 +69,18 @@ from services.agents.runtime.code_mode.state import (
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.dispatch import (
     PUBLIC_RESULT_METADATA_KEY,
+    OutputContractError,
     cleanup_staged_tool_content,
     digest_args,
     record_invocation,
+    validate_output,
 )
 from services.agents.runtime.stream_protocol import (
     ToolCallEvent,
     ToolResultEvent,
     WorkflowStateEvent,
 )
+from services.agents.runtime.structured_results import preview_presentation_result, result_json
 from services.agents.runtime.tools.contract import TOOL_EFFECT_WRITE
 from services.agents.runtime.tools.registry import (
     has_selected_account,
@@ -90,6 +93,7 @@ from utils.json_safe import json_safe_value
 CODE_MODE_TRACE_METADATA_KEY = "code_mode_trace"
 CODE_MODE_TAINT_SOURCE_LIMIT = 32
 CODE_MODE_TRACE_EXCERPT_MAX_CHARS = 1_000
+_OMITTED_PRESENTATION = object()
 _SESSION_TOO_LARGE_NOTE = (
     "This script's variables were too large to keep, so the next script starts fresh. "
     "Assign None to large values you no longer need and return smaller summaries."
@@ -531,16 +535,16 @@ class CodeModeBridge:
             trace_entry["excerpt"] = _bounded_excerpt(normalized_result)
             self._finish_trace_timing(trace_entry)
             # ToolReturn metadata is persisted and streamed to the application but
-            # never enters model context. Keep the complete governed nested value
-            # here so replay is as transparent as the live tool-result event.
-            self._retain_presentation(trace_entry, presentation_result)
+            # never enters model context. Bound oversized nested payloads so neither
+            # SSE frames nor persisted transcripts carry multi-megabyte raw reports.
+            emitted_result = self._retain_presentation(trace_entry, presentation_result)
             self._record_effect(call=call, args_sha256=args_sha256)
             await self._ctx.deps.sink.emit(
                 ToolResultEvent(
                     tool_call_id=call.tool_call_id,
                     parent_tool_call_id=self._outer_tool_call_id,
                     name=tool_name,
-                    result=presentation_result,
+                    result=emitted_result,
                 ),
             )
             return normalized_result
@@ -658,7 +662,7 @@ class CodeModeBridge:
                 self._trace_entry(state.nested_call_id), exc, status="failed"
             )
             return {"exc_type": "RuntimeError", "message": str(exc)}
-        self._mark_trace(
+        emitted = self._mark_trace(
             state.nested_call_id,
             status="succeeded",
             result=normalized,
@@ -673,7 +677,7 @@ class CodeModeBridge:
                 tool_call_id=call.tool_call_id,
                 parent_tool_call_id=self._outer_tool_call_id,
                 name=tool_name,
-                result=presentation,
+                result=emitted,
             ),
         )
         return {"return_value": normalized}
@@ -728,7 +732,37 @@ class CodeModeBridge:
         normalized = _normalize_boundary_value(
             result, tool_name=tool_name, max_bytes=self._value_max_bytes
         )
-        return normalized, presentation_result if has_public_result else normalized
+        if has_public_result:
+            return normalized, presentation_result
+        return normalized, self._bound_presentation_result(tool_name, normalized)
+
+    def _bound_presentation_result(self, tool_name: str, normalized: Any) -> Any:
+        """Keeps live and saved nested presentation copies within the transcript budget."""
+        definition = resolve_runtime_tool_definition(
+            tool_name, _workspace_definitions(self._ctx.deps)
+        )
+        public_limit = (
+            definition.max_public_result_chars
+            if definition is not None and definition.max_public_result_chars is not None
+            else settings.AGENT_STRUCTURED_RESULT_MAX_CHARS
+        )
+        if len(result_json(normalized)) <= public_limit:
+            return normalized
+        if not isinstance(normalized, (dict, list)):
+            return _OMITTED_PRESENTATION
+        preview = preview_presentation_result(
+            normalized,
+            limit=public_limit,
+            preview_rows=settings.AGENT_RESULT_PREVIEW_ROWS,
+            list_path=definition.preview_list_path if definition is not None else None,
+        )
+        if preview is None:
+            return _OMITTED_PRESENTATION
+        try:
+            validate_output(definition, preview["data"])
+        except OutputContractError:
+            return _OMITTED_PRESENTATION
+        return preview
 
     def _finish_trace_timing(self, entry: dict[str, Any]) -> None:
         started = self._trace_started.pop(str(entry.get("tool_call_id")), None)
@@ -743,28 +777,34 @@ class CodeModeBridge:
         result: Any,
         presentation_result: Any | None = None,
         decision_reason: str | None = None,
-    ) -> None:
+    ) -> Any:
         for entry in reversed(self._trace):
             if entry.get("tool_call_id") == tool_call_id:
                 entry["status"] = status
                 entry["excerpt"] = _bounded_excerpt(result)
                 self._finish_trace_timing(entry)
+                emitted: Any = None
                 if status == "succeeded":
-                    self._retain_presentation(
+                    emitted = self._retain_presentation(
                         entry, result if presentation_result is None else presentation_result
                     )
                 if decision_reason is not None:
                     entry["decision_reason"] = decision_reason
-                return
+                return emitted
+        return None
 
-    def _retain_presentation(self, entry: dict[str, Any], value: Any) -> None:
+    def _retain_presentation(self, entry: dict[str, Any], value: Any) -> Any:
         """Keeps a nested result for the transcript until one script's results fill the ceiling."""
+        if value is _OMITTED_PRESENTATION:
+            entry["presentation_truncated"] = True
+            return entry["excerpt"]
         size = len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
         if self._presentation_bytes + size > settings.AGENT_CODE_MODE_STATE_MAX_BYTES:
             entry["presentation_truncated"] = True
-            return
+            return entry["excerpt"]
         self._presentation_bytes += size
         entry["presentation_result"] = value
+        return value
 
     def _record_effect(self, *, call: ToolCallPart, args_sha256: str) -> None:
         definition = resolve_runtime_tool_definition(

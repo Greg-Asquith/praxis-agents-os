@@ -98,7 +98,7 @@ DEFINITION = RuntimeToolDefinition(
         "full export. Ask only for leaf fields: Google refuses a message field such as "
         "asset.synthetic_content_info, so find its subfields with "
         "google_ads_list_report_fields. "
-        "Large results are saved in full and only the raw result preview is shortened. "
+        "Large direct results are saved in full and only the raw result preview is shortened. "
         "Each row mirrors the selected GAQL paths as nested lowerCamelCase objects: selecting "
         "`campaign.id` and `metrics.clicks` yields `row['campaign']['id']` and "
         "`row['metrics']['clicks']`. When unsure of names, call google_ads_list_report_fields "

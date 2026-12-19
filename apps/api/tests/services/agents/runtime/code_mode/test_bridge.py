@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from pydantic import BaseModel
 from pydantic_ai import (
     ApprovalRequired,
     ModelRetry,
@@ -47,6 +48,7 @@ from services.agents.runtime.dispatch import digest_args
 from services.agents.runtime.envelope import RunEnvelope
 from services.agents.runtime.sinks import SinkEvent
 from services.agents.runtime.stream_protocol import StreamEventPayload
+from services.agents.runtime.structured_results import result_json
 from services.agents.runtime.tools.contract import (
     TOOL_EFFECT_SCOPE_EXTERNAL,
     TOOL_EFFECT_WRITE,
@@ -344,6 +346,73 @@ async def test_script_keeps_nested_results_for_the_transcript_only_up_to_the_cei
     assert first["presentation_result"] == "x" * 600
     assert second["presentation_truncated"] is True
     assert "presentation_result" not in second
+
+
+async def test_oversized_nested_list_result_projects_file_free_preview_for_transcript_and_sse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tool_name = f"code_mode_report_{uuid4().hex}"
+
+    class _Report(BaseModel):
+        rows: list[dict[str, Any]]
+        row_count: int
+
+    async def report() -> dict[str, Any]:
+        return {
+            "rows": [{"id": index, "label": "row-" + ("a" * 80)} for index in range(60)],
+            "row_count": 60,
+        }
+
+    monkeypatch.setattr(settings, "AGENT_RESULT_PREVIEW_ROWS", 10)
+    monkeypatch.setitem(
+        RUNTIME_TOOL_CATALOG,
+        tool_name,
+        RuntimeToolDefinition(
+            name=tool_name,
+            function=report,
+            description="Report rows.",
+            code_eligible=True,
+            output_model=_Report,
+            max_public_result_chars=2_000,
+            preview_list_path="rows",
+        ),
+    )
+    deps = SimpleNamespace(sink=_RecordingSink())
+    bridge = await _bridge(FunctionToolset([Tool(report, name=tool_name)]), deps=deps)
+
+    sandbox_value = await bridge.external_lookup()[tool_name]()
+    [entry] = bridge.trace
+    tool_result_event = next(event for event in deps.sink.events if event.event == "tool.result")
+
+    assert len(sandbox_value["rows"]) == 60
+    preview = entry["presentation_result"]
+    assert preview["preview"] is True
+    assert "file_id" not in preview
+    assert preview["lists"] == {"rows": {"total": 60, "shown": 10}}
+    assert len(result_json(preview)) <= 2_000
+    assert _Report.model_validate(preview["data"]).row_count == 60
+    assert tool_result_event.data["result"] == preview
+
+
+async def test_oversized_non_previewable_nested_result_omits_inline_presentation_and_sse_blob(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def blob() -> str:
+        return "x" * 4_000
+
+    monkeypatch.setattr(settings, "AGENT_STRUCTURED_RESULT_MAX_CHARS", 1_500)
+    deps = SimpleNamespace(sink=_RecordingSink())
+    bridge = await _bridge(FunctionToolset([Tool(blob)]), deps=deps)
+
+    sandbox_value = await bridge.external_lookup()["blob"]()
+    [entry] = bridge.trace
+    tool_result_event = next(event for event in deps.sink.events if event.event == "tool.result")
+
+    assert sandbox_value == "x" * 4_000
+    assert entry["presentation_truncated"] is True
+    assert "presentation_result" not in entry
+    assert tool_result_event.data["result"] == entry["excerpt"]
+    assert len(tool_result_event.data["result"]) == CODE_MODE_TRACE_EXCERPT_MAX_CHARS
 
 
 @pytest.mark.parametrize(

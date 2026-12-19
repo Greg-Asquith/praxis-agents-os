@@ -291,9 +291,11 @@ commit outcomes do not trigger speculative object deletion.
 
 `read_file` accepts the envelope's typed reference and byte offsets.
 `read_table` accepts it with a `lists` entry name and pages the saved rows as
-records. Code Mode nested calls keep
-their complete computational inputs within the sandbox's existing limits.
-In a script, `fetch_url` and `read_file` return text past their model-sized
+records. Code Mode nested calls keep their complete computational inputs within the
+sandbox's existing limits without saving a File; oversized nested results
+project a file-free preview (or their bounded excerpt) for live SSE and
+persisted trace presentation so transcripts stay within the public result
+budget. In a script, `fetch_url` and `read_file` return text past their model-sized
 cut, and return the cut copy as their public result for the transcript.
 Only its bounded final answer enters model context.
 
@@ -337,14 +339,16 @@ tools select `results.*.data.rows`, preserving headers, aggregates, sampling
 metadata, account identities, and errors. BigQuery selects its root `rows`
 list. Analytics and Ads field discovery use automatic list discovery to preview
 their field and compatibility lists.
-Their shared descriptions direct complete-data calculations to `read_table`
-inside `run_code`, which pages every saved row.
+Their shared descriptions direct filtering, ranking, grouping, comparison, and
+whole-report calculations to `run_code` so the script receives every row
+without saving a File, and point direct-call previews to the envelope's hint.
 The model-facing envelope instructs the agent to read saved rows through the
-File reference and use list totals as saved-item counts.
-The envelope and report descriptions prohibit repeated or split source queries
-solely to bypass that preview. Further inspection uses `read_file`; calculations
-page the retained reference through `read_table` in `run_code`. These instructions describe the
-agent's data access, independently of the browser's complete-result control.
+File reference and use list totals as saved-item counts, and prohibits
+repeated or split source queries solely to bypass that preview. Further
+inspection uses `read_file`; calculations over a saved direct result page the
+retained reference through `read_table` in `run_code`. These instructions
+describe the agent's data access, independently of the browser's
+complete-result control.
 Source pagination depends on provider
 metadata, not on the difference between preview and saved-item counts.
 Google Ads reports fetch every streamed row without adding a query limit.

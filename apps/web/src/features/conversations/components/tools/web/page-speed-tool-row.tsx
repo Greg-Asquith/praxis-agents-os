@@ -129,7 +129,7 @@ export function PageSpeedToolRow({
   )
   return envelope ? (
     <RetainedResult
-      key={envelope.fileId}
+      key={envelope.fileId ?? "preview"}
       preview={envelope}
       validate={(value) => pageSpeedResult(value) !== null}
     >

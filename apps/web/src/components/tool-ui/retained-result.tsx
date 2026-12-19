@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 
-import type { ResultPreview } from "@/components/tool-ui/result-preview"
+import type { ResultPreview, RetainedResultPreview } from "@/components/tool-ui/result-preview"
 import { retainedResultQueryOptions } from "@/components/tool-ui/result-preview-query"
 import { Button } from "@/components/ui/button"
 
@@ -14,6 +14,25 @@ export function RetainedResult({
 }: {
   children: (data: unknown, incomplete: boolean, control: ReactNode) => ReactNode
   preview: ResultPreview
+  validate: (data: unknown) => boolean
+}) {
+  if (preview.fileId === null) {
+    return children(preview.data, true, null)
+  }
+  return (
+    <RetainedResultLoader preview={{ ...preview, fileId: preview.fileId }} validate={validate}>
+      {children}
+    </RetainedResultLoader>
+  )
+}
+
+function RetainedResultLoader({
+  children,
+  preview,
+  validate,
+}: {
+  children: (data: unknown, incomplete: boolean, control: ReactNode) => ReactNode
+  preview: RetainedResultPreview
   validate: (data: unknown) => boolean
 }) {
   const [opened, setOpened] = useState(false)

@@ -119,7 +119,7 @@ export const googleAdsReportFieldsPresenter: ToolRowPresenter = {
     }
     return envelope ? (
       <RetainedResult
-        key={envelope.fileId}
+        key={envelope.fileId ?? "preview"}
         preview={envelope}
         validate={(value) => parse(value) !== null}
       >

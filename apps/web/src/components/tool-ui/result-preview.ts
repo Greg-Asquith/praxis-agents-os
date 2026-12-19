@@ -6,25 +6,35 @@ const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 
 export type ResultPreview = {
   data: unknown
-  fileId: string
+  fileId: string | null
   lists: { path: string; shown: number; total: number }[]
 }
 
+export type RetainedResultPreview = ResultPreview & { fileId: string }
+
 export function parseResultPreview(value: unknown): ResultPreview | null {
-  if (!isRecord(value) || value["preview"] !== true) return null
-  const fileId = value["file_id"]
-  const reference = value["file_reference"]
-  if (
-    typeof fileId !== "string" ||
-    !FILE_ID.test(fileId) ||
-    typeof value["file_name"] !== "string" ||
-    !isRecord(reference) ||
-    reference["entity_kind"] !== "file" ||
-    reference["version"] !== 1 ||
-    reference["entity_id"] !== fileId ||
-    !isRecord(value["lists"])
-  )
-    return null
+  if (!isRecord(value) || value["preview"] !== true || !isRecord(value["lists"])) return null
+  const hasFile =
+    value["file_id"] !== undefined ||
+    value["file_name"] !== undefined ||
+    value["file_reference"] !== undefined
+  let fileId: string | null = null
+  if (hasFile) {
+    const candidate = value["file_id"]
+    const reference = value["file_reference"]
+    if (
+      typeof candidate !== "string" ||
+      !FILE_ID.test(candidate) ||
+      typeof value["file_name"] !== "string" ||
+      !isRecord(reference) ||
+      reference["entity_kind"] !== "file" ||
+      reference["version"] !== 1 ||
+      reference["entity_id"] !== candidate
+    ) {
+      return null
+    }
+    fileId = candidate
+  }
 
   const lists: ResultPreview["lists"] = []
   for (const [path, count] of Object.entries(value["lists"])) {

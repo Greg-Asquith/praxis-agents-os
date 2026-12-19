@@ -207,3 +207,75 @@ async def test_combined_report_limit_fails_nested_call_without_partial_results(
             db, workspace_id=context.workspace_id, user_id=context.user_id
         )
         assert not (await db.execute(select(File.id).where(File.is_tool_result.is_(True)))).all()
+
+
+async def test_nested_search_term_report_totals_all_rows_without_saving_file_or_bloating_trace(
+    db_session_factory, monkeypatch, report_storage
+):
+    monkeypatch.setattr(settings, "AGENT_STRUCTURED_RESULT_MAX_CHARS", 48_000)
+    monkeypatch.setattr(settings, "AGENT_RESULT_PREVIEW_ROWS", 50)
+    monkeypatch.setattr(settings, "AGENT_RUN_TOTAL_TOKENS_LIMIT", 100_000)
+    monkeypatch.setitem(
+        RUNTIME_TOOL_CATALOG,
+        DEFINITION.name,
+        replace(
+            DEFINITION,
+            availability_check=lambda: True,
+            max_public_result_chars=settings.AGENT_STRUCTURED_RESULT_MAX_CHARS,
+        ),
+    )
+    monkeypatch.setattr(
+        "services.agents.runtime.execute.setup.resolve_active_context",
+        AsyncMock(return_value=ResolvedActiveContext(entries=(_read_entry(),))),
+    )
+    rows = [
+        {
+            "searchTermView": {"searchTerm": f"term-{index}: " + "example search " * 30},
+            "metrics": {"clicks": str(index)},
+        }
+        for index in range(1_500)
+    ]
+    query = "SELECT search_term_view.search_term, metrics.clicks FROM search_term_view"
+
+    def respond(request):
+        assert json.loads(request.content)["query"] == query
+        return httpx2.Response(200, json=[{"results": rows[:800]}, {"results": rows[800:]}])
+
+    context = await build_scenario_agent(db_session_factory, tool_names=[DEFINITION.name])
+    script = (
+        f"report = await google_ads_run_report(query={query!r})\n"
+        "entry = report['results'][0]['data']\n"
+        "{'row_count': len(entry['rows']), "
+        "'clicks': sum(int(row['metrics']['clicks']) for row in entry['rows'])}"
+    )
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http:
+        client = GoogleAdsClient(AsyncMock(return_value="test-token"), client=http)
+        monkeypatch.setattr(
+            "integrations.google_ads.tools.run_report.google_ads_client",
+            AsyncMock(return_value=client),
+        )
+        result = await run_scenario(
+            db_session_factory,
+            context,
+            model=scripted_model(
+                turns=[
+                    ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": script}),)),
+                    "Totals calculated.",
+                ]
+            ),
+        )
+
+    assert result.run.status == "completed"
+    [returned] = result.tool_returns(RUN_CODE_TOOL_NAME)
+    assert returned["content"] == {"row_count": 1_500, "clicks": sum(range(1_500))}
+    [nested] = returned["metadata"]["code_mode_trace"]["calls"]
+    preview = nested["presentation_result"]
+    assert preview["preview"] is True
+    assert "file_id" not in preview
+    assert preview["lists"] == {"results.0.data.rows": {"total": 1_500, "shown": 50}}
+    assert len(result_json(preview)) <= settings.AGENT_STRUCTURED_RESULT_MAX_CHARS
+    async with db_session_factory() as db:
+        await set_session_tenant_context(
+            db, workspace_id=context.workspace_id, user_id=context.user_id
+        )
+        assert not (await db.execute(select(File.id).where(File.is_tool_result.is_(True)))).all()

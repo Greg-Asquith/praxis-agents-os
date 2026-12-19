@@ -89,7 +89,7 @@ export function InspectPageToolRow({
   }
   return envelope ? (
     <RetainedResult
-      key={envelope.fileId}
+      key={envelope.fileId ?? "preview"}
       preview={envelope}
       validate={(value) => inspectPageResult(value) !== null}
     >
