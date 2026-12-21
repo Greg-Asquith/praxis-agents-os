@@ -57,6 +57,20 @@ dev = [
     "ruff>=0.17.7",
     "watchfiles>=1.1.1",
 ]
+# What the document and dataset worker processes import. The compute service image
+# installs only this group; the project's dependencies above set the versions.
+isolated-workers = [
+    "beautifulsoup4",
+    "defusedxml",
+    "duckdb",
+    "firecrawl-anydoc",
+    "lxml",
+    "markdownify",
+    "openpyxl",
+    "pydantic",
+    "python-docx",
+    "python-pptx",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

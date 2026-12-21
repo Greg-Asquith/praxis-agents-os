@@ -4,11 +4,19 @@
 
 import http.client
 import json
+import sys
 import threading
 
 import pytest
 from driver import transfer
-from driver.server import DriverConfig, Operation, OperationError, RendererServer, handle_request
+from driver.server import (
+    DriverConfig,
+    Operation,
+    OperationContext,
+    OperationError,
+    RendererServer,
+    handle_request,
+)
 from driver_testing.plugin import FakeStorage
 
 # Stand-ins for a toolchain's operations: one reads its input, one takes its data inline.
@@ -24,7 +32,27 @@ OPERATIONS = {
         run=lambda context, arguments: {"total": sum(arguments["values"])},
         input_count=lambda arguments: 0,
     ),
+    "count": Operation(
+        validate=lambda arguments: arguments,
+        output_count=lambda arguments: 0,
+        run=lambda context, arguments: {"inputs": len(context.inputs)},
+        input_count=lambda arguments: arguments["count"],
+        max_inputs=12,
+    ),
+    # Reports the address-space limit its child runs under.
+    "child_memory": Operation(
+        validate=lambda arguments: arguments,
+        output_count=lambda arguments: 0,
+        run=lambda context, arguments: {"bytes": _child_memory(context, **arguments)},
+        input_count=lambda arguments: 0,
+    ),
 }
+
+
+def _child_memory(context: OperationContext, memory_bytes: int | None) -> int:
+    code = "import resource; print(resource.getrlimit(resource.RLIMIT_AS)[0])"
+    child = context.run([sys.executable, "-I", "-c", code], memory_bytes=memory_bytes)
+    return int(child.stdout_path.read_text())
 
 
 class _EndlessResponse:
@@ -117,6 +145,43 @@ def test_only_a_zero_input_operation_runs_without_inputs(config: DriverConfig) -
     assert handle_request(request("total"), config=config, operations=OPERATIONS)["result"] == {
         "total": 3
     }
+
+
+def test_an_operation_can_take_more_inputs_up_to_its_own_limit(
+    storage: FakeStorage, config: DriverConfig
+) -> None:
+    storage.objects["input.bin"] = b"\0"
+
+    def request(count: int) -> dict:
+        return {
+            "operation": "count",
+            "timeout_seconds": 10,
+            "inputs": [storage.source("input.bin")] * count,
+            "outputs": [],
+            "arguments": {"count": count},
+        }
+
+    result = handle_request(request(12), config=config, operations=OPERATIONS)["result"]
+    assert result == {"inputs": 12}
+    with pytest.raises(OperationError) as error:
+        handle_request(request(13), config=config, operations=OPERATIONS)
+    assert error.value.code == "invalid_request"
+
+
+def test_a_child_memory_limit_can_only_be_lowered(config: DriverConfig) -> None:
+    def limit(memory_bytes: int | None) -> int:
+        request = {
+            "operation": "child_memory",
+            "timeout_seconds": 10,
+            "inputs": [],
+            "outputs": [],
+            "arguments": {"memory_bytes": memory_bytes},
+        }
+        return handle_request(request, config=config, operations=OPERATIONS)["result"]["bytes"]
+
+    assert limit(None) == config.child_memory_bytes
+    assert limit(256 * 1024**2) == 256 * 1024**2
+    assert limit(2 * config.child_memory_bytes) == config.child_memory_bytes
 
 
 def test_a_request_over_the_services_size_cap_is_refused(config: DriverConfig) -> None:

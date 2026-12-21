@@ -119,14 +119,19 @@ class OperationContext:
             raise OperationError("timeout", "The operation ran out of time.")
         return remaining
 
-    def run(self, argv: list[str]) -> ChildResult:
-        """Runs a native command isolated and within the request's remaining time."""
+    def run(self, argv: list[str], *, memory_bytes: int | None = None) -> ChildResult:
+        """Runs a native command isolated and within the request's remaining time.
+
+        ``memory_bytes`` lowers this child's memory limit; it can't raise the service's.
+        """
         timeout = self.remaining_seconds()
         result = run_child(
             argv,
             workdir=self.workdir,
             limits=ChildLimits(
-                memory_bytes=self.config.child_memory_bytes,
+                memory_bytes=min(
+                    memory_bytes or self.config.child_memory_bytes, self.config.child_memory_bytes
+                ),
                 cpu_seconds=max(1, int(timeout) * (os.cpu_count() or 1)),
                 max_file_bytes=self.config.max_output_bytes,
             ),
@@ -141,17 +146,18 @@ class OperationContext:
 class Operation:
     """A typed operation a toolchain offers.
 
-    ``validate`` returns the arguments or raises OperationError; it sees only numbers,
-    booleans, and names it checks against fixed lists. ``input_count`` and ``output_count``
-    say how many signed downloads and uploads the caller must provide; an operation whose
-    data travels in ``arguments`` takes zero inputs. ``run`` writes outputs by index and
-    returns the result.
+    ``validate`` returns the arguments or raises OperationError. Only numbers, booleans, and
+    names it checks against fixed lists may reach a child's argv; other content goes in files.
+    ``input_count`` and ``output_count`` say how many signed downloads and uploads the caller
+    must provide, up to ``max_inputs`` downloads; an operation whose data travels in
+    ``arguments`` takes zero inputs. ``run`` writes outputs by index and returns the result.
     """
 
     validate: Callable[[dict[str, Any]], dict[str, Any]]
     output_count: Callable[[dict[str, Any]], int]
     run: Callable[[OperationContext, dict[str, Any]], dict[str, Any]]
     input_count: Callable[[dict[str, Any]], int] = lambda arguments: 1
+    max_inputs: int = MAX_INPUTS
 
 
 def handle_request(
@@ -244,7 +250,7 @@ def _parse_request(
     inputs = payload["inputs"]
     if (
         not isinstance(inputs, list)
-        or len(inputs) > MAX_INPUTS
+        or len(inputs) > operation.max_inputs
         or len(inputs) != operation.input_count(arguments)
     ):
         raise OperationError("invalid_request", "The request has the wrong number of inputs.")

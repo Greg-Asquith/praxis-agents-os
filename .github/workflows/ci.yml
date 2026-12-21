@@ -174,3 +174,22 @@ jobs:
       - run: make datascience-check
       - name: Build data science production image
         run: docker build --target production --build-context driver=apps/isolation-driver --tag praxis-data-science-check apps/data-science
+
+  compute:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          prune-cache: true
+      - run: uv sync --locked --project apps/api
+      - name: Lint compute service
+        working-directory: apps/compute
+        run: uv run --locked --project ../api ruff check . && uv run --locked --project ../api ruff format --check .
+      # Office documents and DuckDB in isolated children, in Docker.
+      - run: make compute-check
+      - name: Build compute production image
+        run: docker build --target production --build-context driver=apps/isolation-driver --build-context api=apps/api --tag praxis-compute-check apps/compute

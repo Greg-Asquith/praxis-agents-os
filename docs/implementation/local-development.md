@@ -66,6 +66,13 @@ profile, bound to `127.0.0.1:8091` (override with
 limit and fetches no URLs. Run its tests with `make datascience-check`. See
 [Data science service](data-science-service.md).
 
+## Compute service
+
+The compute service runs the document and dataset worker code in an isolated
+container. Local development doesn't need it: the API runs that work in its own
+worker processes. Run its tests with `make compute-check`. See
+[Compute service](compute-service.md).
+
 ## Backend tests
 
 The following contracts apply in this area:

@@ -30,7 +30,8 @@ service, and the web app. The Python audits export hashed requirements from
 `apps/api/uv.lock` and `apps/data-science/uv.lock` without development
 dependencies and fail on every known advisory. Timestral, which the data science
 service installs from a pinned Git commit, has no hash or PyPI advisories, so the
-audit leaves it out and checks its dependencies. The web audit reads
+audit leaves it out and checks its dependencies. The compute service installs
+part of `apps/api/uv.lock`, so the API audit covers it. The web audit reads
 `apps/web/pnpm-lock.yaml`, includes only production dependencies, and fails on
 high or critical advisories. Scanner or registry failures also fail the job.
 Development-only and low or moderate web findings are reviewed through routine

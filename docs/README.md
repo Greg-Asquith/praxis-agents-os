@@ -36,6 +36,7 @@ Use these references before changing the corresponding behaviour:
 | Conversation datasets and the DuckDB worker | [Datasets](implementation/datasets.md) | [Code Mode design](architecture/code-mode.md), [threat model](architecture/threat-model.md) |
 | Media renderer and video operations | [Video tools](implementation/video-tools.md) | [Threat model](architecture/threat-model.md) |
 | Data science service and forecasting | [Data science service](implementation/data-science-service.md) | [Threat model](architecture/threat-model.md) |
+| Compute service for documents and datasets | [Compute service](implementation/compute-service.md) | [Threat model](architecture/threat-model.md) |
 | Knowledge Base imports and source refresh | [Knowledge sources](implementation/knowledge-sources.md) | Agent context |
 | Brand Kits and the master kit | [Brand Kits](implementation/brand-kits.md) | Agent context |
 | Mail merge (bulk send) records, templates, sending budgets, skill, and evals | [Mail merge](implementation/mail-merge.md) | Governance |

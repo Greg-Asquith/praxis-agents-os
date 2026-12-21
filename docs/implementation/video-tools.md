@@ -37,7 +37,10 @@ It runs in the media renderer, a separate service:
   isolation-driver-check` runs its tests on Linux in Docker. `serve` takes
   options for other services: a larger request cap, no transfers, and a
   toolchain check after the isolation self-check. The
-  [data science service](data-science-service.md) uses all three.
+  [data science service](data-science-service.md) uses all three. An operation
+  can raise its own input limit (`max_inputs`, default 10), and lower the
+  memory limit of one child (`context.run(argv, memory_bytes=...)`). The
+  [compute service](compute-service.md) uses both.
 - `apps/media-renderer/` holds the ffmpeg operations (`media/`) and the
   image. The image builds a pinned ffmpeg from source with only the
   demuxers, decoders, encoders, and filters the operations use, plus

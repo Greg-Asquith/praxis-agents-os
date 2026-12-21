@@ -1,0 +1,13 @@
+# apps/compute/ruff.toml
+
+extend = "../api/ruff.toml"
+
+[lint.per-file-ignores]
+"tests/**" = ["S101"]
+# Both put the worker code on sys.path before importing it.
+"compute/child.py" = ["E402"]
+"tests/conftest.py" = ["E402"]
+
+[lint.isort]
+# The image holds both apps' code; the worker code sorts as first party on every machine.
+known-first-party = ["compute", "core", "services", "utils"]

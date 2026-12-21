@@ -83,6 +83,7 @@ architecture decisions. Paths in this table are relative to this file:
 | Conversation datasets or the DuckDB worker | [Datasets](../../docs/implementation/datasets.md) |
 | Media renderer, its client, or video operations | [Video tools](../../docs/implementation/video-tools.md) |
 | Data science service, its client, or `forecast_series` | [Data science service](../../docs/implementation/data-science-service.md) |
+| Compute service, or an import in a document or dataset worker module | [Compute service](../../docs/implementation/compute-service.md) |
 | Knowledge Base import or source refresh | [Knowledge sources](../../docs/implementation/knowledge-sources.md) |
 
 ## Verification

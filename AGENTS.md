@@ -125,9 +125,11 @@ the isolated media renderer (ffmpeg), built on the shared isolation driver
 library in `apps/isolation-driver`; see
 [video tools](docs/implementation/video-tools.md). `apps/data-science` contains
 the isolated CPU forecasting service (PyTorch, Timestral) on the same driver;
-see [data science service](docs/implementation/data-science-service.md). The
-root Makefile wraps local
-development; Docker Compose provides Postgres and optional application services.
+see [data science service](docs/implementation/data-science-service.md).
+`apps/compute` contains the isolated document and dataset service, which runs
+the API's own worker code on the same driver; see
+[compute service](docs/implementation/compute-service.md). The root Makefile
+wraps local development; Docker Compose provides Postgres and optional application services.
 
 Use the relevant checks and report anything you could not run:
 
@@ -137,10 +139,12 @@ Use the relevant checks and report anything you could not run:
 - `make check` runs backend lint and format checks, Alembic drift checks,
   database-backed pytest, and the complete frontend `pnpm check`.
 - `make isolation-driver-check` runs the shared driver's isolation tests,
-  `make media-renderer-check` runs the renderer's ffmpeg tests, and
-  `make datascience-check` runs the data science service's tests, on Linux in
-  Docker. Run the driver check when `apps/isolation-driver` changes, plus the
-  check for each service the change could affect.
+  `make media-renderer-check` runs the renderer's ffmpeg tests,
+  `make datascience-check` runs the data science service's tests, and
+  `make compute-check` runs the compute service's tests, on Linux in Docker.
+  Run the driver check when `apps/isolation-driver` changes, plus the check for
+  each service the change could affect. Run `make compute-check` when a
+  document or dataset worker module changes.
 - Run the most relevant checks for changed files before finishing. Keep test
   scope proportional to the change and use each app's documented commands.
 - Production dependency audits match CI and require registry access:

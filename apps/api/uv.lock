@@ -157,6 +157,19 @@ dev = [
     { name = "ruff" },
     { name = "watchfiles" },
 ]
+isolated-workers = [
+    { name = "beautifulsoup4" },
+    { name = "defusedxml" },
+    { name = "duckdb" },
+    { name = "firecrawl-anydoc" },
+    { name = "lxml" },
+    { name = "markdownify" },
+    { name = "openpyxl" },
+    { name = "pydantic", version = "2.13.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
+    { name = "pydantic", version = "2.14.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15'" },
+    { name = "python-docx" },
+    { name = "python-pptx" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -213,6 +226,18 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3.9.0" },
     { name = "ruff", specifier = ">=0.17.7" },
     { name = "watchfiles", specifier = ">=1.1.1" },
+]
+isolated-workers = [
+    { name = "beautifulsoup4" },
+    { name = "defusedxml" },
+    { name = "duckdb" },
+    { name = "firecrawl-anydoc" },
+    { name = "lxml" },
+    { name = "markdownify" },
+    { name = "openpyxl" },
+    { name = "pydantic" },
+    { name = "python-docx" },
+    { name = "python-pptx" },
 ]
 
 [[package]]

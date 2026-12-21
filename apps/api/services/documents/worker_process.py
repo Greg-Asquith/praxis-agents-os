@@ -39,12 +39,16 @@ def main() -> None:
     sys.stdout = sys.stderr
     while (request := read_frame(requests)) is not None:
         set_cpu_budget(config["cpu_seconds"])
-        write_frame(responses, *_handle(handlers, limits, *request))
+        write_frame(responses, *handle(handlers, limits, *request))
 
 
-def _handle(
+def handle(
     handlers: dict[str, Any], limits: PackageLimits, header: dict[str, Any], payload: bytes
 ) -> tuple[dict[str, Any], bytes]:
+    """Runs one request and returns its response header and bytes.
+
+    The compute service's child calls this too, so it must not depend on the frame loop.
+    """
     handler = handlers.get(header["operation"])
     if handler is None:
         return {"ok": False, "error": "invalid"}, b""
