@@ -70,18 +70,19 @@ from services.agents.runtime.code_mode.state import (
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.dispatch import (
     PUBLIC_RESULT_METADATA_KEY,
-    OutputContractError,
+    RESULT_PREVIEW_METADATA_KEY,
     cleanup_staged_tool_content,
     digest_args,
+    public_result_max_chars,
     record_invocation,
-    validate_output,
+    transcript_preview,
 )
 from services.agents.runtime.stream_protocol import (
     ToolCallEvent,
     ToolResultEvent,
     WorkflowStateEvent,
 )
-from services.agents.runtime.structured_results import preview_presentation_result, result_json
+from services.agents.runtime.structured_results import result_json
 from services.agents.runtime.tools.contract import TOOL_EFFECT_WRITE
 from services.agents.runtime.tools.registry import (
     has_selected_account,
@@ -730,9 +731,13 @@ class CodeModeBridge:
                 raise CodeModeBoundaryError(
                     tool_name, "binary or multimodal ToolReturn content cannot enter the sandbox"
                 )
-            if isinstance(result.metadata, dict) and PUBLIC_RESULT_METADATA_KEY in result.metadata:
+            metadata = result.metadata if isinstance(result.metadata, dict) else {}
+            if RESULT_PREVIEW_METADATA_KEY in metadata:
                 has_public_result = True
-                presentation_result = _to_json_value(result.metadata[PUBLIC_RESULT_METADATA_KEY])
+                presentation_result = metadata[RESULT_PREVIEW_METADATA_KEY] or _OMITTED_PRESENTATION
+            elif PUBLIC_RESULT_METADATA_KEY in metadata:
+                has_public_result = True
+                presentation_result = _to_json_value(metadata[PUBLIC_RESULT_METADATA_KEY])
             result = result.return_value
         self._taint.observe(result)
         normalized = _normalize_boundary_value(
@@ -747,28 +752,11 @@ class CodeModeBridge:
         definition = resolve_runtime_tool_definition(
             tool_name, _workspace_definitions(self._ctx.deps)
         )
-        public_limit = (
-            definition.max_public_result_chars
-            if definition is not None and definition.max_public_result_chars is not None
-            else settings.AGENT_STRUCTURED_RESULT_MAX_CHARS
-        )
-        if len(result_json(normalized)) <= public_limit:
+        if len(result_json(normalized)) <= public_result_max_chars(definition):
             return normalized
         if not isinstance(normalized, (dict, list)):
             return _OMITTED_PRESENTATION
-        preview = preview_presentation_result(
-            normalized,
-            limit=public_limit,
-            preview_rows=settings.AGENT_RESULT_PREVIEW_ROWS,
-            list_path=definition.preview_list_path if definition is not None else None,
-        )
-        if preview is None:
-            return _OMITTED_PRESENTATION
-        try:
-            validate_output(definition, preview["data"])
-        except OutputContractError:
-            return _OMITTED_PRESENTATION
-        return preview
+        return transcript_preview(definition, normalized) or _OMITTED_PRESENTATION
 
     def _finish_trace_timing(self, entry: dict[str, Any]) -> None:
         started = self._trace_started.pop(str(entry.get("tool_call_id")), None)

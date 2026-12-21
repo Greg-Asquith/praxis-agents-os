@@ -88,6 +88,11 @@ A tool that gives a script untrusted values without an `UntrustedNode` must
 call `report_untrusted_sources` (`code_mode/metadata.py`) before it returns or
 raises. The bridge reads the sources when the call ends and taints the script.
 
+A report over `AGENT_DATASET_AUTO_SAVE_BYTES` reaches the script as a
+description of a [dataset](datasets.md#long-reports-are-saved-automatically),
+not as rows. If you change its keys, update the dataset bullet in the
+`run_code` guidance.
+
 Live `tool.*` events leave out any nested argument that is larger than
 `AGENT_STRUCTURED_RESULT_MAX_CHARS`, such as the rows passed to `save_dataset`,
 when the arguments as a whole pass that size.

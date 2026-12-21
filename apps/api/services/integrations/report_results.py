@@ -52,7 +52,8 @@ class ReportResultBudget:
 
 REPORT_RESULT_GUIDANCE = (
     " For any filtering, ranking, grouping, comparison, or whole-report totals, call this tool "
-    "inside run_code so the script receives every row directly without saving a file. "
+    "inside run_code so the script receives every row without saving a file, as a dataset to "
+    "query in SQL when the report is long. "
     "Call it directly only when you expect a small result you will read in full. "
     "If a direct call returns preview=true, follow its hint to read file_reference rather than "
     "totalling preview rows or repeating the source query."

@@ -11,6 +11,7 @@ from pydantic_ai import ModelRetry, RunContext, ToolReturn
 
 from core.exceptions.general import AppValidationError
 from core.settings import settings
+from services.agents.runtime.code_mode.metadata import QUERY_DATASETS_TOOL_NAME
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import (
     TOOL_EFFECT_READ,
@@ -37,7 +38,7 @@ _DEFAULT_ROWS = min(1_000, _MAX_ROWS)
 
 
 @runtime_tool(
-    name="query_datasets",
+    name=QUERY_DATASETS_TOOL_NAME,
     provider="core",
     label="Query Datasets",
     description=(

@@ -262,10 +262,9 @@ class Settings(
                     f"in {self.AWS_REGION}"
                 )
 
-        if self.AGENT_DATASET_QUERY_MAX_BYTES >= self.AGENT_CODE_MODE_VALUE_MAX_BYTES:
-            raise ValueError(
-                "AGENT_DATASET_QUERY_MAX_BYTES must be less than AGENT_CODE_MODE_VALUE_MAX_BYTES"
-            )
+        for name in ("AGENT_DATASET_AUTO_SAVE_BYTES", "AGENT_DATASET_QUERY_MAX_BYTES"):
+            if getattr(self, name) >= self.AGENT_CODE_MODE_VALUE_MAX_BYTES:
+                raise ValueError(f"{name} must be less than AGENT_CODE_MODE_VALUE_MAX_BYTES")
 
         return self
 

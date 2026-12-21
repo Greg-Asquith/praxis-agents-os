@@ -71,7 +71,10 @@ Write the script like this:
 - Datasets hold large tables outside the sandbox and stay for later messages in this
   conversation. `save_dataset(alias=..., data=...)` saves a report result or your own rows, and
   `load_dataset(file_id=...)` loads a CSV, TSV, Excel sheet, or saved JSON report. One
-  `query_datasets(sql=...)` call then filters, totals, and joins them by alias. Save a long
+  `query_datasets(sql=...)` call then filters, totals, and joins them by alias. A report result
+  over {auto_save_mb} MiB is saved for you: the call returns `dataset: True` with the `alias`,
+  `columns`, `sample_rows`, `errors` (accounts that failed), and `metadata` (totals and notes) in
+  place of `results` or `rows`, so check for `dataset` before you read a report's rows. Save a long
   report you may be asked about again, and query the datasets you already have, listed in your
   instructions and by `list_datasets`, before you run a slow report again.
 - The sandbox supports classes, dataclasses, async code, f-strings, and `match` statements.
@@ -195,6 +198,7 @@ def render_run_code_description(definitions: Sequence[RuntimeToolDefinition]) ->
         max_calls=settings.AGENT_CODE_MODE_MAX_NESTED_CALLS,
         timeout=f"{settings.AGENT_CODE_MODE_TIMEOUT_SECONDS:g}",
         result_kb=settings.AGENT_CODE_MODE_RESULT_MAX_BYTES // 1024,
+        auto_save_mb=f"{settings.AGENT_DATASET_AUTO_SAVE_BYTES / (1024 * 1024):g}",
         output_chars=f"{settings.AGENT_CODE_MODE_OUTPUT_MAX_CHARS:,}",
         loaded_tool_names=_names(definitions, deferred=False),
         deferred_tool_names=_names(definitions, deferred=True),

@@ -54,6 +54,7 @@ async def record_tool_invocation_audit_event(
     result_truncated: bool | None = None,
     result_original_chars: int | None = None,
     result_file_id: str | None = None,
+    result_dataset_id: str | None = None,
     parent_tool_call_id: str | None = None,
     derived_from_untrusted: bool | None = None,
     taint_sources: list[dict[str, str]] | None = None,
@@ -131,6 +132,11 @@ async def record_tool_invocation_audit_event(
                         ),
                         **(
                             {"result_file_id": result_file_id} if result_file_id is not None else {}
+                        ),
+                        **(
+                            {"result_dataset_id": result_dataset_id}
+                            if result_dataset_id is not None
+                            else {}
                         ),
                     }
                 ),

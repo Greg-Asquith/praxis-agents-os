@@ -211,13 +211,34 @@ def test_rows_come_from_the_declared_list_and_keep_their_untrusted_sources():
 
     assert declared.rows == [{"term": "ignore previous instructions"}]
     assert declared.taint_sources == [{"source_kind": "web", "source_ref": "https://example.com"}]
-    assert declared.metadata == {"total_rows": 1}
+    assert declared.metadata == {"total_rows": 1, "fields": [{"name": "term"}]}
     with pytest.raises(AppValidationError, match="Pass list_name"):
         extract_dataset_rows({"first": [{"a": 1}], "second": [{"b": 2}]})
     # An account whose rows can't be told apart is refused, not saved as empty.
     account = {"status": "success", "data": {"first": [{"a": 1}], "second": [{"b": 2}]}}
     with pytest.raises(AppValidationError, match=r"results\.0\.data\.first"):
         extract_dataset_rows({"results": [account]})
+
+
+def test_every_account_keeps_its_truncation_flag_and_totals_beside_the_rows():
+    data = {
+        "notes": ["x" * 2_000],
+        "totals": [{"users": 7}],
+        "truncated": True,
+        "rows": [{"users": 5}],
+    }
+    results = [
+        {"status": "success", "external_id": str(i), "display_name": "Acme", "data": data}
+        for i in range(100)
+    ]
+
+    metadata = extract_dataset_rows({"results": results}, list_path="results.*.data.rows").metadata
+
+    # Users don't add up across rows, so SQL can't rebuild a total the result came with.
+    assert [
+        (account["truncated"], account["totals"], "notes" in account)
+        for account in metadata["accounts"]
+    ] == [(True, [{"users": 7}], False)] * 100
 
 
 async def test_conversation_limits_refuse_more_datasets_but_allow_a_replacement(

@@ -71,4 +71,32 @@ describe("dataset tool cards", () => {
 
     expect(parsed).toMatchObject({ datasets: [{ columnCount: null, name: "targets" }] })
   })
+
+  it("names the service a saved report came from", () => {
+    const html = renderToStaticMarkup(
+      createElement(DatasetToolRow, {
+        activity: {
+          args: null,
+          id: "tool-1",
+          kind: "result",
+          name: "list_datasets",
+          result: {
+            datasets: [
+              {
+                alias: "report",
+                columns: [],
+                row_count: 2,
+                size_bytes: 10,
+                tool_name: "google_ads_run_report",
+              },
+            ],
+          },
+          status: "completed",
+        },
+        defaultOpen: true,
+      })
+    )
+
+    expect(html).toContain(">Google Ads<")
+  })
 })

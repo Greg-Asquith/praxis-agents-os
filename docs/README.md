@@ -33,7 +33,7 @@ Use these references before changing the corresponding behaviour:
 | Usage recording and cost estimates | [AI usage](implementation/ai-usage.md) | Governance |
 | Storage, uploads, and file references | [Storage and files](implementation/storage-and-files.md) | [Agent context](architecture/agent-context.md) |
 | Office document worker and tools | [Document tools](implementation/document-tools.md) | [Threat model](architecture/threat-model.md) |
-| Conversation datasets and the DuckDB worker | [Datasets](implementation/datasets.md) | [Code Mode design](architecture/code-mode.md) |
+| Conversation datasets and the DuckDB worker | [Datasets](implementation/datasets.md) | [Code Mode design](architecture/code-mode.md), [threat model](architecture/threat-model.md) |
 | Media renderer and video operations | [Video tools](implementation/video-tools.md) | [Threat model](architecture/threat-model.md) |
 | Data science service and forecasting | [Data science service](implementation/data-science-service.md) | [Threat model](architecture/threat-model.md) |
 | Knowledge Base imports and source refresh | [Knowledge sources](implementation/knowledge-sources.md) | Agent context |

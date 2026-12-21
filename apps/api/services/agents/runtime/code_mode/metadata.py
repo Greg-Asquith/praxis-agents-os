@@ -1,12 +1,13 @@
 # apps/api/services/agents/runtime/code_mode/metadata.py
 
-"""Shared tool name and metadata keys for nested Code Mode dispatch."""
+"""Shared tool names and metadata keys for nested Code Mode dispatch."""
 
 from collections.abc import Mapping, Sequence
 
 from core.settings import settings
 
 RUN_CODE_TOOL_NAME = "run_code"
+QUERY_DATASETS_TOOL_NAME = "query_datasets"
 CODE_MODE_PARENT_TOOL_CALL_METADATA_KEY = "praxis_code_mode_parent_tool_call_id"
 CODE_MODE_HANDLER_STARTED_METADATA_KEY = "praxis_code_mode_handler_started"
 CODE_MODE_DERIVED_FROM_UNTRUSTED_METADATA_KEY = "praxis_code_mode_derived_from_untrusted"

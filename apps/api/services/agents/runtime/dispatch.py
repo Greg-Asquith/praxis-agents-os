@@ -67,8 +67,11 @@ from services.agents.runtime.code_mode.metadata import (
     CODE_MODE_HANDLER_STARTED_METADATA_KEY,
     CODE_MODE_PARENT_TOOL_CALL_METADATA_KEY,
     CODE_MODE_PENDING_AUDIT_RECORDED_ATTR,
+    CODE_MODE_READ_SOURCES_METADATA_KEY,
     CODE_MODE_TAINT_SOURCES_METADATA_KEY,
+    QUERY_DATASETS_TOOL_NAME,
     RUN_CODE_TOOL_NAME,
+    report_untrusted_sources,
 )
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.delegation.tool_names import DELEGATION_TOOL_NAMES
@@ -82,7 +85,11 @@ from services.agents.runtime.staged_tool_content import (
     WRITE_FILE_TOOL_NAME,
     delete_staged_write_content,
 )
-from services.agents.runtime.structured_results import preview_structured_result, result_json
+from services.agents.runtime.structured_results import (
+    preview_presentation_result,
+    preview_structured_result,
+    result_json,
+)
 from services.agents.runtime.tools.contract import (
     TOOL_EFFECT_SCOPE_EXTERNAL,
     TOOL_EFFECT_SCOPE_INTERNAL,
@@ -103,6 +110,9 @@ from services.audit_events.tool_events import (
     ToolAuditOutcome,
     record_tool_invocation_audit_event,
 )
+from services.datasets.save_tool_result import save_tool_result_dataset
+from services.datasets.utils import merge_taint_sources
+from services.datasets.worker import DatasetQueryError
 from services.files.save_tool_result import save_tool_result
 from services.integrations.context.utils import sanitize_context_error
 from services.workspaces.utils import EDITOR_ROLES, membership_user_is_active
@@ -120,6 +130,7 @@ ENVELOPE_DENIAL_MESSAGE = "Tool execution denied by this run's side-effect polic
 ROLE_DENIAL_MESSAGE = "Tool execution denied because your workspace role is read-only."
 MEMBERSHIP_DENIAL_MESSAGE = "Tool execution denied because workspace access was revoked."
 PUBLIC_RESULT_METADATA_KEY = "public_result"
+RESULT_PREVIEW_METADATA_KEY = "result_preview"
 logger = logging.getLogger(__name__)
 
 
@@ -149,6 +160,11 @@ class ResultSize:
     original_chars: int | None = None
     oversized: bool = False
     file_id: str | None = None
+    dataset_id: str | None = None
+
+    @property
+    def saved(self) -> bool:
+        return self.file_id is not None or self.dataset_id is not None
 
 
 async def retain_structured_result(
@@ -160,13 +176,13 @@ async def retain_structured_result(
     tool_call_id: str,
     parent_tool_call_id: str | None,
 ) -> tuple[Any, ResultSize] | None:
-    """Retains oversized direct read results before they enter model history."""
-    if (
-        tool_name == RUN_CODE_TOOL_NAME
-        or parent_tool_call_id is not None
-        or (definition is not None and definition.effect == TOOL_EFFECT_WRITE)
+    """Saves oversized read results before they enter model history or a script."""
+    if tool_name == RUN_CODE_TOOL_NAME or (
+        definition is not None and definition.effect == TOOL_EFFECT_WRITE
     ):
         return None
+    if parent_tool_call_id is not None:
+        return await _save_nested_result(ctx, definition, result, tool_call_id=tool_call_id)
     value = result.return_value if isinstance(result, ToolReturn) else result
     if is_multi_modal_content(value) or (
         isinstance(value, list) and any(is_multi_modal_content(item) for item in value)
@@ -234,7 +250,7 @@ async def retain_structured_result(
     else:
         metadata.pop(PUBLIC_RESULT_METADATA_KEY, None)
     # Streaming always uses the bounded envelope; the complete display channel stays governed.
-    metadata["result_preview"] = preview
+    metadata[RESULT_PREVIEW_METADATA_KEY] = preview
     bounded = ToolReturn(
         return_value=preview,
         metadata=metadata,
@@ -247,6 +263,129 @@ async def retain_structured_result(
         oversized=True,
         file_id=str(saved.file.id),
     )
+
+
+async def _save_nested_result(
+    ctx: Any,
+    definition: RuntimeToolDefinition | None,
+    result: Any,
+    *,
+    tool_call_id: str,
+) -> tuple[ToolReturn, ResultSize] | None:
+    """Saves a long report a script read as a dataset, and describes it to the script.
+
+    Only a tool that declares its row list is saved this way. A query's own rows
+    stay plain, because the script asked for exactly those.
+    """
+    if (
+        definition is None
+        or definition.preview_list_path is None
+        or definition.name == QUERY_DATASETS_TOOL_NAME
+    ):
+        return None
+    value = to_jsonable_python(result.return_value if isinstance(result, ToolReturn) else result)
+    if not isinstance(value, dict):
+        return None
+    encoded = result_json(value)
+    original_chars, size = len(encoded), len(encoded.encode())
+    del encoded
+    if size <= settings.AGENT_DATASET_AUTO_SAVE_BYTES:
+        return None
+    call_metadata = ctx.tool_call_metadata
+    try:
+        saved = await save_tool_result_dataset(
+            ctx.deps,
+            tool_name=definition.name,
+            tool_call_id=tool_call_id,
+            value=value,
+            list_path=definition.preview_list_path,
+            # A tainted script can put untrusted text in a report through its arguments.
+            taint_sources=merge_taint_sources(
+                call_metadata.get(CODE_MODE_READ_SOURCES_METADATA_KEY, ()),
+                call_metadata.get(CODE_MODE_TAINT_SOURCES_METADATA_KEY, ()),
+            ),
+        )
+    except AppValidationError as exc:
+        logger.warning(
+            "Could not save a long nested result as a dataset",
+            extra={
+                "run_id": str(ctx.deps.run.id),
+                "tool_name": definition.name,
+                "error": type(exc).__name__,
+            },
+        )
+        if size <= settings.AGENT_CODE_MODE_VALUE_MAX_BYTES:
+            return None
+        # DuckDB's message can quote untrusted cells, so it doesn't reach the script.
+        reason = (
+            "Its rows can't be stored as a table."
+            if isinstance(exc, DatasetQueryError)
+            else exc.message
+        )
+        raise OutputContractError(
+            retry_message=(
+                "The result is too large for a script and could not be saved as a dataset. "
+                f"{reason}"
+            ),
+            outcome="failed",
+        ) from exc
+    except Exception as exc:
+        raise OutputContractError(
+            retry_message=(
+                "The result is too large for a script and could not be saved as a dataset. "
+                "Narrow the query or try again."
+            ),
+            outcome="failed",
+        ) from exc
+    if saved is None:
+        return None
+    report_untrusted_sources(ctx, saved.dataset.taint_sources)
+    metadata = (
+        dict(result.metadata)
+        if isinstance(result, ToolReturn) and isinstance(result.metadata, dict)
+        else {}
+    )
+    if PUBLIC_RESULT_METADATA_KEY not in metadata:
+        # The card shows the report's own first rows, not the description the script gets.
+        metadata[RESULT_PREVIEW_METADATA_KEY] = await asyncio.to_thread(
+            transcript_preview, definition, value
+        )
+    return ToolReturn(
+        return_value=saved.description,
+        metadata=metadata,
+        content=result.content if isinstance(result, ToolReturn) else None,
+    ), ResultSize(
+        chars=len(result_json(saved.description)),
+        original_chars=original_chars,
+        oversized=True,
+        dataset_id=str(saved.dataset.id),
+    )
+
+
+def transcript_preview(
+    definition: RuntimeToolDefinition | None, value: Any
+) -> dict[str, Any] | None:
+    """Returns the leading rows of a nested result for its card, or None when no preview fits."""
+    preview = preview_presentation_result(
+        value,
+        limit=public_result_max_chars(definition),
+        preview_rows=settings.AGENT_RESULT_PREVIEW_ROWS,
+        list_path=definition.preview_list_path if definition is not None else None,
+    )
+    if preview is None:
+        return None
+    try:
+        validate_output(definition, preview["data"])
+    except OutputContractError:
+        return None
+    return preview
+
+
+def public_result_max_chars(definition: RuntimeToolDefinition | None) -> int:
+    """Returns the most characters of one result a transcript keeps."""
+    if definition is not None and definition.max_public_result_chars is not None:
+        return definition.max_public_result_chars
+    return settings.AGENT_STRUCTURED_RESULT_MAX_CHARS
 
 
 def digest_args(args: Mapping[str, Any] | None) -> tuple[str, int]:
@@ -710,7 +849,7 @@ async def dispatch_tool_execution(
                 "result_original_chars": result_size.original_chars,
             },
         )
-    elif result_size.oversized and result_size.file_id is None:
+    elif result_size.oversized and not result_size.saved:
         logger.warning(
             "Oversized structured tool result exempt from truncation",
             extra={
@@ -726,13 +865,13 @@ async def dispatch_tool_execution(
         and definition.effect == TOOL_EFFECT_WRITE
         and definition.effect_scope == TOOL_EFFECT_SCOPE_INTERNAL
     )
-    committed_result = local_integration_write or result_size.file_id is not None
+    committed_result = local_integration_write or result_size.saved
     if committed_result:
         try:
             await ctx.deps.db.commit()
         except BaseException as exc:
             await _rollback_failed_tool_transaction(ctx.deps)
-            if result_size.file_id is not None and isinstance(exc, Exception):
+            if result_size.saved and isinstance(exc, Exception):
                 await record_invocation(
                     deps=ctx.deps,
                     tool_name=tool_name,
@@ -770,6 +909,7 @@ async def dispatch_tool_execution(
         result_truncated=result_size.truncated if result_size.oversized else None,
         result_original_chars=result_size.original_chars,
         result_file_id=result_size.file_id,
+        result_dataset_id=result_size.dataset_id,
         **taint_audit,
     )
     if not committed_result:
@@ -1009,6 +1149,7 @@ async def record_invocation(
     result_truncated: bool | None = None,
     result_original_chars: int | None = None,
     result_file_id: str | None = None,
+    result_dataset_id: str | None = None,
     parent_tool_call_id: str | None = None,
     derived_from_untrusted: bool | None = None,
     taint_sources: list[dict[str, str]] | None = None,
@@ -1041,6 +1182,7 @@ async def record_invocation(
         result_truncated=result_truncated,
         result_original_chars=result_original_chars,
         result_file_id=result_file_id,
+        result_dataset_id=result_dataset_id,
         parent_tool_call_id=parent_tool_call_id,
         derived_from_untrusted=derived_from_untrusted,
         taint_sources=taint_sources,

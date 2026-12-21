@@ -24,6 +24,7 @@ import type { ToolActivity } from "@/features/conversations/message-parts"
 import { friendlyResultText } from "@/features/conversations/tool-ui"
 import { formatBytes, pluralize, titleCaseToken } from "@/lib/format"
 import { normalizeRecord, stringValue } from "@/lib/guards"
+import { providerKeyForToolName } from "@/integrations/registry"
 
 const PAGE_SIZE = 10
 
@@ -125,10 +126,18 @@ function ListCard({ defaultOpen, result }: { defaultOpen: boolean; result: Datas
           name: dataset.name,
           rows: dataset.rowCount,
           size: formatBytes(dataset.sizeBytes),
-          source: SOURCE_LABELS[dataset.toolName] ?? titleCaseToken(dataset.toolName, "Tool"),
+          source: sourceLabel(dataset.toolName),
         }))}
       />
     </ToolResultCard>
+  )
+}
+
+// A report saved for a script names its service, such as Google Ads.
+function sourceLabel(toolName: string): string {
+  return (
+    SOURCE_LABELS[toolName] ??
+    titleCaseToken(providerKeyForToolName(toolName) ?? toolName, "Another tool")
   )
 }
 

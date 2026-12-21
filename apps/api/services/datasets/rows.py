@@ -26,7 +26,7 @@ TAINT_SOURCE_LIMIT = 32
 _FAN_OUT_PREFIX = "results.*.data."
 MAX_SAMPLE_ROWS = 5
 _MAX_SAMPLE_BYTES = 8 * 1024
-_MAX_METADATA_BYTES = 16 * 1024
+_MAX_METADATA_BYTES = 64 * 1024
 _MAX_METADATA_LIST_ITEMS = 50
 _MAX_LISTED_NAMES = 20
 
@@ -65,7 +65,7 @@ def extract_dataset_rows(
         items = list_at(plain, list_name)
         if items is None:
             raise AppValidationError(f"The data has no list named {list_name!r}.")
-        return ExtractedDataset(_records(items), [], _scalar_fields(plain), taint_sources)
+        return ExtractedDataset(_records(items), [], _other_fields(plain, items), taint_sources)
     results = plain.get("results")
     if isinstance(results, list) and is_account_fan_out(results):
         inner_path = list_path.removeprefix(_FAN_OUT_PREFIX) if list_path else None
@@ -74,7 +74,7 @@ def extract_dataset_rows(
     items = _row_list(plain, list_path, root=plain)
     if items is None:
         raise AppValidationError("No row list was found in the data.")
-    return ExtractedDataset(_records(items), [], _scalar_fields(plain), taint_sources)
+    return ExtractedDataset(_records(items), [], _other_fields(plain, items), taint_sources)
 
 
 def sample_dataset_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -126,6 +126,8 @@ def _fan_out_rows(
     rows: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
     accounts: list[dict[str, Any]] = []
+    # An equal share each, so a long account list can't drop an account's truncation flag.
+    account_budget = _MAX_METADATA_BYTES // len(plain["results"])
     for entry in plain["results"]:
         account = {
             "_account_id": str(entry.get("external_id") or ""),
@@ -144,12 +146,11 @@ def _fan_out_rows(
             continue
         currency = data.get("currency_code") or data.get("currency")
         columns = account | {"_currency_code": currency if isinstance(currency, str) else None}
-        items = _row_list(data, inner_path, root=plain) or []
+        items = _row_list(data, inner_path, root=plain)
+        items = [] if items is None else items
         rows.extend(columns | record for record in _records(items))
-        if fields := _scalar_fields(data):
+        if fields := _other_fields(data, items, budget=account_budget):
             accounts.append(account | fields)
-    while accounts and len(json.dumps(accounts)) > _MAX_METADATA_BYTES:
-        accounts.pop()
     return rows, errors, {"accounts": accounts} if accounts else {}
 
 
@@ -157,27 +158,25 @@ def _records(items: Sequence[Any]) -> list[dict[str, Any]]:
     return [dict(item) if isinstance(item, Mapping) else {"value": item} for item in items]
 
 
-def _scalar_fields(value: Mapping[str, Any]) -> dict[str, Any]:
-    """Returns the short fields beside a row list, such as totals and truncation flags."""
-    fields: dict[str, Any] = {}
-    budget = _MAX_METADATA_BYTES
+def _other_fields(
+    value: Mapping[str, Any], items: list[Any], *, budget: int = _MAX_METADATA_BYTES
+) -> dict[str, Any]:
+    """Returns what a result holds beside its row list, such as totals and truncation flags.
+
+    The smallest fields are kept first, so a long one can't push out a flag.
+    """
+    sizes: dict[str, int] = {}
     for key, item in value.items():
-        short_list = (
-            isinstance(item, list)
-            and len(item) <= _MAX_METADATA_LIST_ITEMS
-            and all(_is_scalar(entry) for entry in item)
-        )
-        if key in {"rows", "results"} or not (_is_scalar(item) or short_list):
+        if item is items or (isinstance(item, list) and len(item) > _MAX_METADATA_LIST_ITEMS):
             continue
-        size = len(json.dumps({key: item}))
-        if size <= budget:
-            fields[key] = item
-            budget -= size
+        sizes[key] = len(json.dumps({key: item}))
+    fields: dict[str, Any] = {}
+    for key in sorted(sizes, key=sizes.__getitem__):
+        if sizes[key] > budget:
+            break
+        fields[key] = value[key]
+        budget -= sizes[key]
     return fields
-
-
-def _is_scalar(value: Any) -> bool:
-    return value is None or isinstance(value, (str, int, float, bool))
 
 
 def _at_path(value: Any, path: tuple[str | int, ...]) -> Any:

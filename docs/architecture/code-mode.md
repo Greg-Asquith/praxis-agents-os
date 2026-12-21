@@ -38,8 +38,9 @@ over the values they return and checks each edit's `readback`.
 
 A table too large for a script to carry, such as a long ad report or an
 uploaded CSV file, goes in a dataset instead. A dataset is a Parquet table
-that belongs to the conversation. The script saves it with `save_dataset` or
-`load_dataset`, then filters, totals, and joins it in SQL with
+that belongs to the conversation. A report over 2 MiB that a script reads is
+saved as one automatically, and the script can save others with `save_dataset`
+or `load_dataset`. It then filters, totals, and joins it in SQL with
 `query_datasets`, which runs in a DuckDB worker process on the host
 (`implementation/datasets.md`).
 

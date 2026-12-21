@@ -36,6 +36,34 @@ block of the system prompt lists them, newest first, with their row counts and
 first columns, so an agent can answer a follow-up question without running a
 slow report again.
 
+### Long reports are saved automatically
+
+When a script calls a read tool that declares `preview_list_path` and the
+result is larger than `AGENT_DATASET_AUTO_SAVE_BYTES`, dispatch saves the rows
+as a dataset. The script gets a description in place of the rows:
+
+| Key | Value |
+| --- | --- |
+| `dataset` | `True`, so a script can tell a description from a plain result |
+| `dataset_id`, `alias`, `row_count` | The dataset and its SQL table name |
+| `columns`, `sample_rows` | Column names and types, and up to five rows |
+| `errors` | The accounts that failed |
+| `metadata` | What the report held beside its rows, such as totals, truncation, and sampling notes |
+| `hint` | How to query the dataset |
+
+Totals matter because some, such as users or reach, don't add up across rows
+and can't be rebuilt in SQL. `metadata` holds at most 64 KiB, shared equally
+between accounts, and keeps the smallest fields first.
+
+The transcript card shows the report's own first rows, and the tool's audit
+record carries `result_dataset_id`. A direct call isn't affected: a long result
+there is saved as a File. `query_datasets` results are never saved again.
+
+If the conversation is at a dataset limit or no worker is free, the script gets
+the plain result and the API logs a warning. When the plain result is also over
+`AGENT_CODE_MODE_VALUE_MAX_BYTES`, the call fails and says why the result
+couldn't be saved. The call also fails when storage or the database fails.
+
 In the conversation, each tool has its own card. The cards call a dataset a
 saved table, show failed accounts and formulas without a value before the
 rows, and keep the SQL under **Show SQL**.
@@ -52,6 +80,7 @@ row-level security. Datasets never appear in **Files**.
 | `AGENT_DATASET_MAX_PER_CONVERSATION` | 25 | Datasets in one conversation |
 | `AGENT_DATASET_MAX_CONVERSATION_BYTES` | 250 MiB | Parquet bytes in one conversation |
 | `AGENT_DATASET_TTL_DAYS` | 7 | Days before a dataset expires |
+| `AGENT_DATASET_AUTO_SAVE_BYTES` | 2 MiB | JSON bytes of a report before a script gets a dataset |
 | `AGENT_DATASET_QUERY_MAX_ROWS` | 5,000 | Rows one query returns |
 | `AGENT_DATASET_QUERY_MAX_BYTES` | 2 MiB | JSON bytes one query returns |
 
@@ -140,7 +169,9 @@ never widens access.
 
 A dataset records where its untrusted rows came from in `taint_sources`, and
 it is untrusted when that list isn't empty. A dataset loaded from a File
-always records that File. A query returns the sources of every dataset its SQL
+always records that File. A saved report records the sources its tool framed,
+and both it and `save_dataset` add the sources of a script that is already
+tainted, because its arguments can carry untrusted text. A query returns the sources of every dataset its SQL
 mentions, so the caller can treat the result as untrusted.
 
 The tools apply that to every value a File can supply: column names, rows,
@@ -168,6 +199,7 @@ apps/api/
     worker.py, worker_process.py       # DuckDB worker pool and its process
     create_dataset.py                  # row records to a dataset
     ingest_dataset_file.py             # File bytes to a dataset
+    save_tool_result.py                # a long report to a dataset, and its description
     save_parquet_dataset.py            # limits, alias replacement, and storage
     list_datasets.py                   # a conversation's unexpired datasets
     query_datasets.py                  # conversation-scoped SQL

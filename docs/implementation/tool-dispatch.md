@@ -295,7 +295,10 @@ records. Code Mode nested calls keep their complete computational inputs within 
 sandbox's existing limits without saving a File; oversized nested results
 project a file-free preview (or their bounded excerpt) for live SSE and
 persisted trace presentation so transcripts stay within the public result
-budget. In a script, `fetch_url` and `read_file` return text past their model-sized
+budget. A nested result over `AGENT_DATASET_AUTO_SAVE_BYTES` from a read tool that
+declares `preview_list_path` is saved as a
+[dataset](datasets.md#long-reports-are-saved-automatically), and its audit record
+carries `result_dataset_id`. In a script, `fetch_url` and `read_file` return text past their model-sized
 cut, and return the cut copy as their public result for the transcript.
 Only its bounded final answer enters model context.
 
