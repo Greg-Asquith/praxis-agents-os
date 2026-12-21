@@ -93,7 +93,7 @@ async def run_insights(
     The caller enforces `deadline`, a `time.monotonic()` value. Only the conversion name
     lookup reads it here, so a slow lookup ends early enough to keep the report.
     """
-    limit = min(request.limit, max_rows)
+    limit = min(request.limit, max_rows) if request.limit is not None else max_rows
     if limit < 1 or poll_seconds <= 0:
         raise invalid_response("Meta Ads report limits must be positive.", operation=_OPERATION)
     budget = ReportResultBudget(

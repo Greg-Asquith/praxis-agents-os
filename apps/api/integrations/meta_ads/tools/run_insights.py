@@ -64,7 +64,7 @@ async def meta_ads_run_insights(
     time_increment: str | int = "all_days",
     filters: Annotated[list[MetaAdsInsightsFilter] | None, Field(max_length=10)] = None,
     sort: str | None = None,
-    limit: Annotated[int, Field(ge=1)] = 100,
+    limit: Annotated[int, Field(ge=1)] | None = None,
 ) -> dict[str, Any]:
     started = time.monotonic()
     request = validated_insights_request(
@@ -189,8 +189,9 @@ DEFINITION = RuntimeToolDefinition(
         "device_platform, impression_device (not alone). Action breakdowns: action_type, "
         "action_device, action_destination, only with action fields. time_increment is all_days, "
         "monthly, or 1-90. Large or slow queries run as bounded background reports, and a call "
-        "can take up to four minutes. limit defaults to 100; inspect truncated before treating "
-        "returned rows as a complete report."
+        "can take up to four minutes. Omit limit to fetch the complete report (up to the "
+        "configured row cap); pass an explicit limit for top-N queries, and inspect truncated "
+        "before treating returned rows as complete."
     )
     + REPORT_RESULT_GUIDANCE,
     provider="meta_ads",

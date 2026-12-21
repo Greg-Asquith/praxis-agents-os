@@ -19,7 +19,7 @@ export type InsightsApprovalArgs = {
   action_breakdowns: string[]
   attribution_windows: string[]
   time_increment: string | number
-  limit: number
+  limit: number | null
   sort: string
   filters: InsightsFilter[]
 }
@@ -40,7 +40,7 @@ export function parseInsightsApproval(
   const actions = value["action_breakdowns"] ?? []
   const windows = value["attribution_windows"] ?? []
   const interval = value["time_increment"] ?? options.defaults.interval
-  const limit = value["limit"] ?? options.defaults.limit
+  const limit = value["limit"] === undefined ? options.defaults.limit : value["limit"]
   const sort = value["sort"] ?? ""
   const filters = value["filters"] ?? []
   if (
@@ -49,7 +49,7 @@ export function parseInsightsApproval(
     !isStringArray(actions) ||
     !isStringArray(windows) ||
     (typeof interval !== "string" && typeof interval !== "number") ||
-    typeof limit !== "number" ||
+    (limit !== null && typeof limit !== "number") ||
     typeof sort !== "string" ||
     !Array.isArray(filters)
   )
@@ -117,9 +117,10 @@ export function insightsApprovalError(
       return `Choose supported ${label} (up to ${String(choices.max)}).`
   }
   if (
-    !Number.isInteger(args.limit) ||
-    args.limit < options.rows.min ||
-    args.limit > options.rows.max
+    args.limit !== null &&
+    (!Number.isInteger(args.limit) ||
+      args.limit < options.rows.min ||
+      args.limit > options.rows.max)
   )
     return `Enter a whole number between ${String(options.rows.min)} and ${String(options.rows.max)} for maximum rows.`
   if (!options.intervals.includes(args.time_increment)) return "Choose a supported report interval."

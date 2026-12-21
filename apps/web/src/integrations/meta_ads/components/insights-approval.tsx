@@ -275,7 +275,11 @@ export function MetaAdsInsightsApproval({
                   value={args.filters}
                 />
               </SettingRow>
-              <SettingRow rowKey="rows" summary={String(args.limit)} title="Maximum Rows">
+              <SettingRow
+                rowKey="rows"
+                summary={args.limit === null ? "All rows" : String(args.limit)}
+                title="Maximum Rows"
+              >
                 <Input
                   aria-label="Maximum Rows"
                   className="h-8 w-40"
@@ -283,13 +287,16 @@ export function MetaAdsInsightsApproval({
                   max={options.rows.max}
                   min={options.rows.min}
                   onChange={(event) => {
-                    edit({ limit: Number(event.currentTarget.value) })
+                    const raw = event.currentTarget.value.trim()
+                    edit({ limit: raw === "" ? null : Number(raw) })
                   }}
+                  placeholder="All rows"
                   step={1}
                   type="number"
-                  value={Number.isFinite(args.limit) ? args.limit : ""}
+                  value={args.limit !== null && Number.isFinite(args.limit) ? args.limit : ""}
                 />
                 <p className="text-muted-foreground text-sm">
+                  Leave empty for up to {options.rows.max.toLocaleString()} rows, or enter{" "}
                   {options.rows.min.toLocaleString()} to {options.rows.max.toLocaleString()}.
                 </p>
               </SettingRow>

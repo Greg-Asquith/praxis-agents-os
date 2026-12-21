@@ -420,11 +420,18 @@
       "x-directions": ["ascending", "descending"]
     },
     "limit": {
-      "default": 100,
-      "minimum": 1,
-      "title": "Limit",
-      "type": "integer",
-      "maximum": 1000
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer",
+          "maximum": 50000
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
     }
   },
   "required": ["fields", "since", "until"],

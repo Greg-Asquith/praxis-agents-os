@@ -177,9 +177,12 @@ remain account errors with connection recovery guidance.
 Supply 1-30 field names and absolute `since` and `until` dates in the account
 time zone. Select account, campaign, ad set, or ad level. Reports support the
 bounded breakdown, filter, sort, and attribution arguments in the tool schema.
-`time_increment` accepts `all_days`, `monthly`, or 1-90 days. The default row
-limit is 100. `META_ADS_INSIGHTS_MAX_ROWS` defaults to 1,000 and bounds an explicit
-limit; it is provider-owned because shared report retrieval uses byte limits.
+`time_increment` accepts `all_days`, `monthly`, or 1-90 days. Without a
+`limit`, a report returns every row up to `META_ADS_INSIGHTS_MAX_ROWS`
+(default 50,000), within the shared report byte limits and the call's
+deadline. A `limit` returns that many rows, for a top-N question.
+`META_ADS_INSIGHTS_MAX_ROWS` is provider-owned because shared report
+retrieval uses byte limits.
 Pagination reports `truncated` when rows remain or a cursor repeats.
 
 When the agent's policy requires approval, the report card provides date

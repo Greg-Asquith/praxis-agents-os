@@ -872,6 +872,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- `meta_ads_run_insights` returns the whole report when `limit` is left out,
+  up to `META_ADS_INSIGHTS_MAX_ROWS`, which now defaults to 50,000. It used
+  to return 100 rows by default and at most 1,000.
 - Gemini Decision 2 replaces Gemini Decision 1 for progress reviews and
   classifiers, at the same price. It now runs on Vertex too, where Google
   offers it in Preview without a data residency commitment. Saved classifiers

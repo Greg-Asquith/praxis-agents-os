@@ -31,7 +31,8 @@ def insights_form_schema() -> dict[str, Any]:
         item for item in fields["attribution_windows"]["anyOf"] if item["type"] == "array"
     )
     windows["items"]["enum"] = sorted(ATTRIBUTION_WINDOWS)
-    fields["limit"]["maximum"] = meta_ads_settings.META_ADS_INSIGHTS_MAX_ROWS
+    limit = next(item for item in fields["limit"]["anyOf"] if item["type"] == "integer")
+    limit["maximum"] = meta_ads_settings.META_ADS_INSIGHTS_MAX_ROWS
     fields["sort"]["x-directions"] = list(SORT_DIRECTIONS)
     filters = schema["$defs"]["MetaAdsInsightsFilter"]["properties"]
     filters["field"]["examples"] = sorted(OBJECT_FILTERS)

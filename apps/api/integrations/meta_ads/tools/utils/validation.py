@@ -75,7 +75,7 @@ def validate_insights_request(
         if field not in request.fields or direction not in SORT_DIRECTIONS:
             raise ModelRetry("Set sort to a requested field followed by _ascending or _descending.")
     _validate_retained_metrics(request, today)
-    if request.limit > max_rows:
+    if request.limit is not None and request.limit > max_rows:
         raise ModelRetry(f"Set limit between 1 and {max_rows}.")
 
 

@@ -128,8 +128,10 @@ describe("Meta Insights approval", () => {
     const changed = structuredClone(formSchema)
     changed.properties.level.enum = ["account", "new_level"]
     changed.properties.level.default = "new_level"
-    changed.properties.limit.default = 25
-    changed.properties.limit.maximum = 50
+    const limitInt = changed.properties.limit.anyOf.find((item) => item.type === "integer")
+    if (!limitInt) throw new Error("Missing integer limit schema")
+    limitInt.maximum = 50
+    Object.assign(changed.properties.limit, { default: 25 })
     changed.properties.time_increment.default = "weekly"
     const intervalChoices = changed.properties.time_increment.anyOf.find((item) => item.enum)
     if (!intervalChoices) throw new Error("Missing interval choices")
@@ -220,7 +222,7 @@ describe("Meta Insights approval", () => {
 
   it.each([
     { since: "2026-02-30" },
-    { limit: 1001 },
+    { limit: 50001 },
     { breakdowns: ["unsupported"] },
     { filters: [{ field: "spend", operator: "GREATER_THAN", value: "five" }] },
   ])("rejects invalid report edits: %j", (overrides) => {

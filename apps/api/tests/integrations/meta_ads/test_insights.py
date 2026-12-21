@@ -457,3 +457,39 @@ async def test_malformed_provider_reports_fail(payload):
 def test_count_exponents_are_bounded_before_integer_expansion(value):
     with pytest.raises(IntegrationValidationError, match="metric"):
         numeric_value(value, count=True, operation="run_insights")
+
+
+async def test_default_unset_limit_fetches_multi_page_report_and_explicit_limit_caps_rows():
+    page_one = [row(campaign_id=str(i)) for i in range(1_000)]
+    page_two = [row(campaign_id=str(i)) for i in range(1_000, 1_500)]
+    provider = client(
+        {"data": page_one, "paging": next_page("cursor-2")},
+        {"data": page_two},
+    )
+    full = await run_insights(
+        provider,
+        account_id="1",
+        request=request(limit=None),
+        max_rows=50_000,
+        poll_seconds=20,
+        deadline=module.time.monotonic() + 60,
+        progress=ReportProgress(),
+    )
+    assert full.row_count == 1_500
+    assert full.truncated is False
+
+    capped_provider = client(
+        {"data": [row(campaign_id=str(i)) for i in range(25)], "paging": next_page("cursor-more")}
+    )
+    capped = await run_insights(
+        capped_provider,
+        account_id="1",
+        request=request(limit=25),
+        max_rows=50_000,
+        poll_seconds=20,
+        deadline=module.time.monotonic() + 60,
+        progress=ReportProgress(),
+    )
+    assert capped.row_count == 25
+    assert capped.truncated is True
+    assert capped_provider.graph_get.call_args.kwargs["params"]["limit"] == 25

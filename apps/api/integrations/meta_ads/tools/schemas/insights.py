@@ -70,7 +70,7 @@ class MetaAdsInsightsInput(MetaAdsStrictModel):
     ) = "all_days"
     filters: list[MetaAdsInsightsFilter] | None = Field(default=None, max_length=10)
     sort: str | None = None
-    limit: int = Field(default=100, ge=1, strict=True)
+    limit: Annotated[int, Field(ge=1, strict=True)] | None = None
 
 
 class MetaAdsInsightsAction(MetaAdsStrictModel):

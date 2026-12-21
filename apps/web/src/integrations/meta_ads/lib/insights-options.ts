@@ -21,7 +21,7 @@ export type InsightsOptions = {
   maxFilters: number
   filterValues: NumericOptions
   sortDirections: string[]
-  defaults: { level: string; interval: string | number; limit: number }
+  defaults: { level: string; interval: string | number; limit: number | null }
 }
 
 function shape(value: unknown, definitions: Record<string, unknown>): Record<string, unknown> {
@@ -42,6 +42,15 @@ function arrayShape(value: unknown): Record<string, unknown> {
   if (!Array.isArray(alternatives)) throw new Error("Invalid array schema")
   const node: unknown = alternatives.find((item) => isRecord(item) && item["type"] === "array")
   if (!isRecord(node)) throw new Error("Invalid array schema")
+  return node
+}
+
+function integerShape(value: Record<string, unknown>): Record<string, unknown> {
+  if (value["type"] === "integer") return value
+  const alternatives = value["anyOf"]
+  if (!Array.isArray(alternatives)) throw new Error("Invalid integer schema")
+  const node: unknown = alternatives.find((item) => isRecord(item) && item["type"] === "integer")
+  if (!isRecord(node)) throw new Error("Invalid integer schema")
   return node
 }
 
@@ -86,6 +95,7 @@ export function parseInsightsOptions(value: unknown): InsightsOptions | null {
     })
     const limit = properties["limit"]
     if (!isRecord(limit)) return null
+    const limitRange = integerShape(limit)
     const filters = arrayShape(properties["filters"])
     const filter = shape(filters["items"], definitions)["properties"]
     if (!isRecord(filter)) return null
@@ -99,16 +109,16 @@ export function parseInsightsOptions(value: unknown): InsightsOptions | null {
     }
     const defaultLevel = level["default"]
     const defaultInterval = interval["default"]
-    const defaultLimit = limit["default"]
+    const defaultLimit = limit["default"] ?? null
     if (
       typeof defaultLevel !== "string" ||
       (typeof defaultInterval !== "string" && typeof defaultInterval !== "number") ||
-      !isNonNegativeInteger(defaultLimit)
+      (defaultLimit !== null && !isNonNegativeInteger(defaultLimit))
     )
       return null
     const values = arrayShape(filter["value"])
-    const rowMin = limit["minimum"]
-    const rowMax = limit["maximum"]
+    const rowMin = limitRange["minimum"]
+    const rowMax = limitRange["maximum"]
     const maxFilters = filters["maxItems"]
     const valueMin = values["minItems"]
     const valueMax = values["maxItems"]
