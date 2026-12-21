@@ -112,7 +112,12 @@ def long_report_calls(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
                     "external_id": "123",
                     "display_name": "Acme Search",
                     "status": "success",
-                    "data": {"currency_code": "GBP", "totals": [{"users": 7}], "rows": rows},
+                    "data": {
+                        "currency_code": "GBP",
+                        "totals": [{"users": 7}],
+                        "truncated": not untrusted,
+                        "rows": rows,
+                    },
                 },
                 {
                     "external_id": "999",
@@ -351,7 +356,7 @@ async def test_long_report_becomes_a_dataset_that_a_later_message_queries(
             '    sql=f"SELECT _account_id, sum(cost) AS cost FROM {alias} GROUP BY ALL"',
             ")",
             # A query's own rows stay plain, even over the automatic save limit.
-            'terms = await query_datasets(sql=f"SELECT term FROM {alias} LIMIT 200")',
+            'terms = await query_datasets(sql=f"SELECT term FROM {alias}", limit=200)',
             '[report["errors"][0]["external_id"], report["metadata"]["accounts"][0]["totals"],'
             ' spend["rows"], len(terms["rows"])]',
         ]
@@ -367,12 +372,16 @@ async def test_long_report_becomes_a_dataset_that_a_later_message_queries(
     )
 
     returned = first.tool_returns(RUN_CODE_TOOL_NAME)[-1]
-    assert returned["content"] == [
+    assert returned["content"]["result"] == [
         "999",
         [{"users": 7}],
         [{"_account_id": "123", "cost": 600.0}],
         200,
     ]
+    # The script returned neither flag. Only the report is missing rows; the dataset has the rest.
+    report_note, query_note = returned["content"]["note"].splitlines()
+    assert f"{_LONG_REPORT_TOOL_NAME} for 123." in report_note
+    assert "query_datasets" in query_note
     # The report's card keeps its first rows, and Files stays clean.
     report_call = returned["metadata"][CODE_MODE_TRACE_METADATA_KEY]["calls"][0]
     assert report_call["presentation_result"]["lists"]["results.0.data.rows"]["total"] == 300
@@ -473,7 +482,7 @@ async def test_report_that_cannot_be_saved_stays_plain_or_says_why(
         prompt="Count the report's rows.",
         model=scripted_model(turns=turns),
     )
-    assert plain.tool_returns(RUN_CODE_TOOL_NAME)[-1]["content"] == 300
+    assert plain.tool_returns(RUN_CODE_TOOL_NAME)[-1]["content"]["result"] == 300
 
     monkeypatch.setattr(settings, "AGENT_CODE_MODE_VALUE_MAX_BYTES", 16 * 1024)
     refused = await run_scenario(

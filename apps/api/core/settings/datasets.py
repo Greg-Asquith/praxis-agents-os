@@ -19,7 +19,7 @@ class DatasetSettingsMixin:
         default=2, ge=1, description="DuckDB threads in one dataset worker."
     )
     AGENT_DATASET_AUTO_SAVE_BYTES: int = Field(
-        default=2 * 1024 * 1024,
+        default=1 * 1024 * 1024,
         ge=1,
         description="A report larger than this that a script reads is saved as a dataset.",
     )

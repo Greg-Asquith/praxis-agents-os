@@ -69,6 +69,8 @@ def insights_runtime(monkeypatch, tmp_path):
 async def test_insights_dispatch_preserves_complete_report(
     db_session_factory, monkeypatch, insights_runtime, nested, failure
 ):
+    # Keep the report's plain rows in the script, not a dataset.
+    monkeypatch.setattr(settings, "AGENT_DATASET_AUTO_SAVE_BYTES", 8 * 1024 * 1024)
     today = datetime.now(UTC).date().isoformat()
     rows = [
         {

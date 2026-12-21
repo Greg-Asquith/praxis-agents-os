@@ -38,7 +38,7 @@ over the values they return and checks each edit's `readback`.
 
 A table too large for a script to carry, such as a long ad report or an
 uploaded CSV file, goes in a dataset instead. A dataset is a Parquet table
-that belongs to the conversation. A report over 2 MiB that a script reads is
+that belongs to the conversation. A report over 1 MiB that a script reads is
 saved as one automatically, and the script can save others with `save_dataset`
 or `load_dataset`. It then filters, totals, and joins it in SQL with
 `query_datasets`, which runs in a DuckDB worker process on the host
@@ -194,8 +194,7 @@ result lists up to 50 names the next script can use. The names come from a
 tool. The session is dropped, and the model told, when:
 
 - the dump exceeds `AGENT_CODE_MODE_SESSION_MAX_BYTES`. The result is wrapped
-  as `{"result": ..., "note": ...}` only then, so ordinary results keep their
-  shape;
+  as `{"result": ..., "note": ...}` to say so;
 - a script hits the time or memory limit, because Monty gives no guarantees
   about the heap afterwards, or the worker stops;
 - a script awaits a call an earlier script made but didn't await. That script
@@ -204,6 +203,17 @@ tool. The session is dropped, and the model told, when:
 When a script's final value is over the result limit, the session keeps its
 data, and the failure tells the model to return a smaller summary without
 calling the tools again. `run_code(restart=true)` starts from an empty session.
+
+The same `note` names any report call that stopped at a row limit, with up to
+five of the accounts affected. Saving a report as a dataset never drops rows, so
+it causes no note. A `query_datasets` result that left rows out gets its own
+wording, because the dataset still holds them. The model sees a script's final value,
+not the tool results, so a script that totals a report could otherwise drop its
+`truncated` flag. The bridge reads the flag from each nested result, or from the
+description of a saved dataset, and adds the note to successful and failed
+results alike. Results with nothing to note keep their shape. Only tools
+that declare `preview_list_path` are checked, because `read_file` and
+`fetch_url` are also cut short when a script asks for one range of text.
 
 The session is scoped to one execution of a run. A later turn, a delegated
 child, and the execution that resumes a direct tool's approval build their own

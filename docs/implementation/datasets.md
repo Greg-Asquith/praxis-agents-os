@@ -80,7 +80,7 @@ row-level security. Datasets never appear in **Files**.
 | `AGENT_DATASET_MAX_PER_CONVERSATION` | 25 | Datasets in one conversation |
 | `AGENT_DATASET_MAX_CONVERSATION_BYTES` | 250 MiB | Parquet bytes in one conversation |
 | `AGENT_DATASET_TTL_DAYS` | 7 | Days before a dataset expires |
-| `AGENT_DATASET_AUTO_SAVE_BYTES` | 2 MiB | JSON bytes of a report before a script gets a dataset |
+| `AGENT_DATASET_AUTO_SAVE_BYTES` | 1 MiB | JSON bytes of a report before a script gets a dataset |
 | `AGENT_DATASET_QUERY_MAX_ROWS` | 5,000 | Rows one query returns |
 | `AGENT_DATASET_QUERY_MAX_BYTES` | 2 MiB | JSON bytes one query returns |
 

@@ -15,7 +15,12 @@ from services.storage.domain import StorageBucket, StorageObjectRef, make_storag
 
 _ALIAS_MAX_CHARS = 64
 _NOT_ALIAS_CHARS = re.compile(r"[^a-z0-9]+")
-_REPORT_TOOL_SUFFIXES = ("_run_report", "_run_insights", "_run_query")
+_REPORT_TOOL_SUFFIXES = (
+    "_run_report",
+    "_run_insights",
+    "_run_query",
+    "_query_search_analytics",
+)
 
 
 def dataset_storage_ref(dataset: ConversationDataset) -> StorageObjectRef:

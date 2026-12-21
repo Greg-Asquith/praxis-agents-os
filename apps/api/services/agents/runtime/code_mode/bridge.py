@@ -52,6 +52,7 @@ from services.agents.runtime.code_mode.metadata import (
     CODE_MODE_PENDING_AUDIT_RECORDED_ATTR,
     CODE_MODE_READ_SOURCES_METADATA_KEY,
     CODE_MODE_TAINT_SOURCES_METADATA_KEY,
+    QUERY_DATASETS_TOOL_NAME,
     RUN_CODE_TOOL_NAME,
 )
 from services.agents.runtime.code_mode.state import (
@@ -96,6 +97,8 @@ CODE_MODE_TRACE_METADATA_KEY = "code_mode_trace"
 CODE_MODE_TAINT_SOURCE_LIMIT = 32
 CODE_MODE_TRACE_EXCERPT_MAX_CHARS = 1_000
 _OMITTED_PRESENTATION = object()
+_CUT_SHORT_KEY = "cut_short"
+_MAX_CUT_SHORT_ACCOUNTS = 5
 _SESSION_TOO_LARGE_NOTE = (
     "This script's variables were too large to keep, so the next script starts fresh. "
     "Assign None to large values you no longer need and return smaller summaries."
@@ -296,6 +299,7 @@ class CodeModeBridge:
                 output = _tainted_node(self._outer_tool_call_id, output)
 
         return_value: Any = result
+        note = "\n".join(filter(None, (note, self._cut_short_note()))) or None
         if output or note:
             # Wrap only when there is more to say, so ordinary results keep their shape.
             return_value = {"result": result}
@@ -328,7 +332,7 @@ class CodeModeBridge:
             output_truncated=output_truncated,
             approver_changes=self._approver_changes(),
             session_names=() if note else session_names,
-            note=note,
+            note="\n".join(filter(None, (note, self._cut_short_note()))) or None,
         )
         # The error or a print may quote untrusted data the script read.
         if self._taint.tainted:
@@ -352,6 +356,45 @@ class CodeModeBridge:
             for entry in self._trace
             if isinstance(entry.get(APPROVER_CHANGES_METADATA_KEY), str)
         ]
+        return "\n".join(notes) or None
+
+    def _record_cut_short(self, trace_entry: dict[str, Any], result: Any) -> None:
+        """Marks a call that returned only part of its rows.
+
+        Tools without a row list are left out: `read_file` is cut short whenever a script
+        asks for one range.
+        """
+        tool_name = trace_entry["tool_name"]
+        definition = resolve_runtime_tool_definition(
+            tool_name, _workspace_definitions(self._ctx.deps)
+        )
+        if definition is None or definition.preview_list_path is None:
+            return
+        if cut_short := _cut_short_call(tool_name, result):
+            trace_entry[_CUT_SHORT_KEY] = cut_short
+
+    def _cut_short_note(self) -> str | None:
+        """Says which results lacked rows, because a script can leave their flags out."""
+        reports: dict[str, None] = {}
+        notes: list[str] = []
+        query_cut_short = False
+        for entry in self._trace:
+            if not isinstance(cut_short := entry.get(_CUT_SHORT_KEY), str):
+                continue
+            if entry["tool_name"] == QUERY_DATASETS_TOOL_NAME:
+                query_cut_short = True
+            else:
+                reports[cut_short] = None
+        if reports:
+            notes.append(
+                f"These calls stopped at a row limit: {'; '.join(reports)}. Rows past it weren't "
+                "fetched and aren't in a saved dataset, so totals from these rows are partial."
+            )
+        if query_cut_short:
+            notes.append(
+                "A query_datasets call returned only its first rows. The dataset still holds "
+                "them all, so total and rank in SQL."
+            )
         return "\n".join(notes) or None
 
     def _trace_metadata(
@@ -524,6 +567,7 @@ class CodeModeBridge:
                 self._record_effect(call=call, args_sha256=args_sha256)
                 await self._record_nested_failure(trace_entry, exc, status="failed")
                 raise
+            self._record_cut_short(trace_entry, normalized_result)
             trace_entry["status"] = "succeeded"
             trace_entry["excerpt"] = _bounded_excerpt(normalized_result)
             self._finish_trace_timing(trace_entry)
@@ -675,6 +719,7 @@ class CodeModeBridge:
             result=normalized,
             presentation_result=presentation,
         )
+        self._record_cut_short(self._trace_entry(state.nested_call_id), normalized)
         changes = raw_decision.get(APPROVER_CHANGES_METADATA_KEY)
         if isinstance(changes, str):
             self._trace_entry(state.nested_call_id)[APPROVER_CHANGES_METADATA_KEY] = changes
@@ -1498,6 +1543,34 @@ def _normalize_boundary_value(
             "call, such as fewer fields or a shorter date range, and total each part in the script",
         )
     return normalized
+
+
+def _cut_short_call(tool_name: str, value: Any) -> str | None:
+    """Names a call whose result says it is truncated, with the accounts that were.
+
+    The text reaches the model unframed, so it holds no provider text but account IDs.
+    """
+    if not isinstance(value, Mapping):
+        return None
+    if value.get("dataset") is True:
+        # A saved report keeps its flags beside the description of its rows.
+        value = value["metadata"]
+        accounts = [(item["_account_id"], item) for item in value.get("accounts", ())]
+    else:
+        results = value.get("results")
+        accounts = [
+            (item.get("external_id"), item["data"])
+            for item in (results if isinstance(results, list) else ())
+            if isinstance(item, Mapping) and isinstance(item.get("data"), Mapping)
+        ]
+    if value.get("truncated"):
+        return tool_name
+    cut = [str(account_id) for account_id, data in accounts if data.get("truncated")]
+    if not cut:
+        return None
+    shown = ", ".join(cut[:_MAX_CUT_SHORT_ACCOUNTS])
+    more = len(cut) - _MAX_CUT_SHORT_ACCOUNTS
+    return f"{tool_name} for {shown}" + (f" and {more} more accounts" if more > 0 else "")
 
 
 def _to_json_value(value: Any) -> Any:

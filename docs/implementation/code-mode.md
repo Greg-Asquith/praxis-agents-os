@@ -41,6 +41,10 @@ untrusted data, the whole content is wrapped in the `code_mode_workflow`
 `UntrustedNode`. The model can rewrite the script without spending the tool's
 retry budget; run usage limits bound repeated attempts. A failure on the
 resume path still degrades to recovery or a redraft result.
+When a nested tool that declares `preview_list_path` reports that it returned
+only part of its rows, the bridge
+adds a `note` naming the call to the script's result, because the script may
+leave the `truncated` flag out.
 Completed-run nested traces retain each normalised nested result as
 application-only presentation evidence, bounded per call by the tool's
 `max_public_result_chars` (or `AGENT_STRUCTURED_RESULT_MAX_CHARS` when unset)

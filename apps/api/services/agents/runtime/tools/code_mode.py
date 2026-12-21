@@ -38,7 +38,8 @@ Choose between direct calls and a script with these rules:
   before deciding the next step.
 - Use run_code for three or more calls, loops over results, maths, comparisons, or any report or
   query whose rows you will filter, rank, group, total, or compare, even when that is a single
-  report call. A report called in a script returns every row directly and saves no file.
+  report call. A report called in a script returns every row the tool fetched and saves no file.
+  When a report stopped at a row limit, a `note` beside your result names it.
 - Do not wrap a single simple lookup in a script when no filtering, aggregation, or follow-up
   computation is needed.
 - Search for a deferred tool before using it, directly or in a script, so you know its arguments.

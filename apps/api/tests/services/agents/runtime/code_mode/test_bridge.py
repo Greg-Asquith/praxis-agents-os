@@ -16,6 +16,7 @@ from pydantic_ai import (
     ToolDenied,
     ToolReturn,
 )
+from pydantic_ai.exceptions import ToolFailedError
 from pydantic_ai.messages import BinaryContent, ModelRequest, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.tool_manager import ToolManager
@@ -996,3 +997,50 @@ async def test_taint_survives_script_transformations(
     )
     [rendered] = render_untrusted_frames([request])
     assert UNTRUSTED_CONTENT_START in rendered.parts[0].content
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["succeeds", "fails"])
+async def test_cut_short_report_is_named_when_the_script_leaves_it_out(
+    executor: MontyExecutor, monkeypatch: pytest.MonkeyPatch, fails: bool
+) -> None:
+    tool_name = f"code_mode_report_{uuid4().hex}"
+
+    async def report() -> dict[str, Any]:
+        return {
+            "results": [
+                {"external_id": "111", "data": {"rows": [1], "truncated": True}},
+                {"external_id": "222", "data": {"rows": [2], "truncated": False}},
+                {"external_id": "333", "data": None},
+            ]
+        }
+
+    monkeypatch.setitem(
+        RUNTIME_TOOL_CATALOG,
+        tool_name,
+        RuntimeToolDefinition(
+            name=tool_name,
+            function=report,
+            description="Report rows.",
+            code_eligible=True,
+            preview_list_path="results.*.data.rows",
+        ),
+    )
+    toolset = FunctionToolset([Tool(report, name=tool_name)])
+    script = execute_code_mode_workflow(
+        ctx=_ctx(toolset),
+        wrapped_toolset=toolset,
+        outer_tool_call_id="outer-call",
+        code=f"data = await {tool_name}()\n" + ("1 / 0" if fails else "'total: 3'"),
+        executor=executor,
+    )
+    if fails:
+        with pytest.raises(ToolFailedError) as failure:
+            await script
+        told = failure.value.tool_failed.content
+    else:
+        value = (await script).return_value
+        assert value["result"] == "total: 3"
+        told = value["note"]
+
+    assert f"{tool_name} for 111." in told
+    assert "222" not in told
