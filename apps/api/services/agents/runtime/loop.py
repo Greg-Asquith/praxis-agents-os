@@ -25,7 +25,7 @@ from services.agents.runtime.capabilities import build_runtime_capabilities
 from services.agents.runtime.completion_contract import ScheduleCompletionContract
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.history import HistoryCompaction, HistoryTrimmer
-from services.agents.runtime.load_context import AvailableFile
+from services.agents.runtime.load_context import AvailableDataset, AvailableFile
 from services.agents.runtime.prompt import (
     build_system_prompt,
     current_time_instruction,
@@ -66,6 +66,7 @@ def build_runtime_agent(
     completion_contract_block: str = "",
     completion_contract: ScheduleCompletionContract | None = None,
     available_files: Sequence[AvailableFile] = (),
+    available_datasets: Sequence[AvailableDataset] = (),
     active_context: ResolvedActiveContext | None = None,
     brand_block: str = "",
     skipped_tool_names: list[str] | None = None,
@@ -88,6 +89,7 @@ def build_runtime_agent(
         conversation_context_block=conversation_context_block,
         completion_contract_block=completion_contract_block,
         available_files=available_files,
+        available_datasets=available_datasets,
         active_context=active_context,
         brand_block=brand_block,
         chars_per_token=model_context.chars_per_token,
@@ -160,6 +162,7 @@ def _runtime_instructions(
     conversation_context_block: str = "",
     completion_contract_block: str = "",
     available_files: Sequence[AvailableFile] = (),
+    available_datasets: Sequence[AvailableDataset] = (),
     active_context: ResolvedActiveContext | None = None,
     brand_block: str = "",
     chars_per_token: float = 4.0,
@@ -173,6 +176,7 @@ def _runtime_instructions(
             conversation_context_block=conversation_context_block,
             completion_contract_block=completion_contract_block,
             available_files=available_files,
+            available_datasets=available_datasets,
             active_context_block=(
                 render_active_context_block(active_context) if active_context is not None else ""
             ),

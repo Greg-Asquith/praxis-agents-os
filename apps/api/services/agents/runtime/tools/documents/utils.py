@@ -38,6 +38,7 @@ from utils.content import ContentScope
 from utils.validation import normalize_optional_text
 
 OFFICE_EXTENSIONS = {".pptx": "pptx", ".xlsx": "xlsx", ".docx": "docx"}
+_TABLE_EXTENSIONS = {".csv": "csv", ".tsv": "tsv", ".json": "json"}
 _LEGACY_EXTENSIONS = frozenset({".ppt", ".xls", ".doc"})
 _FORMAT_TOOLS = {"pptx": "read_presentation", "xlsx": "read_workbook", "docx": "read_word_document"}
 # Admission and processing each have their own timeout in the worker pool.
@@ -129,6 +130,16 @@ def office_format(file: File, *, expected: str | None = None) -> str:
             f"This is a .{document_format} file. Call {_FORMAT_TOOLS[document_format]}."
         )
     return document_format
+
+
+def table_format(file: File) -> str:
+    """Returns the format of a File that holds a table, or refuses it."""
+    extension = (file.extension or "").lower()
+    if OFFICE_EXTENSIONS.get(extension) == "xlsx":
+        return "xlsx"
+    if extension in _TABLE_EXTENSIONS:
+        return _TABLE_EXTENSIONS[extension]
+    raise ModelRetry("Only .xlsx, CSV, TSV, and saved JSON result files can be read as a table.")
 
 
 async def run_worker(

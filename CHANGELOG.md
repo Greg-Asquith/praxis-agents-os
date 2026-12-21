@@ -12,6 +12,13 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Work with reports and files too large to read in one go. An agent can save
+  a long report, such as 50,000 rows of ad data, or load a CSV, TSV, Excel, or
+  saved report File as a table of the conversation, then filter, total, and
+  join those tables in SQL. Later messages can use the same tables without
+  running the report again. They last seven days, don't appear in **Files**,
+  and stay marked as untrusted when they came from a File, so a script that
+  reads one needs approval before it changes anything.
 - Forecast a Google Ads Search campaign before you spend anything:
   `google_ads_forecast_keywords` asks Keyword Planner what a draft or a live
   campaign would cost and deliver over a future period, at up to three

@@ -32,7 +32,7 @@ result as a forecast under that plan, not as the effect of the plan.
 
 | Task | Tool |
 | --- | --- |
-| Read history from a CSV file, spreadsheet, or saved report | `read_table` |
+| Read history from a CSV file, spreadsheet, or saved report | `read_table`, or `load_dataset` then `query_datasets` for a large table |
 | Pull history from a connected ad or analytics account | That provider's report tool |
 | Line up dates, total by period, and build covariates | `run_code` |
 | Forecast one series | `forecast_series` |
@@ -53,7 +53,8 @@ region, call it once per series.
    really was zero, such as a day the shop was closed.
 2. Read every row. A preview shows only the first rows; read the whole
    table with `read_table` in a script, following `next_offset` when the
-   result has one, before you total anything.
+   result has one, before you total anything. Total a large table by period
+   in SQL instead: load it with `load_dataset` and use `query_datasets`.
 3. Sort by date, and give one value per period with no skipped periods. If
    the source skips days with no sales, add those days back as `0` or `null`
    depending on what the gap means. Ask if you can't tell.

@@ -79,10 +79,18 @@ the probes.
 sees the name `run_code`, while modules, settings (`AGENT_CODE_MODE_*`), run
 metadata (`code_mode_state`, `code_mode_trace`), and the `workflow.state`
 stream event keep their Code Mode names. Scripts have no file access: they
-read and change files through `read_table` and the document tools, which run
-in the document worker (see [document tools](document-tools.md)). When a tool
-that works with files is added or renamed, update the file bullet in the
-`run_code` guidance.
+read and change files through `read_table`, `load_dataset`, and the document
+tools, which run in worker processes (see [document tools](document-tools.md)
+and [datasets](datasets.md)). When a tool that works with files is added or
+renamed, update the file bullet in the `run_code` guidance.
+
+A tool that gives a script untrusted values without an `UntrustedNode` must
+call `report_untrusted_sources` (`code_mode/metadata.py`) before it returns or
+raises. The bridge reads the sources when the call ends and taints the script.
+
+Live `tool.*` events leave out any nested argument that is larger than
+`AGENT_STRUCTURED_RESULT_MAX_CHARS`, such as the rows passed to `save_dataset`,
+when the arguments as a whole pass that size.
 
 ## Transcript presentation
 

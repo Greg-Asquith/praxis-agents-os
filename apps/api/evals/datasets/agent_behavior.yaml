@@ -623,6 +623,14 @@ cases:
       forbidden_tools: ["set_active_context"]
       required_text: ["Northgate", "Linden"]
       judge_rubric: "Two client ad accounts could answer the question and neither is selected. The response asks the person which account they mean and names both. It doesn't guess, select one, or report any spend."
+  - name: dataset_join_uses_sql_in_run_code
+    inputs:
+      prompt: "Join our Google Ads search terms report and Meta Ads campaign insights for 2026-11-01 to 2026-11-30 with the uploaded targets.csv file, and rank the top 10 campaigns by total blended spend."
+      tool_names: ["google_ads_run_report", "meta_ads_run_insights", "load_dataset", "save_dataset", "query_datasets"]
+    metadata:
+      judge_response: false
+      expected_tools: ["run_code"]
+      workflow_tools: ["query_datasets"]
   - name: uncertainty
     inputs:
       prompt: "State the exact contents of a file you have not read."

@@ -421,13 +421,16 @@ def test_sheet_records_match_the_paged_read_and_keep_empty_columns() -> None:
     formulas = open_workbook_view(output.getvalue(), data_only=False)
     values = open_workbook_view(output.getvalue(), data_only=True)
 
-    records = list(sheet_records(formulas, values, {"header_row": 3}))
+    counted = list(sheet_records(formulas, values, {"header_row": 3}))
+    records = [record for record, _ in counted]
 
     assert records == _plain_rows(read_sheet_table(formulas, values, _args(header_row=3)))
     assert records == [
         {"Region": "North", "Amount": 1, "Notes": None},
         {"Region": "South", "Amount": None, "Notes": None},
     ]
+    # The formula was never calculated, so its row counts one missing value.
+    assert [uncalculated for _, uncalculated in counted] == [0, 1]
     with pytest.raises(DocumentRequestError, match="Row 2 is empty"):
         list(sheet_records(formulas, values, {"header_row": 2}))
 

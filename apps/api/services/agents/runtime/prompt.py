@@ -19,7 +19,7 @@ from services.agents.runtime.delegation.tool_names import (
     DELEGATE_TO_AGENT_TOOL_NAME,
     LIST_DELEGATE_AGENTS_TOOL_NAME,
 )
-from services.agents.runtime.load_context import AvailableFile
+from services.agents.runtime.load_context import AvailableDataset, AvailableFile
 from services.agents.runtime.subagents.build_subagent import is_subagent
 from utils.tokens import estimate_tokens
 
@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 # The kit's name, colours, fonts, logos, and voice; rules and imagery come from get_brand_kit.
 BRAND_PROMPT_BUDGET = 1_500
+_MAX_DATASET_COLUMNS_SHOWN = 12
 
 DELEGATION_INSTRUCTIONS = f"""\
 ## Delegation
@@ -154,6 +155,7 @@ def runtime_prompt_blocks(
     include_delegation: bool,
     conversation_context_block: str = "",
     available_files: Sequence[AvailableFile] = (),
+    available_datasets: Sequence[AvailableDataset] = (),
     active_context_block: str = "",
     brand_block: str = "",
     completion_contract_block: str = "",
@@ -195,6 +197,11 @@ def runtime_prompt_blocks(
         PromptBlock(
             "available_files",
             _render_available_files(available_files),
+            budget=settings.AVAILABLE_FILES_PROMPT_BUDGET,
+        ),
+        PromptBlock(
+            "available_datasets",
+            _render_available_datasets(available_datasets),
             budget=settings.AVAILABLE_FILES_PROMPT_BUDGET,
         ),
         PromptBlock("skills", SKILL_INSTRUCTIONS),
@@ -284,4 +291,27 @@ def _render_available_files(files: Sequence[AvailableFile]) -> str:
         f"({file.category}, {file.media_type}, {file.size_bytes} bytes, {file.processing_status})"
         for file in files
     )
+    return "\n".join(lines)
+
+
+def _render_available_datasets(datasets: Sequence[AvailableDataset]) -> str:
+    if not datasets:
+        return ""
+    lines = [
+        "## Conversation Datasets",
+        "",
+        "Earlier turns saved these tables. Query one by its alias with query_datasets before "
+        "you run a slow report again. Use list_datasets for column types.",
+        "",
+    ]
+    # Newest first, because a list over the budget loses its end.
+    for dataset in reversed(datasets):
+        shown = ", ".join(dataset.columns[:_MAX_DATASET_COLUMNS_SHOWN])
+        if len(dataset.columns) > _MAX_DATASET_COLUMNS_SHOWN:
+            shown += f", and {len(dataset.columns) - _MAX_DATASET_COLUMNS_SHOWN} more"
+        # Column names of untrusted content stay out of the system prompt.
+        detail = f"columns: {shown}" if dataset.columns else "untrusted content"
+        lines.append(
+            f"- `{dataset.alias}`: {dataset.row_count:,} rows from {dataset.tool_name}, {detail}"
+        )
     return "\n".join(lines)

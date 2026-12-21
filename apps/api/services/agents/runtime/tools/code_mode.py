@@ -57,6 +57,7 @@ Write the script like this:
 - Work with files through tools; the sandbox has no `open()` and no file access through `os` or
   `pathlib`. `read_table` reads rows from sheets, CSV files, and saved results, and in a script
   one call returns every row that fits, so omit `limit` and follow `next_offset`;
+  to filter, total, or join a large table, load it with `load_dataset` and use SQL instead;
   `read_workbook`, `read_presentation`, and `read_word_document` read Office files; the
   `edit_*` and `create_*` document tools change and create them. Total rows in the script, and check each edit's
   `readback` against what you wrote. In a script, `read_file` reads large windows and
@@ -67,6 +68,12 @@ Write the script like this:
   `try`, and return what finished. `measure_page_speed` tests up to 50 key pages per call
   against its own run budget; read one page's full report from `report_file` only when needed.
   Send `not_checked` rows again while `budget_remaining` is above 0.
+- Datasets hold large tables outside the sandbox and stay for later messages in this
+  conversation. `save_dataset(alias=..., data=...)` saves a report result or your own rows, and
+  `load_dataset(file_id=...)` loads a CSV, TSV, Excel sheet, or saved JSON report. One
+  `query_datasets(sql=...)` call then filters, totals, and joins them by alias. Save a long
+  report you may be asked about again, and query the datasets you already have, listed in your
+  instructions and by `list_datasets`, before you run a slow report again.
 - The sandbox supports classes, dataclasses, async code, f-strings, and `match` statements.
   Allowed imports are asyncio, base64, binascii, bisect, collections, copy, csv, dataclasses,
   datetime, decimal, fnmatch, functools, hashlib, itertools, json, math, pathlib (path strings

@@ -142,6 +142,7 @@ RECORDS_FIELD_MAX_ROWS = 500
 VALID_TOOL_ICONS = frozenset(
     {
         "tool",
+        "database",
         "file",
         "file-plus",
         "files",

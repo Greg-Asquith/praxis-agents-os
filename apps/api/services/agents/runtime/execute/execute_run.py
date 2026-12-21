@@ -41,6 +41,7 @@ from services.agents.runtime.heartbeat import heartbeat_agent_run_lease, stop_ag
 from services.agents.runtime.interrupted_history import InterruptedHistory
 from services.agents.runtime.load_context import (
     load_actor_context,
+    load_available_datasets,
     load_available_files,
     load_run_context,
 )
@@ -160,6 +161,7 @@ async def execute_run(
                 )
                 execution_timeout.reschedule(execution_control.deadline)
                 available_files = await load_available_files(db, conversation)
+                available_datasets = await load_available_datasets(db, conversation)
                 prepared_user_prompt = user_prompt
                 attachment_file_ids_for_prepare = attachment_file_ids
                 runtime_message_history = message_history
@@ -217,6 +219,7 @@ async def execute_run(
                     message_history=runtime_message_history,
                     deferred_tool_results=deferred_tool_results,
                     available_files=available_files,
+                    available_datasets=available_datasets,
                     inherited_usage_limits=inherited_usage_limits,
                     request_grant=(execution_control.root or execution_control).request_grant,
                 )

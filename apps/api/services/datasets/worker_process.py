@@ -121,10 +121,12 @@ def _ingest_file(
 ) -> tuple[dict[str, Any], bytes]:
     records, errors = _file_records(args, payload, PackageLimits(**config["limits"]))
     sample: list[dict[str, Any]] = []
+    uncalculated_count = 0
     with _working_directory() as directory:
         rows_path = Path(directory) / "rows.ndjson"
         with rows_path.open("w", encoding="utf-8") as lines:
-            for record in records:
+            for record, uncalculated in records:
+                uncalculated_count += uncalculated
                 row = _json_value(record)
                 if len(sample) < MAX_SAMPLE_ROWS:
                     sample.append(row)
@@ -132,28 +134,37 @@ def _ingest_file(
         if not sample:
             raise AppValidationError("The file has no data rows to load.")
         result, parquet = _to_parquet(rows_path, config)
-    return result | {"sample_rows": sample_dataset_rows(sample), "errors": errors}, parquet
+    result |= {
+        "sample_rows": sample_dataset_rows(sample),
+        "errors": errors,
+        "uncalculated_count": uncalculated_count,
+    }
+    return result, parquet
 
 
 def _file_records(
     args: dict[str, Any], data: bytes, limits: PackageLimits
-) -> tuple[Iterable[dict[str, Any]], list[dict[str, Any]]]:
-    """Returns the records of a table file and the accounts of a saved result that failed."""
+) -> tuple[Iterable[tuple[dict[str, Any], int]], list[dict[str, Any]]]:
+    """Returns the records of a table file and the accounts of a saved result that failed.
+
+    Each record comes with its number of formulas that have no saved value.
+    """
     file_format = args["format"]
     if args.get("header_row") is not None and file_format != "xlsx":
         raise AppValidationError("header_row works only for .xlsx sheets. Omit it.")
     if file_format in _DELIMITERS:
-        return delimited_records(data, delimiter=_DELIMITERS[file_format]), []
+        rows = delimited_records(data, delimiter=_DELIMITERS[file_format])
+        return ((row, 0) for row in rows), []
     if file_format == "json":
         # A file is untrusted as a whole, so the sources its nodes name are ignored.
         extracted = extract_dataset_rows(parse_json(data), list_name=args.get("list_name"))
-        return extracted.rows, extracted.errors
+        return ((row, 0) for row in extracted.rows), extracted.errors
     return _sheet_records(args, data, limits), []
 
 
 def _sheet_records(
     args: dict[str, Any], data: bytes, limits: PackageLimits
-) -> Iterator[dict[str, Any]]:
+) -> Iterator[tuple[dict[str, Any], int]]:
     require_safe_parsers()
     open_archive(data, limits).close()
     formulas = open_workbook_view(data, data_only=False)

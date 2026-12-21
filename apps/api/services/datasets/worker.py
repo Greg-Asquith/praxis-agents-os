@@ -26,7 +26,15 @@ _MAX_ERROR_CHARS = 500
 
 
 class DatasetQueryError(AppValidationError):
-    """The SQL or the data was refused."""
+    """The SQL or the data was refused.
+
+    The message can quote cells and column names, so `taint_sources` names the
+    untrusted content they may come from.
+    """
+
+    def __init__(self, message: str, *, taint_sources: Sequence[dict[str, str]] = ()) -> None:
+        super().__init__(message)
+        self.taint_sources = list(taint_sources)
 
 
 class DatasetWorkerError(AppValidationError):
@@ -56,11 +64,16 @@ class DatasetParquet:
 
 @dataclass(frozen=True)
 class IngestedFile:
-    """A file's table, its leading rows, and the accounts of a saved result that failed."""
+    """A file's table, its leading rows, and what was missing from it.
+
+    `errors` lists the accounts of a saved result that failed, and
+    `uncalculated_count` the workbook formulas that have no saved value.
+    """
 
     parquet: DatasetParquet
     sample_rows: list[dict[str, Any]]
     errors: list[dict[str, Any]]
+    uncalculated_count: int
 
 
 @dataclass(frozen=True)
@@ -136,6 +149,7 @@ class DatasetWorkerPool(WorkerPool):
             DatasetParquet(parquet, result["row_count"], result["schema"]),
             result["sample_rows"],
             result["errors"],
+            result["uncalculated_count"],
         )
 
     async def query(

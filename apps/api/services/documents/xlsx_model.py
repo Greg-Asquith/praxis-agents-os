@@ -141,11 +141,14 @@ def read_sheet_table(formulas: Any, values: Any, args: dict[str, Any]) -> dict[s
     return result
 
 
-def sheet_records(formulas: Any, values: Any, args: dict[str, Any]) -> Iterator[dict[str, Any]]:
+def sheet_records(
+    formulas: Any, values: Any, args: dict[str, Any]
+) -> Iterator[tuple[dict[str, Any], int]]:
     """Yields every data row of a sheet as a plain record keyed by its header row.
 
     The header is `header_row` when given, otherwise the first non-empty row. A
     record holds every known column, so a column with no values keeps its name.
+    Each record comes with its number of formulas that have no saved value.
     """
     sheet_name = _sheet_name(values, args.get("sheet"))
     formula_sheet, value_sheet = formulas[sheet_name], values[sheet_name]
@@ -160,7 +163,8 @@ def sheet_records(formulas: Any, values: Any, args: dict[str, Any]) -> Iterator[
             continue
         if len(cells) > len(columns):
             columns = column_names([None] * (len(cells) - len(columns)), columns)
-        yield dict(zip_longest(columns, cells))
+        uncalculated = sum(formula and value is None for value, formula in row_values)
+        yield dict(zip_longest(columns, cells)), uncalculated
 
 
 def _table_rows(

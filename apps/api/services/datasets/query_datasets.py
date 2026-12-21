@@ -54,6 +54,7 @@ async def query_conversation_datasets(
     # even when it is a column or text, which costs time and never widens access.
     words = set(_WORD.findall(sql.lower()))
     datasets = [dataset for dataset in active if dataset.alias in words]
+    taint_sources = merge_taint_sources(*(dataset.taint_sources for dataset in datasets))
     provider = get_storage_provider()
     try:
         result = await get_dataset_worker_pool().query(
@@ -67,16 +68,15 @@ async def query_conversation_datasets(
             max_bytes=settings.AGENT_DATASET_QUERY_MAX_BYTES,
         )
     except DatasetQueryError as exc:
-        if _UNKNOWN_TABLE not in exc.message:
-            raise
-        aliases = ", ".join(dataset.alias for dataset in active) or "none"
-        raise DatasetQueryError(
-            f"{exc.message.splitlines()[0]} The datasets in this conversation are: {aliases}."
-        ) from None
+        message = exc.message
+        if _UNKNOWN_TABLE in message:
+            aliases = ", ".join(dataset.alias for dataset in active) or "none"
+            message = f"{message.splitlines()[0]} The datasets in this conversation are: {aliases}."
+        raise DatasetQueryError(message, taint_sources=taint_sources) from None
     return DatasetQueryResult(
         columns=result.columns,
         rows=result.rows,
         truncated=result.truncated,
         datasets_used=[dataset.alias for dataset in datasets],
-        taint_sources=merge_taint_sources(*(dataset.taint_sources for dataset in datasets)),
+        taint_sources=taint_sources,
     )

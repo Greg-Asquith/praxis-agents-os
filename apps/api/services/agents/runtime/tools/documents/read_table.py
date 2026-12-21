@@ -5,7 +5,7 @@
 from typing import Annotated, Any
 
 from pydantic import Field
-from pydantic_ai import ModelRetry, RunContext, ToolReturn
+from pydantic_ai import RunContext, ToolReturn
 
 from core.settings import settings
 from models.files import File, FileRevision
@@ -21,16 +21,15 @@ from services.agents.runtime.tools.contract import (
 from services.agents.runtime.tools.documents.utils import (
     DOCUMENT_TOOL_TIMEOUT,
     FILE_ARG_FIELD,
-    OFFICE_EXTENSIONS,
     file_result,
     load_file,
     read_args,
     run_worker,
+    table_format,
 )
 from services.agents.runtime.tools.registry import runtime_tool
 from services.documents.reading import DEFAULT_TABLE_ROWS, MAX_TABLE_ROWS
 
-_TABLE_EXTENSIONS = {".csv": "csv", ".tsv": "tsv", ".json": "json"}
 # The transcript copy of a script's read: one direct page plus headroom for the File fields.
 _MAX_PUBLIC_RESULT_CHARS = settings.DOCUMENT_TOOLS_READ_MAX_CHARS + 4_000
 # Room under the sandbox value limit for the File fields, which can hold a long name.
@@ -120,7 +119,7 @@ async def read_table(
 ):
     """Read one page of rows from a table-shaped File."""
     file, revision, document_format, data = await load_file(
-        ctx, internal_entity_id(file_id), _table_format
+        ctx, internal_entity_id(file_id), table_format
     )
     in_script = called_from_script(ctx)
     args = read_args(file, revision, sheet=sheet, range=range, header_row=header_row, offset=offset)
@@ -154,15 +153,6 @@ def _transcript_copy(value: dict[str, Any]) -> dict[str, Any]:
             break
         shown.append(row)
     return {**value, "rows": shown}
-
-
-def _table_format(file: File) -> str:
-    extension = (file.extension or "").lower()
-    if OFFICE_EXTENSIONS.get(extension) == "xlsx":
-        return "xlsx"
-    if extension in _TABLE_EXTENSIONS:
-        return _TABLE_EXTENSIONS[extension]
-    raise ModelRetry("read_table reads .xlsx, CSV, TSV, and saved result files.")
 
 
 def _is_retained_result(file: File, revision: FileRevision) -> bool:

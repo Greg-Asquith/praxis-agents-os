@@ -36,6 +36,13 @@ Those tools parse bytes in a bounded worker process on the host
 (`implementation/document-tools.md`). The script does the loops and maths
 over the values they return and checks each edit's `readback`.
 
+A table too large for a script to carry, such as a long ad report or an
+uploaded CSV file, goes in a dataset instead. A dataset is a Parquet table
+that belongs to the conversation. The script saves it with `save_dataset` or
+`load_dataset`, then filters, totals, and joins it in SQL with
+`query_datasets`, which runs in a DuckDB worker process on the host
+(`implementation/datasets.md`).
+
 ## Enablement
 
 Code mode is always on. There is no per-agent or workspace switch.
@@ -331,7 +338,9 @@ the final value returns to the model.
 The bridge applies conservative whole-interpreter taint rather than data-flow
 tracking: if any nested result contains an `UntrustedNode`, the interpreter is
 marked tainted (with a bounded, deduplicated source list), and taint stays
-sticky through caught exceptions, failed scripts, and suspension. Taint
+sticky through caught exceptions, failed scripts, and suspension. A tool that
+returns untrusted values without a node, as the dataset tools do, reports
+their sources to the bridge instead, on failure as well as success. Taint
 belongs to the session, not the script: later scripts in the run start tainted,
 because the data is still in the interpreter. Only a fresh interpreter clears
 it (`restart`, an oversized dump, a resource limit, or a stopped worker). A tainted script's final
@@ -427,7 +436,8 @@ The `run_code` description (`tools/code_mode.py`) is the only
 model-facing guidance: the choice rules above, the last expression as the
 result, intermediate results as variables to reduce rather than payloads to
 return, the exceptions that failed and denied nested calls raise, the
-document tools and `read_table` for files, and the call, time, result, and
+document tools and `read_table` for files, the dataset tools for large
+tables, and the call, time, result, and
 output limits rendered from the `AGENT_CODE_MODE_*` settings, and the session
 rules: scripts share one sandbox until the person's next message, so read an
 earlier script's variables (after a success as well as a failure) to filter or

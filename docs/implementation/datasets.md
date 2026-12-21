@@ -8,8 +8,37 @@ It is for rows that are too large for a Code Mode script to carry, such as a
 sandbox, model context, and workspace **Files**. For the sandbox limits that
 make them necessary, see [Code Mode design](../architecture/code-mode.md).
 
-This reference covers storage and the DuckDB worker. The agent tools that
-create and query datasets are pending.
+## Agent tools
+
+Four tools in `services/agents/runtime/tools/datasets/` work with datasets.
+Every agent has them, and a script can call them inside `run_code`.
+
+| Tool | Use |
+| --- | --- |
+| `save_dataset(alias, data, list_name?)` | Saves a report result or a script's own rows as a dataset |
+| `load_dataset(file_id, alias?, sheet?, range?, header_row?, list_name?)` | Loads a CSV, TSV, `.xlsx` sheet, or saved JSON report File |
+| `query_datasets(sql, params?, limit?)` | Runs one read-only SQL query over the conversation's datasets |
+| `list_datasets()` | Lists the conversation's datasets that haven't expired |
+
+`save_dataset` and `load_dataset` return the row count, the columns with their
+types, up to five sample rows, and `errors`, the accounts of a report that
+failed. `load_dataset` also returns `uncalculated_count`: the workbook formulas
+with no saved value, which load as empty cells.
+
+`query_datasets` returns at most `limit` rows and sets `truncated` when it left
+rows out. A direct call, outside a script, also has to fit
+`AGENT_STRUCTURED_RESULT_MAX_CHARS`. A longer result loses its last rows, and
+`row_count` and `truncated` describe what is left. A script gets the whole
+result.
+
+Later messages can query the same datasets. The **Conversation Datasets**
+block of the system prompt lists them, newest first, with their row counts and
+first columns, so an agent can answer a follow-up question without running a
+slow report again.
+
+In the conversation, each tool has its own card. The cards call a dataset a
+saved table, show failed accounts and formulas without a value before the
+rows, and keep the SQL under **Show SQL**.
 
 ## Storage and limits
 
@@ -114,6 +143,20 @@ it is untrusted when that list isn't empty. A dataset loaded from a File
 always records that File. A query returns the sources of every dataset its SQL
 mentions, so the caller can treat the result as untrusted.
 
+The tools apply that to every value a File can supply: column names, rows,
+sample rows, the messages in `errors`, and the text of a DuckDB error, which
+can quote a cell.
+
+- **In a script,** the values arrive plain, so SQL results are easy to use. The
+  tool calls `report_untrusted_sources` (`code_mode/metadata.py`), and the
+  bridge taints the script. A failed call reports its sources too, because a
+  script can catch the error and read its message.
+- **In a direct call,** each list is framed as an `UntrustedNode`, and a failed
+  query returns its message framed.
+- **In lists and the system prompt,** an untrusted dataset appears without its
+  column names. Its alias is shown. An alias can come from the File's name, so
+  it is cut to 64 characters of letters, digits, and underscores.
+
 ## Module layout
 
 ```
@@ -129,4 +172,10 @@ apps/api/
     list_datasets.py                   # a conversation's unexpired datasets
     query_datasets.py                  # conversation-scoped SQL
     sweep_expired_datasets.py          # deletion
+  services/agents/runtime/tools/datasets/
+    list_datasets.py, load_dataset.py, query_datasets.py, save_dataset.py
+    utils.py                           # result shapes, size fitting, and framing
+apps/web/src/features/conversations/components/tools/datasets/
+  dataset-tool-result.ts               # result parsing
+  dataset-tool-row.tsx                 # the four cards
 ```

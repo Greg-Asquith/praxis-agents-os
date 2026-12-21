@@ -53,7 +53,11 @@ from services.agents.runtime.history import (
     trim_boundary_count,
     trim_watermark_key,
 )
-from services.agents.runtime.load_context import AvailableFile, load_actor_context
+from services.agents.runtime.load_context import (
+    AvailableDataset,
+    AvailableFile,
+    load_actor_context,
+)
 from services.agents.runtime.loop import _runtime_instructions, build_runtime_agent
 from services.agents.runtime.persistence import (
     load_history_watermark_keys,
@@ -210,6 +214,7 @@ async def prepare_runtime(
     message_history: Sequence[ModelMessage] | None,
     deferred_tool_results: DeferredToolResults | None,
     available_files: Sequence[AvailableFile],
+    available_datasets: Sequence[AvailableDataset],
     inherited_usage_limits: EffectiveUsageLimits | None = None,
     request_grant: RequestGrant | None = None,
 ) -> PreparedRuntime:
@@ -293,6 +298,7 @@ async def prepare_runtime(
             ),
         ),
         available_files=available_files,
+        available_datasets=available_datasets,
         active_context=active_context,
         brand_block=brand_block,
         workspace_definitions=workspace_definitions,
@@ -422,6 +428,7 @@ async def build_agent_for_run(
     completion_contract: ScheduleCompletionContract | None,
     additional_tool_names: Sequence[str],
     available_files: Sequence[AvailableFile],
+    available_datasets: Sequence[AvailableDataset],
     active_context: ResolvedActiveContext,
     workspace_definitions: Sequence[RuntimeToolDefinition],
     tool_defaults: WorkspaceToolDefaults,
@@ -459,6 +466,7 @@ async def build_agent_for_run(
         conversation_context_block=conversation_context_block,
         completion_contract_block=completion_contract_block,
         available_files=available_files,
+        available_datasets=available_datasets,
         active_context=active_context,
         brand_block=brand_block,
         exclude_run_id=run.id if message_history is not None else None,
@@ -474,6 +482,7 @@ async def build_agent_for_run(
         completion_contract_block=completion_contract_block,
         completion_contract=completion_contract,
         available_files=available_files,
+        available_datasets=available_datasets,
         active_context=active_context,
         brand_block=brand_block,
         skipped_tool_names=skipped_tool_names,
@@ -521,6 +530,7 @@ async def _prepare_history_compaction(
     conversation_context_block: str,
     completion_contract_block: str,
     available_files: Sequence[AvailableFile],
+    available_datasets: Sequence[AvailableDataset],
     active_context: ResolvedActiveContext,
     brand_block: str,
     exclude_run_id: UUID | None,
@@ -537,6 +547,7 @@ async def _prepare_history_compaction(
         conversation_context_block=conversation_context_block,
         completion_contract_block=completion_contract_block,
         available_files=available_files,
+        available_datasets=available_datasets,
         active_context=active_context,
         brand_block=brand_block,
         chars_per_token=model_context.chars_per_token,

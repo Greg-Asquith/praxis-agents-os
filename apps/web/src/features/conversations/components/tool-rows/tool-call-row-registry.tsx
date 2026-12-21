@@ -10,6 +10,7 @@ import { chartToolPresenter } from "@/features/conversations/components/tools/an
 import { classifierToolPresenter } from "@/features/conversations/components/tools/analysis/classifier-tool-presenter"
 import { codeModeWorkflowPresenter } from "@/features/conversations/components/tools/code-mode/code-mode-presenter"
 import { completionReportPresenter } from "@/features/conversations/components/tools/runtime/completion-report-presenter"
+import { datasetToolPresenter } from "@/features/conversations/components/tools/datasets/dataset-tool-presenter"
 import { documentToolPresenter } from "@/features/conversations/components/tools/files/document-tool-presenter"
 import { contextSelectionPresenters } from "@/features/conversations/components/tools/runtime/context-selection-presenter"
 import { delegationToolPresenters } from "@/features/conversations/components/tools/delegation/delegation-tool-presenter"
@@ -64,6 +65,7 @@ const TOOL_ROW_PRESENTERS: ToolRowPresenter[] = [
   ...todoToolPresenters,
   fileToolPresenter,
   documentToolPresenter,
+  datasetToolPresenter,
   kbToolPresenter,
   memoryToolPresenter,
   ...videoToolPresenters,

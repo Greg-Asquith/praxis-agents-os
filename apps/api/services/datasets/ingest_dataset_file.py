@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.conversation_dataset import ConversationDataset
 from services.datasets.save_parquet_dataset import save_parquet_dataset
-from services.datasets.worker import get_dataset_worker_pool
+from services.datasets.worker import DatasetQueryError, get_dataset_worker_pool
 
 
 @dataclass(frozen=True)
@@ -22,6 +22,7 @@ class IngestedDatasetFile:
     dataset: ConversationDataset
     sample_rows: list[dict[str, Any]]
     errors: list[dict[str, Any]]
+    uncalculated_count: int
 
 
 async def ingest_dataset_file(
@@ -45,7 +46,13 @@ async def ingest_dataset_file(
     File content is untrusted, so the dataset names the file as its taint source.
     `args` selects a sheet, range, header row, or JSON list.
     """
-    ingested = await get_dataset_worker_pool().ingest_file(data, file_format=file_format, args=args)
+    taint_sources = [{"source_kind": "file", "source_ref": source_ref}]
+    try:
+        ingested = await get_dataset_worker_pool().ingest_file(
+            data, file_format=file_format, args=args
+        )
+    except DatasetQueryError as exc:
+        raise DatasetQueryError(exc.message, taint_sources=taint_sources) from None
     dataset = await save_parquet_dataset(
         db,
         workspace_id=workspace_id,
@@ -56,7 +63,9 @@ async def ingest_dataset_file(
         parquet=ingested.parquet,
         alias=alias,
         default_alias=PurePath(file_name).stem,
-        taint_sources=[{"source_kind": "file", "source_ref": source_ref}],
+        taint_sources=taint_sources,
         metadata=metadata,
     )
-    return IngestedDatasetFile(dataset, ingested.sample_rows, ingested.errors)
+    return IngestedDatasetFile(
+        dataset, ingested.sample_rows, ingested.errors, ingested.uncalculated_count
+    )

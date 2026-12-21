@@ -135,6 +135,12 @@ def _assemble_runtime_catalogs() -> None:
         planning,
         skills,
     )
+    from services.agents.runtime.tools.datasets import (
+        list_datasets,
+        load_dataset,
+        query_datasets,
+        save_dataset,
+    )
     from services.agents.runtime.tools.documents import (
         create_presentation,
         create_word_document,
@@ -206,15 +212,19 @@ def _assemble_runtime_catalogs() -> None:
         image_upscaling,
         inspect_page,
         kb,
+        list_datasets,
         list_files,
+        load_dataset,
         measure_page_speed,
         memory,
         planning,
+        query_datasets,
         read_file,
         read_presentation,
         read_table,
         read_word_document,
         read_workbook,
+        save_dataset,
         skills,
         transcribe_video,
         vector_image,

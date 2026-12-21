@@ -20,6 +20,7 @@ plainly what changed.
 | Read a workbook's cells, formulas, and layout | `read_workbook` |
 | Read a Word document | `read_word_document` |
 | Read rows as records from a sheet, CSV file, or saved report | `read_table` |
+| Total, rank, or join a large sheet, CSV file, or saved report in SQL | `load_dataset`, then `query_datasets` |
 | Look at a picture inside a file | `view_document_image` |
 | Change an existing file | `edit_presentation`, `edit_workbook`, `edit_word_document` |
 | Make a new file | `create_presentation`, `create_workbook`, `create_word_document` |
@@ -161,9 +162,11 @@ touched. In a script:
 For saved reports and large tables, read every row with `read_table` in a
 script and total them there. Leave out `limit`: one call in a script returns
 every row that fits, which is the whole of most saved reports. Call again
-with `offset` set to `next_offset` only when the result has one. A preview
-shows only the first rows; never total a preview, and never report a figure
-you haven't calculated from every row.
+with `offset` set to `next_offset` only when the result has one. To total,
+rank, or join a table too large to page through, load it with `load_dataset`
+and use SQL in `query_datasets`. A preview shows only the first rows; never
+total a preview, and never report a figure you haven't calculated from every
+row.
 
 ## Warnings
 

@@ -1,6 +1,6 @@
 # apps/api/services/datasets/utils.py
 
-"""Aliases, storage references, and taint sources shared by the dataset services."""
+"""Aliases, storage references, summaries, and taint sources shared by the dataset services."""
 
 from __future__ import annotations
 
@@ -49,6 +49,23 @@ def unused_dataset_alias(raw: str, used: Container[str]) -> str:
         ending = f"_{number}"
         candidate, number = f"{alias[: _ALIAS_MAX_CHARS - len(ending)]}{ending}", number + 1
     return candidate
+
+
+def summarize_dataset(dataset: ConversationDataset) -> dict[str, Any]:
+    """Returns what the dataset list tells the model about one dataset.
+
+    Column names of untrusted content are left out, so the list itself stays trusted.
+    """
+    return {
+        "dataset_id": str(dataset.id),
+        "alias": dataset.alias,
+        "tool_name": dataset.tool_name,
+        "row_count": dataset.row_count,
+        "size_bytes": dataset.size_bytes,
+        "columns": None if dataset.tainted else dataset.schema_json,
+        "tainted": dataset.tainted,
+        "created_at": dataset.created_at.isoformat(),
+    }
 
 
 def merge_taint_sources(*groups: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:

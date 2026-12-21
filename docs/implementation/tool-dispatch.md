@@ -56,8 +56,8 @@ The conversation renders the search as a **Find Tools**
 row that lists the discovered tools by label
 (`apps/web/src/features/conversations/components/tools/runtime/tool-search-row.tsx`).
 Definitions that the model needs on most turns set
-`defer_loading=False`: files, memory, knowledge search and reads, skill search
-and loading, planning, delegation, `run_subagent`, `run_code`,
+`defer_loading=False`: files, datasets, memory, knowledge search and reads,
+skill search and loading, planning, delegation, `run_subagent`, `run_code`,
 `report_completion`, and the two context selection tools.
 Integration, native helper, artifact, chart, skill-authoring, and
 workspace-defined tools defer. Deferral changes only schema visibility;

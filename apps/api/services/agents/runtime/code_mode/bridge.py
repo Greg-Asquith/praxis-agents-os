@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from time import monotonic
@@ -50,6 +50,7 @@ from services.agents.runtime.code_mode.metadata import (
     CODE_MODE_HANDLER_STARTED_METADATA_KEY,
     CODE_MODE_PARENT_TOOL_CALL_METADATA_KEY,
     CODE_MODE_PENDING_AUDIT_RECORDED_ATTR,
+    CODE_MODE_READ_SOURCES_METADATA_KEY,
     CODE_MODE_TAINT_SOURCES_METADATA_KEY,
     RUN_CODE_TOOL_NAME,
 )
@@ -167,12 +168,7 @@ class CodeModeBridge:
         self._call_count = call_count
         self._lock = asyncio.Lock()
         self._taint = _TaintState()
-        for source in taint_sources or ():
-            self._taint.observe(
-                UntrustedNode(
-                    source_kind=source["source_kind"], source_ref=source["source_ref"], content=""
-                )
-            )
+        self._observe_sources(taint_sources or ())
         self._taint.overflow = taint_sources_overflow
         self._trace = list(trace or ())
         self._trace_started: dict[str, float] = {}
@@ -413,7 +409,7 @@ class CodeModeBridge:
                 args=normalized_args,
                 tool_call_id=f"{self._outer_tool_call_id}:{self._call_count}",
             )
-            args_sha256, _args_bytes = digest_args(normalized_args)
+            args_sha256, args_bytes = digest_args(normalized_args)
             trace_entry = {
                 "order": self._call_count,
                 "tool_call_id": call.tool_call_id,
@@ -435,7 +431,7 @@ class CodeModeBridge:
                     tool_call_id=call.tool_call_id,
                     parent_tool_call_id=self._outer_tool_call_id,
                     name=tool_name,
-                    args=normalized_args,
+                    args=_event_args(normalized_args, args_bytes),
                 ),
             )
             definition = resolve_runtime_tool_definition(
@@ -451,7 +447,7 @@ class CodeModeBridge:
                     call=call,
                     args=normalized_args,
                     args_sha256=args_sha256,
-                    args_bytes=_args_bytes,
+                    args_bytes=args_bytes,
                     provider=definition.provider,
                 )
                 error = CodeModeBoundaryError(tool_name, "tool requires approval")
@@ -471,11 +467,7 @@ class CodeModeBridge:
                 CODE_MODE_TAINT_SOURCES_METADATA_KEY: list(self._taint.sources),
             }
             try:
-                result = await self._manager.handle_call(
-                    call,
-                    metadata=call_metadata,
-                    wrap_validation_errors=False,
-                )
+                result = await self._handle_call(call, metadata=call_metadata)
             except (ApprovalRequired, CallDeferred) as exc:
                 pending_audit_recorded = (
                     isinstance(exc, ApprovalRequired)
@@ -486,7 +478,7 @@ class CodeModeBridge:
                         call=call,
                         args=normalized_args,
                         args_sha256=args_sha256,
-                        args_bytes=_args_bytes,
+                        args_bytes=args_bytes,
                         provider=definition.provider if definition is not None else "core",
                     )
                 error = CodeModeBoundaryError(tool_name, "tool requires approval")
@@ -548,6 +540,25 @@ class CodeModeBridge:
                 ),
             )
             return normalized_result
+
+    async def _handle_call(
+        self, call: ToolCallPart, *, metadata: dict[str, Any], approved: bool = False
+    ) -> Any:
+        """Runs a nested call, keeping the taint its tool reports even when it fails."""
+        try:
+            return await self._manager.handle_call(
+                call, approved=approved, metadata=metadata, wrap_validation_errors=False
+            )
+        finally:
+            self._observe_sources(metadata.get(CODE_MODE_READ_SOURCES_METADATA_KEY, ()))
+
+    def _observe_sources(self, sources: Iterable[Mapping[str, str]]) -> None:
+        for source in sources:
+            self._taint.observe(
+                UntrustedNode(
+                    source_kind=source["source_kind"], source_ref=source["source_ref"], content=""
+                )
+            )
 
     async def settle_pending_decision(
         self,
@@ -618,12 +629,7 @@ class CodeModeBridge:
         self._trace_entry(state.nested_call_id)["started_at"] = datetime.now(UTC).isoformat()
         self._trace_started[state.nested_call_id] = monotonic()
         try:
-            result = await self._manager.handle_call(
-                call,
-                approved=True,
-                metadata=call_metadata,
-                wrap_validation_errors=False,
-            )
+            result = await self._handle_call(call, metadata=call_metadata, approved=True)
         except asyncio.CancelledError:
             await self._record_interrupted_call(
                 self._trace_entry(state.nested_call_id),
@@ -1588,6 +1594,14 @@ def _tool_summary(tool_name: str, workspace_definitions=()) -> str:
 
 def _workspace_definitions(deps):
     return getattr(deps, "workspace_tool_definitions", ())
+
+
+def _event_args(args: dict[str, Any], args_bytes: int) -> dict[str, Any]:
+    """Leaves out the arguments too large to stream, such as the rows of a saved dataset."""
+    limit = settings.AGENT_STRUCTURED_RESULT_MAX_CHARS
+    if args_bytes <= limit:
+        return args
+    return {key: value for key, value in args.items() if len(result_json(value)) <= limit}
 
 
 def _bounded_excerpt(value: Any) -> str:

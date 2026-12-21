@@ -20,6 +20,7 @@ from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
 from services.agent_runs.settle_run_family import lock_run_family
 from services.agents.runtime.subagents.build_subagent import runtime_agent_for_run
+from services.datasets.list_datasets import list_conversation_datasets
 from services.files.utils import file_for_revision, get_visible_file_revision
 from services.files.visibility import visible_file_filter
 from services.workspaces.utils import get_active_membership
@@ -39,6 +40,16 @@ class AvailableFile:
     size_bytes: int
     processing_status: str
     folder_name: str | None = None
+
+
+@dataclass(frozen=True)
+class AvailableDataset:
+    """What the runtime prompt lists about one dataset of the conversation."""
+
+    alias: str
+    tool_name: str
+    row_count: int
+    columns: tuple[str, ...]
 
 
 async def load_run_context(
@@ -160,6 +171,26 @@ async def load_available_files(
             )
         )
     return available
+
+
+async def load_available_datasets(
+    db: AsyncSession, conversation: Conversation
+) -> list[AvailableDataset]:
+    """Loads the conversation's datasets, without the column names of untrusted content."""
+    datasets = await list_conversation_datasets(
+        db, workspace_id=conversation.workspace_id, conversation_id=conversation.id
+    )
+    return [
+        AvailableDataset(
+            alias=dataset.alias,
+            tool_name=dataset.tool_name,
+            row_count=dataset.row_count,
+            columns=()
+            if dataset.tainted
+            else tuple(column["name"] for column in dataset.schema_json),
+        )
+        for dataset in datasets
+    ]
 
 
 async def load_actor_context(
