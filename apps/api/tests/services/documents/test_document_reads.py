@@ -2,20 +2,24 @@
 
 """Document reads: structure per format, paging, streaming bounds, and table records."""
 
+import io
 import json
 import re
 import sys
 from collections.abc import Callable
 
 import pytest
+from openpyxl import Workbook
 
+from services.documents.packages import open_workbook_view
 from services.documents.reading import DocumentRequestError
-from services.documents.tables import read_delimited_table, read_saved_list
+from services.documents.tables import delimited_records, read_delimited_table, read_saved_list
 from services.documents.worker import (
     DocumentRequestError as HostRequestError,
     DocumentWorkerError,
     DocumentWorkerPool,
 )
+from services.documents.xlsx_model import read_sheet_table, sheet_records
 from tests.support.office_documents import (
     EXTERNAL_LINK,
     PNG_PIXEL,
@@ -384,6 +388,48 @@ def test_delimited_rows_outside_the_page_add_no_columns() -> None:
     assert [_content(row["name"]) for row in page["rows"]] == ["short"]
     with pytest.raises(DocumentRequestError, match="more columns"):
         read_delimited_table(data, delimiter=",", args=_args(3_000))
+
+
+def _plain_rows(page: dict) -> list[dict]:
+    """Returns a page's rows without framing, holding every column of the page."""
+    return [
+        {
+            column: value["content"] if isinstance(value, dict) else value
+            for column, value in (dict.fromkeys(page["columns"]) | row).items()
+        }
+        for row in page["rows"]
+    ]
+
+
+def test_delimited_records_match_the_paged_read_and_keep_empty_columns() -> None:
+    data = b"code,amount,notes\n007,1.5\n,,\n8,2,\n"
+
+    records = list(delimited_records(data, delimiter=","))
+
+    assert records == _plain_rows(read_delimited_table(data, delimiter=",", args=_args()))
+    assert records[0] == {"code": "007", "amount": 1.5, "notes": None}
+    wide = list(delimited_records(b"code\n7,extra\n", delimiter=","))
+    assert wide == [{"code": 7, "column_2": "extra"}]
+
+
+def test_sheet_records_match_the_paged_read_and_keep_empty_columns() -> None:
+    workbook = Workbook()
+    for row in (["Title"], [], ["Region", "Amount", "Notes"], ["North", 1], [], ["South", "=1+1"]):
+        workbook.active.append(row)
+    output = io.BytesIO()
+    workbook.save(output)
+    formulas = open_workbook_view(output.getvalue(), data_only=False)
+    values = open_workbook_view(output.getvalue(), data_only=True)
+
+    records = list(sheet_records(formulas, values, {"header_row": 3}))
+
+    assert records == _plain_rows(read_sheet_table(formulas, values, _args(header_row=3)))
+    assert records == [
+        {"Region": "North", "Amount": 1, "Notes": None},
+        {"Region": "South", "Amount": None, "Notes": None},
+    ]
+    with pytest.raises(DocumentRequestError, match="Row 2 is empty"):
+        list(sheet_records(formulas, values, {"header_row": 2}))
 
 
 def test_saved_list_keeps_only_valid_nodes_of_a_retained_result() -> None:

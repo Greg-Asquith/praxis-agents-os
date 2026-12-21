@@ -4,58 +4,30 @@
 
 The pool starts this module with a minimal environment. It must not import
 application settings, database, or storage modules. Requests and responses are
-length-prefixed frames of a JSON header and raw bytes, so the parent never
-unpickles data from a process that parsed an untrusted file.
+the frames `utils.worker_frames` defines.
 """
 
 import importlib
 import json
-import math
 import os
 import resource
-import struct
 import sys
-from typing import Any, BinaryIO
+from typing import Any
 
 from services.documents.precheck import PackageLimits, PackageRejectedError
 from services.documents.reading import DocumentRequestError, OcrRequiredError
-
-FRAME_PREFIX = struct.Struct(">IQ")
-MEMORY_EXIT_CODE = 70
-
-
-def read_frame(stream: BinaryIO) -> tuple[dict[str, Any], bytes] | None:
-    """Reads one frame, or returns None at end of input."""
-    prefix = stream.read(FRAME_PREFIX.size)
-    if len(prefix) < FRAME_PREFIX.size:
-        return None
-    header_size, payload_size = FRAME_PREFIX.unpack(prefix)
-    header = json.loads(stream.read(header_size))
-    return header, stream.read(payload_size)
-
-
-def write_frame(stream: BinaryIO, header: dict[str, Any], payload: bytes = b"") -> None:
-    encoded = json.dumps(header).encode()
-    stream.write(FRAME_PREFIX.pack(len(encoded), len(payload)) + encoded + payload)
-    stream.flush()
+from utils.worker_frames import MEMORY_EXIT_CODE, read_frame, set_cpu_budget, write_frame
 
 
 def apply_limits(memory_bytes: int, cpu_seconds: int) -> None:
     """Sets address-space and CPU limits before any Office library loads."""
-    _set_cpu_budget(cpu_seconds)
+    set_cpu_budget(cpu_seconds)
     try:
         resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
     except (ValueError, OSError):
         # macOS doesn't support RLIMIT_AS; the pool's timeout still applies locally.
         if sys.platform != "darwin":
             raise
-
-
-def _set_cpu_budget(cpu_seconds: int) -> None:
-    usage = resource.getrusage(resource.RUSAGE_SELF)
-    used = math.ceil(usage.ru_utime + usage.ru_stime)
-    _, hard = resource.getrlimit(resource.RLIMIT_CPU)
-    resource.setrlimit(resource.RLIMIT_CPU, (used + cpu_seconds, hard))
 
 
 def main() -> None:
@@ -70,7 +42,7 @@ def main() -> None:
     # Keep stray library output off the protocol stream.
     sys.stdout = sys.stderr
     while (request := read_frame(requests)) is not None:
-        _set_cpu_budget(config["cpu_seconds"])
+        set_cpu_budget(config["cpu_seconds"])
         write_frame(responses, *_handle(handlers, limits, *request))
 
 

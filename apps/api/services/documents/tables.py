@@ -11,8 +11,8 @@ import io
 import json
 import math
 import re
-from collections.abc import Callable, Iterable
-from itertools import islice
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from itertools import islice, zip_longest
 from typing import Any
 
 from services.documents.reading import (
@@ -36,11 +36,7 @@ def read_delimited_table(data: bytes, *, delimiter: str, args: dict[str, Any]) -
 
     Plain numbers become numbers; values with leading zeros or separators stay text.
     """
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise DocumentRequestError("The file isn't UTF-8 text. Save it as UTF-8 CSV.") from None
-    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+    reader = _delimited_reader(data, delimiter)
     try:
         columns = column_names(next(reader, []))
         rows = (row for row in reader if any(row))
@@ -51,12 +47,44 @@ def read_delimited_table(data: bytes, *, delimiter: str, args: dict[str, Any]) -
             frame=lambda row, page: _frame_row(_record(columns, row, page), page.value),
         )
     except csv.Error as exc:
-        if "field limit" in str(exc):
-            raise DocumentRequestError(
-                f"A field is longer than the {csv.field_size_limit():,} characters "
-                "table reads support."
-            ) from None
-        raise DocumentRequestError(f"The file isn't valid delimited text: {exc}") from None
+        raise _delimited_error(exc) from None
+
+
+def delimited_records(data: bytes, *, delimiter: str) -> Iterator[dict[str, Any]]:
+    """Yields every row of CSV or TSV text as a plain record keyed by the header row.
+
+    A record holds every known column, so a column with no values keeps its name.
+    """
+    reader = _delimited_reader(data, delimiter)
+    try:
+        columns = column_names(next(reader, []))
+        for row in reader:
+            if not any(row):
+                continue
+            if len(row) > len(columns):
+                columns = column_names([None] * (len(row) - len(columns)), columns)
+            yield {
+                column: _number_or_text(value)
+                for column, value in zip_longest(columns, row, fillvalue="")
+            }
+    except csv.Error as exc:
+        raise _delimited_error(exc) from None
+
+
+def _delimited_reader(data: bytes, delimiter: str) -> Iterator[list[str]]:
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise DocumentRequestError("The file isn't UTF-8 text. Save it as UTF-8 CSV.") from None
+    return csv.reader(io.StringIO(text), delimiter=delimiter)
+
+
+def _delimited_error(exc: csv.Error) -> DocumentRequestError:
+    if "field limit" in str(exc):
+        return DocumentRequestError(
+            f"A field is longer than the {csv.field_size_limit():,} characters table reads support."
+        )
+    return DocumentRequestError(f"The file isn't valid delimited text: {exc}")
 
 
 def read_saved_list(data: bytes, args: dict[str, Any]) -> dict[str, Any]:
@@ -65,10 +93,7 @@ def read_saved_list(data: bytes, args: dict[str, Any]) -> dict[str, Any]:
     Only a retained tool result keeps the untrusted-content nodes its source tool
     framed. Any other JSON is framed as File text, including node-shaped objects.
     """
-    try:
-        value = json.loads(data, parse_float=_finite_float, parse_constant=_refuse_constant)
-    except ValueError as exc:
-        raise DocumentRequestError(f"The file isn't valid JSON: {exc}") from None
+    value = parse_json(data)
     names = result_list_names(value)
     selected = args.get("list_name")
     if selected is None:
@@ -84,6 +109,14 @@ def read_saved_list(data: bytes, args: dict[str, Any]) -> dict[str, Any]:
         )
     retained = args.get("retained") is True
     return {"list_name": selected, **_read_records(items, args, retained=retained)}
+
+
+def parse_json(data: bytes) -> Any:
+    """Returns the value of a JSON file, refusing numbers that JSON can't carry."""
+    try:
+        return json.loads(data, parse_float=_finite_float, parse_constant=_refuse_constant)
+    except ValueError as exc:
+        raise DocumentRequestError(f"The file isn't valid JSON: {exc}") from None
 
 
 def result_list_names(result: Any) -> list[str]:
@@ -112,7 +145,7 @@ def _visit(
     if pattern:
         _visit_pattern(value, path, pattern, paths)
     elif isinstance(value, list):
-        if pattern is None and _is_account_fan_out(value):
+        if pattern is None and is_account_fan_out(value):
             for index, item in enumerate(value):
                 _visit(item, (*path, index), None, paths)
         else:
@@ -149,8 +182,8 @@ def list_at(value: Any, dotted_name: str) -> list[Any] | None:
     return value if isinstance(value, list) else None
 
 
-def _is_account_fan_out(value: list[Any]) -> bool:
-    # Account envelopes retain errors and identity even when their row lists shrink.
+def is_account_fan_out(value: list[Any]) -> bool:
+    """Checks for a list of per-account envelopes, which keep errors and identity beside rows."""
     return bool(value) and all(
         isinstance(item, dict) and "status" in item and "data" in item for item in value
     )
@@ -227,7 +260,7 @@ def _number_or_text(value: str) -> Any:
 def _frame_json(value: Any, page: ReadPage, retained: bool) -> Any:
     """Frames plain strings anywhere in a JSON value, keeping valid nodes of a retained result."""
     if isinstance(value, dict):
-        if retained and _is_node(value):
+        if retained and is_untrusted_node(value):
             return value
         return {key: _frame_json(item, page, retained) for key, item in _keys(value).items()}
     if isinstance(value, list):
@@ -249,7 +282,8 @@ def _keys(value: dict[str, Any]) -> dict[str, Any]:
     return keyed
 
 
-def _is_node(value: dict[str, Any]) -> bool:
+def is_untrusted_node(value: Mapping[str, Any]) -> bool:
+    """Checks for the JSON form of an untrusted-content node."""
     return (
         value.keys() == _NODE_KEYS
         and value["node"] == "praxis_untrusted"

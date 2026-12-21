@@ -13,6 +13,7 @@ import re
 import zipfile
 from collections.abc import Iterator
 from contextlib import closing
+from itertools import zip_longest
 from typing import Any
 
 from services.documents.reading import (
@@ -92,9 +93,9 @@ def read_sheet_table(formulas: Any, values: Any, args: dict[str, Any]) -> dict[s
     """
     page = ReadPage(args)
     sheet_name = _sheet_name(values, args.get("sheet"))
-    min_col, min_row, max_col, max_row = _bounds(
-        formulas[sheet_name], values[sheet_name], args.get("range")
-    )
+    formula_sheet, value_sheet = formulas[sheet_name], values[sheet_name]
+    bounds = _bounds(formula_sheet, value_sheet, args.get("range"))
+    min_col, min_row, _, max_row = bounds
     header = _header_row(args, min_row, max_row)
     offset = int(args.get("offset") or 0)
     limit = args.get("limit", DEFAULT_TABLE_ROWS)
@@ -103,22 +104,7 @@ def read_sheet_table(formulas: Any, values: Any, args: dict[str, Any]) -> dict[s
     uncalculated: list[str] = []
     total = 0
     next_offset = None
-    start = header or min_row
-    source = zip(
-        _rows(formulas[sheet_name], start, min_col, max_row, max_col),
-        _rows(values[sheet_name], start, min_col, max_row, max_col),
-        strict=True,
-    )
-    for number, (formula_row, value_row) in enumerate(source, start=start):
-        row_values = [
-            _table_value(formula, value)
-            for formula, value in zip(formula_row, value_row, strict=True)
-        ]
-        empty = all(value is None and not formula for value, formula in row_values)
-        if empty:
-            if columns is None and header is not None:
-                raise _empty_header(header)
-            continue
+    for number, row_values in _table_rows(formula_sheet, value_sheet, bounds, header):
         if columns is None:
             header = number
             columns = column_names(_trim_trailing_empty(value for value, _ in row_values))
@@ -147,14 +133,67 @@ def read_sheet_table(formulas: Any, values: Any, args: dict[str, Any]) -> dict[s
             for position, (value, formula) in enumerate(row_values)
             if formula and value is None
         )
-    if columns is None and header is not None:
-        raise _empty_header(header)
     result = _table_result(
         sheet_name, columns or [], rows, total, offset, next_offset, uncalculated
     )
     if columns is not None:
         result |= {"header_row": header, "data_start_row": header + 1}
     return result
+
+
+def sheet_records(formulas: Any, values: Any, args: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """Yields every data row of a sheet as a plain record keyed by its header row.
+
+    The header is `header_row` when given, otherwise the first non-empty row. A
+    record holds every known column, so a column with no values keeps its name.
+    """
+    sheet_name = _sheet_name(values, args.get("sheet"))
+    formula_sheet, value_sheet = formulas[sheet_name], values[sheet_name]
+    bounds = _bounds(formula_sheet, value_sheet, args.get("range"))
+    _, min_row, _, max_row = bounds
+    header = _header_row(args, min_row, max_row)
+    columns: list[str] | None = None
+    for _, row_values in _table_rows(formula_sheet, value_sheet, bounds, header):
+        cells = _trim_trailing_empty(value for value, _ in row_values)
+        if columns is None:
+            columns = column_names(cells)
+            continue
+        if len(cells) > len(columns):
+            columns = column_names([None] * (len(cells) - len(columns)), columns)
+        yield dict(zip_longest(columns, cells))
+
+
+def _table_rows(
+    formula_sheet: Any,
+    value_sheet: Any,
+    bounds: tuple[int, int, int | None, int | None],
+    header: int | None,
+) -> Iterator[tuple[int, list[tuple[Any, bool]]]]:
+    """Yields the number and cells of each non-empty row, starting at the header row.
+
+    A cell is its saved value and whether it holds a formula. An empty `header`
+    row is refused.
+    """
+    min_col, min_row, max_col, max_row = bounds
+    start = header or min_row
+    source = zip(
+        _rows(formula_sheet, start, min_col, max_row, max_col),
+        _rows(value_sheet, start, min_col, max_row, max_col),
+        strict=True,
+    )
+    found = False
+    for number, (formula_row, value_row) in enumerate(source, start=start):
+        row_values = [
+            _table_value(formula, value)
+            for formula, value in zip(formula_row, value_row, strict=True)
+        ]
+        if any(value is not None or formula for value, formula in row_values):
+            found = True
+            yield number, row_values
+        elif number == header:
+            break
+    if header is not None and not found:
+        raise _empty_header(header)
 
 
 def _header_row(args: dict[str, Any], min_row: int, max_row: int | None) -> int | None:
