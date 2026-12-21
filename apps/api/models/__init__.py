@@ -22,6 +22,7 @@ from models.base import BaseModel  # noqa: F401
 from models.brand_kit import BrandKit, BrandKitLogo, BrandKitLogoCopy  # noqa: F401
 from models.classifiers import Classifier  # noqa: F401
 from models.conversation import Conversation, ConversationMessage  # noqa: F401
+from models.conversation_dataset import ConversationDataset  # noqa: F401
 from models.conversation_summary import ConversationSummary  # noqa: F401
 from models.conversation_todos import ConversationTodoList  # noqa: F401
 from models.email_suppression import WorkspaceEmailSuppression  # noqa: F401

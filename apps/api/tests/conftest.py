@@ -537,8 +537,12 @@ def local_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[N
 
 @pytest_asyncio.fixture(autouse=True)
 async def document_workers() -> AsyncIterator[None]:
-    """Close the document worker pool, whose pipes belong to this test's event loop."""
+    """Close the worker pools, whose pipes belong to this test's event loop."""
+    from services.datasets.worker import close_dataset_worker_pool
     from services.documents.worker import close_document_worker_pool
 
     yield
-    await close_document_worker_pool()
+    try:
+        await close_document_worker_pool()
+    finally:
+        await close_dataset_worker_pool()

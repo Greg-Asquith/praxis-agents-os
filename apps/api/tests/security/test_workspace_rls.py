@@ -25,6 +25,7 @@ DIRECT_TABLES = (
     "agent_runs",
     "agent_memories",
     "conversations",
+    "conversation_datasets",
     "conversation_todos",
     "conversation_messages",
     "conversation_summaries",

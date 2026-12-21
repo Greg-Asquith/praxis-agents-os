@@ -16,6 +16,7 @@ from core.settings import settings
 from services.agents.models import close_vertex_clients
 from services.agents.runtime.code_mode.executor import close_code_mode_executor
 from services.agents.runtime.run_notifications import run_notifications
+from services.datasets.worker import close_dataset_worker_pool
 from services.documents.worker import close_document_worker_pool
 from services.runtime_catalogs import assemble_runtime_catalogs
 from services.security import ensure_application_encryption_keys_loaded
@@ -48,9 +49,12 @@ async def main() -> int:
                 await close_document_worker_pool()
             finally:
                 try:
-                    await close_vertex_clients()
+                    await close_dataset_worker_pool()
                 finally:
-                    await close_db_connections()
+                    try:
+                        await close_vertex_clients()
+                    finally:
+                        await close_db_connections()
 
 
 async def _run_forever_mode(shutdown_event: asyncio.Event) -> int:

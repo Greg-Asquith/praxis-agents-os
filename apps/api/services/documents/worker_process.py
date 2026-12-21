@@ -10,29 +10,25 @@ the frames `utils.worker_frames` defines.
 import importlib
 import json
 import os
-import resource
 import sys
 from typing import Any
 
 from services.documents.precheck import PackageLimits, PackageRejectedError
 from services.documents.reading import DocumentRequestError, OcrRequiredError
-from utils.worker_frames import MEMORY_EXIT_CODE, read_frame, set_cpu_budget, write_frame
-
-
-def apply_limits(memory_bytes: int, cpu_seconds: int) -> None:
-    """Sets address-space and CPU limits before any Office library loads."""
-    set_cpu_budget(cpu_seconds)
-    try:
-        resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
-    except (ValueError, OSError):
-        # macOS doesn't support RLIMIT_AS; the pool's timeout still applies locally.
-        if sys.platform != "darwin":
-            raise
+from utils.worker_frames import (
+    MEMORY_EXIT_CODE,
+    read_frame,
+    set_address_space_limit,
+    set_cpu_budget,
+    write_frame,
+)
 
 
 def main() -> None:
     config = json.loads(sys.argv[1])
-    apply_limits(config["memory_bytes"], config["cpu_seconds"])
+    # Limits apply before any Office library loads.
+    set_cpu_budget(config["cpu_seconds"])
+    set_address_space_limit(config["memory_bytes"])
     handlers = importlib.import_module(config["handlers"]).HANDLERS
     from services.documents.packages import require_safe_parsers
 

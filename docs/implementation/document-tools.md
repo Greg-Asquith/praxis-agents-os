@@ -508,7 +508,8 @@ File text, names, and read-back values render as plain text only.
 ## Worker processes
 
 `services/documents/worker.py` owns a process-local pool, built on the
-`WorkerPool` in `utils/worker_pool.py`. The API process and the jobs worker
+`WorkerPool` in `utils/worker_pool.py` that the
+[dataset worker](datasets.md) also uses. The API process and the jobs worker
 each start their own worker processes on the first document call and reuse
 them after that, in whichever process is running the agent turn. Markdown conversion for Files, chat attachments, skill
 documents, Knowledge Base pages, SharePoint, and Outlook attachments shares

@@ -11,6 +11,7 @@ import json
 import math
 import resource
 import struct
+import sys
 from typing import Any, BinaryIO
 
 FRAME_PREFIX = struct.Struct(">IQ")
@@ -40,3 +41,13 @@ def set_cpu_budget(cpu_seconds: int) -> None:
     used = math.ceil(usage.ru_utime + usage.ru_stime)
     _, hard = resource.getrlimit(resource.RLIMIT_CPU)
     resource.setrlimit(resource.RLIMIT_CPU, (used + cpu_seconds, hard))
+
+
+def set_address_space_limit(memory_bytes: int) -> None:
+    """Fails allocations once the process holds `memory_bytes` of address space."""
+    try:
+        resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
+    except (ValueError, OSError):
+        # macOS doesn't support RLIMIT_AS; the pool's timeout still applies locally.
+        if sys.platform != "darwin":
+            raise

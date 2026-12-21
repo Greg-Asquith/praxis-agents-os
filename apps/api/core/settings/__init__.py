@@ -24,6 +24,7 @@ from core.settings.brand_kits import BrandKitSettingsMixin
 from core.settings.code_mode import CodeModeSettingsMixin
 from core.settings.data_science import DataScienceSettingsMixin
 from core.settings.database import DatabaseSettingsMixin
+from core.settings.datasets import DatasetSettingsMixin
 from core.settings.documents import DocumentToolsSettingsMixin
 from core.settings.email import EmailSettingsMixin
 from core.settings.embeddings import EmbeddingsSettingsMixin
@@ -67,6 +68,7 @@ class Settings(
     BrandKitSettingsMixin,
     DatabaseSettingsMixin,
     DataScienceSettingsMixin,
+    DatasetSettingsMixin,
     DocumentToolsSettingsMixin,
     EmailSettingsMixin,
     EmbeddingsSettingsMixin,
@@ -259,6 +261,11 @@ class Settings(
                     f"{s3_prefix_max_length} characters for account-regional S3 buckets "
                     f"in {self.AWS_REGION}"
                 )
+
+        if self.AGENT_DATASET_QUERY_MAX_BYTES >= self.AGENT_CODE_MODE_VALUE_MAX_BYTES:
+            raise ValueError(
+                "AGENT_DATASET_QUERY_MAX_BYTES must be less than AGENT_CODE_MODE_VALUE_MAX_BYTES"
+            )
 
         return self
 
