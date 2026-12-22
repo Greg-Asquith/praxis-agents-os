@@ -172,6 +172,7 @@ follows:
 | `AGENT_RUN_MAX_CONCURRENT_TURNS` | `11` | Maximum admitted interactive turns per API process. Keep this value at or below `DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW - 4`. |
 | `DB_MAINTENANCE_POOL_MAX_OVERFLOW` | `3` | Maximum overflow connections beyond the maintenance pool size per process. |
 | `DB_MAINTENANCE_POOL_SIZE` | `3` | Persistent connections in the maintenance pool per process. |
+| `JOBS_API_CONCURRENCY` | `2` | Maximum [prompt jobs](workers.md#which-process-runs-a-job) one API process runs at once; `0` turns them off. Settings reject a value above the maintenance pool capacity minus one. Keep it at or below `DB_POOL_SIZE + DB_POOL_MAX_OVERFLOW - AGENT_RUN_MAX_CONCURRENT_TURNS - 2`. |
 | `WORKER_MAX_CONCURRENT_RUNS` | `4` | Maximum scheduled runs and generic job handlers active across one worker process. Keep this at or below the smaller runtime or maintenance pool capacity minus one so lease heartbeats retain a connection. |
 
 ## Create a migration

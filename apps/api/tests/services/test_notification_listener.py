@@ -1,6 +1,6 @@
-# apps/api/tests/services/agents/runtime/test_run_notifications.py
+# apps/api/tests/services/test_notification_listener.py
 
-"""The run notification listener's own connection lifecycle."""
+"""The notification listener's own connection lifecycle."""
 
 import asyncio
 from uuid import uuid4
@@ -10,8 +10,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-from services.agents.runtime import run_notifications as module
-from services.agents.runtime.run_notifications import RunNotificationListener
+from core import notifications as module
+from core.notifications import NotificationListener
 from tests.support.database import make_async_test_database_url
 
 pytestmark = pytest.mark.asyncio
@@ -28,7 +28,7 @@ async def test_listener_reconnects_after_its_connection_is_terminated(
     async def record(payload: str) -> None:
         received.put_nowait(payload)
 
-    listener = RunNotificationListener({channel: record}, database_url=database_url)
+    listener = NotificationListener({channel: record}, database_url=database_url)
     connections = asyncio.Queue()
     hold = listener._hold
 

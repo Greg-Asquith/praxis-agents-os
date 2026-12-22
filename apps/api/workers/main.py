@@ -12,10 +12,11 @@ from core.database import (
     get_maintenance_async_db_session_factory,
 )
 from core.logging import setup_logging
+from core.notifications import NotificationListener
 from core.settings import settings
 from services.agents.models import close_vertex_clients
 from services.agents.runtime.code_mode.executor import close_code_mode_executor
-from services.agents.runtime.run_notifications import run_notifications
+from services.agents.runtime.run_notifications import CANCEL_CHANNEL, stop_cancelled_local_run
 from services.datasets.worker import close_dataset_worker_pool
 from services.documents.worker import close_document_worker_pool
 from services.runtime_catalogs import assemble_runtime_catalogs
@@ -31,18 +32,19 @@ async def main() -> int:
     assemble_runtime_catalogs()
     shutdown_event = asyncio.Event()
     _install_signal_handlers(shutdown_event)
+    notifications = NotificationListener({CANCEL_CHANNEL: stop_cancelled_local_run})
 
     try:
         session_factory = get_maintenance_async_db_session_factory()
         async with session_factory() as db:
             await ensure_application_encryption_keys_loaded(db)
-        run_notifications.start()
+        notifications.start()
         if settings.WORKER_MODE == "drain":
             return await _run_drain_mode(shutdown_event)
         return await _run_forever_mode(shutdown_event)
     finally:
         try:
-            await run_notifications.stop()
+            await notifications.stop()
             await close_code_mode_executor()
         finally:
             try:

@@ -10,7 +10,6 @@ import pytest
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-import workers.job_runner as job_runner
 from core.settings import settings
 from models.files import File, FileRevision
 from models.jobs import Job
@@ -19,6 +18,7 @@ from services.files.fail_file_processing import SLOW_FAILURE_MESSAGE
 from services.files.utils import private_ref_from_key, revision_object_key
 from services.jobs.domain import JOB_STATUS_FAILED, JOB_STATUS_PENDING, JOB_STATUS_RUNNING
 from services.jobs.enqueue_job import enqueue_job
+from services.jobs.execute_claimed_job import execute_claimed_job
 from services.storage.factory import get_storage_provider
 from tests.factories import build_file, build_file_revision, build_user, build_workspace
 from tests.support.storage import reset_storage_provider_cache
@@ -187,7 +187,7 @@ async def _attempt(session_factory: async_sessionmaker[AsyncSession], job_id: UU
         job.lock_expires_at = now + timedelta(minutes=1)
         await db.commit()
         lease_token = job.lease_token
-    await job_runner.execute_claimed_job(job_id, lease_token=lease_token)
+    await execute_claimed_job(job_id, lease_token=lease_token)
 
 
 async def _persist_extractable_file(db: AsyncSession) -> tuple[File, FileRevision, object]:

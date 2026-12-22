@@ -104,6 +104,9 @@ File `processing` while the job retries. After the last attempt fails,
 including by timeout, the job's `on_final_failure` hook
 (`services/files/fail_file_processing.py`) marks the File `error`.
 
+Extraction and video probe jobs start as soon as the upload is confirmed, in the
+API's [job lane](workers.md#which-process-runs-a-job).
+
 `services/files/extract_revision_markdown.py` converts each revision with the
 [document worker code](document-tools.md#where-the-work-runs). A PDF with no text layer
 fails with a message asking for a version with selectable text.

@@ -6,6 +6,7 @@ Main application entry point.
 Initializes the FastAPI application with all routes and middleware.
 """
 
+import asyncio
 import logging
 import secrets
 from contextlib import asynccontextmanager
@@ -24,6 +25,7 @@ from core.exceptions.auth import AuthenticationError
 from core.exceptions.exception_handlers import register_exception_handlers
 from core.exceptions.general import NotFoundError
 from core.logging import setup_logging
+from core.notifications import NotificationListener
 from core.observability import get_metrics, setup_agent_tracing
 from core.settings import settings
 from middleware import (
@@ -42,12 +44,14 @@ from services.agents.models import close_vertex_clients
 from services.agents.runtime import run_task_registry, sweep_abandoned_agent_runs_on_startup
 from services.agents.runtime.code_mode.executor import close_code_mode_executor
 from services.agents.runtime.events import STREAM_VERSION_HEADER
-from services.agents.runtime.run_notifications import run_notifications
+from services.agents.runtime.run_notifications import CANCEL_CHANNEL, stop_cancelled_local_run
 from services.datasets.worker import close_dataset_worker_pool
 from services.documents.worker import close_document_worker_pool
+from services.jobs.domain import JOB_READY_CHANNEL
 from services.notifications.registration import register_notification_action_handlers
 from services.runtime_catalogs import assemble_runtime_catalogs
 from services.security import ensure_application_encryption_keys_loaded
+from workers.prompt_jobs import PromptJobLane
 
 # Initialize logging as early as possible so all subsequent loggers/middleware use it
 setup_logging()
@@ -83,17 +87,28 @@ async def lifespan(app: FastAPI):
     logger.info("Application encryption key ring loaded")
 
     await sweep_abandoned_agent_runs_on_startup()
-    run_notifications.start()
+    prompt_jobs = PromptJobLane()
+    notifications = NotificationListener(
+        {
+            CANCEL_CHANNEL: stop_cancelled_local_run,
+            JOB_READY_CHANNEL: prompt_jobs.on_job_ready,
+        }
+    )
+    notifications.start()
+    prompt_jobs.start()
 
     yield
 
     # Shutdown
     logger.info("Shutting down FastAPI application...")
     try:
-        await run_task_registry.drain(max_wait_seconds=settings.AGENT_RUN_SHUTDOWN_DRAIN_SECONDS)
+        await asyncio.gather(
+            run_task_registry.drain(max_wait_seconds=settings.AGENT_RUN_SHUTDOWN_DRAIN_SECONDS),
+            prompt_jobs.stop(),
+        )
     finally:
         try:
-            await run_notifications.stop()
+            await notifications.stop()
             await close_code_mode_executor()
         finally:
             try:

@@ -53,9 +53,9 @@ REGION=europe-west4              # = GCP_REGION
       without them.
 - [ ] Keep the example database pool values with `db-f1-micro`. They size the
       API and worker to fit its 22 application connections, counting the one
-      run notification listener each process holds outside its pools; the
-      deploy script rejects concurrency values that outgrow the pools. Raise
-      the tier before raising any pool size.
+      notification listener each process holds outside its pools; the deploy
+      script rejects concurrency values, including `JOBS_API_CONCURRENCY`, that
+      outgrow the pools. Raise the tier before raising any pool size.
 - [ ] Keep the example `TRUSTED_PROXY_CIDRS`. It trusts the Cloud Run and
       Google front-end ranges that supply the caller's address. With the wrong
       value every request records the same proxy address, so the login rate

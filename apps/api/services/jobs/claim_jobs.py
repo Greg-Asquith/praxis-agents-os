@@ -2,6 +2,7 @@
 
 """Claim generic background jobs for execution."""
 
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -21,8 +22,9 @@ async def claim_jobs(
     now: datetime | None = None,
     batch_size: int | None = None,
     lock_ttl_seconds: int | None = None,
+    kinds: Collection[str] | None = None,
 ) -> list[Job]:
-    """Claim due jobs with row locks so overlapping workers split work."""
+    """Claim due jobs, of `kinds` when given, with row locks so overlapping workers split work."""
     now_utc = now or datetime.now(UTC)
     workspace_running_job = aliased(Job)
     workspace_running_counts = (
@@ -98,6 +100,8 @@ async def claim_jobs(
                 has_no_concurrency_owner,
                 running_count < concurrency_limit,
             ),
+            # Filtered before ranking, so another kind can't use up the owner's rank.
+            *(() if kinds is None else (Job.kind.in_(kinds),)),
         )
         .subquery()
     )

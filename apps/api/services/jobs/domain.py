@@ -12,6 +12,9 @@ JOB_STATUS_FAILED = "failed"
 IN_FLIGHT_JOB_STATUSES = frozenset({JOB_STATUS_PENDING, JOB_STATUS_RUNNING})
 TERMINAL_JOB_STATUSES = frozenset({JOB_STATUS_SUCCEEDED, JOB_STATUS_FAILED})
 
+# Tells a listening API that a prompt job is due; the `jobs` row stays the only record.
+JOB_READY_CHANNEL = "job_ready"
+
 JOB_KIND_PATTERN = re.compile(r"^[a-z][a-z0-9_.]*$")
 
 

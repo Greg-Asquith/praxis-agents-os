@@ -222,3 +222,29 @@ async def test_claim_jobs_limits_user_owned_pending_jobs(
     assert sum(job.id in claimed_ids for job in busy_pending) == 2
     assert other_pending.id in claimed_ids
     assert sum(job.status == JOB_STATUS_PENDING for job in busy_pending) == 3
+
+
+async def test_other_kinds_do_not_use_up_the_rank_of_the_kinds_claimed(
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib
+
+    claim_jobs_module = importlib.import_module("services.jobs.claim_jobs")
+
+    await db_session.execute(delete(Job))
+    monkeypatch.setattr(claim_jobs_module.settings, "JOBS_WORKSPACE_CONCURRENCY_LIMIT", 1)
+    workspace = build_workspace(slug=f"job-kinds-{uuid4().hex[:8]}")
+    db_session.add(workspace)
+    await db_session.flush()
+    ahead = build_job(kind="tests.slow", workspace_id=workspace.id, priority=1)
+    wanted = build_job(kind="tests.prompt", workspace_id=workspace.id, priority=100)
+    db_session.add_all([ahead, wanted])
+    await db_session.flush()
+
+    claimed = await claim_jobs(
+        db_session, owner_instance_id="api", batch_size=10, kinds={"tests.prompt"}
+    )
+
+    assert [job.id for job in claimed] == [wanted.id]
+    assert ahead.status == JOB_STATUS_PENDING

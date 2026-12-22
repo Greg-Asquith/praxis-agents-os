@@ -34,11 +34,14 @@ EXTRACT_PLATFORM_FILE_MARKDOWN_KIND = "files.extract_platform"
     timeout=300.0,
     max_attempts=3,
     on_final_failure=fail_file_processing,
+    prompt=True,
 )
 async def extract_platform_file_markdown(db: AsyncSession, job: Job) -> None:
     """Persists markdown only while the exact platform draft remains unchanged."""
     file_id, revision_id = _validate_job(job)
     await _require_actor(db, job)
+    # Conversion can take minutes, so it holds no connection.
+    await db.commit()
     async with maintenance_async_db_session() as db:
         subject = await _load_subject(db, job, file_id, revision_id)
         if subject is None:

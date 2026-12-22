@@ -637,8 +637,8 @@ async def test_staged_cleanup_worker_retries_without_losing_terminal_evidence(
     from copy import deepcopy
 
     from services.agent_runs.settle_run_family import settle_run_family
+    from services.jobs.execute_claimed_job import execute_claimed_job
     from services.storage.factory import get_storage_provider
-    from workers.job_runner import execute_claimed_job
 
     factory = committed_db_session_factory
     async with factory() as db:

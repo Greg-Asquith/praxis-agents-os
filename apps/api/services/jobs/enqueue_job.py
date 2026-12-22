@@ -5,14 +5,14 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.general import AppValidationError, ConflictError
 from core.settings import settings
 from models.jobs import Job
-from services.jobs.domain import JOB_STATUS_PENDING
+from services.jobs.domain import JOB_READY_CHANNEL, JOB_STATUS_PENDING
 from services.jobs.registry import get_job_handler
 from services.jobs.utils import (
     compute_content_hash,
@@ -85,6 +85,9 @@ async def enqueue_job(
     saved = await _insert_or_get_pending(db, job) or await _insert_or_get_pending(db, job)
     if saved is None:
         raise ConflictError("Duplicate job is already being claimed", conflicting_resource="job")
+    if handler.prompt and saved.run_after <= datetime.now(UTC):
+        # Postgres sends this only if the caller's transaction commits.
+        await db.execute(text("SELECT pg_notify(:channel, '')"), {"channel": JOB_READY_CHANNEL})
     return saved
 
 

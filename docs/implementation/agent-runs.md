@@ -550,9 +550,10 @@ A cancel reaches a run hosted by another process over Postgres
 `agent_run_cancel` channel for the run and each cancelled child inside the
 cancelling transaction, so Postgres sends the notification only if the cancel
 commits. The payload is the run ID only. Each API and worker process holds one
-dedicated listener connection outside the pools
-(`services/agents/runtime/run_notifications.py`), opened at startup and
-reconnected with bounded backoff. On a notification, the listener looks up a
+dedicated listener connection outside the pools (`core/notifications.py`),
+opened at startup and reconnected with bounded backoff. The handler is in
+`services/agents/runtime/run_notifications.py`; the API also uses the connection
+to wake its [job lane](workers.md#which-process-runs-a-job). On a notification, the listener looks up a
 run this process hosts in `run_task_registry`, reads the run's row under its
 tenant, and calls `RunTaskRegistry.cancel` only when the row is cancelled. A
 payload on its own never stops a run. Interactive turns enter the registry

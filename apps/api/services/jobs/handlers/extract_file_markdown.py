@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
     timeout=300.0,
     max_attempts=3,
     on_final_failure=fail_file_processing,
+    prompt=True,
 )
 async def extract_file_markdown(db: AsyncSession, job: Job) -> None:
     """Extract one file revision to markdown and backfill the revision."""

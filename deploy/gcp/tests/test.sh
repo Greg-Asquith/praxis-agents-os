@@ -294,12 +294,13 @@ grep -A1 'name: DB_MAINTENANCE_POOL_SIZE' "$TEST_TMP/rendered/jobs/praxis-worker
   | grep -q 'value: "1"'
 grep -A1 'name: DB_MAINTENANCE_POOL_MAX_OVERFLOW' "$TEST_TMP/rendered/jobs/praxis-worker.yaml" \
   | grep -q 'value: "2"'
-# The API validates worker concurrency against the same pool sizes, so it
-# must receive every pool value the worker receives.
+# The API and worker both validate worker and API job concurrency against the
+# pool sizes, so each must receive every value.
 for env_name in DB_POOL_SIZE DB_POOL_MAX_OVERFLOW DB_MAINTENANCE_POOL_SIZE \
   DB_MAINTENANCE_POOL_MAX_OVERFLOW AI_USAGE_DB_POOL_SIZE AGENT_RUN_MAX_CONCURRENT_TURNS \
-  WORKER_MAX_CONCURRENT_RUNS; do
+  WORKER_MAX_CONCURRENT_RUNS JOBS_API_CONCURRENCY; do
   grep -q "name: ${env_name}$" "$TEST_TMP/rendered/services/praxis-api.yaml"
+  grep -q "name: ${env_name}$" "$TEST_TMP/rendered/jobs/praxis-worker.yaml"
 done
 grep -A1 'name: AGENT_RUN_MAX_CONCURRENT_TURNS' "$TEST_TMP/rendered/services/praxis-api.yaml" \
   | grep -q 'value: "2"'
@@ -443,6 +444,17 @@ if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/oversized-turns-render" \
 fi
 grep -q 'AGENT_RUN_MAX_CONCURRENT_TURNS must not exceed the runtime database pool capacity minus four (2)' \
   "$TEST_TMP/oversized-turns.out"
+
+sed 's/^JOBS_API_CONCURRENCY=2$/JOBS_API_CONCURRENCY=3/' \
+  "$GCP_DIR/.env.example" > "$TEST_TMP/oversized-api-jobs.env"
+if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/oversized-api-jobs-render" \
+  "$TEST_TMP/oversized-api-jobs.env" abcdef0123456789 \
+  >"$TEST_TMP/oversized-api-jobs.out" 2>&1; then
+  echo "render unexpectedly accepted API job concurrency without pool headroom" >&2
+  exit 1
+fi
+grep -q 'JOBS_API_CONCURRENCY must not exceed the runtime database pool capacity minus AGENT_RUN_MAX_CONCURRENT_TURNS minus two (2)' \
+  "$TEST_TMP/oversized-api-jobs.out"
 
 sed -e 's/^DEPLOYMENT_ENVIRONMENT=staging$/DEPLOYMENT_ENVIRONMENT=production/' \
   -e 's/^LOG_RETENTION_DAYS=90$/LOG_RETENTION_DAYS=400/' \

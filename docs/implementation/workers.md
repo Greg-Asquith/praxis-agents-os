@@ -3,12 +3,55 @@
 Read this before changing job admission, leases, drain mode, or shutdown.
 Worker entry points live under `apps/api/workers/`.
 
+## Which process runs a job
+
+The `jobs` table is the only queue. Two processes claim from it:
+
+| Process | Kinds it claims | When it looks |
+|---|---|---|
+| The worker | Every kind | On each poll or scheduled start |
+| The API's job lane (`workers/prompt_jobs.py`) | Kinds registered with `prompt=True` | At startup, when a prompt job commits, after each finished job, and every 15 seconds |
+
+A deployment can run the worker on a schedule, so a job that only the worker
+claims can wait for its next start. When you add a kind, decide whether a person
+waits for its result:
+
+- If a person waits, pass `prompt=True` to `@job_handler`. The kinds that set it
+  are `files.extract`, `files.extract_platform`, and `video.probe`.
+- If no one waits, as with sweeps, clean-up, and reconciliation, leave the
+  default.
+
+A prompt handler runs beside requests and agent turns, so it must hold no
+database connection while it waits for a model, a provider, or another service.
+Commit before the wait. A deploy stops the API more often than the worker, so it
+must also be safe to stop at any point.
+
+`enqueue_job` sends a `job_ready` Postgres notification in the caller's
+transaction when a prompt job is due. The notification only tells the API to
+look; if it is lost, the 15-second look finds the job. The same look finds
+retries, deferrals, and jobs queued for later. The worker stays the fallback for
+prompt jobs when no API instance is up, and only the worker reclaims expired
+leases.
+
+`JOBS_API_CONCURRENCY` sets how many jobs one API process runs at once. The
+default is 2, and 0 leaves every job to the worker. The
+[database reference](database.md) lists its pool limits.
+
+On shutdown the lane stops claiming, cancels its running handlers, and returns
+each job to `pending` with its attempt given back, so another process can take it
+at once. A handler that doesn't stop within 5 seconds keeps its lease until it
+expires. The server closes open connections before it runs application shutdown,
+so if a response stream outlasts the platform's stop window, the job also waits
+for its lease to expire.
+
+The "Generic job completed" log records `claimed_by` and `queued_seconds`. An
+API claim starts with `api:`.
+
 ## Execution and ownership
 
-Background work runs in the worker process (`python -m workers.main`),
-which supervises the scheduled-agent runner (croniter schedules, TTL leases
-with heartbeats, terminal failure states) and the generic jobs runner over
-the SKIP-LOCKED `jobs` table. `WORKER_MODE=forever` is the local/service
+The worker process (`python -m workers.main`) supervises the scheduled-agent
+runner (croniter schedules, TTL leases with heartbeats, terminal failure states)
+and the generic jobs runner over the SKIP-LOCKED `jobs` table. `WORKER_MODE=forever` is the local/service
 default; `WORKER_MODE=drain` runs both queues to empty without polling sleeps
 and exits 0 when drained or when `WORKER_DRAIN_MAX_SECONDS` requests a clean
 stop. Both queues share `WORKER_MAX_CONCURRENT_RUNS` execution slots.
@@ -16,7 +59,8 @@ stop. Both queues share `WORKER_MAX_CONCURRENT_RUNS` execution slots.
 Each claim of a generic job writes a fresh `jobs.lease_token`. Renewal,
 success, and failure match the job ID, `running` status, and that token, so
 an attempt that lost its lease can't renew, finish, or fail a later attempt,
-even one claimed by the same process. `locked_by` (`host:pid`) is kept only
+even one claimed by the same process. `locked_by` (`host:pid`, or
+`api:host:pid` for the API's job lane) is kept only
 for diagnostics. Renewal also requires the lease to be unexpired. The
 heartbeat cancels the handler when renewal reports a newer attempt, or when
 renewal keeps failing until the lease expires. A handler cancelled for lease
@@ -83,7 +127,7 @@ Shutdown failures remain distinct from human cancellation, and scheduled-run
 settlement uses a bounded cleanup path.
 
 The worker registers each scheduled run it executes with `run_task_registry`
-and holds a run notification listener, so a person's cancel from the API stops
+and holds a notification listener, so a person's cancel from the API stops
 the run within about a second instead of at the next heartbeat. See
 [agent runs](agent-runs.md) for the mechanism.
 

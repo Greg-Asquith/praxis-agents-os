@@ -3,7 +3,7 @@
 """Worker-level tests for the generic job runner."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -12,6 +12,7 @@ import pytest_asyncio
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+import services.jobs.execute_claimed_job as execute_module
 import services.jobs.heartbeat_job_lease as heartbeat_module
 import workers.job_runner as job_runner
 from core.database import (
@@ -31,11 +32,13 @@ from services.jobs.domain import (
     JobDeferredError,
 )
 from services.jobs.enqueue_job import enqueue_job
+from services.jobs.execute_claimed_job import execute_claimed_job
 from services.jobs.heartbeat_job_lease import heartbeat_job_lease
 from services.jobs.reclaim_stale_jobs import reclaim_stale_jobs
 from services.jobs.registry import JOB_HANDLERS, job_handler
 from services.jobs.renew_job_lease import renew_job_lease
 from tests.factories import build_user, build_workspace
+from workers.prompt_jobs import PromptJobLane
 
 pytestmark = pytest.mark.asyncio
 
@@ -209,7 +212,7 @@ async def test_runner_cancels_handler_after_a_newer_attempt_takes_the_lease(
         )
 
     job_handler(kind=kind, timeout=30.0)(handler)
-    monkeypatch.setattr(job_runner, "heartbeat_job_lease", fast_heartbeat)
+    monkeypatch.setattr(execute_module, "heartbeat_job_lease", fast_heartbeat)
     await _clear_jobs(committed_db_session_factory)
     try:
         async with committed_db_session_factory() as db:
@@ -226,9 +229,7 @@ async def test_runner_cancels_handler_after_a_newer_attempt_takes_the_lease(
             job_id = job.id
             stale_token = job.lease_token
 
-        execution_task = asyncio.create_task(
-            job_runner.execute_claimed_job(job_id, lease_token=stale_token)
-        )
+        execution_task = asyncio.create_task(execute_claimed_job(job_id, lease_token=stale_token))
         await asyncio.wait_for(handler_started.wait(), timeout=30)
 
         async with committed_db_session_factory() as db:
@@ -278,7 +279,7 @@ async def test_runner_cancels_handler_when_renewal_keeps_failing_past_expiry(
 
     job_handler(kind=kind, timeout=30.0)(handler)
     monkeypatch.setattr(heartbeat_module, "renew_job_lease", failing_renewal)
-    monkeypatch.setattr(job_runner, "heartbeat_job_lease", fast_heartbeat)
+    monkeypatch.setattr(execute_module, "heartbeat_job_lease", fast_heartbeat)
     await _clear_jobs(committed_db_session_factory)
     try:
         async with committed_db_session_factory() as db:
@@ -295,9 +296,7 @@ async def test_runner_cancels_handler_when_renewal_keeps_failing_past_expiry(
             job_id = job.id
             lease_token = job.lease_token
 
-        await asyncio.wait_for(
-            job_runner.execute_claimed_job(job_id, lease_token=lease_token), timeout=30
-        )
+        await asyncio.wait_for(execute_claimed_job(job_id, lease_token=lease_token), timeout=30)
 
         assert handler_cancelled.is_set()
         assert renewal_attempts > 0
@@ -311,8 +310,21 @@ async def test_runner_cancels_handler_when_renewal_keeps_failing_past_expiry(
         await _clear_jobs(committed_db_session_factory)
 
 
+async def _run_worker_pass() -> None:
+    assert await job_runner.run_once(owner_instance_id="test-worker") >= 1
+
+
+async def _run_api_lane() -> None:
+    lane = PromptJobLane()
+    await lane._fill()
+    assert lane._running
+    await asyncio.gather(*lane._running)
+
+
+@pytest.mark.parametrize("run_jobs", [_run_worker_pass, _run_api_lane])
 async def test_workspace_handler_cannot_read_another_workspaces_rows(
     committed_db_session_factory: async_sessionmaker[AsyncSession],
+    run_jobs: Callable[[], Awaitable[None]],
 ) -> None:
     kind = f"tests.job_runner.rls.{uuid4().hex}"
 
@@ -322,7 +334,7 @@ async def test_workspace_handler_cannot_read_another_workspaces_rows(
             "visible_agents": await db.scalar(select(func.count()).select_from(Agent)),
         }
 
-    job_handler(kind=kind, timeout=30.0)(handler)
+    job_handler(kind=kind, timeout=30.0, prompt=True)(handler)
     user = build_user(email=f"job-rls-{uuid4().hex}@example.com")
     workspace_a = build_workspace(slug=f"job-rls-a-{uuid4().hex[:8]}")
     workspace_b = build_workspace(slug=f"job-rls-b-{uuid4().hex[:8]}")
@@ -365,7 +377,7 @@ async def test_workspace_handler_cannot_read_another_workspaces_rows(
             job_id = job.id
             await db.commit()
 
-        assert await job_runner.run_once(owner_instance_id="test-worker") >= 1
+        await run_jobs()
 
         async with get_maintenance_async_db_session_factory()() as maintenance_db:
             persisted = await maintenance_db.get(Job, job_id)
@@ -515,7 +527,7 @@ async def test_execute_claimed_job_skips_expired_lease(
         job_id = job.id
         lease_token = job.lease_token
 
-    await job_runner.execute_claimed_job(job_id, lease_token=lease_token)
+    await execute_claimed_job(job_id, lease_token=lease_token)
 
     async with committed_db_session_factory() as db:
         job = await db.scalar(select(Job).where(Job.id == job_id))

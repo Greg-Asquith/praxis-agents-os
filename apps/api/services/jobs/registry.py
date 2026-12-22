@@ -27,6 +27,7 @@ class JobHandlerDefinition:
     timeout: float | None = None
     max_attempts: int | None = None
     on_final_failure: FinalFailureHook | None = None
+    prompt: bool = False
 
 
 JOB_HANDLERS: dict[str, JobHandlerDefinition] = {}
@@ -38,8 +39,13 @@ def job_handler(
     timeout: float | None = None,
     max_attempts: int | None = None,
     on_final_failure: FinalFailureHook | None = None,
+    prompt: bool = False,
 ) -> Callable[[JobHandler], JobHandler]:
-    """Register an async handler for a job kind."""
+    """Registers an async handler for a job kind.
+
+    If `prompt` is true, the API also runs the kind, as soon as it is due. Set it only when a
+    person waits for the result. If false, the job waits for the worker's next pass.
+    """
     if not is_valid_job_kind(kind):
         raise RuntimeError(f"Invalid job kind: {kind}")
     if kind in JOB_HANDLERS:
@@ -58,6 +64,7 @@ def job_handler(
             timeout=timeout,
             max_attempts=max_attempts,
             on_final_failure=on_final_failure,
+            prompt=prompt,
         )
         return function
 
@@ -67,3 +74,8 @@ def job_handler(
 def get_job_handler(kind: str) -> JobHandlerDefinition | None:
     """Return the registered handler definition for a kind, if any."""
     return JOB_HANDLERS.get(kind)
+
+
+def prompt_job_kinds() -> frozenset[str]:
+    """Returns the kinds the API runs as soon as they are due."""
+    return frozenset(kind for kind, handler in JOB_HANDLERS.items() if handler.prompt)

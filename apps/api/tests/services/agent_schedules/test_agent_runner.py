@@ -177,13 +177,13 @@ async def test_api_cancel_stops_scheduled_run_through_notification_before_heartb
     monkeypatch,
 ):
     from core.exceptions.general import NotFoundError
+    from core.notifications import NotificationListener
     from models.user import User
     from models.workspace import Workspace, WorkspaceMembership
     from services.agent_runs import request_cancel
     from services.agents.runtime.run_manager import RunTaskRegistry, run_task_registry
     from services.agents.runtime.run_notifications import (
         CANCEL_CHANNEL,
-        RunNotificationListener,
         stop_cancelled_local_run,
     )
     from tests.support.database import make_async_test_database_url
@@ -212,7 +212,7 @@ async def test_api_cancel_stops_scheduled_run_through_notification_before_heartb
         finally:
             stopped.set()
 
-    listener = RunNotificationListener(
+    listener = NotificationListener(
         {CANCEL_CHANNEL: stop_cancelled_local_run},
         database_url=make_async_test_database_url(migrated_test_database),
     )

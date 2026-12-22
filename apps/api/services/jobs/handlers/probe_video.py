@@ -50,6 +50,7 @@ class VideoRejectedError(Exception):
     + JOB_ALLOWANCE_SECONDS,
     max_attempts=3,
     on_final_failure=fail_file_processing,
+    prompt=True,
 )
 async def probe_video(db: AsyncSession, job: Job) -> None:
     """Stores one video or audio revision's probe result, or fails its File with a plain reason."""
