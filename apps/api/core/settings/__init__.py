@@ -22,6 +22,7 @@ from core.settings.azure import AzureSettingsMixin
 from core.settings.base import SettingsBase
 from core.settings.brand_kits import BrandKitSettingsMixin
 from core.settings.code_mode import CodeModeSettingsMixin
+from core.settings.compute import ComputeSettingsMixin
 from core.settings.data_science import DataScienceSettingsMixin
 from core.settings.database import DatabaseSettingsMixin
 from core.settings.datasets import DatasetSettingsMixin
@@ -60,6 +61,7 @@ class Settings(
     SettingsBase,
     AgentRunSettingsMixin,
     CodeModeSettingsMixin,
+    ComputeSettingsMixin,
     AppSettingsMixin,
     ArtifactSettingsMixin,
     AuthSettingsMixin,
@@ -134,6 +136,12 @@ class Settings(
 
         if self.DATA_SCIENCE_AUTH == "none" and self.ENVIRONMENT != "local":
             raise ValueError("DATA_SCIENCE_AUTH=none is only allowed when ENVIRONMENT=local")
+
+        if self.COMPUTE_AUTH == "none" and self.ENVIRONMENT != "local":
+            raise ValueError("COMPUTE_AUTH=none is only allowed when ENVIRONMENT=local")
+
+        if self.COMPUTE_URL and self.STORAGE_PROVIDER not in RENDERER_STORAGE_PROVIDERS:
+            raise ValueError("COMPUTE_URL requires STORAGE_PROVIDER=gcs or local_fs")
 
         if self.EMAIL_PROVIDER == "console" and self.ENVIRONMENT != "local":
             raise ValueError("EMAIL_PROVIDER=console is only allowed when ENVIRONMENT=local")

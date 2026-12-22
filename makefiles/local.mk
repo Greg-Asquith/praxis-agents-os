@@ -54,6 +54,7 @@ dev: doctor local-env ## Start Postgres, migrate, then run API, worker, and web 
 	@$(MAKE) db-up
 	@$(MAKE) media-renderer-up
 	@$(MAKE) data-science-up
+	@$(MAKE) compute-up
 	@$(MAKE) db-wait
 	@$(MAKE) migrate
 	@$(MAKE) -j3 api-dev worker-dev web-dev
@@ -99,6 +100,13 @@ media-renderer-up:
 data-science-up:
 	@if grep -Eq '^DATA_SCIENCE_URL=[^[:space:]]+' $(API_DIR)/.env 2>/dev/null; then \
 		$(COMPOSE) --profile data-science up -d --build data-science; \
+	fi
+
+# make dev starts the compute service only when the API is configured to use it.
+.PHONY: compute-up
+compute-up:
+	@if grep -Eq '^COMPUTE_URL=[^[:space:]]+' $(API_DIR)/.env 2>/dev/null; then \
+		$(COMPOSE) --profile compute up -d --build compute; \
 	fi
 
 .PHONY: db-wait

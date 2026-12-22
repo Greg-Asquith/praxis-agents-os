@@ -22,9 +22,10 @@ from services.media.domain import (
     MediaRendererError,
     StagedMediaOutput,
 )
-from services.media.utils import discard_staged_outputs, renderer_transfer_url, staging_ref
+from services.media.utils import discard_staged_outputs, staging_ref
 from services.storage.domain import StorageBucket, StorageObjectRef
 from services.storage.factory import get_storage_provider
+from services.storage.utils import service_transfer_url
 from utils.isolated_service import IsolatedService, post_isolated_operation
 
 # The renderer's budget covers its transfers; this covers cold start and the round trip.
@@ -87,7 +88,7 @@ async def run_media_operation(
         for index in range(operation.output_count())
     ]
     uploads = [
-        await provider.create_signed_staging_upload(
+        await provider.create_signed_bounded_upload(
             ref,
             content_type=content_type,
             max_size_bytes=settings.MEDIA_RENDERER_MAX_OUTPUT_BYTES,
@@ -100,14 +101,14 @@ async def run_media_operation(
         "timeout_seconds": settings.MEDIA_RENDERER_TIMEOUT_SECONDS,
         "inputs": [
             {
-                "url": renderer_transfer_url(download.url),
+                "url": service_transfer_url(download.url),
                 "headers": download.headers,
                 "size_bytes": size_bytes,
             }
             for (_, size_bytes), download in zip(inputs, downloads, strict=True)
         ],
         "outputs": [
-            {"url": renderer_transfer_url(upload.url), "headers": upload.headers}
+            {"url": service_transfer_url(upload.url), "headers": upload.headers}
             for upload in uploads
         ],
         "arguments": operation.renderer_arguments(),

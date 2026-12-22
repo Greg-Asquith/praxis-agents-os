@@ -663,7 +663,7 @@ class S3StorageProvider:
             expires_at=expires_at,
         )
 
-    async def create_signed_staging_upload(
+    async def create_signed_bounded_upload(
         self,
         ref: StorageObjectRef,
         *,
@@ -672,9 +672,9 @@ class S3StorageProvider:
         expires_in: timedelta,
     ) -> SignedUpload:
         raise StorageProviderUnavailableError(
-            "S3 has no renderer staging uploads yet",
+            "S3 has no size-bounded uploads yet",
             provider_key=self.provider_key,
-            operation="create_signed_staging_upload",
+            operation="create_signed_bounded_upload",
         )
 
     async def create_signed_download(

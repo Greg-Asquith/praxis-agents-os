@@ -14,6 +14,11 @@ from .utils import bounded_text, finite_float, invalid_response, untrusted
 _UNTRUSTED_DIMENSIONS = frozenset({"page", "query"})
 _NO_POSITION_SEARCH_TYPES = frozenset({"discover", "googleNews"})
 MAX_SEARCH_ANALYTICS_ROWS = 25_000
+_QUERY_NOTE = (
+    "Google leaves rare queries out of rows grouped or filtered by query, so clicks and "
+    "impressions added up from these rows are lower than the real totals. Get totals from a "
+    "report without query, and tell the person when you can't."
+)
 
 
 async def query_search_analytics(
@@ -106,12 +111,19 @@ async def query_search_analytics(
             if truncated
             else None
         ),
+        "query_note": _QUERY_NOTE if _uses_query(request) else None,
         "response_aggregation_type": aggregation or "",
         "start_date": request.start_date,
         "end_date": request.end_date,
         "search_type": request.search_type,
         "scope": request.scope,
     }
+
+
+def _uses_query(request: GoogleSearchConsoleSearchAnalyticsInput) -> bool:
+    return "query" in request.dimensions or any(
+        item.dimension == "query" for item in request.filters or ()
+    )
 
 
 def _shape_row(

@@ -15,7 +15,7 @@ import shutil
 import sys
 import tempfile
 import traceback
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -69,11 +69,12 @@ def main() -> None:
 
 
 def handle(
-    config: dict[str, Any], header: dict[str, Any], payload: bytes
+    config: dict[str, Any], header: dict[str, Any], payload: bytes | Sequence[Path]
 ) -> tuple[dict[str, Any], bytes]:
     """Runs one request and returns its response header and bytes.
 
     The compute service's child calls this too, so it must not depend on the frame loop.
+    For a query, the child can pass the Parquet files themselves in place of their bytes.
     """
     handler = _HANDLERS.get(header["operation"])
     if handler is None:
@@ -210,13 +211,18 @@ def _to_parquet(rows_path: Path, config: dict[str, Any]) -> tuple[dict[str, Any]
 
 
 def _query(
-    args: dict[str, Any], payload: bytes, config: dict[str, Any]
+    args: dict[str, Any], payload: bytes | Sequence[Path], config: dict[str, Any]
 ) -> tuple[dict[str, Any], bytes]:
     with _working_directory() as directory:
+        paths = (
+            _write_datasets(args["datasets"], payload, Path(directory))
+            if isinstance(payload, bytes)
+            else payload
+        )
         connection = _connect(config)
         try:
             _require_read_only(connection, args["sql"])
-            _expose_datasets(connection, args["datasets"], payload, Path(directory))
+            _expose_datasets(connection, args["datasets"], paths)
             cursor = connection.execute(args["sql"], args["params"])
             described = cursor.description or ()
             columns = _unique_names(column[0] for column in described)
@@ -268,28 +274,35 @@ def _require_read_only(connection: duckdb.DuckDBPyConnection, sql: str) -> None:
         raise AppValidationError(_READ_ONLY_MESSAGE)
 
 
+def _write_datasets(datasets: list[dict[str, Any]], payload: bytes, directory: Path) -> list[Path]:
+    """Writes each dataset's part of the payload to its own file."""
+    blobs = memoryview(payload)
+    offset = 0
+    paths = []
+    for index, dataset in enumerate(datasets):
+        path = directory / f"{index}.parquet"
+        path.write_bytes(blobs[offset : offset + dataset["size"]])
+        offset += dataset["size"]
+        paths.append(path)
+    return paths
+
+
 def _expose_datasets(
     connection: duckdb.DuckDBPyConnection,
     datasets: list[dict[str, Any]],
-    payload: bytes,
-    directory: Path,
+    parquet_paths: Sequence[Path],
 ) -> None:
-    """Makes each Parquet dataset in the payload a view named by its alias, then locks access.
+    """Makes each Parquet file a view named by its dataset's alias, then locks access.
 
     DuckDB reads the files as the query runs, so memory follows what the query
     uses and not the size of its datasets. Once locked, the caller's SQL can read
     these files and nothing else, and can't change a setting.
     """
-    blobs = memoryview(payload)
-    offset = 0
     paths: dict[str, str] = {}
-    for index, dataset in enumerate(datasets):
-        alias, size = dataset["alias"], dataset["size"]
+    for dataset, parquet_path in zip(datasets, parquet_paths, strict=True):
+        alias = dataset["alias"]
         if not _ALIAS.fullmatch(alias):
             raise AppValidationError(f"{alias!r} isn't a valid dataset alias.")
-        parquet_path = directory / f"{index}.parquet"
-        parquet_path.write_bytes(blobs[offset : offset + size])
-        offset += size
         paths[alias] = "'" + str(parquet_path).replace("'", "''") + "'"
     connection.execute(f"SET allowed_paths = [{', '.join(paths.values())}]")
     connection.execute("SET enable_external_access = false")

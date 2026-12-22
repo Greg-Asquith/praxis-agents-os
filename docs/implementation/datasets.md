@@ -55,11 +55,14 @@ Totals matter because some, such as users or reach, don't add up across rows
 and can't be rebuilt in SQL. `metadata` holds at most 64 KiB, shared equally
 between accounts, and keeps the smallest fields first.
 
+Passing that description to `save_dataset` fails with the alias of the dataset
+that already holds the report.
+
 The transcript card shows the report's own first rows, and the tool's audit
 record carries `result_dataset_id`. A direct call isn't affected: a long result
 there is saved as a File. `query_datasets` results are never saved again.
 
-If the conversation is at a dataset limit or no worker is free, the script gets
+If the conversation is at a dataset limit or dataset work is busy, the script gets
 the plain result and the API logs a warning. When the plain result is also over
 `AGENT_CODE_MODE_VALUE_MAX_BYTES`, the call fails and says why the result
 couldn't be saved. The call also fails when storage or the database fails.
@@ -77,7 +80,7 @@ row-level security. Datasets never appear in **Files**.
 
 | Setting | Default | Limit |
 | --- | --- | --- |
-| `AGENT_DATASET_MAX_PER_CONVERSATION` | 25 | Datasets in one conversation |
+| `AGENT_DATASET_MAX_PER_CONVERSATION` | 25 (at most 100) | Datasets in one conversation |
 | `AGENT_DATASET_MAX_CONVERSATION_BYTES` | 250 MiB | Parquet bytes in one conversation |
 | `AGENT_DATASET_TTL_DAYS` | 7 | Days before a dataset expires |
 | `AGENT_DATASET_AUTO_SAVE_BYTES` | 1 MiB | JSON bytes of a report before a script gets a dataset |
@@ -112,26 +115,46 @@ A result from several accounts becomes one table. Each row gains
 failed are returned separately. A result that holds several lists is refused
 until the caller names one.
 
+## Where the work runs
+
+`services/datasets/runner.py` runs each load and query in one of two places.
+Both run the same worker code (`worker_process.py`):
+
+- **The compute service,** when `COMPUTE_URL` is set. Each call gets its own
+  isolated child. The service downloads the File or the Parquet objects and
+  uploads the new Parquet object itself, by signed URL, so the API doesn't
+  read them. See [Compute service](compute-service.md#api-client).
+- **The API's own worker processes,** when it isn't.
+
+The rules for conversations, limits, and untrusted content are the same in
+both, because the API applies them. The API measures a new object in storage,
+and deletes it if it passes a limit.
+
+`AGENT_DATASET_TIMEOUT_SECONDS` applies in both. `AGENT_DATASET_POOL_SIZE`
+applies only to the API's own processes. The service reads
+`AGENT_DATASET_MEMORY_MAX_MB` and `AGENT_DATASET_THREADS` from its own
+environment.
+
 ## Worker processes
 
-DuckDB runs only in dataset worker processes (`services/datasets/worker.py`
-and `worker_process.py`). The API and the jobs worker each keep up to
-`AGENT_DATASET_POOL_SIZE` of them. The pool is the same `WorkerPool`
+Without the service, DuckDB runs only in dataset worker processes
+(`services/datasets/worker.py` and `worker_process.py`). The API and the jobs
+worker each keep up to `AGENT_DATASET_POOL_SIZE` of them. The pool is the same `WorkerPool`
 (`utils/worker_pool.py`) the [document tools](document-tools.md) use: a
 minimal environment with no settings, secrets, or database access,
 length-prefixed frames, a CPU budget per call, and a kill when a call passes
 `AGENT_DATASET_TIMEOUT_SECONDS`.
 
 The parent reads the Parquet objects and sends their bytes, so a worker has no
-storage access. For each query the worker:
+storage access. For each query the worker, here and in the service:
 
 1. Opens a new in-memory DuckDB connection with `memory_limit` set to
    `AGENT_DATASET_MEMORY_MAX_MB`, `AGENT_DATASET_THREADS` threads, no
    temporary directory, and extension install and load turned off.
 2. Refuses SQL that isn't one `SELECT`, `WITH`, `DESCRIBE`, or `SUMMARIZE`
    statement.
-3. Writes the datasets the SQL mentions to a temporary directory and sets
-   `allowed_paths` to those files.
+3. Writes the datasets the SQL mentions to a temporary directory, unless the
+   service has already downloaded them, and sets `allowed_paths` to those files.
 4. Sets `enable_external_access = false`, makes each dataset a view over its
    file, and sets `lock_configuration = true`.
 5. Runs the SQL and returns JSON rows. `NaN`, `Infinity`, and timestamps with
@@ -196,11 +219,12 @@ apps/api/
   models/conversation_dataset.py       # conversation_datasets model
   services/datasets/
     rows.py                            # row lists from tool results (pure; the worker imports it)
+    runner.py                          # the compute service, or the worker pool without one
     worker.py, worker_process.py       # DuckDB worker pool and its process
     create_dataset.py                  # row records to a dataset
     ingest_dataset_file.py             # File bytes to a dataset
     save_tool_result.py                # a long report to a dataset, and its description
-    save_parquet_dataset.py            # limits, alias replacement, and storage
+    save_parquet_dataset.py            # limits, alias replacement, and the row
     list_datasets.py                   # a conversation's unexpired datasets
     query_datasets.py                  # conversation-scoped SQL
     sweep_expired_datasets.py          # deletion

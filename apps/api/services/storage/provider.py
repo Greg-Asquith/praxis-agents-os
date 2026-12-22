@@ -100,7 +100,7 @@ class StorageProvider(Protocol):
         """Create an upload capability bound to the exact declared byte size."""
         ...
 
-    async def create_signed_staging_upload(
+    async def create_signed_bounded_upload(
         self,
         ref: StorageObjectRef,
         *,
@@ -108,7 +108,7 @@ class StorageProvider(Protocol):
         max_size_bytes: int,
         expires_in: timedelta,
     ) -> SignedUpload:
-        """Create a create-only platform staging upload; callers check the stored size afterwards."""
+        """Create a create-only private upload of unknown size; callers check the stored size."""
         ...
 
     async def create_signed_download(

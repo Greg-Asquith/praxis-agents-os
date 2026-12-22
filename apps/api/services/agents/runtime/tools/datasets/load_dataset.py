@@ -27,10 +27,12 @@ from services.agents.runtime.tools.datasets.utils import (
     dataset_tool_error,
     saved_dataset_result,
 )
-from services.agents.runtime.tools.documents.utils import FILE_ARG_FIELD, load_file, table_format
+from services.agents.runtime.tools.documents.utils import FILE_ARG_FIELD, resolve_file, table_format
 from services.agents.runtime.tools.files.utils import revision_source_ref
 from services.agents.runtime.tools.registry import runtime_tool
+from services.compute.domain import StoredInput
 from services.datasets.ingest_dataset_file import ingest_dataset_file
+from services.files.utils import file_revision_ref
 
 
 @runtime_tool(
@@ -118,9 +120,7 @@ async def load_dataset(
     ] = None,
 ) -> dict[str, Any] | ToolReturn:
     """Loads a CSV, TSV, workbook, or JSON File as a dataset of the conversation."""
-    file, revision, file_format, data = await load_file(
-        ctx, internal_entity_id(file_id), table_format
-    )
+    file, revision, file_format = await resolve_file(ctx, internal_entity_id(file_id), table_format)
     selection = {"sheet": sheet, "range": range, "header_row": header_row, "list_name": list_name}
     try:
         ingested = await ingest_dataset_file(
@@ -132,7 +132,7 @@ async def load_dataset(
             tool_name="load_dataset",
             file_name=file.name,
             file_format=file_format,
-            data=data,
+            source=StoredInput(file_revision_ref(revision), revision.size_bytes),
             source_ref=revision_source_ref(file, revision),
             alias=alias,
             args={key: value for key, value in selection.items() if value is not None},

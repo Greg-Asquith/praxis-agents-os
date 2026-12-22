@@ -53,6 +53,19 @@ def require_content_type(
     )
 
 
+def require_private_upload(ref: StorageObjectRef, *, provider_key: str) -> UUID | None:
+    """Refuses a public object, and returns the workspace that owns a private one, if any."""
+    if ref.bucket == StorageBucket.PUBLIC:
+        raise StorageValidationError(
+            "Size-bounded uploads require private storage",
+            provider_key=provider_key,
+            operation="create_signed_bounded_upload",
+            bucket=ref.bucket.value,
+            object_key=ref.key,
+        )
+    return workspace_id_for_ref(ref)
+
+
 def require_staged_import(
     source: StorageObjectRef, destination: StorageObjectRef, *, provider_key: str
 ) -> UUID:

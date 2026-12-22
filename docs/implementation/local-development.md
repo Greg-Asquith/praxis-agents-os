@@ -69,8 +69,13 @@ limit and fetches no URLs. Run its tests with `make datascience-check`. See
 ## Compute service
 
 The compute service runs the document and dataset worker code in an isolated
-container. Local development doesn't need it: the API runs that work in its own
-worker processes. Run its tests with `make compute-check`. See
+container. It's optional: without it, the API runs that work in its own worker
+processes. To send dataset work to it, set `COMPUTE_URL=http://127.0.0.1:8092`
+and `COMPUTE_AUTH=none` in `apps/api/.env`; `make dev` then starts it with the
+`compute` Compose profile, bound to `127.0.0.1:8092` (override with
+`PRAXIS_COMPUTE_PORT`). It runs as a non-root user with a 4 GiB memory limit,
+and fetches only from the local API's storage routes. Run its tests with
+`make compute-check`. See
 [Compute service](compute-service.md).
 
 ## Backend tests

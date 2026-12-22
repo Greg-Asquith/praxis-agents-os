@@ -62,6 +62,9 @@ All retrieved rows reach the saved result before runtime previewing. This
 does not remove [Search Console's source-data limits](https://developers.google.com/webmaster-tools/v1/searchanalytics/query):
 query- and page-grouped data can omit rows at Google's side. Do not equate
 retrieving every available page with access to every underlying search event.
+When a request groups or filters by `query`, the result's `query_note` says that
+Google leaves out rare queries and that totals need a report without `query`.
+A long report saved as a dataset keeps the note in its `metadata`.
 
 ### AI results
 

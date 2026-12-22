@@ -132,6 +132,33 @@ async def test_field_discovery_retains_all_matching_dimensions_and_metrics():
     assert not result["truncated"]
 
 
+async def test_field_search_matches_any_of_its_words():
+    client = SimpleNamespace(
+        data_get=AsyncMock(
+            return_value={
+                "dimensions": [
+                    {"apiName": "landingPage", "uiName": "Landing page"},
+                    {"apiName": "country", "uiName": "Country"},
+                ],
+                "metrics": [
+                    {"apiName": "keyEvents", "uiName": "Key events"},
+                    {"apiName": "totalRevenue", "uiName": "Total revenue"},
+                ],
+            }
+        )
+    )
+    result = await list_report_fields(
+        client,
+        property_id="123",
+        search="landingPage keyEvents",
+        kind="both",
+        custom_only=False,
+        limit=None,
+    )
+    assert [field["api_name"] for field in result["dimensions"]] == ["landingPage"]
+    assert [field["api_name"] for field in result["metrics"]] == ["keyEvents"]
+
+
 def search_page(start, stop):
     return {
         "responseAggregationType": "byProperty",

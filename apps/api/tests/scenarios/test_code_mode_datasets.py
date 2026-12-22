@@ -32,6 +32,7 @@ from services.agents.runtime.tools.contract import (
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from services.files.create_file_with_revision import create_file_with_revision
 from services.files.revision_actor import FileRevisionActor
+from tests.support.compute import use_fake_compute_service
 from tests.support.scenario import (
     ScenarioContext,
     ToolCall,
@@ -273,6 +274,39 @@ async def test_untrusted_file_rows_taint_scripts_across_a_pause_and_a_failed_que
     assert "`targets`: 2 rows from load_dataset, untrusted content" in instructions
 
 
+async def test_file_loaded_through_the_compute_service_still_taints_later_writes(
+    db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    service = use_fake_compute_service(monkeypatch)
+    context = await build_scenario_agent(db_session_factory, tool_names=[])
+    reference = await _add_file(
+        db_session_factory, context, name="targets.csv", content=b"campaign_id,target\nc1,150\n"
+    )
+    script = "\n".join(
+        [
+            f'await load_dataset(file_id={reference!r}, alias="targets")',
+            'totals = await query_datasets(sql="SELECT sum(target) AS target FROM targets")',
+            'await write_file(name="total.txt", content=str(totals["rows"][0]["target"]))',
+        ]
+    )
+
+    suspended = await run_scenario(
+        db_session_factory,
+        context,
+        prompt="Save the total target.",
+        model=scripted_model(
+            turns=[ToolTurn((ToolCall(RUN_CODE_TOOL_NAME, {"code": script}),)), "Done."]
+        ),
+    )
+
+    assert [request["operation"] for request in service.requests] == [
+        "dataset.ingest_file",
+        "dataset.query",
+    ]
+    assert _pending_taint_kinds(suspended.run) == ["file"]
+
+
 async def test_direct_dataset_calls_frame_everything_a_file_supplied(
     db_session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
@@ -357,8 +391,12 @@ async def test_long_report_becomes_a_dataset_that_a_later_message_queries(
             ")",
             # A query's own rows stay plain, even over the automatic save limit.
             'terms = await query_datasets(sql=f"SELECT term FROM {alias}", limit=200)',
+            "try:",
+            '    refusal = await save_dataset(alias="again", data=report)',
+            "except Exception as exc:",
+            "    refusal = str(exc)",
             '[report["errors"][0]["external_id"], report["metadata"]["accounts"][0]["totals"],'
-            ' spend["rows"], len(terms["rows"])]',
+            ' spend["rows"], len(terms["rows"]), "`scenario_long_report`" in refusal]',
         ]
     )
 
@@ -377,6 +415,7 @@ async def test_long_report_becomes_a_dataset_that_a_later_message_queries(
         [{"users": 7}],
         [{"_account_id": "123", "cost": 600.0}],
         200,
+        True,
     ]
     # The script returned neither flag. Only the report is missing rows; the dataset has the rest.
     report_note, query_note = returned["content"]["note"].splitlines()

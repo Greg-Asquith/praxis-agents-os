@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi.responses import FileResponse, Response
 
+from core.settings import settings
 from services.storage.domain import StorageBucket, StorageObjectRef, StoredObject
 from services.storage.errors import (
     StorageNotFoundError,
@@ -75,6 +76,26 @@ async def put_new_object_with_cleanup(
                 exc_info=True,
             )
         raise
+
+
+async def discard_object(provider: StorageProvider, ref: StorageObjectRef) -> None:
+    """Deletes an object that is no longer needed, logging a failure instead of raising it."""
+    try:
+        await provider.delete_object(ref)
+    except Exception:
+        logger.warning(
+            "Failed to delete an unneeded storage object",
+            extra={"bucket": ref.bucket.value, "object_key": ref.key},
+            exc_info=True,
+        )
+
+
+def service_transfer_url(url: str) -> str:
+    """Points a local storage URL at the API origin that an isolated service's container reaches."""
+    origin = settings.APP_BASE_URL.rstrip("/")
+    if settings.STORAGE_PROVIDER != "local_fs" or not url.startswith(f"{origin}/"):
+        return url
+    return settings.MEDIA_RENDERER_LOCAL_STORAGE_URL.rstrip("/") + url[len(origin) :]
 
 
 async def storage_object_response(

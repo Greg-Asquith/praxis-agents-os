@@ -61,6 +61,7 @@ class GoogleSearchConsoleSearchAnalyticsData(GoogleSearchConsoleStrictModel):
     row_count: int = Field(ge=0)
     truncated: bool
     truncation_note: str | None
+    query_note: str | None = None
     response_aggregation_type: str = Field(max_length=128)
     start_date: str
     end_date: str

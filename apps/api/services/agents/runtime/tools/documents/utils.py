@@ -84,9 +84,19 @@ async def load_file(
     ctx: RunContext[RuntimeDeps], file_id: UUID | None, file_format: Callable[[File], str]
 ) -> tuple[File, FileRevision, str, bytes]:
     """Loads the visible current revision of a File, checks its format, then reads its bytes."""
+    file, revision, document_format = await resolve_file(ctx, file_id, file_format)
+    data = await get_storage_provider().get_object(file_revision_ref(revision))
+    return file, revision, document_format, data
+
+
+async def resolve_file(
+    ctx: RunContext[RuntimeDeps], file_id: UUID | None, file_format: Callable[[File], str]
+) -> tuple[File, FileRevision, str]:
+    """Returns the visible current revision of a File, after checking its format and size."""
     file, revision = await current_file_revision(ctx, file_id)
     document_format = file_format(file)
-    return file, revision, document_format, await _load_bytes(revision)
+    _require_readable_size(revision)
+    return file, revision, document_format
 
 
 async def read_office_file(
@@ -105,11 +115,10 @@ async def read_office_file(
     return file_result(file, revision, result.value)
 
 
-async def _load_bytes(revision: FileRevision) -> bytes:
+def _require_readable_size(revision: FileRevision) -> None:
     if revision.size_bytes > settings.DOCUMENT_TOOLS_MAX_SOURCE_BYTES:
         limit_mb = settings.DOCUMENT_TOOLS_MAX_SOURCE_BYTES // (1024 * 1024)
         raise ModelRetry(f"The file is larger than the {limit_mb} MiB that document tools read.")
-    return await get_storage_provider().get_object(file_revision_ref(revision))
 
 
 def office_format(file: File, *, expected: str | None = None) -> str:
@@ -203,7 +212,8 @@ async def edit_office_file(
     office_format(file, expected=document_format)
     if revision.id != base_revision_id:
         raise ModelRetry(_stale(revision.id))
-    data = await _load_bytes(revision)
+    _require_readable_size(revision)
+    data = await get_storage_provider().get_object(file_revision_ref(revision))
     worker_operations, images = await _worker_operations(ctx, tool_name, operations)
     result = await run_worker(
         "edit",

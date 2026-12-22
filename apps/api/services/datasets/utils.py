@@ -27,9 +27,12 @@ def dataset_storage_ref(dataset: ConversationDataset) -> StorageObjectRef:
     return make_storage_object_ref(StorageBucket.PRIVATE, dataset.storage_key)
 
 
-def dataset_storage_key(workspace_id: UUID, conversation_id: UUID, dataset_id: UUID) -> str:
-    return (
-        f"workspaces/{workspace_id}/conversations/{conversation_id}/datasets/{dataset_id}.parquet"
+def new_dataset_ref(
+    workspace_id: UUID, conversation_id: UUID, dataset_id: UUID
+) -> StorageObjectRef:
+    return make_storage_object_ref(
+        StorageBucket.PRIVATE,
+        f"workspaces/{workspace_id}/conversations/{conversation_id}/datasets/{dataset_id}.parquet",
     )
 
 

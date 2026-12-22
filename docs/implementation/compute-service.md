@@ -6,9 +6,10 @@ The compute service runs document and dataset work in an isolated container:
 the same worker code that the API's worker pools run (see
 [Document tools](document-tools.md) and [Datasets](datasets.md)).
 
-Status: the service, its image, and its tests are implemented. The API doesn't
-call it, and no deployment target creates it; both are pending. Documents and
-datasets run in the API's own worker pools.
+Status: the API sends [dataset](datasets.md) loads and queries to the service
+when `COMPUTE_URL` is set. Two parts are pending: document work, which runs in
+the API's own worker pool, and a deployment target that creates the service.
+Without `COMPUTE_URL`, all of the work runs in the API's own worker pools.
 
 ## Layout
 
@@ -100,11 +101,42 @@ A failed request returns one of these codes, besides the driver's own such as
 `rejected` and `request` carry the worker's message, up to 500 characters. It
 can quote the file or the data, so treat it as untrusted.
 
+## API client
+
+`run_compute_operation` (`apps/api/services/compute/`) runs one operation. The
+caller authorises the workspace's stored objects first, and the client refuses
+to sign an object from another workspace:
+
+- **Bytes in memory** travel in the request, up to 8 MiB. Larger bytes go
+  through an object under `platform/media-staging/`, which the client deletes
+  after the call.
+- **Stored objects** always travel by signed download URL, so the API doesn't
+  read them.
+- **The output file** goes to a new object by a signed upload URL that can't
+  replace an object. The client reads the stored object's size instead of
+  trusting the response, and deletes the object if the call fails.
+
+The client waits twice the operation's timeout, because an instance might have
+to start first. The signed URLs last 60 seconds longer than that. A `429`, or
+no answer in that time, is `busy`. A failed connection is `unavailable`.
+
+The API reads these settings:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `COMPUTE_URL` | unset | Service base URL. Needs `gcs` or `local_fs` storage, because the other providers can't sign the upload |
+| `COMPUTE_AUTH` | `google_id_token` | `google_id_token` for Cloud Run IAM, `shared_secret` for a private network, or `none` (local only) |
+| `COMPUTE_SHARED_SECRET` | empty | At least 32 characters with `shared_secret`. The service holds the same value as `RENDERER_SHARED_SECRET` |
+
+To run the service locally, see
+[Local development](local-development.md#compute-service).
+
 ## Isolation
 
 Every request runs in a fresh child under the driver's seccomp filter and
 limits, with no network, and the driver deletes its directory afterwards. The
-driver downloads and uploads; the child sees only files.
+driver downloads and uploads; the child sees only files. A `dataset.query`
+child reads the downloaded Parquet files in place.
 
 A child that parsed a hostile file might control what it writes, so the driver
 reads results as untrusted input. It refuses links, named pipes, and files over

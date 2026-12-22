@@ -37,14 +37,14 @@ async def list_report_fields(
             provider_key="google_analytics",
             operation="list_report_fields",
         )
-    needle = (search or "").strip().casefold()
+    terms = (search or "").casefold().split()
     dimensions = (
-        _fields(payload.get("dimensions"), needle=needle, custom_only=custom_only, metric=False)
+        _fields(payload.get("dimensions"), terms=terms, custom_only=custom_only, metric=False)
         if kind in {"dimensions", "both"}
         else []
     )
     metrics = (
-        _fields(payload.get("metrics"), needle=needle, custom_only=custom_only, metric=True)
+        _fields(payload.get("metrics"), terms=terms, custom_only=custom_only, metric=True)
         if kind in {"metrics", "both"}
         else []
     )
@@ -59,7 +59,7 @@ async def list_report_fields(
     }
 
 
-def _fields(raw: Any, *, needle: str, custom_only: bool, metric: bool) -> list[dict[str, Any]]:
+def _fields(raw: Any, *, terms: list[str], custom_only: bool, metric: bool) -> list[dict[str, Any]]:
     values = raw if isinstance(raw, list) else []
     fields: list[dict[str, Any]] = []
     for item in values:
@@ -72,7 +72,8 @@ def _fields(raw: Any, *, needle: str, custom_only: bool, metric: bool) -> list[d
         )
         if not api_name or (custom_only and not custom):
             continue
-        if needle and needle not in api_name.casefold() and needle not in ui_name.casefold():
+        names = f"{api_name}\n{ui_name}".casefold()
+        if terms and not any(term in names for term in terms):
             continue
         value = {
             "api_name": api_name,

@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 
+from core.settings.isolated_service import normalize_service_url, require_shared_secret
+
 
 class DataScienceSettingsMixin:
     DATA_SCIENCE_URL: str | None = Field(
@@ -51,19 +53,14 @@ class DataScienceSettingsMixin:
     @field_validator("DATA_SCIENCE_URL", mode="before")
     @classmethod
     def normalize_data_science_url(cls, value):
-        if value is None or (isinstance(value, str) and not value.strip()):
-            return None
-        value = str(value).strip()
-        if not value.startswith(("http://", "https://")):
-            raise ValueError("DATA_SCIENCE_URL must start with http:// or https://")
-        return value.rstrip("/")
+        return normalize_service_url(value, name="DATA_SCIENCE_URL")
 
     @model_validator(mode="after")
     def validate_data_science_shared_secret(self):
         """Requires a long secret when the service authenticates callers by one."""
-        if (
-            self.DATA_SCIENCE_AUTH == "shared_secret"
-            and len(self.DATA_SCIENCE_SHARED_SECRET.get_secret_value()) < 32
-        ):
-            raise ValueError("DATA_SCIENCE_SHARED_SECRET must be at least 32 characters")
+        require_shared_secret(
+            self.DATA_SCIENCE_AUTH,
+            self.DATA_SCIENCE_SHARED_SECRET,
+            name="DATA_SCIENCE_SHARED_SECRET",
+        )
         return self

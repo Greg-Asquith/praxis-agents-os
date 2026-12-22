@@ -4,20 +4,16 @@
 
 import io
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
 
 import pytest
 from openpyxl import Workbook
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from core.database import get_maintenance_async_db_session_factory, set_session_tenant_context
+from core.database import get_maintenance_async_db_session_factory
 from core.exceptions.general import AppValidationError
 from core.settings import settings
-from models.conversation import Conversation
 from models.conversation_dataset import ConversationDataset
-from models.workspace import WorkspaceRole
-from services.datasets.create_dataset import create_dataset
 from services.datasets.query_datasets import query_conversation_datasets
 from services.datasets.rows import encode_ndjson_rows, extract_dataset_rows
 from services.datasets.sweep_expired_datasets import sweep_expired_datasets
@@ -30,12 +26,7 @@ from services.datasets.worker import (
 from services.documents.precheck import PackageLimits
 from services.storage.errors import StorageNotFoundError
 from services.storage.factory import get_storage_provider
-from tests.factories import (
-    build_conversation,
-    build_user,
-    build_workspace,
-    build_workspace_membership,
-)
+from tests.support.datasets import build_conversations, save_dataset_rows
 
 _MIB = 1024 * 1024
 _PACKAGE_LIMITS = PackageLimits(
@@ -51,43 +42,6 @@ def _pool(*, timeout_seconds: float = 60.0) -> DatasetWorkerPool:
         threads=2,
         limits=_PACKAGE_LIMITS,
     )
-
-
-async def _conversations(db: AsyncSession, count: int) -> list[Conversation]:
-    owner = build_user(email=f"datasets-{uuid4().hex[:8]}@example.com")
-    workspace = build_workspace(slug=f"datasets-{uuid4().hex[:8]}", name="Datasets")
-    db.add_all(
-        [
-            owner,
-            workspace,
-            build_workspace_membership(
-                workspace_id=workspace.id, user_id=owner.id, role=WorkspaceRole.OWNER
-            ),
-        ]
-    )
-    await db.flush()
-    await set_session_tenant_context(db, workspace_id=workspace.id, user_id=owner.id)
-    conversations = [
-        build_conversation(user=owner, workspace=workspace, title=f"Conversation {index}")
-        for index in range(count)
-    ]
-    db.add_all(conversations)
-    await db.flush()
-    return conversations
-
-
-async def _save(db: AsyncSession, conversation: Conversation, alias: str) -> ConversationDataset:
-    created = await create_dataset(
-        db,
-        workspace_id=conversation.workspace_id,
-        conversation_id=conversation.id,
-        run_id=None,
-        tool_call_id=None,
-        tool_name="save_dataset",
-        rows=[{"id": 1, "value": alias}],
-        alias=alias,
-    )
-    return created.dataset
 
 
 async def test_worker_refuses_sql_that_writes_or_leaves_its_tables_and_recovers_from_a_timeout():
@@ -247,32 +201,32 @@ async def test_conversation_limits_refuse_more_datasets_but_allow_a_replacement(
 ):
     monkeypatch.setattr(settings, "AGENT_DATASET_MAX_PER_CONVERSATION", 2)
     async with db_session_factory() as db:
-        (conversation,) = await _conversations(db, 1)
-        first = await _save(db, conversation, "first")
-        await _save(db, conversation, "second")
+        (conversation,) = await build_conversations(db, 1)
+        first = await save_dataset_rows(db, conversation, "first")
+        await save_dataset_rows(db, conversation, "second")
         with pytest.raises(AppValidationError, match="limit of 2 datasets"):
-            await _save(db, conversation, "third")
-        second = await _save(db, conversation, "second")
+            await save_dataset_rows(db, conversation, "third")
+        second = await save_dataset_rows(db, conversation, "second")
 
         monkeypatch.setattr(settings, "AGENT_DATASET_MAX_PER_CONVERSATION", 10)
         monkeypatch.setattr(
             settings, "AGENT_DATASET_MAX_CONVERSATION_BYTES", first.size_bytes + second.size_bytes
         )
         with pytest.raises(AppValidationError, match="dataset storage limit"):
-            await _save(db, conversation, "third")
+            await save_dataset_rows(db, conversation, "third")
 
 
 async def test_sweep_deletes_only_replaced_expired_and_orphaned_datasets(
     db_session_factory: async_sessionmaker[AsyncSession],
 ):
     async with db_session_factory() as db:
-        conversation, deleted_conversation = await _conversations(db, 2)
-        expired = await _save(db, conversation, "report")
+        conversation, deleted_conversation = await build_conversations(db, 2)
+        expired = await save_dataset_rows(db, conversation, "report")
         expired.expires_at = datetime.now(UTC) - timedelta(minutes=5)
         # The expired dataset still holds the alias, because no sweep has run.
-        replaced = await _save(db, conversation, "report")
-        kept = await _save(db, conversation, "report")
-        orphaned = await _save(db, deleted_conversation, "report")
+        replaced = await save_dataset_rows(db, conversation, "report")
+        kept = await save_dataset_rows(db, conversation, "report")
+        orphaned = await save_dataset_rows(db, deleted_conversation, "report")
         deleted_conversation.soft_delete(deleted_by=deleted_conversation.user_id, cascade=False)
         removed_refs = [dataset_storage_ref(item) for item in (expired, replaced, orphaned)]
         # A rollback of the replacement must find the old rows, so they stay until the sweep.
@@ -295,8 +249,8 @@ async def test_query_can_not_read_a_dataset_of_another_conversation(
     db_session_factory: async_sessionmaker[AsyncSession],
 ):
     async with db_session_factory() as db:
-        owning, other = await _conversations(db, 2)
-        await _save(db, owning, "secret_table")
+        owning, other = await build_conversations(db, 2)
+        await save_dataset_rows(db, owning, "secret_table")
         await db.commit()
 
         with pytest.raises(DatasetQueryError, match=r"secret_table does not exist.*are: none"):

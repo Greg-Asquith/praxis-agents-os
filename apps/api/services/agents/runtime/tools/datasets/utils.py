@@ -24,7 +24,7 @@ from services.agents.runtime.structured_results import result_json
 from services.agents.runtime.untrusted import UntrustedNode
 from services.datasets.worker import DatasetQueryError
 
-# A call can wait the pool's timeout for a free worker and then run for it again.
+# A call can wait the timeout for a free worker or service instance, and then run for it again.
 DATASET_TOOL_TIMEOUT = settings.AGENT_DATASET_TIMEOUT_SECONDS * 2 + 10.0
 DATASET_PUBLIC_RESULT_MAX_CHARS = settings.AGENT_STRUCTURED_RESULT_MAX_CHARS
 _SAVED_LISTS = ("columns", "sample_rows", "errors")

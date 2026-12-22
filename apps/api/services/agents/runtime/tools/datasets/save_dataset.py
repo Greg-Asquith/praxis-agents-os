@@ -8,7 +8,7 @@ import asyncio
 from typing import Annotated, Any
 
 from pydantic import Field
-from pydantic_ai import RunContext, ToolReturn
+from pydantic_ai import ModelRetry, RunContext, ToolReturn
 
 from core.exceptions.general import AppValidationError
 from services.agents.runtime.code_mode.metadata import CODE_MODE_TAINT_SOURCES_METADATA_KEY
@@ -101,6 +101,12 @@ async def save_dataset(
     """Saves records or a structured result as a dataset of the conversation."""
     # A tainted script may have copied untrusted text into any row, so its sources carry over.
     script_sources = (ctx.tool_call_metadata or {}).get(CODE_MODE_TAINT_SOURCES_METADATA_KEY, ())
+    # A long report reaches a script as a description of the dataset it was saved to.
+    if isinstance(data, dict) and data.get("dataset") is True and "dataset_id" in data:
+        raise ModelRetry(
+            f"This report is already saved as the dataset `{data.get('alias')}`. Read it with "
+            "query_datasets instead of saving it again."
+        )
     try:
         # Copying a long report takes long enough to hold up other requests.
         extracted = await asyncio.to_thread(extract_dataset_rows, data, list_name=list_name)

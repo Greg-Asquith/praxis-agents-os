@@ -20,13 +20,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "api"))
 
 def main() -> None:
     request = json.loads(Path(sys.argv[1]).read_text())
-    payload = b"".join(Path(path).read_bytes() for path in request["payload_paths"])
+    payload = [Path(path) for path in request["payload_paths"]]
+    if not request["read_in_place"]:
+        payload = b"".join(path.read_bytes() for path in payload)
     header, data = _handle(request["worker"], request["config"], request["header"], payload)
     Path(request["result_path"]).write_text(json.dumps(header))
     Path(request["data_path"]).write_bytes(data)
 
 
-def _handle(worker: str, config: dict, header: dict, payload: bytes) -> tuple[dict, bytes]:
+def _handle(
+    worker: str, config: dict, header: dict, payload: bytes | list[Path]
+) -> tuple[dict, bytes]:
     # Each branch loads only the libraries its worker needs.
     if worker == "dataset":
         from services.datasets.worker_process import handle as handle_dataset

@@ -83,3 +83,5 @@ def configure_test_environment() -> None:
     os.environ.setdefault("META_AI_API_KEY", "")
     # Paid media routes stay off unless a test sets a key, even when a local .env has one.
     os.environ.setdefault("RUNWAY_API_KEY", "")
+    # Dataset work runs in this process's workers unless a test sets a service.
+    os.environ.setdefault("COMPUTE_URL", "")

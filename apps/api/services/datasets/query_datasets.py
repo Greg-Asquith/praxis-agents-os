@@ -12,10 +12,11 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.settings import settings
+from services.compute.domain import StoredInput
 from services.datasets.list_datasets import list_conversation_datasets
+from services.datasets.runner import run_query
 from services.datasets.utils import dataset_storage_ref, merge_taint_sources
-from services.datasets.worker import DatasetQueryError, get_dataset_worker_pool
-from services.storage.factory import get_storage_provider
+from services.datasets.worker import DatasetQueryError
 
 _WORD = re.compile(r"[a-z_][a-z0-9_]*")
 # DuckDB's catalog error for a table the query names but the worker didn't load.
@@ -55,12 +56,12 @@ async def query_conversation_datasets(
     words = set(_WORD.findall(sql.lower()))
     datasets = [dataset for dataset in active if dataset.alias in words]
     taint_sources = merge_taint_sources(*(dataset.taint_sources for dataset in datasets))
-    provider = get_storage_provider()
     try:
-        result = await get_dataset_worker_pool().query(
+        result = await run_query(
             sql,
+            workspace_id=workspace_id,
             datasets=[
-                (dataset.alias, await provider.get_object(dataset_storage_ref(dataset)))
+                (dataset.alias, StoredInput(dataset_storage_ref(dataset), dataset.size_bytes))
                 for dataset in datasets
             ],
             params=params,

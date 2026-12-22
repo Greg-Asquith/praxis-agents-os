@@ -7,10 +7,8 @@ import math
 import re
 from uuid import UUID, uuid4
 
-from core.settings import settings
 from services.media.domain import (
     MEDIA_STAGING_PREFIX,
-    MediaRendererError,
     StagedMediaOutput,
     TranscriptSentence,
     TranscriptWord,
@@ -45,16 +43,6 @@ async def stage_media_input(workspace_id: UUID, data: bytes, *, extension: str) 
         ref, data, content_type="application/octet-stream", overwrite=False
     )
     return ref
-
-
-def renderer_transfer_url(url: str) -> str:
-    """Points local storage URLs at the API origin the renderer container can reach."""
-    if get_storage_provider().provider_key != "local_fs":
-        return url
-    origin = settings.APP_BASE_URL.rstrip("/")
-    if not url.startswith(f"{origin}/"):
-        raise MediaRendererError("unavailable", "The media renderer can't reach local storage.")
-    return settings.MEDIA_RENDERER_LOCAL_STORAGE_URL.rstrip("/") + url[len(origin) :]
 
 
 async def discard_staged_outputs(

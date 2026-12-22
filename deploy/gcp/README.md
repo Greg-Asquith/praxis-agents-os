@@ -644,6 +644,30 @@ refuses an `API_MEMORY` or `JOB_MEMORY` smaller than the workers' total plus
 | `DOCUMENT_TOOLS_WORKERS` | 1 | API and worker |
 | `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES` | 805306368 (768 MiB; 256 MiB to 64 GiB) | API and worker |
 
+## Conversation datasets
+
+Each API instance and worker execution loads and queries conversation datasets
+in up to `AGENT_DATASET_POOL_SIZE` DuckDB processes. The `API_MEMORY` and
+`JOB_MEMORY` check doesn't count them. The deploy script checks these settings
+against the API's bounds, and each one applies to the API and the worker:
+
+| Variable | Default | Limit |
+|---|---|---|
+| `AGENT_DATASET_POOL_SIZE` | 2 | DuckDB processes kept |
+| `AGENT_DATASET_TIMEOUT_SECONDS` | 30 | Time for one load or query, in whole seconds |
+| `AGENT_DATASET_MEMORY_MAX_MB` | 256 (at least 32) | DuckDB memory for one process, in MiB |
+| `AGENT_DATASET_THREADS` | 2 | DuckDB threads for one process |
+| `AGENT_DATASET_AUTO_SAVE_BYTES` | 1048576 (below 12 MiB) | Report size above which a script gets a dataset |
+| `AGENT_DATASET_QUERY_MAX_ROWS` | 5000 | Rows one query returns |
+| `AGENT_DATASET_QUERY_MAX_BYTES` | 2097152 (below 12 MiB) | JSON bytes one query returns |
+| `AGENT_DATASET_TTL_DAYS` | 7 | Days before a dataset expires |
+| `AGENT_DATASET_MAX_PER_CONVERSATION` | 25 (1-100) | Datasets in one conversation |
+| `AGENT_DATASET_MAX_CONVERSATION_BYTES` | 262144000 (250 MiB) | Parquet bytes in one conversation |
+
+The deploy doesn't create the
+[compute service](../../docs/implementation/compute-service.md) or set
+`COMPUTE_URL`, so dataset work runs in these processes.
+
 ## Rotate secrets and keys
 
 Rotate application and credential root keys annually. Rotate provider

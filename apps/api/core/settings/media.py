@@ -6,7 +6,9 @@ from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 
-# Providers whose signed URLs the renderer can use. Azure and S3 adapters are pending.
+from core.settings.isolated_service import normalize_service_url, require_shared_secret
+
+# Providers whose signed URLs an isolated service can use. Azure and S3 adapters are pending.
 RENDERER_STORAGE_PROVIDERS = frozenset({"gcs", "local_fs"})
 
 
@@ -99,18 +101,13 @@ class MediaSettingsMixin:
     )
     MEDIA_RENDERER_LOCAL_STORAGE_URL: str = Field(
         default="http://host.docker.internal:8000",
-        description="Local only: the API origin as the renderer container reaches it.",
+        description="Local only: the API origin as a service container reaches it.",
     )
 
     @field_validator("MEDIA_RENDERER_URL", mode="before")
     @classmethod
     def normalize_media_renderer_url(cls, value):
-        if value is None or (isinstance(value, str) and not value.strip()):
-            return None
-        value = str(value).strip()
-        if not value.startswith(("http://", "https://")):
-            raise ValueError("MEDIA_RENDERER_URL must start with http:// or https://")
-        return value.rstrip("/")
+        return normalize_service_url(value, name="MEDIA_RENDERER_URL")
 
     @field_validator("RUNWAY_API_KEY")
     @classmethod
@@ -134,9 +131,9 @@ class MediaSettingsMixin:
     @model_validator(mode="after")
     def validate_renderer_shared_secret(self):
         """Requires a long secret when the renderer authenticates callers by one."""
-        if (
-            self.MEDIA_RENDERER_AUTH == "shared_secret"
-            and len(self.MEDIA_RENDERER_SHARED_SECRET.get_secret_value()) < 32
-        ):
-            raise ValueError("MEDIA_RENDERER_SHARED_SECRET must be at least 32 characters")
+        require_shared_secret(
+            self.MEDIA_RENDERER_AUTH,
+            self.MEDIA_RENDERER_SHARED_SECRET,
+            name="MEDIA_RENDERER_SHARED_SECRET",
+        )
         return self

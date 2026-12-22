@@ -1,0 +1,84 @@
+# apps/api/tests/support/compute.py
+
+"""A stand-in for the compute service that runs the real dataset worker code."""
+
+import base64
+import importlib
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlsplit
+
+import pytest
+
+from core.settings import settings
+from services.compute.domain import ComputeError
+from services.datasets.worker_process import handle
+from services.storage.domain import StorageObjectRef, make_storage_object_ref
+from services.storage.factory import get_storage_provider
+from utils.isolated_service import IsolatedService
+
+# The package exports a function with the module's name.
+run_compute_operation_module = importlib.import_module("services.compute.run_compute_operation")
+
+_WORKER_CONFIG = {
+    "memory_max_mb": 256,
+    "threads": 2,
+    "limits": {
+        "max_entries": 5_000,
+        "max_uncompressed_bytes": 200 * 1024 * 1024,
+        "max_compression_ratio": 100,
+    },
+}
+
+
+class FakeComputeService:
+    """Reads and writes only the objects a request signs, and keeps each request it got."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict[str, Any]] = []
+
+    async def post(
+        self, _service: IsolatedService, payload: dict[str, Any], *, request_seconds: float
+    ) -> dict[str, Any]:
+        self.requests.append(payload)
+        provider = get_storage_provider()
+        arguments = payload["arguments"]
+        data = b"".join(
+            [await provider.get_object(signed_ref(item["url"])) for item in payload["inputs"]]
+        )
+        if arguments["data"] is not None:
+            data = base64.b64decode(arguments["data"])
+        header = {
+            "operation": payload["operation"].removeprefix("dataset."),
+            "args": arguments["args"],
+        }
+        response, written = handle(_WORKER_CONFIG, header, data)
+        if not response["ok"]:
+            raise ComputeError(response["error"], response.get("message", ""))
+        for target in payload["outputs"]:
+            await provider.put_object(signed_ref(target["url"]), written, overwrite=False)
+        return {
+            "ok": True,
+            "result": {"value": response["result"], "data": None},
+            "outputs": [{"size_bytes": len(written)} for _ in payload["outputs"]],
+        }
+
+
+def use_fake_compute_service(monkeypatch: pytest.MonkeyPatch) -> FakeComputeService:
+    """Sends dataset work to a fake service, as a deployment with COMPUTE_URL does."""
+    service = FakeComputeService()
+    monkeypatch.setattr(settings, "COMPUTE_URL", "http://compute.test")
+    monkeypatch.setattr(settings, "COMPUTE_AUTH", "none")
+    monkeypatch.setattr(run_compute_operation_module, "post_isolated_operation", service.post)
+    return service
+
+
+def signed_ref(url: str) -> StorageObjectRef:
+    """Returns the object a local signed URL reads or writes."""
+    parts = urlsplit(url)
+    _, _, target = parts.path.partition("/storage/")
+    kind, _, key = target.partition("/")
+    if kind == "upload":
+        bucket, _, key = key.partition("/")
+    else:
+        bucket = parse_qs(parts.query)["bucket"][0]
+    return make_storage_object_ref(bucket, unquote(key))

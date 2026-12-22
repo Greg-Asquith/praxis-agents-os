@@ -28,11 +28,12 @@ from services.storage.errors import (
     StorageValidationError,
 )
 from services.storage.paths import build_content_disposition, quote_object_key
-from services.storage.platform_buckets import platform_bucket_name, validate_platform_ref
+from services.storage.platform_buckets import platform_bucket_name
 from services.storage.provider import STORAGE_STREAM_CHUNK_SIZE
 from services.storage.providers._common import (
     as_aware_datetime as _as_aware_datetime,
     require_content_type as _require_content_type,
+    require_private_upload as _require_private_upload,
     require_setting as _require_setting,
     require_staged_import as _require_staged_import,
     spool_chunks,
@@ -588,7 +589,7 @@ class GcsStorageProvider:
             expires_at=expires_at,
         )
 
-    async def create_signed_staging_upload(
+    async def create_signed_bounded_upload(
         self,
         ref: StorageObjectRef,
         *,
@@ -596,7 +597,9 @@ class GcsStorageProvider:
         max_size_bytes: int,
         expires_in: timedelta,
     ) -> SignedUpload:
-        validate_platform_ref(ref)
+        workspace_id = _require_private_upload(ref, provider_key=self.provider_key)
+        if workspace_id is not None:
+            await self.ensure_workspace_bucket(workspace_id)
         normalized_content_type = _require_content_type(
             content_type, provider_key=self.provider_key, ref=ref
         )
@@ -611,7 +614,7 @@ class GcsStorageProvider:
             content_type=normalized_content_type,
             signed_headers=headers,
             expires_at=expires_at,
-            operation="create_signed_staging_upload",
+            operation="create_signed_bounded_upload",
         )
         return SignedUpload(
             ref=ref,

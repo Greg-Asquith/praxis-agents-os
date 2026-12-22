@@ -39,7 +39,12 @@ async def google_analytics_list_report_fields(
     ctx: RunContext[RuntimeDeps],
     search: Annotated[
         str | None,
-        Field(description="Optional API-name or display-name search text."),
+        Field(
+            description=(
+                "Words to find in API or display names, such as `sessions keyEvents`. A field "
+                "matches when it contains any of them."
+            )
+        ),
     ] = None,
     kind: Annotated[
         Literal["dimensions", "metrics", "both"],

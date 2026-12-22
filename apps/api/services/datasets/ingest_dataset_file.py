@@ -8,13 +8,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.conversation_dataset import ConversationDataset
+from services.compute.domain import StoredInput
+from services.datasets.runner import load_file
 from services.datasets.save_parquet_dataset import save_parquet_dataset
-from services.datasets.worker import DatasetQueryError, get_dataset_worker_pool
+from services.datasets.utils import new_dataset_ref
+from services.datasets.worker import DatasetQueryError
 
 
 @dataclass(frozen=True)
@@ -35,26 +38,33 @@ async def ingest_dataset_file(
     tool_name: str,
     file_name: str,
     file_format: str,
-    data: bytes,
+    source: StoredInput,
     source_ref: str,
     alias: str | None,
     args: dict[str, Any],
     metadata: Mapping[str, Any],
 ) -> IngestedDatasetFile:
-    """Converts a CSV, TSV, workbook, or JSON file to a dataset of the conversation.
+    """Converts a stored CSV, TSV, workbook, or JSON file to a dataset of the conversation.
 
+    The caller must have checked that the conversation can read `source`.
     File content is untrusted, so the dataset names the file as its taint source.
     `args` selects a sheet, range, header row, or JSON list.
     """
     taint_sources = [{"source_kind": "file", "source_ref": source_ref}]
+    dataset_id = uuid4()
     try:
-        ingested = await get_dataset_worker_pool().ingest_file(
-            data, file_format=file_format, args=args
+        ingested = await load_file(
+            source,
+            workspace_id=workspace_id,
+            destination=new_dataset_ref(workspace_id, conversation_id, dataset_id),
+            file_format=file_format,
+            args=args,
         )
     except DatasetQueryError as exc:
         raise DatasetQueryError(exc.message, taint_sources=taint_sources) from None
     dataset = await save_parquet_dataset(
         db,
+        dataset_id=dataset_id,
         workspace_id=workspace_id,
         conversation_id=conversation_id,
         run_id=run_id,

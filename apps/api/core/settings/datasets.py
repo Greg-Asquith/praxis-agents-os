@@ -7,7 +7,11 @@ from pydantic import Field
 
 class DatasetSettingsMixin:
     AGENT_DATASET_POOL_SIZE: int = Field(
-        default=2, ge=1, description="Dataset worker processes kept by each API and worker."
+        default=2,
+        ge=1,
+        description=(
+            "Dataset worker processes kept by each API and worker while COMPUTE_URL is unset."
+        ),
     )
     AGENT_DATASET_TIMEOUT_SECONDS: float = Field(
         default=30.0, gt=0, description="Longest one dataset load or query may take."
@@ -33,7 +37,11 @@ class DatasetSettingsMixin:
         default=7, ge=1, description="Days a dataset is kept before it is deleted."
     )
     AGENT_DATASET_MAX_PER_CONVERSATION: int = Field(
-        default=25, ge=1, description="Most datasets one conversation keeps."
+        default=25,
+        ge=1,
+        # One query can name them all, and the compute service takes 100 files a request.
+        le=100,
+        description="Most datasets one conversation keeps.",
     )
     AGENT_DATASET_MAX_CONVERSATION_BYTES: int = Field(
         default=250 * 1024 * 1024,

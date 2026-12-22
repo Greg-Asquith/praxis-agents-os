@@ -242,7 +242,7 @@ or write waits at most 30 seconds, so a stalled transfer ends inside the
 ## API client
 
 `apps/api/services/media/` calls the renderer. The HTTP post, auth header,
-and error mapping are shared with the data science client in
+and error mapping are shared with the data science and compute clients in
 `apps/api/utils/isolated_service.py`. With `google_id_token`, the token
 comes from `core/cloud_identity/gcp_metadata.py`, and a fetch that takes
 longer than two seconds fails the call as unavailable:
@@ -1121,7 +1121,7 @@ GCP. Each deployment supplies the following:
 
 | Need | GCP | Azure and AWS |
 |---|---|---|
-| Staging uploads (`create_signed_staging_upload`) | GCS signs a size range | Pending. Azure SAS and S3 presigned `PUT` can't sign a range, so their adapters can rely on the API's stored-size check. |
+| Staging uploads (`create_signed_bounded_upload`) | GCS signs a size range | Pending. Azure SAS and S3 presigned `PUT` can't sign a range, so their adapters can rely on the API's stored-size check. |
 | Caller authentication | Cloud Run IAM with `google_id_token` | `shared_secret` on private ingress, such as Container Apps internal ingress or a private ECS or App Runner service. |
 | Staging expiry | Bootstrap's one-day lifecycle rule on `platform/media-staging/` | Pending: a lifecycle rule on the same prefix. |
 | Large source uploads | Signed direct upload, up to `MAX_FILE_SIZE_SOURCE_VIDEO` | S3 caps a single `PUT` at 5 GiB. Azure relays person uploads through the API, so they keep `MAX_FILE_SIZE_VIDEO`; renderer outputs aren't held to that. |

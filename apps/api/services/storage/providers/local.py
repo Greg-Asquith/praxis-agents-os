@@ -30,10 +30,10 @@ from services.storage.errors import (
     StorageValidationError,
 )
 from services.storage.paths import build_content_disposition, quote_object_key
-from services.storage.platform_buckets import validate_platform_ref
 from services.storage.provider import STORAGE_STREAM_CHUNK_SIZE
 from services.storage.providers._common import (
     require_content_type,
+    require_private_upload,
     require_staged_import,
     string_metadata,
 )
@@ -392,7 +392,7 @@ class LocalStorageProvider:
             bounded=False,
         )
 
-    async def create_signed_staging_upload(
+    async def create_signed_bounded_upload(
         self,
         ref: StorageObjectRef,
         *,
@@ -400,7 +400,9 @@ class LocalStorageProvider:
         max_size_bytes: int,
         expires_in: timedelta,
     ) -> SignedUpload:
-        validate_platform_ref(ref)
+        workspace_id = require_private_upload(ref, provider_key=self.provider_key)
+        if workspace_id is not None:
+            await self.ensure_workspace_bucket(workspace_id)
         return self._signed_upload(
             ref,
             content_type=require_content_type(

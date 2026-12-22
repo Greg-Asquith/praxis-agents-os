@@ -55,8 +55,9 @@ sign direct uploads (`gcs` and `s3`). Azure and local storage relay uploads
 through the API, so their workspace uploads keep `MAX_FILE_SIZE_VIDEO`. The
 relay streams each body to storage instead of buffering it
 (`put_object_stream`, create-only; a refused body leaves no object), and
-renderer staging uploads may use the full `MEDIA_RENDERER_MAX_OUTPUT_BYTES`
-on every provider. Platform uploads keep `MAX_FILE_SIZE_VIDEO`, because
+uploads from the isolated services may use the full
+`MEDIA_RENDERER_MAX_OUTPUT_BYTES` or `AGENT_DATASET_MAX_CONVERSATION_BYTES`,
+whichever is larger, on every provider. Platform uploads keep `MAX_FILE_SIZE_VIDEO`, because
 publication reads the whole revision. Upload confirmation hashes the object by streaming
 and doesn't load a source video into memory. A signed upload URL must be used
 within 10 minutes, but a Files upload's confirmation token lasts as long as
@@ -242,16 +243,18 @@ validation. GCS promotes with object rewrite and follows rewrite tokens
 until the copy completes, because a large or dual-region copy can need more
 than one request.
 
-`create_signed_staging_upload` signs a create-only upload of a
-`platform/...` object bounded by a maximum size rather than an exact one. The
-media renderer writes outputs whose size isn't known in advance through it,
-under `platform/media-staging/<workspace id>/<request id>/`. GCS signs an
+`create_signed_bounded_upload` signs a create-only upload of a private object,
+bounded by a maximum size rather than an exact one. The isolated services write
+outputs whose size isn't known in advance through it: the media renderer under
+`platform/media-staging/<workspace id>/<request id>/`, and the
+[compute service](compute-service.md#api-client) to a dataset's own key in the
+workspace's bucket. It refuses public assets. GCS signs an
 `x-goog-content-length-range` header, local storage accepts a `bounded=1`
 upload whose signature covers that flag, and Azure and S3 refuse it until the
-renderer has adapters for them. The size bound at signing is best effort: a
+services have adapters for them. The size bound at signing is best effort: a
 provider that can't sign a range may omit it. The guarantee is the caller's
 check of the stored object's size before trusting it, which
-`run_media_operation` makes for every output. The GCP bootstrap deletes
+`run_media_operation` and `run_compute_operation` make for every output. The GCP bootstrap deletes
 staging objects after a day. See [Video tools](video-tools.md#other-clouds).
 
 `services/storage/copy_object.py` copies pinned content between workspace-private

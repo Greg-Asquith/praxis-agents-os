@@ -419,14 +419,14 @@ async def test_gcs_platform_objects_remain_private_and_sign_in_the_platform_buck
     assert await provider.delete_object(ref) is False
 
 
-async def test_gcs_staging_upload_signs_a_size_range_and_refuses_workspace_objects() -> None:
+async def test_gcs_bounded_upload_signs_a_size_range_and_refuses_public_objects() -> None:
     client = _FakeGcsClient()
     provider = _provider(client)
     ref = make_storage_object_ref(
         StorageBucket.PLATFORM_PRIVATE, "platform/media-staging/run/output-0.mp4"
     )
 
-    upload = await provider.create_signed_staging_upload(
+    upload = await provider.create_signed_bounded_upload(
         ref, content_type="video/mp4", max_size_bytes=500, expires_in=timedelta(minutes=5)
     )
 
@@ -442,8 +442,8 @@ async def test_gcs_staging_upload_signs_a_size_range_and_refuses_workspace_objec
         "x-goog-if-generation-match": "0",
     }
     with pytest.raises(StorageValidationError):
-        await provider.create_signed_staging_upload(
-            make_storage_object_ref(StorageBucket.PRIVATE, f"workspaces/{WORKSPACE_ID}/out.mp4"),
+        await provider.create_signed_bounded_upload(
+            make_storage_object_ref(StorageBucket.PUBLIC, "logos/out.mp4"),
             content_type="video/mp4",
             max_size_bytes=500,
             expires_in=timedelta(minutes=5),

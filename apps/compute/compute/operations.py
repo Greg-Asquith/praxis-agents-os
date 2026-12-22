@@ -138,6 +138,8 @@ def _run(
         },
         "config": config.for_child(),
         "payload_paths": [str(path) for path in _payload_paths(context, arguments["data"])],
+        # DuckDB reads downloaded Parquet files directly, so a query holds one copy of its data.
+        "read_in_place": (worker, name) == ("dataset", "query") and arguments["data"] is None,
         "result_path": str(result_path),
         "data_path": str(data_path),
     }

@@ -252,3 +252,24 @@ async def test_query_validation_returns_actionable_model_retry(
 
 def _context() -> Any:
     return type("Context", (), {"deps": type("Deps", (), {"active_context": None})()})()
+
+
+@pytest.mark.parametrize(
+    ("dimensions", "filtered", "noted"),
+    [(["query"], False, True), (["page"], True, True), (["page"], False, False)],
+)
+async def test_reports_that_use_query_say_rare_queries_are_missing(
+    dimensions: list[str], filtered: bool, noted: bool
+) -> None:
+    request = GoogleSearchConsoleSearchAnalyticsInput(
+        start_date="2026-08-01",
+        end_date="2026-08-28",
+        dimensions=dimensions,
+        filters=[GoogleSearchConsoleFilter(dimension="query", expression="shoes")]
+        if filtered
+        else None,
+    )
+    result = await query_search_analytics(
+        _Client({"rows": []}), site_url="sc-domain:example.com", request=request
+    )
+    assert (result["query_note"] is not None) is noted
