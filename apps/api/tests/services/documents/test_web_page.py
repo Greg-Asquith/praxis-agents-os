@@ -37,9 +37,11 @@ def test_page_facts_read_meta_tags_case_insensitively() -> None:
 <meta name="robots" content="noindex"><link rel="alternate canonical" href="https://shop.example/">
 </head><body><h1>One</h1><h1>Two</h1></body></html>"""
 
-    facts, payload = page_facts("markdown", {}, page, None)
+    result, payload = page_facts("markdown", {"sizes": [len(page), 4]}, page + b"none", None)
 
     assert payload is None
+    facts, plain = result["pages"]
+    assert plain["title"] is None and plain["h1_count"] == 0
     assert facts == {
         "title": "Shop",
         "description": "Plans",

@@ -1,6 +1,6 @@
 # apps/api/tests/support/compute.py
 
-"""A stand-in for the compute service that runs the real dataset worker code."""
+"""A stand-in for the compute service that runs the real worker code."""
 
 import base64
 import importlib
@@ -11,7 +11,10 @@ import pytest
 
 from core.settings import settings
 from services.compute.domain import ComputeError
-from services.datasets.worker_process import handle
+from services.datasets.worker_process import handle as handle_dataset
+from services.documents.handlers import HANDLERS
+from services.documents.precheck import PackageLimits
+from services.documents.worker_process import handle as handle_document
 from services.storage.domain import StorageObjectRef, make_storage_object_ref
 from services.storage.factory import get_storage_provider
 from utils.isolated_service import IsolatedService
@@ -47,24 +50,28 @@ class FakeComputeService:
         )
         if arguments["data"] is not None:
             data = base64.b64decode(arguments["data"])
-        header = {
-            "operation": payload["operation"].removeprefix("dataset."),
-            "args": arguments["args"],
-        }
-        response, written = handle(_WORKER_CONFIG, header, data)
+        worker, _, operation = payload["operation"].partition(".")
+        header = {"operation": operation, "args": arguments["args"]}
+        if worker == "dataset":
+            response, written = handle_dataset(_WORKER_CONFIG, header, data)
+        else:
+            header["format"] = arguments["format"]
+            limits = PackageLimits(**_WORKER_CONFIG["limits"])
+            response, written = handle_document(HANDLERS, limits, header, data)
         if not response["ok"]:
             raise ComputeError(response["error"], response.get("message", ""))
         for target in payload["outputs"]:
             await provider.put_object(signed_ref(target["url"]), written, overwrite=False)
+        inline = base64.b64encode(written).decode() if written and not payload["outputs"] else None
         return {
             "ok": True,
-            "result": {"value": response["result"], "data": None},
+            "result": {"value": response["result"], "data": inline},
             "outputs": [{"size_bytes": len(written)} for _ in payload["outputs"]],
         }
 
 
 def use_fake_compute_service(monkeypatch: pytest.MonkeyPatch) -> FakeComputeService:
-    """Sends dataset work to a fake service, as a deployment with COMPUTE_URL does."""
+    """Sends document and dataset work to a fake service, as a deployment with COMPUTE_URL does."""
     service = FakeComputeService()
     monkeypatch.setattr(settings, "COMPUTE_URL", "http://compute.test")
     monkeypatch.setattr(settings, "COMPUTE_AUTH", "none")

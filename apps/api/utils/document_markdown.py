@@ -1,14 +1,22 @@
 # apps/api/utils/document_markdown.py
 
-"""Shared document-to-markdown conversion, run in the document worker pool."""
+"""Shared document-to-markdown conversion, run by the document worker code.
 
+Every function takes the document as bytes, or as an authorised stored object with the
+workspace it belongs to. A platform object, or bytes, need no workspace.
+"""
+
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any, Literal
+from uuid import UUID
 
 from core.exceptions.general import AppValidationError
 from services.assets.utils import normalize_content_type
+from services.compute.domain import StoredInput
 from services.documents.markdown import bound_markdown
+from services.documents.runner import run_document_operation
 from services.documents.worker import (
     MARKDOWN_FORMAT,
     DocumentOcrRequiredError,
@@ -18,7 +26,6 @@ from services.documents.worker import (
     DocumentWorkerLimitError,
     DocumentWorkerResult,
     DocumentWorkerTimeoutError,
-    get_document_worker_pool,
 )
 from services.storage.paths import safe_filename
 from utils.text_window import TextWindow, TextWindowError
@@ -47,8 +54,8 @@ class DocumentConversionError(Exception):
 
     `code` says why: `too_large` when the converter passed its memory limit, `timeout`
     when it passed its time limit,
-    `ocr_required` for a PDF with no text layer, `busy` when no worker came free in time,
-    `unavailable` when the worker pool couldn't run the call, and `unreadable` for anything
+    `ocr_required` for a PDF with no text layer, `busy` when no worker or service instance
+    came free in time, `unavailable` when nothing could run the call, and `unreadable` for anything
     else.
     """
 
@@ -79,20 +86,22 @@ def document_content_type(content_type: str) -> str | None:
 
 
 async def convert_document_to_markdown(
-    data: bytes,
+    source: bytes | StoredInput,
     *,
     content_type: str,
     filename: str,
     max_bytes: int,
+    workspace_id: UUID | None = None,
     strict_utf8: bool = False,
     web_page: bool = False,
 ) -> str:
-    """Converts bytes to bounded Markdown, replacing invalid UTF-8 unless strict."""
+    """Converts a document to bounded Markdown, replacing invalid UTF-8 unless strict."""
     result = await convert_document_to_markdown_result(
-        data,
+        source,
         content_type=content_type,
         filename=filename,
         max_bytes=max_bytes,
+        workspace_id=workspace_id,
         strict_utf8=strict_utf8,
         web_page=web_page,
     )
@@ -100,20 +109,22 @@ async def convert_document_to_markdown(
 
 
 async def convert_document_to_markdown_result(
-    data: bytes,
+    source: bytes | StoredInput,
     *,
     content_type: str,
     filename: str,
     max_bytes: int,
+    workspace_id: UUID | None = None,
     strict_utf8: bool = False,
     web_page: bool = False,
 ) -> DocumentConversionResult:
-    """Converts bytes in a worker; `web_page` keeps a fetched page's main content only."""
+    """Converts a document in a worker; `web_page` keeps a fetched page's main content only."""
     result = await _run(
         "to_markdown",
-        data,
+        source,
         content_type,
         filename,
+        workspace_id=workspace_id,
         strict_utf8=strict_utf8,
         web_page=web_page,
         max_bytes=max_bytes,
@@ -166,14 +177,23 @@ async def render_web_page(
     )
 
 
-async def read_page_facts(data: bytes) -> dict[str, Any]:
-    """Returns an HTML page's title, description, canonical, robots, and `h1_count` from a worker.
+async def read_page_facts(pages: Sequence[bytes]) -> list[dict[str, Any] | None]:
+    """Returns each HTML page's title, description, canonical, robots, and `h1_count`.
+
+    One worker call reads them all. A page that can't be parsed gives None.
 
     Raises:
-        DocumentConversionError: If the page can't be parsed.
+        DocumentConversionError: If the call fails for every page.
     """
-    result = await _run("page_facts", data, "text/html", "page.html", strict_utf8=False)
-    return result.value
+    result = await _run(
+        "page_facts",
+        b"".join(pages),
+        "text/html",
+        "page.html",
+        strict_utf8=False,
+        sizes=[len(page) for page in pages],
+    )
+    return result.value["pages"]
 
 
 _WEB_INSPECTIONS = {
@@ -285,11 +305,12 @@ async def find_document_text(
 
 async def _run(
     operation: str,
-    data: bytes,
+    source: bytes | StoredInput,
     content_type: str,
     filename: str,
     *,
     strict_utf8: bool,
+    workspace_id: UUID | None = None,
     web_page: bool = False,
     **args: Any,
 ) -> DocumentWorkerResult:
@@ -301,8 +322,12 @@ async def _run(
             "strict_utf8": strict_utf8,
             "web_page": web_page,
         }
-        return await get_document_worker_pool().run(
-            operation, document_format=MARKDOWN_FORMAT, data=data, args=args
+        return await run_document_operation(
+            operation,
+            document_format=MARKDOWN_FORMAT,
+            source=source,
+            workspace_id=workspace_id,
+            args=args,
         )
     except DocumentRequestError as exc:
         # Only window reads raise request errors: the offset or size doesn't fit the content.

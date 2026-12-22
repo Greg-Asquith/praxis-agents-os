@@ -10,6 +10,8 @@ from utils.isolated_service import IsolatedServiceError
 
 # Matches the request cap in apps/compute/compute/__main__.py once encoded as base64.
 MAX_INLINE_BYTES = 8 * 1024 * 1024
+# The most signed downloads one request takes; see apps/compute/compute/operations.py.
+MAX_SIGNED_INPUTS = 100
 
 
 class ComputeError(IsolatedServiceError):
@@ -41,7 +43,8 @@ class UploadTarget:
 
 @dataclass(frozen=True)
 class ComputeResult:
-    """The worker's result, and the size of the file it wrote, or 0 without one."""
+    """The worker's result, any bytes it returned, and the size of the file it wrote, or 0."""
 
     value: dict[str, Any]
+    data: bytes | None
     output_size_bytes: int

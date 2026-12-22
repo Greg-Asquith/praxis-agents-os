@@ -26,8 +26,8 @@ from services.agents.runtime.tools.web.nodes import WebRedirect, redirect_nodes,
 from services.agents.runtime.untrusted import UntrustedNode
 from services.web import fetch_url as fetch_public_url
 from services.web.domain import FetchedResponse, UserAgent, WebFetchError, WebFetchErrorClass
+from services.web.page_facts import PageFactsReader
 from services.web.utils import configured_blocked_domains, content_kind
-from utils.document_markdown import DocumentConversionError, read_page_facts
 
 _KEY_HEADERS = (
     "x-robots-tag",
@@ -176,6 +176,7 @@ async def _check_all(
 ) -> list[dict[str, Any]]:
     slots = asyncio.Semaphore(_PARALLEL_REQUESTS)
     blocked_domains = configured_blocked_domains()
+    facts_reader = PageFactsReader() if page_facts else None
 
     async def check(url: str) -> dict[str, Any]:
         async with slots:
@@ -183,7 +184,7 @@ async def _check_all(
                 deps,
                 url,
                 user_agent=user_agent,
-                page_facts=page_facts,
+                facts_reader=facts_reader,
                 blocked_domains=blocked_domains,
             )
 
@@ -206,7 +207,7 @@ async def _check_one(
     url: str,
     *,
     user_agent: UserAgent,
-    page_facts: bool,
+    facts_reader: PageFactsReader | None,
     blocked_domains: tuple[str, ...],
 ) -> dict[str, Any]:
     try:
@@ -216,14 +217,14 @@ async def _check_one(
             max_redirects=settings.WEB_FETCH_MAX_REDIRECTS,
             max_bytes=settings.WEB_FETCH_MAX_BYTES,
             user_agent=user_agent,
-            body="success" if page_facts else "none",
+            body="success" if facts_reader else "none",
             standard_ports_only=True,
             blocked_domains=blocked_domains,
             limiter=deps.web_fetch_budget.limiter,
         )
     except WebFetchError as exc:
         return _failed_row(url, exc.error_class, redirects=redirect_nodes(url, exc.redirects))
-    page = await _page(response) if page_facts else None
+    page = await _page(response, facts_reader) if facts_reader else None
     return {
         "requested_url": url,
         "status": response.status,
@@ -243,12 +244,11 @@ async def _check_one(
     }
 
 
-async def _page(response: FetchedResponse) -> dict[str, Any] | None:
+async def _page(response: FetchedResponse, facts_reader: PageFactsReader) -> dict[str, Any] | None:
     if not response.body or content_kind(response) != "html":
         return None
-    try:
-        facts = await read_page_facts(response.body)
-    except DocumentConversionError:
+    facts = await facts_reader.read(response.body)
+    if facts is None:
         return None
     source = response.requested_url
     return {

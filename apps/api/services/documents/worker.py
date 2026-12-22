@@ -121,32 +121,56 @@ class DocumentWorkerPool(WorkerPool):
 
         Attachments, such as images an edit adds, travel after the file bytes.
         """
-        if document_format not in OFFICE_FORMATS | TABLE_FORMATS | {MARKDOWN_FORMAT}:
-            raise DocumentRejectedError("Only .pptx, .xlsx, .docx, and table files are supported.")
-        if len(data) + sum(len(item) for item in attachments) > self._max_source_bytes:
-            raise DocumentRejectedError("The file is larger than document tools allow.")
-        request_args = dict(args or {})
-        if attachments:
-            request_args["attachment_sizes"] = [len(item) for item in attachments]
+        request_args = checked_args(
+            args,
+            document_format=document_format,
+            size_bytes=len(data),
+            attachments=attachments,
+            max_source_bytes=self._max_source_bytes,
+        )
         header = {"operation": operation, "format": document_format, "args": request_args}
         response, payload = await self.call(header, data, *attachments)
-        return _result(response, payload, document_format)
+        if response.get("ok") is True:
+            return DocumentWorkerResult(response["result"], payload or None)
+        raise document_error(
+            str(response.get("error")), str(response.get("message", "")), document_format
+        )
 
 
-def _result(response: dict[str, Any], payload: bytes, document_format: str) -> DocumentWorkerResult:
-    if response.get("ok") is True:
-        return DocumentWorkerResult(response["result"], payload or None)
-    error = response.get("error")
-    message = str(response.get("message", ""))[:_MAX_REJECTION_MESSAGE_CHARS]
-    if error == "rejected":
-        raise DocumentRejectedError(message or "The file was refused.")
-    if error == "request":
-        raise DocumentRequestError(message or "The request doesn't match the file.")
-    if error == "ocr_required":
-        raise DocumentOcrRequiredError("The PDF has no text layer.")
-    if error == "unreadable":
-        raise DocumentRejectedError(f"The file couldn't be opened as a .{document_format} file.")
-    raise DocumentWorkerError("The document worker couldn't run the requested operation.")
+def checked_args(
+    args: dict[str, Any] | None,
+    *,
+    document_format: str,
+    size_bytes: int,
+    attachments: Sequence[bytes],
+    max_source_bytes: int,
+) -> dict[str, Any]:
+    """Returns the arguments a worker takes, after checking the format and total size."""
+    if document_format not in OFFICE_FORMATS | TABLE_FORMATS | {MARKDOWN_FORMAT}:
+        raise DocumentRejectedError("Only .pptx, .xlsx, .docx, and table files are supported.")
+    if size_bytes + sum(len(item) for item in attachments) > max_source_bytes:
+        raise DocumentRejectedError("The file is larger than document tools allow.")
+    request_args = dict(args or {})
+    if attachments:
+        request_args["attachment_sizes"] = [len(item) for item in attachments]
+    return request_args
+
+
+def document_error(code: str, message: str, document_format: str) -> AppValidationError:
+    """Returns the error for a code that the worker code reports."""
+    message = message[:_MAX_REJECTION_MESSAGE_CHARS]
+    match code:
+        case "rejected":
+            return DocumentRejectedError(message or "The file was refused.")
+        case "request":
+            return DocumentRequestError(message or "The request doesn't match the file.")
+        case "ocr_required":
+            return DocumentOcrRequiredError("The PDF has no text layer.")
+        case "unreadable":
+            return DocumentRejectedError(
+                f"The file couldn't be opened as a .{document_format} file."
+            )
+    return DocumentWorkerError("The document worker couldn't run the requested operation.")
 
 
 _default_pool: DocumentWorkerPool | None = None

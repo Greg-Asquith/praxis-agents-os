@@ -20,6 +20,7 @@ from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import FileReference, internal_entity_id
 from services.agents.runtime.tools.contract import ToolFieldPresentation
 from services.agents.runtime.tools.files.utils import current_file_revision, revision_source_ref
+from services.compute.domain import StoredInput
 from services.documents.inputs import load_input_files
 from services.documents.outputs import (
     EditTarget,
@@ -29,10 +30,10 @@ from services.documents.outputs import (
     save_new_file,
 )
 from services.documents.reading import MAX_IMAGE_BYTES
-from services.documents.worker import DocumentWorkerResult, get_document_worker_pool
+from services.documents.runner import run_document_operation
+from services.documents.worker import DocumentWorkerResult
 from services.files.contract import FILE_CONTRACT, FileCategory
 from services.files.utils import file_revision_ref, normalize_required_text
-from services.storage.factory import get_storage_provider
 from services.storage.paths import safe_filename
 from utils.content import ContentScope
 from utils.validation import normalize_optional_text
@@ -80,15 +81,6 @@ _IMAGE_MEDIA_TYPES = frozenset({"image/png", "image/jpeg"})
 _TEMPLATES = Path(services.documents.__file__).resolve().parent / "templates"
 
 
-async def load_file(
-    ctx: RunContext[RuntimeDeps], file_id: UUID | None, file_format: Callable[[File], str]
-) -> tuple[File, FileRevision, str, bytes]:
-    """Loads the visible current revision of a File, checks its format, then reads its bytes."""
-    file, revision, document_format = await resolve_file(ctx, file_id, file_format)
-    data = await get_storage_provider().get_object(file_revision_ref(revision))
-    return file, revision, document_format, data
-
-
 async def resolve_file(
     ctx: RunContext[RuntimeDeps], file_id: UUID | None, file_format: Callable[[File], str]
 ) -> tuple[File, FileRevision, str]:
@@ -103,13 +95,14 @@ async def read_office_file(
     ctx: RunContext[RuntimeDeps], file_id: FileReference, document_format: str, **args: Any
 ) -> dict[str, Any]:
     """Reads one page of an Office File, headed by the File and revision it came from."""
-    file, revision, _, data = await load_file(
+    file, revision, _ = await resolve_file(
         ctx, internal_entity_id(file_id), partial(office_format, expected=document_format)
     )
     result = await run_worker(
+        ctx,
         "read",
         document_format=document_format,
-        data=data,
+        source=revision,
         args=read_args(file, revision, **args),
     )
     return file_result(file, revision, result.value)
@@ -152,19 +145,26 @@ def table_format(file: File) -> str:
 
 
 async def run_worker(
+    ctx: RunContext[RuntimeDeps],
     operation: str,
     *,
     document_format: str,
-    data: bytes,
+    source: FileRevision | bytes,
     args: dict[str, Any],
     attachments: Sequence[bytes] = (),
 ) -> DocumentWorkerResult:
-    """Runs a document worker operation and turns refusals into model-visible retries."""
+    """Runs a document operation on a visible revision, or on the API's own bytes.
+
+    Refusals become model-visible retries.
+    """
+    if isinstance(source, FileRevision):
+        source = StoredInput(file_revision_ref(source), source.size_bytes)
     try:
-        return await get_document_worker_pool().run(
+        return await run_document_operation(
             operation,
             document_format=document_format,
-            data=data,
+            source=source,
+            workspace_id=ctx.deps.workspace.id,
             args=args,
             attachments=attachments,
         )
@@ -213,12 +213,12 @@ async def edit_office_file(
     if revision.id != base_revision_id:
         raise ModelRetry(_stale(revision.id))
     _require_readable_size(revision)
-    data = await get_storage_provider().get_object(file_revision_ref(revision))
     worker_operations, images = await _worker_operations(ctx, tool_name, operations)
     result = await run_worker(
+        ctx,
         "edit",
         document_format=document_format,
-        data=data,
+        source=revision,
         attachments=images,
         args=_edit_args(ctx, revision_source_ref(file, revision), worker_operations),
     )
@@ -226,7 +226,7 @@ async def edit_office_file(
     target = EditTarget(
         file_id=file.id, revision_id=revision.id, name=file.name, media_type=file.content_type
     )
-    details = _audit_details(tool_name, operations, data, output)
+    details = _audit_details(tool_name, operations, revision.size_bytes, output)
     try:
         async with ctx.deps.db.begin_nested():
             stored = await save_file_edit(
@@ -257,21 +257,24 @@ async def create_office_file(
     file_name = _file_name(name, document_format)
     details: dict[str, Any] = {}
     if template_file_id is None:
-        data = _default_template(document_format)
+        source: FileRevision | bytes = _default_template(document_format)
+        source_bytes = len(source)
         text_source = f"template:default.{document_format}"
     else:
-        template, revision, _, data = await load_file(
+        template, source, _ = await resolve_file(
             ctx,
             internal_entity_id(template_file_id),
             partial(office_format, expected=document_format),
         )
-        text_source = revision_source_ref(template, revision)
-        details = {"template_file_id": str(template.id), "template_revision_id": str(revision.id)}
+        source_bytes = source.size_bytes
+        text_source = revision_source_ref(template, source)
+        details = {"template_file_id": str(template.id), "template_revision_id": str(source.id)}
     worker_operations, images = await _worker_operations(ctx, tool_name, operations)
     result = await run_worker(
+        ctx,
         "edit",
         document_format=document_format,
-        data=data,
+        source=source,
         attachments=images,
         args={**_edit_args(ctx, text_source, worker_operations), "clear": clear_template},
     )
@@ -284,7 +287,7 @@ async def create_office_file(
                 content=output,
                 media_type=MEDIA_TYPES[document_format],
                 folder=OutputFolderResolver(requested_name=normalize_optional_text(folder)),
-                details={**_audit_details(tool_name, operations, data, output), **details},
+                details={**_audit_details(tool_name, operations, source_bytes, output), **details},
             )
     except (AppValidationError, AuthorizationError, ConflictError) as exc:
         raise ModelRetry(exc.message) from exc
@@ -340,13 +343,13 @@ def _output(result: DocumentWorkerResult) -> bytes:
 
 
 def _audit_details(
-    tool_name: str, operations: Sequence[BaseModel], source: bytes, output: bytes
+    tool_name: str, operations: Sequence[BaseModel], source_bytes: int, output: bytes
 ) -> dict[str, Any]:
     return {
         "source": "document_tools",
         "tool": tool_name,
         "operation_count": len(operations),
-        "source_bytes": len(source),
+        "source_bytes": source_bytes,
         "output_bytes": len(output),
     }
 

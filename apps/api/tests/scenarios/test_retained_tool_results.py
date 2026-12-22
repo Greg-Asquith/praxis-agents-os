@@ -24,7 +24,7 @@ from models.files import File, FileFolder, FileRevision, FileUpload
 from models.workspace import Workspace
 from services.agents.runtime.entity_references.registry import get_entity_resolver
 from services.agents.runtime.load_context import load_available_files
-from services.agents.runtime.tools.documents.utils import load_file
+from services.agents.runtime.tools.documents.utils import resolve_file
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG, runtime_tool
 from services.files.append_file_revision import append_file_revision
 from services.files.get_files_processing_summary import get_files_processing_summary
@@ -131,8 +131,8 @@ async def test_retained_rows_are_hidden_readable_and_stable(db_session_factory, 
         resolver_ctx = SimpleNamespace(db=db, workspace=workspace)
         assert (await resolver.search(resolver_ctx, "", {}, 25, None)).choices == ()
         assert len(await resolver.resolve(resolver_ctx, [preview["file_reference"]], {})) == 1
-        _, _, _, loaded = await load_file(ctx, file.id, lambda _: "json")
-        assert json.loads(loaded) == RESULT
+        _, loaded_revision, _ = await resolve_file(ctx, file.id, lambda _: "json")
+        assert loaded_revision.id == revision.id
         await append_file_revision(
             db,
             workspace=workspace,
@@ -141,9 +141,8 @@ async def test_retained_rows_are_hidden_readable_and_stable(db_session_factory, 
             actor=FileRevisionActor(user_id=context.user_id),
         )
         await db.commit()
-        _, pinned_revision, _, pinned = await load_file(ctx, file.id, lambda _: "json")
+        _, pinned_revision, _ = await resolve_file(ctx, file.id, lambda _: "json")
         assert pinned_revision.id == revision.id
-        assert pinned == stored
 
     followup_seen = []
     followup = await run_scenario(

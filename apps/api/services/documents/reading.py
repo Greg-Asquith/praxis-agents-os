@@ -7,7 +7,7 @@ Imported by the document worker process, so it uses the standard library only.
 
 import json
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import date, datetime, time
 from typing import Any
 
@@ -168,6 +168,14 @@ def spans(pieces: Iterable[tuple[str, dict[str, Any]]]) -> tuple[str, list[dict[
     return "".join(texts), [
         {"start": span["start"], "end": span["end"], **span["style"]} for span in merged
     ]
+
+
+def packed_parts(data: bytes, sizes: Sequence[int]) -> Iterator[bytes]:
+    """Yields the parts of a payload that holds several files, given their sizes in order."""
+    start = 0
+    for size in sizes:
+        yield data[start : start + size]
+        start += size
 
 
 def external_links(relationships: Iterable[tuple[str, str]], page: ReadPage) -> dict[str, Any]:

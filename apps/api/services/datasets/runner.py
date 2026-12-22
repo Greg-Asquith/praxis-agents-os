@@ -63,7 +63,7 @@ async def load_rows(
 ) -> StoredParquet:
     """Saves newline-delimited JSON rows as a Parquet object at `destination`."""
     if settings.COMPUTE_URL:
-        table = await _load_in_service("ingest_rows", {}, ndjson, workspace_id, destination)
+        table = await _load_in_service("ingest_rows", {}, [ndjson], workspace_id, destination)
         return table.parquet
     return await _store(await get_dataset_worker_pool().ingest_rows(ndjson), destination)
 
@@ -79,7 +79,7 @@ async def load_file(
     """Saves a stored CSV, TSV, workbook, or JSON file as a Parquet object at `destination`."""
     if settings.COMPUTE_URL:
         # The service refuses an empty download, and the worker explains an empty file.
-        payload = [source] if source.size_bytes else b""
+        payload = [source if source.size_bytes else b""]
         return await _load_in_service(
             "ingest_file", {"format": file_format, **args}, payload, workspace_id, destination
         )
@@ -135,7 +135,7 @@ async def _store(parquet: DatasetParquet, destination: StorageObjectRef) -> Stor
 async def _load_in_service(
     operation: str,
     args: dict[str, Any],
-    payload: bytes | Sequence[StoredInput],
+    payload: Sequence[bytes | StoredInput],
     workspace_id: UUID,
     destination: StorageObjectRef,
 ) -> StoredFileTable:
@@ -156,7 +156,7 @@ async def _load_in_service(
 async def _call_service(
     operation: str,
     args: dict[str, Any],
-    payload: bytes | Sequence[StoredInput],
+    payload: Sequence[bytes | StoredInput],
     *,
     workspace_id: UUID,
     output: UploadTarget | None = None,

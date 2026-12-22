@@ -16,13 +16,13 @@ The document attachment settings are defined as follows:
 | `CHAT_ATTACHMENT_CONVERSION_TIMEOUT_SECONDS` | `60` | Maximum time for on-demand chat attachment conversion. Configuration accepts 5–300 seconds. |
 
 The shared `convert_document_to_markdown` helper runs every conversion in the
-[document worker pool](document-tools.md#worker-processes), never in the API
-or jobs worker process. The worker has no secrets, a memory and CPU limit, and
+[document worker pool or the compute service](document-tools.md#where-the-work-runs),
+never in the API or jobs worker process. The worker has no secrets, a memory and CPU limit, and
 the `DOCUMENT_TOOLS_TIMEOUT_SECONDS` deadline; timeout, cancellation, or the
 memory limit kills it. `.docx`, `.pptx`, and `.xlsx` packages pass the
 [zip pre-check](document-tools.md#pre-check) before AnyDoc opens them. Output is
 bounded inside the worker before it returns. Files over
-`DOCUMENT_TOOLS_MAX_SOURCE_BYTES` (50 MiB by default) aren't converted, even
+`DOCUMENT_TOOLS_MAX_SOURCE_BYTES` (100 MiB by default) aren't converted, even
 when `MAX_FILE_SIZE_DOCUMENT` accepts the upload.
 
 `convert_document_to_markdown_result` provides the same conversion with
@@ -104,8 +104,8 @@ File `processing` while the job retries. After the last attempt fails,
 including by timeout, the job's `on_final_failure` hook
 (`services/files/fail_file_processing.py`) marks the File `error`.
 
-`services/files/extract_revision_markdown.py` converts each revision in the
-[document worker pool](document-tools.md#isolation). A PDF with no text layer
+`services/files/extract_revision_markdown.py` converts each revision with the
+[document worker code](document-tools.md#where-the-work-runs). A PDF with no text layer
 fails with a message asking for a version with selectable text.
 
 A failure that retrying can't fix raises `ExtractionFailedError`, which fails
@@ -113,7 +113,7 @@ the job at once, without its remaining attempts. That covers a file that is
 unreadable, password-protected, too large for the worker's memory, or has no
 text layer. Its message is the File's
 `processing_error` and says what to do next. The log keeps the worker's own
-reason. When every document worker stays in use, the job raises
+reason. When no document worker or compute instance comes free, the job raises
 `JobDeferredError` and waits 15 seconds without using an attempt, so a large
 batch of uploads queues instead of failing. A conversion that passes its time
 limit raises `ExtractionTimedOutError` and retries, because a busy host can

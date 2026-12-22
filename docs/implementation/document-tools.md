@@ -3,7 +3,8 @@
 Document tools read, edit, and create `.pptx`, `.xlsx`, and `.docx` Files with
 `python-pptx`, `openpyxl`, and `python-docx`. Office files are
 attacker-controlled input, so every library call runs in a bounded worker
-process, never in the API or worker process itself.
+process or in the [compute service](compute-service.md), never in the API or
+jobs worker process itself.
 
 Status: the worker runtime, the read, edit, and create tools, and their
 conversation rows are implemented.
@@ -505,9 +506,26 @@ falls back to the generic row.
 
 File text, names, and read-back values render as plain text only.
 
+## Where the work runs
+
+`run_document_operation` (`services/documents/runner.py`) runs every document
+operation, whether a document tool, a web tool, or Markdown conversion
+(`utils/document_markdown.py`) asked for it. The worker code is the same in
+both places:
+
+- **The [compute service](compute-service.md),** when `COMPUTE_URL` is set. Each
+  call gets a fresh process, which adds about 0.2 seconds, and
+  `DOCUMENT_TOOLS_WORKERS` doesn't apply.
+- **The API's own worker processes,** when it isn't.
+
+Callers pass bytes, or a stored object with the workspace it belongs to. Pass
+the stored object when there is one, so its bytes don't go through the API.
+Failures raise the same errors in both places. `busy` also covers a service that
+didn't answer in twice the timeout, and `unavailable` one that can't be reached.
+
 ## Worker processes
 
-`services/documents/worker.py` owns a process-local pool, built on the
+Without the service, `services/documents/worker.py` owns a process-local pool, built on the
 `WorkerPool` in `utils/worker_pool.py` that the
 [dataset worker](datasets.md) also uses. The API process and the jobs worker
 each start their own worker processes on the first document call and reuse
@@ -590,7 +608,7 @@ No library resolves entities or loads external resources:
 
 | Setting | Default |
 | --- | --- |
-| `DOCUMENT_TOOLS_MAX_SOURCE_BYTES` | 50 MiB |
+| `DOCUMENT_TOOLS_MAX_SOURCE_BYTES` | 100 MiB |
 | `DOCUMENT_TOOLS_MAX_UNCOMPRESSED_BYTES` | 200 MiB |
 | `DOCUMENT_TOOLS_MAX_ZIP_ENTRIES` | 5000 |
 | `DOCUMENT_TOOLS_MAX_COMPRESSION_RATIO` | 100 |

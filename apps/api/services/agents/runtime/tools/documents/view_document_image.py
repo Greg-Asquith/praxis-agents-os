@@ -15,8 +15,8 @@ from services.agents.runtime.tools.documents.utils import (
     DOCUMENT_TOOL_TIMEOUT,
     FILE_ARG_FIELD,
     file_result,
-    load_file,
     office_format,
+    resolve_file,
     run_worker,
 )
 from services.agents.runtime.tools.files.utils import agent_model_supports_vision
@@ -55,13 +55,14 @@ async def view_document_image(
     """Return an embedded image as image content."""
     if not agent_model_supports_vision(ctx.deps):
         raise ModelRetry("The configured model can't look at images.")
-    file, revision, document_format, data = await load_file(
+    file, revision, document_format = await resolve_file(
         ctx, internal_entity_id(file_id), office_format
     )
     result = await run_worker(
+        ctx,
         "extract_image",
         document_format=document_format,
-        data=data,
+        source=revision,
         args={"image_ref": image_ref},
     )
     if result.data is None:

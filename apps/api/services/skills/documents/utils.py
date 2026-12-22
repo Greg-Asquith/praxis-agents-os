@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from core.exceptions.general import AppValidationError
 from core.settings import settings
 from services.assets.utils import normalize_content_type, parse_content_types
+from services.compute.domain import StoredInput
 from services.documents.markdown import TRUNCATION_MARKER
 from services.skills.documents.domain import (
     SKILL_DOC_NAME_PATTERN,
@@ -150,15 +151,17 @@ def parse_skill_doc_key(object_key: str) -> ParsedSkillDocumentKey:
 
 
 async def convert_document_to_markdown(
-    data: bytes,
+    source: bytes | StoredInput,
     *,
+    workspace_id: UUID | None = None,
     content_type: str,
     filename: str,
 ) -> str:
-    """Convert uploaded document bytes into markdown, enforcing the configured cap."""
+    """Convert an uploaded document into markdown, enforcing the configured cap."""
     try:
         return await convert_document_to_markdown_shared(
-            data,
+            source,
+            workspace_id=workspace_id,
             content_type=content_type,
             filename=filename,
             max_bytes=settings.MAX_SKILL_DOC_MARKDOWN_BYTES,

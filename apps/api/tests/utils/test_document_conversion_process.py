@@ -58,7 +58,7 @@ async def test_conversion_over_the_memory_limit_fails_without_the_parent(monkeyp
         limits=PackageLimits(max_entries=10, max_uncompressed_bytes=_MIB, max_compression_ratio=10),
         handlers="tests.support.document_conversion_worker",
     )
-    monkeypatch.setattr("utils.document_markdown.get_document_worker_pool", lambda: pool)
+    monkeypatch.setattr("services.documents.runner.get_document_worker_pool", lambda: pool)
     try:
         with pytest.raises(DocumentConversionError):
             await convert_document_to_markdown(

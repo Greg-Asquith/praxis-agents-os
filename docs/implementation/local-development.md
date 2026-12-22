@@ -70,7 +70,7 @@ limit and fetches no URLs. Run its tests with `make datascience-check`. See
 
 The compute service runs the document and dataset worker code in an isolated
 container. It's optional: without it, the API runs that work in its own worker
-processes. To send dataset work to it, set `COMPUTE_URL=http://127.0.0.1:8092`
+processes. To send the work to it, set `COMPUTE_URL=http://127.0.0.1:8092`
 and `COMPUTE_AUTH=none` in `apps/api/.env`; `make dev` then starts it with the
 `compute` Compose profile, bound to `127.0.0.1:8092` (override with
 `PRAXIS_COMPUTE_PORT`). It runs as a non-root user with a 4 GiB memory limit,

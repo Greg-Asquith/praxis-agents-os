@@ -6,10 +6,9 @@ The compute service runs document and dataset work in an isolated container:
 the same worker code that the API's worker pools run (see
 [Document tools](document-tools.md) and [Datasets](datasets.md)).
 
-Status: the API sends [dataset](datasets.md) loads and queries to the service
-when `COMPUTE_URL` is set. Two parts are pending: document work, which runs in
-the API's own worker pool, and a deployment target that creates the service.
-Without `COMPUTE_URL`, all of the work runs in the API's own worker pools.
+Status: when `COMPUTE_URL` is set, the API and the jobs worker send all document
+and dataset work to the service. A deployment target that creates the service
+is pending. Without `COMPUTE_URL`, the work runs in their own worker pools.
 
 ## Layout
 
@@ -71,6 +70,8 @@ Replace `SIGNED_URL` with a signed download URL under one of the allowed
 prefixes.
 
 - `args` is what the worker operation takes. The worker code checks it.
+  `document.page_facts` takes several pages in one call: `args.sizes` gives
+  the length of each.
 - `format` is required for `document.*` and refused for `dataset.*`.
 - `data` holds the request's bytes as base64. Set it to `null` to send them as
   signed inputs instead. One request can't mix the two.
@@ -103,18 +104,26 @@ can quote the file or the data, so treat it as untrusted.
 
 ## API client
 
-`run_compute_operation` (`apps/api/services/compute/`) runs one operation. The
-caller authorises the workspace's stored objects first, and the client refuses
-to sign an object from another workspace:
+`run_compute_operation` (`apps/api/services/compute/`) runs one operation.
+Callers don't use it directly. They go through a runner, which picks the
+service or the pool and turns service errors into the pool's errors:
+`services/documents/runner.py` or `services/datasets/runner.py`.
 
-- **Bytes in memory** travel in the request, up to 8 MiB. Larger bytes go
-  through an object under `platform/media-staging/`, which the client deletes
-  after the call.
+The caller authorises the workspace's stored objects first, and the client
+refuses to sign an object from another workspace. A caller without a
+workspace can name only platform objects.
+
+- **Bytes in memory** travel in the request, up to 8 MiB. Larger bytes, such
+  as a SharePoint file, go through an object under `platform/media-staging/`,
+  which the client deletes after the call.
 - **Stored objects** always travel by signed download URL, so the API doesn't
-  read them.
+  read them. The images of an edit then go through staging too, because one
+  request can't mix the two.
 - **The output file** goes to a new object by a signed upload URL that can't
   replace an object. The client reads the stored object's size instead of
-  trusting the response, and deletes the object if the call fails.
+  trusting the response, and deletes the object if the call fails. An edited
+  document goes to staging: the runner reads it back, deletes it, and saves it
+  as a File revision.
 
 The client waits twice the operation's timeout, because an instance might have
 to start first. The signed URLs last 60 seconds longer than that. A `429`, or

@@ -8,7 +8,9 @@ from unittest.mock import AsyncMock
 import pytest
 
 from models.files import File, FileRevision
+from services.compute.domain import StoredInput
 from services.files import markdown_for_revision
+from services.files.utils import file_revision_ref
 from services.storage.domain import StorageObjectRef
 from tests.factories import build_file, build_file_revision, build_workspace
 
@@ -51,17 +53,15 @@ async def test_markdown_for_revision_converts_original_on_demand(
 ) -> None:
     attachment_text_module = importlib.import_module("services.files.attachment_text")
     file, revision = _build_document()
-    storage = RecordingStorage({revision.object_key: b"original bytes"})
     convert = AsyncMock(return_value="# Converted")
-    monkeypatch.setattr(attachment_text_module, "get_storage_provider", lambda: storage)
     monkeypatch.setattr(attachment_text_module, "convert_document_to_markdown", convert)
 
     markdown = await markdown_for_revision(file, revision, max_bytes=123_456)
 
     assert markdown == "# Converted"
-    assert storage.read_keys == [revision.object_key]
     convert.assert_awaited_once_with(
-        b"original bytes",
+        StoredInput(file_revision_ref(revision), revision.size_bytes),
+        workspace_id=revision.workspace_id,
         content_type=revision.content_type,
         filename=file.name,
         max_bytes=123_456,

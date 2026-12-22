@@ -5,6 +5,7 @@
 from models.files import File, FileRevision
 from services.agents.runtime.untrusted import UntrustedContent, frame_untrusted_content
 from services.assets.utils import normalize_content_type
+from services.compute.domain import StoredInput
 from services.files.utils import (
     describe_video,
     file_revision_ref,
@@ -44,15 +45,14 @@ async def markdown_for_revision(
     *,
     max_bytes: int,
 ) -> str:
-    """Return stored Markdown or convert the original revision bytes."""
-    provider = get_storage_provider()
+    """Return stored Markdown or convert the original revision."""
     if revision.markdown_object_key:
-        data = await provider.get_object(file_revision_ref(revision, markdown=True))
+        data = await get_storage_provider().get_object(file_revision_ref(revision, markdown=True))
         return truncate_markdown(data.decode("utf-8", errors="replace"), max_bytes=max_bytes)
 
-    data = await provider.get_object(file_revision_ref(revision))
     return await convert_document_to_markdown(
-        data,
+        StoredInput(file_revision_ref(revision), revision.size_bytes),
+        workspace_id=revision.workspace_id,
         content_type=revision.content_type,
         filename=file.name,
         max_bytes=max_bytes,

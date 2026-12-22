@@ -18,6 +18,7 @@ from services.assets.tokens import token_ref, verify_asset_upload_token
 from services.assets.utils import validate_stored_object
 from services.audit_events import AuditAction, AuditResourceType
 from services.audit_events.workspace_events import record_workspace_audit_event
+from services.compute.domain import StoredInput
 from services.skills.documents.domain import (
     SkillDocumentConfirmRequest,
     SkillDocumentConversionError,
@@ -145,7 +146,6 @@ async def confirm_skill_document_upload(
                 "Confirmed skill document bytes do not match the pending upload",
                 conflicting_resource="skill_document",
             )
-    data = await provider.get_object(final_ref)
     markdown_object_key: str | None = None
     markdown_size_bytes: int | None = None
     status = "ready"
@@ -153,7 +153,8 @@ async def confirm_skill_document_upload(
 
     try:
         markdown = await convert_document_to_markdown(
-            data,
+            StoredInput(final_ref, stored.size_bytes),
+            workspace_id=workspace.id,
             content_type=token_payload.content_type,
             filename=filename,
         )

@@ -10,7 +10,7 @@ from services.documents.markdown import (
     main_page_root,
     strip_markdown_noise,
 )
-from services.documents.reading import DocumentRequestError
+from services.documents.reading import DocumentRequestError, packed_parts
 
 type HandlerResult = tuple[dict[str, Any], bytes | None]
 
@@ -47,19 +47,35 @@ def web_page(_format: str, args: dict[str, Any], data: bytes, _limits: Any) -> H
     return {"title": title, "truncated": truncated}, content.encode("utf-8")
 
 
-def page_facts(_format: str, _args: dict[str, Any], data: bytes, _limits: Any) -> HandlerResult:
-    """Returns the title, meta description, canonical, meta robots, and H1 count."""
+def page_facts(_format: str, args: dict[str, Any], data: bytes, _limits: Any) -> HandlerResult:
+    """Returns the facts of each page packed in `data`, or None for one that can't be parsed.
+
+    `args["sizes"]` gives each page's length in bytes, in order.
+    """
+    return {"pages": [_facts_or_none(page) for page in packed_parts(data, args["sizes"])]}, None
+
+
+def _facts_or_none(page: bytes) -> dict[str, Any] | None:
+    try:
+        return _facts(page)
+    except MemoryError:
+        # The worker must exit after a failed allocation.
+        raise
+    except Exception:
+        return None
+
+
+def _facts(page: bytes) -> dict[str, Any]:
     from bs4 import BeautifulSoup
 
-    soup = BeautifulSoup(data, "html.parser")
-    facts = {
+    soup = BeautifulSoup(page, "html.parser")
+    return {
         "title": page_title(soup),
         "description": meta_content(soup, "description"),
         "canonical": bounded_text(link_href(soup, "canonical")),
         "robots": meta_content(soup, "robots"),
         "h1_count": len(soup.find_all("h1")),
     }
-    return facts, None
 
 
 def meta_content(soup: Any, name: str) -> str | None:

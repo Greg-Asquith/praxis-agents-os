@@ -10,6 +10,7 @@ import re
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
+from services.documents.reading import packed_parts
 from services.documents.web_page import (
     NON_CONTENT_TAGS,
     bounded_text,
@@ -88,10 +89,10 @@ def find_bundle_tags(
 
     `args["sizes"]` gives each bundle's length in bytes, in order.
     """
-    sources, offset = [], 0
-    for size in args["sizes"]:
-        sources.append(("script_bundle", data[offset : offset + size].decode("utf-8", "replace")))
-        offset += size
+    sources = [
+        ("script_bundle", part.decode("utf-8", "replace"))
+        for part in packed_parts(data, args["sizes"])
+    ]
     return {"tags": tags_in_sources(sources, args["known"])}, None
 
 

@@ -14,16 +14,17 @@ from uuid import UUID
 from core.settings import settings
 from services.compute.domain import (
     MAX_INLINE_BYTES,
+    MAX_SIGNED_INPUTS,
     ComputeError,
     ComputeResult,
     StoredInput,
     UploadTarget,
 )
+from services.compute.utils import require_workspace_objects
 from services.media.utils import stage_media_input
-from services.storage.domain import StorageBucket
+from services.storage.domain import StorageObjectRef
 from services.storage.factory import get_storage_provider
 from services.storage.utils import discard_object, service_transfer_url
-from services.storage.workspace_buckets import workspace_id_for_ref
 from utils.isolated_service import IsolatedService, post_isolated_operation
 
 logger = logging.getLogger(__name__)
@@ -35,35 +36,70 @@ _URL_ALLOWANCE_SECONDS = 60
 async def run_compute_operation(
     operation: str,
     *,
-    workspace_id: UUID,
+    workspace_id: UUID | None,
     args: dict[str, Any],
-    payload: bytes | Sequence[StoredInput],
+    payload: Sequence[bytes | StoredInput],
+    document_format: str | None = None,
     output: UploadTarget | None = None,
     timeout_seconds: float,
 ) -> ComputeResult:
     """Runs an operation such as `dataset.query`, and returns its result once its file is stored.
 
-    The caller must have authorised every stored input for `workspace_id`. Bytes over the
-    inline limit travel through staging. The service gets one signed GET per input and one
-    signed PUT for `output`, which is create-only; a failed call leaves no object there.
+    The caller must have authorised every stored input for `workspace_id`; without a
+    workspace, only platform objects are allowed. When any part of `payload` is stored, or its
+    bytes pass the inline limit, every part of bytes travels through staging. The service gets
+    one signed GET per part and one signed PUT for `output`, which is create-only; a failed call
+    leaves no object there.
     """
-    if isinstance(payload, bytes) and len(payload) > MAX_INLINE_BYTES:
-        # The staging lifecycle rule removes what a stopped process leaves behind.
-        staged = await stage_media_input(workspace_id, payload, extension=".bin")
-        try:
-            return await run_compute_operation(
-                operation,
-                workspace_id=workspace_id,
-                args=args,
-                payload=[StoredInput(staged, len(payload))],
-                output=output,
-                timeout_seconds=timeout_seconds,
-            )
-        finally:
-            await discard_object(get_storage_provider(), staged)
+    require_workspace_objects(workspace_id, payload, output)
+    staged: list[StorageObjectRef] = []
+    try:
+        data = _inline_bytes(payload)
+        inputs: list[StoredInput] = []
+        if data is None:
+            if len(payload) > MAX_SIGNED_INPUTS:
+                raise ComputeError(
+                    "request",
+                    f"This work has {len(payload)} files and the limit is {MAX_SIGNED_INPUTS}. "
+                    "Split it into smaller calls.",
+                )
+            for part in payload:
+                if isinstance(part, bytes):
+                    # The staging lifecycle rule removes what a stopped process leaves behind.
+                    ref = await stage_media_input(workspace_id, part, extension=".bin")
+                    staged.append(ref)
+                    part = StoredInput(ref, len(part))
+                inputs.append(part)
+        arguments = {
+            "args": args,
+            "data": None if data is None else base64.b64encode(data).decode(),
+        }
+        if document_format is not None:
+            arguments["format"] = document_format
+        return await _run_signed(
+            operation, arguments, inputs=inputs, output=output, timeout_seconds=timeout_seconds
+        )
+    finally:
+        for ref in staged:
+            await discard_object(get_storage_provider(), ref)
 
-    inputs = [] if isinstance(payload, bytes) else payload
-    _require_workspace_objects(workspace_id, inputs, output)
+
+def _inline_bytes(payload: Sequence[bytes | StoredInput]) -> bytes | None:
+    """Returns the bytes to send in the request, or None when they travel as signed inputs."""
+    parts = [part for part in payload if isinstance(part, bytes)]
+    if not parts or len(parts) < len(payload) or sum(map(len, parts)) > MAX_INLINE_BYTES:
+        return None
+    return b"".join(parts)
+
+
+async def _run_signed(
+    operation: str,
+    arguments: dict[str, Any],
+    *,
+    inputs: Sequence[StoredInput],
+    output: UploadTarget | None,
+    timeout_seconds: float,
+) -> ComputeResult:
     # An instance may have to start first, so waiting for one gets as long as the work.
     service_seconds = math.ceil(timeout_seconds)
     request_seconds = service_seconds * 2
@@ -73,14 +109,12 @@ async def run_compute_operation(
         "timeout_seconds": service_seconds,
         "inputs": await asyncio.gather(*(_signed_input(item, expires_in) for item in inputs)),
         "outputs": [await _signed_output(output, expires_in)] if output else [],
-        "arguments": {
-            "args": args,
-            "data": base64.b64encode(payload).decode() if isinstance(payload, bytes) else None,
-        },
+        "arguments": arguments,
     }
     try:
         body = await post_isolated_operation(_service(), request, request_seconds=request_seconds)
-        return ComputeResult(_result_value(body), await _stored_size(output) if output else 0)
+        value, data = _read_result(body)
+        return ComputeResult(value, data, await _stored_size(output) if output else 0)
     except BaseException as exc:
         if output is not None:
             await discard_object(get_storage_provider(), output.ref)
@@ -102,19 +136,6 @@ def _service() -> IsolatedService:
     )
 
 
-def _require_workspace_objects(
-    workspace_id: UUID, inputs: Sequence[StoredInput], output: UploadTarget | None
-) -> None:
-    """Refuses to sign another workspace's object, or a write outside this workspace."""
-    readable = all(
-        item.ref.bucket == StorageBucket.PLATFORM_PRIVATE
-        or workspace_id_for_ref(item.ref) == workspace_id
-        for item in inputs
-    )
-    if not readable or (output and workspace_id_for_ref(output.ref) != workspace_id):
-        raise ComputeError("forbidden", "The file isn't in this workspace.")
-
-
 async def _signed_input(item: StoredInput, expires_in: timedelta) -> dict[str, Any]:
     signed = await get_storage_provider().create_signed_download(item.ref, expires_in=expires_in)
     return {
@@ -134,12 +155,22 @@ async def _signed_output(output: UploadTarget, expires_in: timedelta) -> dict[st
     return {"url": service_transfer_url(signed.url), "headers": signed.headers}
 
 
-def _result_value(body: dict[str, Any]) -> dict[str, Any]:
+def _read_result(body: dict[str, Any]) -> tuple[dict[str, Any], bytes | None]:
     result = body.get("result")
     value = result.get("value") if isinstance(result, dict) else None
     if not isinstance(value, dict):
-        raise ComputeError("invalid_response", "The compute service gave an invalid answer.")
-    return value
+        raise _invalid_response()
+    encoded = result.get("data")
+    if encoded is None:
+        return value, None
+    try:
+        return value, base64.b64decode(encoded, validate=True)
+    except (TypeError, ValueError) as exc:
+        raise _invalid_response() from exc
+
+
+def _invalid_response() -> ComputeError:
+    return ComputeError("invalid_response", "The compute service gave an invalid answer.")
 
 
 async def _stored_size(output: UploadTarget) -> int:

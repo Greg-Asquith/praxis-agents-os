@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.files import File, FileRevision
 from models.jobs import Job
+from services.compute.domain import StoredInput
 from services.files.domain import EXTRACT_FILE_MARKDOWN_KIND
 from services.files.extract_revision_markdown import extract_revision_markdown
 from services.files.fail_file_processing import fail_file_processing
@@ -84,19 +85,23 @@ async def extract_file_markdown(db: AsyncSession, job: Job) -> None:
         file.processing_error = None
     await db.commit()
 
-    # Failures raise. ExtractionFailedError ends the job at once, a busy worker pool defers it,
+    # Failures raise. ExtractionFailedError ends the job at once, having no free worker defers it,
     # and others, timeouts included, retry until the last attempt. fail_file_processing then
     # marks the File.
-    provider = get_storage_provider()
-    data = await provider.get_object(private_ref_from_key(revision.object_key))
     markdown = await extract_revision_markdown(
-        data, content_type=revision.content_type, filename=file.name, revision_id=revision.id
+        StoredInput(private_ref_from_key(revision.object_key), revision.size_bytes),
+        workspace_id=revision.workspace_id,
+        content_type=revision.content_type,
+        filename=file.name,
+        revision_id=revision.id,
     )
     markdown_ref = private_ref_from_key(
         revision_markdown_key(revision.workspace_id, revision.file_id, revision.id)
     )
     markdown_bytes = markdown.encode("utf-8")
-    await provider.put_object(markdown_ref, markdown_bytes, content_type="text/markdown")
+    await get_storage_provider().put_object(
+        markdown_ref, markdown_bytes, content_type="text/markdown"
+    )
     revision.markdown_object_key = markdown_ref.key
     revision.markdown_size_bytes = len(markdown_bytes)
     if await _lock_current(db, file, revision) is not None:

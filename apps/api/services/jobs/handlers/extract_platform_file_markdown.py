@@ -2,6 +2,7 @@
 
 """Extracts platform drafts through an explicit maintenance transaction."""
 
+import hashlib
 import logging
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from core.settings import settings
 from models.files import File, FileRevision
 from models.jobs import Job
 from models.user import User
+from services.compute.domain import StoredInput
 from services.files.extract_revision_markdown import extract_revision_markdown
 from services.files.fail_file_processing import fail_file_processing
 from services.files.platform.utils import publish_locked_revision
@@ -22,7 +24,6 @@ from services.files.utils import parse_extraction_payload_ids
 from services.jobs.registry import job_handler
 from services.storage.domain import StorageBucket, make_storage_object_ref
 from services.storage.factory import get_storage_provider
-from utils.digests import sha256_hex
 
 logger = logging.getLogger(__name__)
 EXTRACT_PLATFORM_FILE_MARKDOWN_KIND = "files.extract_platform"
@@ -54,15 +55,20 @@ async def extract_platform_file_markdown(db: AsyncSession, job: Job) -> None:
     source = make_storage_object_ref(StorageBucket.PLATFORM_PRIVATE, object_key)
     if size_bytes > settings.MAX_FILE_SIZE_DOCUMENT:
         raise ValueError("Platform file exceeds the document size limit")
-    data = bytearray()
+    digest, read_bytes = hashlib.sha256(), 0
     async for chunk in provider.stream_object(source):
-        if len(data) + len(chunk) > size_bytes:
+        read_bytes += len(chunk)
+        if read_bytes > size_bytes:
             raise ValueError("Platform file size differs from its revision")
-        data.extend(chunk)
-    if len(data) != size_bytes or sha256_hex(bytes(data)) != job.content_hash:
+        digest.update(chunk)
+    if read_bytes != size_bytes or digest.hexdigest() != job.content_hash:
         raise ValueError("Platform file content differs from its revision")
     markdown = await extract_revision_markdown(
-        bytes(data), content_type=content_type, filename=filename, revision_id=revision_id
+        StoredInput(source, size_bytes),
+        workspace_id=None,
+        content_type=content_type,
+        filename=filename,
+        revision_id=revision_id,
     )
     markdown_bytes = markdown.encode("utf-8")
     if len(markdown_bytes) > settings.FILES_MAX_MARKDOWN_BYTES:

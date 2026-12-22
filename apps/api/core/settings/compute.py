@@ -13,8 +13,8 @@ class ComputeSettingsMixin:
     COMPUTE_URL: str | None = Field(
         default=None,
         description=(
-            "Base URL of the isolated compute service. Unset runs dataset work in this "
-            "process's own workers."
+            "Base URL of the isolated compute service. Unset runs document and dataset work "
+            "in this process's own workers."
         ),
     )
     COMPUTE_AUTH: Literal["google_id_token", "shared_secret", "none"] = Field(

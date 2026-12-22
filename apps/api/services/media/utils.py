@@ -33,11 +33,16 @@ def staging_ref(
     )
 
 
-async def stage_media_input(workspace_id: UUID, data: bytes, *, extension: str) -> StorageObjectRef:
-    """Writes a file the API built, such as captions, to staging for one renderer request."""
+async def stage_media_input(
+    workspace_id: UUID | None, data: bytes, *, extension: str
+) -> StorageObjectRef:
+    """Writes bytes the API holds, such as captions, to staging for one service request.
+
+    Without a workspace, the key says `unscoped`.
+    """
     ref = make_storage_object_ref(
         StorageBucket.PLATFORM_PRIVATE,
-        f"{MEDIA_STAGING_PREFIX}/{workspace_id}/{uuid4()}/input{extension}",
+        f"{MEDIA_STAGING_PREFIX}/{workspace_id or 'unscoped'}/{uuid4()}/input{extension}",
     )
     await get_storage_provider().put_object(
         ref, data, content_type="application/octet-stream", overwrite=False

@@ -22,8 +22,8 @@ from services.agents.runtime.tools.documents.utils import (
     DOCUMENT_TOOL_TIMEOUT,
     FILE_ARG_FIELD,
     file_result,
-    load_file,
     read_args,
+    resolve_file,
     run_worker,
     table_format,
 )
@@ -118,7 +118,7 @@ async def read_table(
     ] = None,
 ):
     """Read one page of rows from a table-shaped File."""
-    file, revision, document_format, data = await load_file(
+    file, revision, document_format = await resolve_file(
         ctx, internal_entity_id(file_id), table_format
     )
     in_script = called_from_script(ctx)
@@ -132,7 +132,9 @@ async def read_table(
         args["limit"] = min(limit or DEFAULT_TABLE_ROWS, MAX_TABLE_ROWS)
     if document_format == "json":
         args |= {"list_name": list_name, "retained": _is_retained_result(file, revision)}
-    result = await run_worker("read_table", document_format=document_format, data=data, args=args)
+    result = await run_worker(
+        ctx, "read_table", document_format=document_format, source=revision, args=args
+    )
     value = file_result(file, revision, result.value)
     if not in_script or len(result_json(value)) <= settings.DOCUMENT_TOOLS_READ_MAX_CHARS:
         return value

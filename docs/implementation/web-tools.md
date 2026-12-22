@@ -165,6 +165,11 @@ page_facts=False)` with `default_policy=auto`, egress `arbitrary_url`, and
   headers. With `page_facts`, it reads each `2xx` body, and the `page_facts`
   worker handler (`services/documents/web_page.py`) returns the title, meta
   description, canonical, meta robots, and H1 count of an HTML page.
+- `services/web/page_facts.py` puts the pages that wait at the same time into
+  one worker call, with at most two calls at once, because each call can hold a
+  [compute service](compute-service.md) instance. When a call passes its time or
+  memory limit, each of its pages gets a call of its own, so one bad page
+  loses only its own facts.
 - `WEB_FETCH_BATCH_DEADLINE_SECONDS` bounds the call. URLs still running when
   it passes are cancelled and return `error_class="not_checked"`, so a script
   can send them again. The run budget isn't refunded for them.
