@@ -30,34 +30,37 @@ from services.integrations.discovery.sweep_stale import SWEEP_STALE_KIND, sweep_
 from services.integrations.domain import CONNECTION_STATUS_DISCOVERY_PENDING
 from services.jobs.registry import job_handler
 
+# Room to record a timeout before the runner stops the handler.
+_SETTLE_ALLOWANCE_SECONDS = 30.0
+
 
 @job_handler(
     kind=DISCOVER_RESOURCES_KIND,
-    timeout=settings.INTEGRATIONS_DISCOVERY_TIMEOUT_SECONDS,
+    timeout=settings.INTEGRATIONS_DISCOVERY_TIMEOUT_SECONDS + _SETTLE_ALLOWANCE_SECONDS,
+    prompt=True,
+    long_running=True,
 )
 async def discover_resources(db: AsyncSession, job: Job) -> None:
     job_id = job.id
     subject_id = job.subject_id
     is_final_attempt = job.attempts >= job.max_attempts
+    # Its own deadline, because a cancellation also means a shutdown, which isn't a failure.
+    deadline = asyncio.timeout(settings.INTEGRATIONS_DISCOVERY_TIMEOUT_SECONDS)
     try:
         if subject_id is None:
             raise ValueError("Integration discovery job requires a connection subject")
-        await run_discovery(db, connection_id=subject_id, job_id=job_id)
-    except asyncio.CancelledError:
-        await db.rollback()
-        if subject_id is not None:
-            await _record_discovery_timeout(
-                db,
-                connection_id=subject_id,
-                job_id=job_id,
-                notify=is_final_attempt,
-            )
-            await db.commit()
-        raise
+        async with deadline:
+            await run_discovery(db, connection_id=subject_id, job_id=job_id)
     except IntegrationAuthError:
         raise
     except Exception as exc:
-        if subject_id is not None and is_final_attempt:
+        if deadline.expired():
+            await db.rollback()
+            await _record_discovery_timeout(
+                db, connection_id=subject_id, job_id=job_id, notify=is_final_attempt
+            )
+            await db.commit()
+        elif subject_id is not None and is_final_attempt:
             await _settle_terminal_discovery_failure(
                 db,
                 connection_id=subject_id,

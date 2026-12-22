@@ -107,8 +107,7 @@ async def run_once(
         claimed = await claim_next_job(owner_instance_id=owner_id)
         if claimed is None:
             return False
-        job_id, lease_token = claimed
-        await execute_claimed_job(job_id, lease_token=lease_token)
+        await execute_claimed_job(claimed.job_id, lease_token=claimed.lease_token)
         return True
 
     return await run_worker_batch(

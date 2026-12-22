@@ -12,11 +12,12 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
-- Uploaded files start processing within a second or two, even when the worker
-  runs on a schedule. The API runs document, video, and audio processing jobs
-  itself and returns an unfinished one to the queue when it stops. Set
-  `JOBS_API_CONCURRENCY` to change how many run at once (2 by default), or to 0
-  to leave them to the worker.
+- Work a person waits for starts within a second or two, even when the worker
+  runs on a schedule. This covers uploaded files, Knowledge Base pages and folder
+  imports, new connections, brand guides, mail merges, and saved
+  memories. The API runs these jobs itself and returns an unfinished one to the
+  queue when it stops. Set `JOBS_API_CONCURRENCY` to change how many run at once
+  (2 by default), or to 0 to leave them to the worker.
 - Work with reports and files too large to read in one go. An agent can save
   a long report, such as 50,000 rows of ad data, or load a CSV, TSV, Excel, or
   saved report File as a table of the conversation, then filter, total, and

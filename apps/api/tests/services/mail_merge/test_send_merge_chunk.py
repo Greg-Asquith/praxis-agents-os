@@ -2,13 +2,14 @@
 
 """The background sender: reconcile before any resend, send-time checks, and stop rules."""
 
+import asyncio
 import importlib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import set_session_tenant_context
@@ -22,6 +23,7 @@ from core.exceptions.integration import (
 )
 from core.settings import settings
 from models.email_suppression import WorkspaceEmailSuppression
+from models.integrations import ExternalCredential, IntegrationConnection
 from models.jobs import Job
 from models.mail_merge import MailMerge, MailMergeRecipient
 from models.user import User
@@ -43,8 +45,10 @@ from services.mail_merge import (
     send_merge_chunk,
 )
 from services.mail_merge.domain import MAIL_MERGE_SEND_JOB_KIND
+from services.mail_merge.queue_merge_send import queue_merge_send
 from tests.factories import build_job, build_user, build_workspace, build_workspace_membership
 from tests.factories.integrations import build_external_credential, build_integration_connection
+from workers.prompt_jobs import PromptJobLane
 
 pytestmark = pytest.mark.asyncio
 
@@ -63,6 +67,9 @@ class FakeMailbox:
         self.sent: list[str] = []
         self.send_errors: list[Exception] = []
         self.crash_after_send = False
+        self.hang_after_send = False
+        self.hanging = asyncio.Event()
+        self.all_sent = asyncio.Event()
 
     async def create_draft(self, message: MailMergeMessage) -> MailMergeDraft:
         draft_id = f"draft-{len(self.created)}"
@@ -78,6 +85,11 @@ class FakeMailbox:
         if self.crash_after_send:
             # The worker dies after the provider accepted the email, before Praxis records it.
             raise RuntimeError("worker died")
+        if self.hang_after_send:
+            self.hanging.set()
+            await asyncio.Event().wait()
+        if "unsent" not in self.drafts.values() and len(self.sent) == 2:
+            self.all_sent.set()
         return MailMergeDelivery(state="sent", provider_message_id=f"message-{draft.draft_id}")
 
     async def check_draft(self, draft: MailMergeDraft) -> MailMergeDelivery:
@@ -222,6 +234,56 @@ async def test_a_crash_after_the_provider_accepted_a_send_is_reconciled_without_
     assert (row.status, row.provider_message_id) == ("sent", "message-draft-0")
     assert mailbox.sent == ["draft-0"]
     assert merge.status == "completed"
+
+
+async def test_a_merge_an_api_shutdown_interrupts_sends_each_email_once(
+    committed_db_session_factory, mailbox: FakeMailbox
+) -> None:
+    async with committed_db_session_factory() as db:
+        await db.execute(delete(Job))
+        merge, claimed = await _merge(db, emails=["dana@example.com", "kai@example.com"])
+        await db.delete(claimed)
+        await queue_merge_send(db, merge=merge)
+        await db.commit()
+    try:
+        mailbox.hang_after_send = True
+        lane = PromptJobLane()
+        lane.start()
+        await asyncio.wait_for(mailbox.hanging.wait(), timeout=30)
+        await asyncio.wait_for(lane.stop(), timeout=30)
+
+        mailbox.hang_after_send = False
+        successor = PromptJobLane()
+        successor.start()
+        try:
+            await asyncio.wait_for(mailbox.all_sent.wait(), timeout=30)
+            await asyncio.wait(set(successor._running), timeout=30)
+        finally:
+            await successor.stop()
+
+        async with committed_db_session_factory() as db:
+            await set_session_tenant_context(db, workspace_id=merge.workspace_id)
+            assert [row.status for row in await _rows(db, merge)] == ["sent", "sent"]
+            assert (await db.get(MailMerge, merge.id)).status == "completed"
+        assert mailbox.sent == ["draft-0", "draft-1"]
+    finally:
+        async with committed_db_session_factory() as db:
+            await set_session_tenant_context(db, workspace_id=merge.workspace_id)
+            connection = await db.get(IntegrationConnection, merge.connection_id)
+            for statement in (
+                delete(Job).where(Job.subject_id == merge.id),
+                delete(MailMergeRecipient).where(MailMergeRecipient.merge_id == merge.id),
+                delete(MailMerge).where(MailMerge.id == merge.id),
+                delete(WorkspaceMembership).where(
+                    WorkspaceMembership.workspace_id == merge.workspace_id
+                ),
+                delete(IntegrationConnection).where(IntegrationConnection.id == connection.id),
+                delete(ExternalCredential).where(ExternalCredential.id == connection.credential_id),
+                delete(Workspace).where(Workspace.id == merge.workspace_id),
+                delete(User).where(User.id == merge.created_by_user_id),
+            ):
+                await db.execute(statement)
+            await db.commit()
 
 
 async def test_a_sending_row_the_provider_cant_account_for_is_unverified_and_never_resent(

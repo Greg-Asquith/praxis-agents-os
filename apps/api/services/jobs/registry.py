@@ -28,6 +28,7 @@ class JobHandlerDefinition:
     max_attempts: int | None = None
     on_final_failure: FinalFailureHook | None = None
     prompt: bool = False
+    long_running: bool = False
 
 
 JOB_HANDLERS: dict[str, JobHandlerDefinition] = {}
@@ -40,11 +41,15 @@ def job_handler(
     max_attempts: int | None = None,
     on_final_failure: FinalFailureHook | None = None,
     prompt: bool = False,
+    long_running: bool = False,
 ) -> Callable[[JobHandler], JobHandler]:
     """Registers an async handler for a job kind.
 
     If `prompt` is true, the API also runs the kind, as soon as it is due. Set it only when a
     person waits for the result. If false, the job waits for the worker's next pass.
+
+    Set `long_running` on a prompt kind that can run for minutes. The API then keeps one slot
+    free of that kind, so it can't hold up shorter work.
     """
     if not is_valid_job_kind(kind):
         raise RuntimeError(f"Invalid job kind: {kind}")
@@ -65,6 +70,7 @@ def job_handler(
             max_attempts=max_attempts,
             on_final_failure=on_final_failure,
             prompt=prompt,
+            long_running=long_running,
         )
         return function
 

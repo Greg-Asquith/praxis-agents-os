@@ -19,6 +19,8 @@ from services.kb.integration_sources.domain import KB_IMPORT_CONTAINER_JOB_KIND
     timeout=600.0,
     max_attempts=1,
     on_final_failure=notify_container_import_failure,
+    prompt=True,
+    long_running=True,
 )
 async def handle_import_kb_integration_container(db: AsyncSession, job: Job) -> None:
     """Imports the container named in the job payload."""

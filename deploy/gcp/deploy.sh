@@ -383,6 +383,15 @@ for memory_variable in API_MEMORY JOB_MEMORY; do
   (( document_tools_need_mib <= $(memory_to_mib "$memory_variable") )) \
     || die "$memory_variable must cover DOCUMENT_TOOLS_WORKERS times DOCUMENT_TOOLS_WORKER_MEMORY_BYTES plus 256Mi (${document_tools_need_mib}Mi)"
 done
+# The Gemini Developer API takes a brand guide inline, about 256Mi for a 50 MB PDF. The API keeps one job slot
+# free of them. Other providers fetch a large PDF from storage.
+if [[ "$BRAND_KIT_EXTRACTION_PROVIDER" == "google" && "$GOOGLE_VERTEX_AI" == "false" ]] \
+  && (( JOBS_API_CONCURRENCY > 0 )); then
+  api_guides=$(( JOBS_API_CONCURRENCY > 1 ? JOBS_API_CONCURRENCY - 1 : 1 ))
+  api_guide_need_mib=$(( document_tools_need_mib + api_guides * 256 ))
+  (( api_guide_need_mib <= $(memory_to_mib API_MEMORY) )) \
+    || die "API_MEMORY must cover the document workers plus 256Mi for each brand guide sent to the Gemini Developer API (${api_guide_need_mib}Mi)"
+fi
 
 API_IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${ARTIFACT_REGISTRY_REPOSITORY}/${API_IMAGE_NAME}:${GIT_SHA}"
 WEB_IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${ARTIFACT_REGISTRY_REPOSITORY}/${WEB_IMAGE_NAME}:${GIT_SHA}"

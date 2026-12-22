@@ -218,6 +218,8 @@ async def get_revision_markdown(db: AsyncSession, file_revision_id: UUID) -> str
             field="file_revision_id",
         )
 
+    # Ends the read transaction, so no connection waits on storage.
+    await db.commit()
     data = await get_storage_provider().get_object(private_ref_from_key(object_key))
     return data.decode("utf-8", errors="replace")
 

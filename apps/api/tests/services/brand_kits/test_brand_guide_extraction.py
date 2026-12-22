@@ -2,14 +2,23 @@
 
 """Reading a brand guide into a draft Brand Kit."""
 
+from datetime import timedelta
+from importlib import import_module
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from fastapi import Request
 from pptx import Presentation
-from pydantic_ai.messages import BinaryContent, ModelResponse, ToolCallPart, UserPromptPart
+from pydantic_ai.messages import (
+    BinaryContent,
+    DocumentUrl,
+    ModelResponse,
+    ToolCallPart,
+    UserPromptPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +28,7 @@ from core.exceptions.general import AppValidationError, ConflictError
 from core.settings import settings
 from models.ai_usage_event import AIUsageEvent
 from models.brand_kit import BrandKit
+from models.files import FileRevision
 from models.jobs import Job
 from services.agents.runtime.untrusted import UNTRUSTED_CONTENT_END
 from services.ai_usage.domain import PURPOSE_BRAND_KIT_EXTRACTION
@@ -29,7 +39,7 @@ from services.brand_kits import (
 )
 from services.brand_kits.extract_brand_kit import extract_brand_kit
 from services.brand_kits.schemas import BrandKitFromGuideRequest, BrandKitUpdateRequest
-from services.brand_kits.utils import EXTRACT_BRAND_KIT_JOB_KIND
+from services.brand_kits.utils import EXTRACT_BRAND_KIT_JOB_KIND, resolve_extraction_model
 from services.files.create_file_with_revision import create_file_with_revision
 from services.files.revision_actor import FileRevisionActor
 from services.jobs.registry import get_job_handler
@@ -141,6 +151,33 @@ async def test_reading_a_guide_fills_the_draft_and_records_usage_once(
     await db_session.flush()
     await extract_brand_kit(db_session, job)
     assert (await db_session.get(BrandKit, created.id, populate_existing=True)).colours == []
+
+
+async def test_a_large_guide_goes_to_openai_as_a_short_lived_link(
+    db_session: AsyncSession, local_storage: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _actor, _workspace, _membership, guide = await _setup(db_session)
+    revision = await db_session.scalar(select(FileRevision).where(FileRevision.file_id == guide.id))
+    signed_for: list[timedelta] = []
+
+    class Storage:
+        async def create_signed_download(self, ref, *, expires_in: timedelta):
+            signed_for.append(expires_in)
+            return SimpleNamespace(url="https://storage.example/guide.pdf?signature=x")
+
+        async def get_object(self, ref):
+            raise AssertionError("A large guide must not be read into the API")
+
+    module = import_module("services.brand_kits.read_brand_guide")
+    monkeypatch.setattr(module, "get_storage_provider", Storage)
+    monkeypatch.setattr(settings, "STORAGE_PROVIDER", "gcs")
+    revision.size_bytes = settings.MAX_MULTIMODAL_DOCUMENT_BYTES + 1
+
+    content = await module._guide_content(resolve_extraction_model(), guide, revision)
+
+    assert isinstance(content, DocumentUrl)
+    assert content.url.startswith("https://storage.example/")
+    assert signed_for == [timedelta(minutes=15)]
 
 
 async def test_a_powerpoint_guide_reaches_the_model_in_one_untrusted_frame(

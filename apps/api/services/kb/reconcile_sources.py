@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.settings import settings
 from models.kb import KBDocument, KBSyncedContainer
+from services.jobs.domain import BACKGROUND_JOB_PRIORITY
 from services.kb.domain import (
     KB_REFRESHABLE_SOURCE_TYPES,
     KB_SYNC_ERROR,
@@ -54,6 +55,7 @@ async def reconcile_kb_sources(
             workspace_id=workspace_id,
             subject_type="kb_document",
             subject_id=document_id,
+            priority=BACKGROUND_JOB_PRIORITY,
             initiated_by_user_id=None,
         )
 
@@ -73,5 +75,5 @@ async def reconcile_kb_sources(
         )
     ).all()
     for container in containers:
-        await queue_synced_container_check(db, container)
+        await queue_synced_container_check(db, container, priority=BACKGROUND_JOB_PRIORITY)
     return len(rows) + len(containers)

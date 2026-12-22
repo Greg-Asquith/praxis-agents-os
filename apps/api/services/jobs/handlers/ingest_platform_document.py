@@ -10,7 +10,7 @@ from services.kb.ingest_platform_document import ingest_platform_document
 from services.kb.platform_job_utils import require_platform_job_actor
 
 
-@job_handler(kind="kb.platform_ingest_document", timeout=600.0)
+@job_handler(kind="kb.platform_ingest_document", timeout=600.0, prompt=True)
 async def handle_ingest_platform_document(db: AsyncSession, job: Job) -> None:
     """Validates authority before entering the maintenance pipeline."""
     await require_platform_job_actor(db, job)

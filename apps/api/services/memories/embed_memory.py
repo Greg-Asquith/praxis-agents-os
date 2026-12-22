@@ -23,19 +23,24 @@ from services.memories.utils import find_near_duplicate, memory_text
 
 async def embed_memory(db: AsyncSession, *, memory_id: UUID) -> None:
     """Embed one pending row and audit unresolved job-time near duplicates."""
-    memory = await db.scalar(
-        select(AgentMemory).where(AgentMemory.id == memory_id).with_for_update()
-    )
-    if memory is None or memory.status != MEMORY_STATUS_ACTIVE or memory.embedding is not None:
+    memory = await _pending_memory(db, memory_id)
+    if memory is None:
         return
+    text = memory_text(title=memory.title, content_md=memory.content_md)
+    # Ends the read transaction, so no connection or row lock waits on the provider.
+    await db.commit()
     embedded = await embed_texts(
         db,
-        [memory_text(title=memory.title, content_md=memory.content_md)],
+        [text],
         workspace_id=memory.workspace_id,
         purpose=PURPOSE_EMBEDDING_MEMORY_WRITE,
         agent_id=memory.agent_id,
         user_id=memory.user_id or memory.created_by_user_id,
     )
+    memory = await _pending_memory(db, memory_id, lock=True)
+    if memory is None or memory_text(title=memory.title, content_md=memory.content_md) != text:
+        # An edit made meanwhile embeds its own text or queues a job for it.
+        return
     vector = embedded.vectors[0]
     nearest, similarity = await find_near_duplicate(
         db,
@@ -75,3 +80,19 @@ async def embed_memory(db: AsyncSession, *, memory_id: UUID) -> None:
                 "similarity": similarity,
             },
         )
+
+
+async def _pending_memory(
+    db: AsyncSession, memory_id: UUID, *, lock: bool = False
+) -> AgentMemory | None:
+    """Returns the memory while it is active and still has no embedding."""
+    statement = (
+        select(AgentMemory)
+        .where(
+            AgentMemory.id == memory_id,
+            AgentMemory.status == MEMORY_STATUS_ACTIVE,
+            AgentMemory.embedding.is_(None),
+        )
+        .execution_options(populate_existing=True)
+    )
+    return await db.scalar(statement.with_for_update() if lock else statement)

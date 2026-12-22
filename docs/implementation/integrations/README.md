@@ -261,8 +261,13 @@ never both; see
   `google_admin_blocked`, and `invalid_client` or `unauthorized_client` is
   `google_client_rejected`. For the last two the connection row says that
   signing in again won't help and to ask whoever manages the deployment.
+- The API runs discovery, so a connection's accounts appear without waiting for
+  the worker. If the API stops during discovery, the job returns to the queue and
+  the connection stays `discovery_pending`. Only the discovery timeout or a
+  provider error records a failure.
 - `run_discovery` makes no write and takes no lock on the connection row
-  until the provider fetch, including any refresh, has finished. A refresh
+  until the provider fetch, including any refresh, has finished, and it holds
+  no database connection during the fetch. A refresh
   session that records a refusal would otherwise wait on the discovery
   transaction until the job times out. After a failed fetch, discovery
   reloads the connection and keeps a `needs_reauth` status and its reason;

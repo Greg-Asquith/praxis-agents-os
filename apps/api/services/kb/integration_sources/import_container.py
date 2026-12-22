@@ -72,6 +72,8 @@ async def import_integration_container(db: AsyncSession, job: Job) -> None:
         raise AppValidationError("Container imports require an initiating user")
     is_check = payload.membership_id is None
     outcome = ContainerImportOutcome()
+    # Ends the job's read transaction, so its connection doesn't wait on the walk.
+    await db.commit()
     session_factory = get_async_db_session_factory()
     async with session_factory() as walk_db:
         await set_session_tenant_context(
@@ -114,7 +116,7 @@ async def import_integration_container(db: AsyncSession, job: Job) -> None:
     # A walk that created nothing queues no follow-up, so a zero limit can't loop.
     caught_up = outcome.over_limit == 0 or outcome.imported == 0
     if synced is not None and outcome.stop_reason is None and not caught_up:
-        await queue_synced_container_check(db, synced)
+        await queue_synced_container_check(db, synced, priority=job.priority)
 
 
 async def _live_synced_container(

@@ -38,6 +38,7 @@ def discovery_provider(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, ob
         "calls": 0,
         "pacing_keys": [],
         "block": False,
+        "started": asyncio.Event(),
         "error": None,
         "resources": [
             DiscoveredIntegrationResource(
@@ -58,6 +59,7 @@ def discovery_provider(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, ob
         assert credential == "test-secret"
         state["calls"] = int(state["calls"]) + 1
         state["pacing_keys"].append(pacing_key)
+        state["started"].set()
         if state["block"]:
             await asyncio.Event().wait()
         error = state["error"]

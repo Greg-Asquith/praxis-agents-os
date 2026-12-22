@@ -23,7 +23,7 @@ from services.agents.runtime.persist_interrupted_messages import persist_interru
 from services.jobs.registry import job_handler
 
 
-@job_handler(kind=INTERRUPTED_HISTORY_JOB_KIND, timeout=30.0, max_attempts=5)
+@job_handler(kind=INTERRUPTED_HISTORY_JOB_KIND, timeout=30.0, max_attempts=5, prompt=True)
 async def persist_interrupted_history(db: AsyncSession, job: Job) -> None:
     """Persists a bounded suffix once without re-executing tools or changing verdicts."""
     payload = InterruptedHistoryPayload.model_validate(job.payload)

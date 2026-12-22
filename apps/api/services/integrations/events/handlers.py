@@ -15,6 +15,8 @@ from services.jobs.registry import job_handler
 @job_handler(
     kind=PROCESS_EVENT_KIND,
     timeout=settings.INTEGRATIONS_EVENT_PROCESS_TIMEOUT_SECONDS,
+    prompt=True,
+    long_running=True,
 )
 async def process_event_handler(db: AsyncSession, job: Job) -> None:
     if job.subject_id is None:

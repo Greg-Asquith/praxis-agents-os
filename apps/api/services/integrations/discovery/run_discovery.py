@@ -258,6 +258,8 @@ async def _discover_with_credential(
     credential_value, granted_scopes, principal_label = await _resolve_credential_value(
         db, connection
     )
+    # Ends the read transaction, so no connection waits on the provider.
+    await db.commit()
     try:
         resources, degraded_reason, preserved_parent_external_ids = await _fetch_resources(
             provider_key=connection.provider_key,
@@ -272,6 +274,7 @@ async def _discover_with_credential(
         credential_value, granted_scopes, principal_label = await _resolve_credential_value(
             db, connection, force=True
         )
+        await db.commit()
         resources, degraded_reason, preserved_parent_external_ids = await _fetch_resources(
             provider_key=connection.provider_key,
             credential_value=credential_value,

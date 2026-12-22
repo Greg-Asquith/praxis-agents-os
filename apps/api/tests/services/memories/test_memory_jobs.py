@@ -20,11 +20,14 @@ from tests.services.memories.conftest import MemoryContext
 from tests.support.embeddings import FakeEmbeddingProvider
 
 
-def _install_job_embeddings(monkeypatch) -> None:
+def _install_job_embeddings(monkeypatch, *, during_call=None) -> None:
     provider = FakeEmbeddingProvider()
 
-    async def fake_embed_texts(_db, texts, *, workspace_id, **_attribution):
+    async def fake_embed_texts(db, texts, *, workspace_id, **_attribution):
         del workspace_id
+        assert not db.in_transaction(), "a connection waits on the provider"
+        if during_call is not None:
+            await during_call()
         return await provider.embed_texts(
             texts,
             model=settings.EMBEDDINGS_MODEL,
@@ -63,6 +66,40 @@ async def test_embed_job_stamps_metadata_and_is_idempotent(
     assert memory.embedding_dims == settings.EMBEDDINGS_DIMENSIONS
     await handle_embed_memory(db_session, job)
     assert list(memory.embedding) == first_vector
+
+
+async def test_text_edited_while_the_provider_works_keeps_no_stale_vector(
+    db_session: AsyncSession,
+    memory_context: MemoryContext,
+    monkeypatch,
+) -> None:
+    memory = build_memory(
+        workspace_id=memory_context.workspace.id,
+        scope="agent",
+        agent_id=memory_context.agent.id,
+        created_by_user_id=memory_context.user.id,
+    )
+    job = build_job(
+        kind="memory.embed",
+        workspace_id=memory_context.workspace.id,
+        subject_type="memory",
+        subject_id=memory.id,
+        payload={"memory_id": str(memory.id)},
+    )
+    db_session.add_all([memory, job])
+    await db_session.flush()
+
+    async def edit() -> None:
+        memory.content_md = "Edited while the old text was embedding."
+        await db_session.commit()
+
+    _install_job_embeddings(monkeypatch, during_call=edit)
+
+    await handle_embed_memory(db_session, job)
+
+    await db_session.refresh(memory)
+    assert memory.content_md == "Edited while the old text was embedding."
+    assert memory.embedding is None
 
 
 async def test_job_time_duplicate_keeps_both_active_and_audits_pair(

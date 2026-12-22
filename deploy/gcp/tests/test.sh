@@ -146,6 +146,18 @@ if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/document-workers-render" \
 fi
 grep -q 'must cover DOCUMENT_TOOLS_WORKERS times' "$TEST_TMP/document-workers.out"
 
+# A brand guide sent inline to the Gemini Developer API needs its own room in the API.
+sed 's/^BRAND_KIT_EXTRACTION_PROVIDER=.*$/BRAND_KIT_EXTRACTION_PROVIDER=google/' \
+  "$GCP_DIR/.env.example" > "$TEST_TMP/inline-guide.env"
+if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/inline-guide-render" \
+  "$TEST_TMP/inline-guide.env" abcdef0123456789 \
+  >"$TEST_TMP/inline-guide.out" 2>&1; then
+  echo "render unexpectedly accepted inline brand guides without API memory for them" >&2
+  exit 1
+fi
+grep -q 'API_MEMORY must cover the document workers plus 256Mi for each brand guide' \
+  "$TEST_TMP/inline-guide.out"
+
 # PageSpeed needs its key bound as a secret, and the bootstrap's key stays restricted and unprinted.
 sed 's/^PAGESPEED_ENABLED=.*$/PAGESPEED_ENABLED=true/' \
   "$GCP_DIR/.env.example" > "$TEST_TMP/pagespeed-unbound.env"

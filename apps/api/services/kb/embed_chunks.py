@@ -72,6 +72,8 @@ async def embed_kb_chunks(
             "Knowledge-base collection already contains mixed embedding metadata."
         )
 
+    # Ends the read transaction, so no connection waits on the provider; each batch commits too.
+    await db.commit()
     for batch in chunk_batches(chunks, settings.EMBEDDINGS_MAX_BATCH_TEXTS):
         result_stamp = await embed_chunk_batch(
             db,

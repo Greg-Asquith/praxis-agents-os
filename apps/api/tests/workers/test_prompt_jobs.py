@@ -9,10 +9,13 @@ from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.notifications import NotificationListener
+from core.settings import settings
 from models.jobs import Job
+from services.jobs.claim_next_job import ClaimedJob
 from services.jobs.domain import JOB_READY_CHANNEL, JOB_STATUS_PENDING, JOB_STATUS_SUCCEEDED
 from services.jobs.enqueue_job import enqueue_job
 from services.jobs.registry import JOB_HANDLERS, job_handler
@@ -37,7 +40,13 @@ class LaneProbe:
 
 
 @pytest_asyncio.fixture
-async def probe(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[LaneProbe]:
+async def probe(
+    committed_db_session_factory: SessionFactory, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[LaneProbe]:
+    # A prompt job another test left behind would take a slot.
+    async with committed_db_session_factory() as db:
+        await db.execute(delete(Job))
+        await db.commit()
     probe = LaneProbe(kind=f"tests.prompt.{uuid4().hex}")
     probe.release.set()
     claim_next_job = module.claim_next_job
@@ -47,7 +56,7 @@ async def probe(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[LaneProbe]:
         await probe.release.wait()
         probe.handled.append(job.payload["name"])
 
-    async def claim_and_report(**kwargs) -> tuple[UUID, UUID] | None:
+    async def claim_and_report(**kwargs) -> ClaimedJob | None:
         claim = await claim_next_job(**kwargs)
         if claim is None:
             probe.idle.set()
@@ -156,3 +165,34 @@ async def test_stop_returns_a_running_job_to_the_queue_with_its_attempt(
     finally:
         await successor.stop()
     assert probe.handled == ["interrupted"]
+
+
+async def test_a_long_running_kind_leaves_a_slot_for_other_work(
+    committed_db_session_factory: SessionFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    probe: LaneProbe,
+) -> None:
+    monkeypatch.setattr(settings, "JOBS_API_CONCURRENCY", 2)
+    long_kind = f"{probe.kind}.long"
+    long_started: list[str] = []
+
+    async def long_handler(_db: AsyncSession, job: Job) -> None:
+        long_started.append(job.payload["name"])
+        await asyncio.Event().wait()
+
+    job_handler(kind=long_kind, timeout=30.0, prompt=True, long_running=True)(long_handler)
+    await _enqueue(committed_db_session_factory, long_kind, "first merge")
+    await _enqueue(committed_db_session_factory, long_kind, "second merge")
+    await _enqueue(committed_db_session_factory, probe.kind, "upload")
+    lane = PromptJobLane()
+    lane.start()
+    try:
+        await asyncio.wait_for(probe.started.wait(), timeout=30)
+        # The upload's slot is free again, and the second merge still can't take it.
+        await asyncio.wait_for(probe.idle.wait(), timeout=30)
+    finally:
+        await lane.stop()
+        JOB_HANDLERS.pop(long_kind)
+
+    assert probe.handled == ["upload"]
+    assert long_started == ["first merge"]

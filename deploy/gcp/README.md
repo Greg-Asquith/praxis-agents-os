@@ -492,7 +492,13 @@ machine with `make gcp-deploy ENV_FILE=$ENV_FILE`.
       (`/readyz` checks the database; never wire it as a Cloud Run probe).
 - [ ] Worker drains cleanly:
       `gcloud run jobs execute praxis-worker --wait --project=$PROJECT --region=$REGION --quiet`
-- [ ] Scheduler executions run each minute and exit 0.
+- [ ] Scheduler executions run on `SCHEDULER_SCHEDULE` and exit 0.
+- [ ] Jobs people wait for run in the API: upload a document, then read its
+      "Generic job completed" log line. `claimed_by` starts with `api:`, and
+      `queued_seconds` is under 2.
+- [ ] A large brand guide can be read. With OpenAI as
+      `BRAND_KIT_EXTRACTION_PROVIDER`, make a Brand Kit from a PDF over 20 MB.
+      OpenAI fetches it from the bucket through a signed URL.
 - [ ] Client addresses are recorded correctly: sign in with a wrong
       password once, then open **Security events** as the super admin. The
       event must show your public address, not a `169.254.x.x` or
@@ -630,6 +636,21 @@ context, and deploys it before the API and worker at its stable
   Its rights don't apply to a company whose consolidated monthly revenue was
   over $20M the previous month.
 
+## Worker schedule
+
+`SCHEDULER_SCHEDULE` sets how often the worker job starts. The API runs the jobs
+people wait for, such as File processing, new connections, brand guides, and mail
+merges. The schedule therefore sets the longest delay for:
+
+- Scheduled agent runs.
+- Recurring work, such as clean-up, rediscovery, and synced folder checks.
+- Recovery: a job whose API instance stopped without returning it, or a job
+  queued while no API instance is up.
+
+The example starts the worker every minute. A longer interval, such as
+`*/5 * * * *`, costs less. With `JOBS_API_CONCURRENCY=0`, every job waits for the
+schedule.
+
 ## Document workers
 
 Each API instance and worker execution converts PDF and Office files to
@@ -638,6 +659,11 @@ to `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES`. A file that needs more memory than
 one worker has fails with a message that it is too large. The deploy script
 refuses an `API_MEMORY` or `JOB_MEMORY` smaller than the workers' total plus
 256 MiB. With the defaults, one 768 MiB worker fits the 1 GiB API and job.
+
+The Gemini API takes a brand guide inline, so a 50 MB PDF needs about 256 MiB
+more in the API. With `BRAND_KIT_EXTRACTION_PROVIDER=google` and
+`GOOGLE_VERTEX_AI=false`, the deploy script also counts that for each guide the
+API can read at once. OpenAI and Gemini on Vertex fetch a large PDF from storage.
 
 | Variable | Default | Applies to |
 |---|---|---|

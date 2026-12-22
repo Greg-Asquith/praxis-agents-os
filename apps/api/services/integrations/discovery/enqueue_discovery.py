@@ -21,6 +21,7 @@ async def enqueue_discovery(
     db: AsyncSession,
     *,
     connection: IntegrationConnection,
+    priority: int = 100,
 ) -> Job:
     """Enqueue one deduplicated resource-discovery job for a connection."""
     from services.jobs.enqueue_job import enqueue_job
@@ -40,5 +41,6 @@ async def enqueue_discovery(
         subject_type="integration_connection",
         subject_id=connection.id,
         payload={},
+        priority=priority,
         initiated_by_user_id=None,
     )

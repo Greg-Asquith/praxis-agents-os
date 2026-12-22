@@ -12,6 +12,7 @@ from models.integrations import IntegrationConnection, IntegrationDiscoveryRun
 from models.jobs import Job
 from services.integrations.discovery.enqueue_discovery import enqueue_discovery
 from services.integrations.manifest import PROVIDER_MANIFESTS
+from services.jobs.domain import BACKGROUND_JOB_PRIORITY
 
 REDISCOVER_STALE_KIND = "integrations.rediscover_stale"
 ELIGIBLE_STATUSES = frozenset({"active", "needs_resource_selection", "degraded"})
@@ -52,7 +53,7 @@ async def rediscover_stale(db: AsyncSession, *, job: Job) -> None:
             and manifest.requires_discovery
             and (finished_at is None or finished_at < cutoff)
         ):
-            await enqueue_discovery(db, connection=connection)
+            await enqueue_discovery(db, connection=connection, priority=BACKGROUND_JOB_PRIORITY)
 
     await enqueue_job(
         db,

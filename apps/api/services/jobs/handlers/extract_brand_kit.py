@@ -17,6 +17,8 @@ from services.jobs.registry import job_handler
     timeout=600.0,
     max_attempts=2,
     on_final_failure=fail_brand_kit_extraction,
+    prompt=True,
+    long_running=True,
 )
 async def handle_extract_brand_kit(db: AsyncSession, job: Job) -> None:
     await extract_brand_kit(db, job)

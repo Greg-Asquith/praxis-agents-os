@@ -144,7 +144,9 @@ def container_reference_key(container: dict[str, Any]) -> str:
     return sha256(json.dumps(container, sort_keys=True).encode()).hexdigest()
 
 
-async def queue_synced_container_check(db: AsyncSession, container: KBSyncedContainer) -> Job:
+async def queue_synced_container_check(
+    db: AsyncSession, container: KBSyncedContainer, *, priority: int = 100
+) -> Job:
     """Queues one check of a synced container, or returns the check already waiting."""
     from services.jobs.enqueue_job import enqueue_job
 
@@ -163,6 +165,7 @@ async def queue_synced_container_check(db: AsyncSession, container: KBSyncedCont
             synced_container_id=container.id,
         ).model_dump(mode="json"),
         content_hash=SYNCED_CONTAINER_CHECK_HASH,
+        priority=priority,
         initiated_by_user_id=container.created_by_user_id,
     )
 

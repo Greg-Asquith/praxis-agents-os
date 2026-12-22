@@ -11,7 +11,7 @@ from services.kb.ingest_document import ingest_kb_document
 INGEST_KB_DOCUMENT_KIND = "kb.ingest_document"
 
 
-@job_handler(kind=INGEST_KB_DOCUMENT_KIND, timeout=600.0)
+@job_handler(kind=INGEST_KB_DOCUMENT_KIND, timeout=600.0, prompt=True)
 async def handle_ingest_kb_document(db: AsyncSession, job: Job) -> None:
     """Ingest the job's document subject."""
     if job.subject_id is None:

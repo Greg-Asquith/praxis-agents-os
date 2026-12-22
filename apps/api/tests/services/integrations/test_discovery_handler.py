@@ -2,13 +2,16 @@
 
 """Discovery job enqueue and terminal notification behavior."""
 
-from dataclasses import replace
+import asyncio
+from collections.abc import AsyncIterator
 from importlib import import_module
 
 import pytest
+import pytest_asyncio
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.settings import settings
 from models.integrations import (
     ExternalCredential,
     IntegrationConnection,
@@ -21,13 +24,13 @@ from models.workspace import Workspace
 from services.integrations.discovery.enqueue_discovery import enqueue_discovery
 from services.integrations.discovery.handlers import discover_resources
 from services.integrations.discovery.recover_orphaned import recover_orphaned_discoveries
-from services.jobs.registry import JOB_HANDLERS
 from tests.factories import (
     build_external_credential,
     build_integration_connection,
     build_user,
     build_workspace,
 )
+from workers.prompt_jobs import PromptJobLane
 
 
 async def test_enqueue_discovery_deduplicates_in_flight_work(
@@ -143,12 +146,11 @@ async def test_handler_notifies_only_on_final_attempt(
     assert notes[0].recipient_user_id == connection.connected_by_user_id
 
 
-async def test_terminal_worker_timeout_persists_failure_lifecycle(
-    committed_db_session_factory,
-    discovery_provider: dict[str, object],
-) -> None:
-    from workers.job_runner import run_once
-
+@pytest_asyncio.fixture
+async def committed_discovery(
+    committed_db_session_factory, discovery_provider: dict[str, object]
+) -> AsyncIterator[Job]:
+    """One committed discovery job on its last attempt, whose provider never answers."""
     user = build_user(email="discovery-timeout@example.com")
     workspace = build_workspace(slug="discovery-timeout")
     credential = build_external_credential(
@@ -173,58 +175,79 @@ async def test_terminal_worker_timeout_persists_failure_lifecycle(
         job.max_attempts = 1
         job.priority = -1
         await setup.commit()
-        user_id = user.id
-        workspace_id = workspace.id
-        credential_id = credential.id
-        connection_id = connection.id
-        job_id = job.id
-
-    definition = JOB_HANDLERS["integrations.discover_resources"]
-    JOB_HANDLERS[definition.kind] = replace(definition, timeout=0.01)
     discovery_provider["block"] = True
     try:
-        assert await run_once(owner_instance_id="discovery-timeout-worker") >= 1
-        async with committed_db_session_factory() as verify:
-            persisted_job = await verify.get(Job, job_id)
-            persisted_connection = await verify.get(IntegrationConnection, connection_id)
-            failed_run = await verify.scalar(
-                select(IntegrationDiscoveryRun).where(
-                    IntegrationDiscoveryRun.job_id == job_id,
-                    IntegrationDiscoveryRun.status == "failed",
-                )
-            )
-            notifications = list(
-                (
-                    await verify.scalars(
-                        select(Notification).where(
-                            Notification.notification_type == "integration_discovery_failed",
-                            Notification.recipient_user_id == user_id,
-                        )
-                    )
-                ).all()
-            )
-            assert persisted_job is not None
-            assert persisted_job.status == "failed"
-            assert persisted_job.last_error_code == "handler_timeout"
-            assert persisted_connection is not None
-            assert persisted_connection.status == "error"
-            assert failed_run is not None
-            assert failed_run.error_code == "handler_timeout"
-            assert len(notifications) == 1
+        yield job
     finally:
-        JOB_HANDLERS[definition.kind] = definition
-        discovery_provider["block"] = False
         async with committed_db_session_factory() as cleanup:
             await cleanup.execute(
-                delete(Notification).where(Notification.recipient_user_id == user_id)
+                delete(Notification).where(Notification.recipient_user_id == user.id)
             )
-            await cleanup.execute(delete(Job).where(Job.subject_id == connection_id))
+            await cleanup.execute(delete(Job).where(Job.subject_id == connection.id))
             await cleanup.execute(
-                delete(IntegrationConnection).where(IntegrationConnection.id == connection_id)
+                delete(IntegrationConnection).where(IntegrationConnection.id == connection.id)
             )
             await cleanup.execute(
-                delete(ExternalCredential).where(ExternalCredential.id == credential_id)
+                delete(ExternalCredential).where(ExternalCredential.id == credential.id)
             )
-            await cleanup.execute(delete(Workspace).where(Workspace.id == workspace_id))
-            await cleanup.execute(delete(User).where(User.id == user_id))
+            await cleanup.execute(delete(Workspace).where(Workspace.id == workspace.id))
+            await cleanup.execute(delete(User).where(User.id == user.id))
             await cleanup.commit()
+
+
+async def test_terminal_worker_timeout_persists_failure_lifecycle(
+    committed_db_session_factory,
+    committed_discovery: Job,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from workers.job_runner import run_once
+
+    monkeypatch.setattr(settings, "INTEGRATIONS_DISCOVERY_TIMEOUT_SECONDS", 0.01)
+
+    assert await run_once(owner_instance_id="discovery-timeout-worker") >= 1
+
+    async with committed_db_session_factory() as verify:
+        job = await verify.get(Job, committed_discovery.id)
+        connection = await verify.get(IntegrationConnection, committed_discovery.subject_id)
+        failed_run = await verify.scalar(
+            select(IntegrationDiscoveryRun).where(
+                IntegrationDiscoveryRun.job_id == job.id,
+                IntegrationDiscoveryRun.status == "failed",
+            )
+        )
+        notifications = await verify.scalar(
+            select(func.count())
+            .select_from(Notification)
+            .where(
+                Notification.notification_type == "integration_discovery_failed",
+                Notification.recipient_user_id == connection.connected_by_user_id,
+            )
+        )
+        assert (job.status, job.last_error_code) == ("failed", "handler_timeout")
+        assert connection.status == "error"
+        assert failed_run is not None
+        assert failed_run.error_code == "handler_timeout"
+        assert notifications == 1
+
+
+async def test_an_api_shutdown_requeues_discovery_without_failing_the_connection(
+    committed_db_session_factory,
+    committed_discovery: Job,
+    discovery_provider: dict[str, object],
+) -> None:
+    lane = PromptJobLane()
+    lane.start()
+    await asyncio.wait_for(discovery_provider["started"].wait(), timeout=30)
+
+    await asyncio.wait_for(lane.stop(), timeout=30)
+
+    async with committed_db_session_factory() as verify:
+        job = await verify.get(Job, committed_discovery.id)
+        connection = await verify.get(IntegrationConnection, committed_discovery.subject_id)
+        runs = await verify.scalar(
+            select(func.count())
+            .select_from(IntegrationDiscoveryRun)
+            .where(IntegrationDiscoveryRun.job_id == job.id)
+        )
+        assert (job.status, job.attempts) == ("pending", 0)
+        assert (connection.status, runs) == ("discovery_pending", 0)

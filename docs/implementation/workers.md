@@ -16,15 +16,39 @@ A deployment can run the worker on a schedule, so a job that only the worker
 claims can wait for its next start. When you add a kind, decide whether a person
 waits for its result:
 
-- If a person waits, pass `prompt=True` to `@job_handler`. The kinds that set it
-  are `files.extract`, `files.extract_platform`, and `video.probe`.
+- If a person waits, pass `prompt=True` to `@job_handler`.
+- If the job can also run for minutes, add `long_running=True`. The lane then
+  leaves one slot free of that kind, so a mail merge can't hold up an upload.
+  With `JOBS_API_CONCURRENCY=1` there is no slot to spare.
 - If no one waits, as with sweeps, clean-up, and reconciliation, leave the
   default.
 
-A prompt handler runs beside requests and agent turns, so it must hold no
-database connection while it waits for a model, a provider, or another service.
-Commit before the wait. A deploy stops the API more often than the worker, so it
-must also be safe to stop at any point.
+| Work | Prompt kinds | Long-running |
+|---|---|---|
+| Files | `files.extract`, `files.extract_platform`, `video.probe` | No |
+| Knowledge Base pages | `kb.ingest_document`, `kb.embed_chunks`, `kb.platform_ingest_document`, `kb.platform_embed_chunks` | No |
+| Folder imports | `kb.import_integration_container` | Yes |
+| Brand guides | `brand_kits.extract` | Yes |
+| Integrations | `integrations.discover_resources`, `integrations.sync_table_schemas`, `integrations.process_event` | Yes |
+| Mail merges | `mail_merge.send` | Yes |
+| Memories and history | `memory.embed`, `agent_runs.persist_interrupted_history` | No |
+
+A scheduled pass can queue a prompt kind too, such as the regular check of a
+synced folder. Pass `priority=BACKGROUND_JOB_PRIORITY` there, so the job runs
+after those a person waits for.
+
+A prompt handler runs beside requests and agent turns, so follow these rules:
+
+- **Hold no database connection while you wait** for a model, a provider, or
+  another service. Commit before the wait, then lock and check the row again
+  before you write. `integrations.process_event` is the exception: it keeps its
+  row locks through the provider call so that two deliveries can't both act. It
+  uses one connection for at most `INTEGRATIONS_EVENT_PROCESS_TIMEOUT_SECONDS`.
+- **Be safe to stop at any point.** A deploy stops the API more often than the
+  worker. Don't record a cancelled handler as a failure: the lane returns the job
+  to the queue.
+- **Keep large inputs out of memory.** Use a signed URL, a stream, or a document
+  worker.
 
 `enqueue_job` sends a `job_ready` Postgres notification in the caller's
 transaction when a prompt job is due. The notification only tells the API to
@@ -40,9 +64,13 @@ default is 2, and 0 leaves every job to the worker. The
 On shutdown the lane stops claiming, cancels its running handlers, and returns
 each job to `pending` with its attempt given back, so another process can take it
 at once. A handler that doesn't stop within 5 seconds keeps its lease until it
-expires. The server closes open connections before it runs application shutdown,
-so if a response stream outlasts the platform's stop window, the job also waits
-for its lease to expire.
+expires.
+
+The server waits for open connections before it runs application shutdown. The
+production image sets `--timeout-graceful-shutdown 2`, so a response stream can't
+use up the 10 seconds Cloud Run allows. A request still open after 2 seconds is
+cut off. An agent turn keeps running after its stream closes, for as long as
+`AGENT_RUN_SHUTDOWN_DRAIN_SECONDS` allows.
 
 The "Generic job completed" log records `claimed_by` and `queued_seconds`. An
 API claim starts with `api:`.

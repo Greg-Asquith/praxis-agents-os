@@ -3,6 +3,7 @@
 """Knowledge-base ingestion lifecycle tests."""
 
 from datetime import UTC, datetime, timedelta
+from importlib import import_module
 from uuid import uuid4
 
 import pytest
@@ -79,6 +80,36 @@ async def test_manual_ingest_is_lexically_ready_before_embedding(
         )
         == 1
     )
+
+
+async def test_no_connection_waits_while_the_model_annotates(
+    db_session: AsyncSession,
+    kb_actors: KBActors,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def annotate(db: AsyncSession, *, chunks: list[KBChunk], **_kwargs) -> int:
+        assert not db.in_transaction()
+        for chunk in chunks:
+            chunk.context_line = "Covers the orbital VPN."
+        return len(chunks)
+
+    module = import_module("services.kb.ingest_document")
+    monkeypatch.setattr(module, "annotate_chunks", annotate)
+    document = await create_kb_document(
+        db_session,
+        workspace_id=kb_actors.workspace.id,
+        source_type="manual",
+        title="VPN guide",
+        content="Configure the VPN before connecting.",
+    )
+    document.annotation_enabled = True
+
+    await _ingest(db_session, kb_actors, document)
+
+    annotations = await db_session.scalars(
+        select(KBChunk.context_line).where(KBChunk.document_id == document.id)
+    )
+    assert set(annotations) == {"Covers the orbital VPN."}
 
 
 async def test_unchanged_reingest_preserves_chunks_and_source_timestamp(

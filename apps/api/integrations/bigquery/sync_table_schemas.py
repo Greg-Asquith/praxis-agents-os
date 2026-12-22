@@ -69,6 +69,8 @@ class _CachedTable:
 @job_handler(
     kind=SYNC_TABLE_SCHEMAS_KIND,
     timeout=bigquery_settings.BIGQUERY_SCHEMA_SYNC_TIMEOUT_SECONDS,
+    prompt=True,
+    long_running=True,
 )
 async def sync_table_schemas_handler(db: AsyncSession, job: Job) -> None:
     """Run one provider-owned metadata synchronization job."""
@@ -130,6 +132,8 @@ async def sync_bigquery_table_schema_resource(
     if connection is None:
         return
     schema_client = client or await _build_client(db, connection)
+    # Ends the read transaction, so no connection waits on BigQuery.
+    await db.commit()
     now = datetime.now(UTC)
     truncated = await _sync_resource_tables(
         db,

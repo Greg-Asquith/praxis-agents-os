@@ -19,6 +19,8 @@ JOB_ALLOWANCE_SECONDS = 120
     timeout=CHUNK_MAX_SECONDS + JOB_ALLOWANCE_SECONDS,
     max_attempts=3,
     on_final_failure=stop_merge_after_job_failure,
+    prompt=True,
+    long_running=True,
 )
 async def send_mail_merge(db: AsyncSession, job: Job) -> None:
     """Safe to run twice: rows caught mid-send are reconciled from stored draft IDs first."""

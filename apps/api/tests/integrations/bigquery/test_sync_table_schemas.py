@@ -78,6 +78,7 @@ async def test_sync_reconciles_schema_details_and_marks_missing_tables_removed(
     db_session.add(resource)
     await db_session.flush()
     first_client = _SchemaClient(
+        db_session,
         list_responses=[
             {
                 "tables": [
@@ -176,6 +177,7 @@ async def test_sync_reconciles_schema_details_and_marks_missing_tables_removed(
     assert campaign.provider_last_modified_at == datetime.fromtimestamp(1720000000, tz=UTC)
 
     second_client = _SchemaClient(
+        db_session,
         list_responses=[
             {
                 "tables": [
@@ -246,6 +248,7 @@ async def test_sync_is_enabled_only_and_preserves_unseen_rows_when_truncated(
     db_session.add_all([retained, disabled_cache])
     await db_session.flush()
     client = _SchemaClient(
+        db_session,
         list_responses=[
             {
                 "tables": [
@@ -340,7 +343,7 @@ async def test_sync_skips_connections_without_usable_credentials(
         assert credential is not None
         credential.revoked_at = datetime.now(UTC)
         await db_session.flush()
-    client = _SchemaClient(list_responses=[], table_responses={})
+    client = _SchemaClient(db_session, list_responses=[], table_responses={})
 
     await sync_bigquery_table_schema_resource(db_session, resource_id=resource.id, client=client)
 
@@ -350,10 +353,12 @@ async def test_sync_skips_connections_without_usable_credentials(
 class _SchemaClient:
     def __init__(
         self,
+        db: AsyncSession,
         *,
         list_responses: list[dict[str, Any]],
         table_responses: dict[str, dict[str, Any]],
     ) -> None:
+        self._db = db
         self._list_responses = iter(list_responses)
         self._table_responses = table_responses
         self.calls: list[tuple[str, dict[str, Any] | None]] = []
@@ -367,6 +372,7 @@ class _SchemaClient:
         params: dict[str, Any] | None = None,
     ) -> Any:
         assert policy is IntegrationRequestPolicy.READ
+        assert not self._db.in_transaction(), "a connection waits on the provider"
         self.calls.append((path, params))
         if operation == "list_tables":
             return next(self._list_responses)

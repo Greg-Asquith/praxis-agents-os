@@ -31,7 +31,7 @@ export LOCAL_STORAGE_ROOT="/data/storage"
 
 case "${1:-}" in
   api)
-    exec uvicorn main:app --host 0.0.0.0 --port "${PORT:-8080}" --no-access-log
+    exec uvicorn main:app --host 0.0.0.0 --port "${PORT:-8080}" --no-access-log --timeout-graceful-shutdown 2
     ;;
   api-reload)
     exec uvicorn main:app --host 0.0.0.0 --port "${PORT:-8080}" --reload --reload-dir /app --no-access-log

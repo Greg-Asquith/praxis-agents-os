@@ -57,11 +57,15 @@ The job (`services/brand_kits/extract_brand_kit.py`) makes one model call
 own validated shapes plus the guide's logo versions. It commits before the call,
 so no database connection waits on the model.
 
-- A PDF goes as native document input, up to 50 MB with OpenAI or the Gemini
-  API, which both take a PDF that size inline. On Vertex Gemini it goes by
-  `gs://` URI (`StorageProvider.model_input_uri`), also up to 50 MB, so a large
-  guide doesn't travel inline. Other providers take it inline up to
-  `MAX_MULTIMODAL_DOCUMENT_BYTES`.
+- A PDF goes as native document input. How it travels depends on the provider:
+
+  | Provider | Limit | Sent as |
+  | --- | --- | --- |
+  | OpenAI | 50 MB | Inline up to `MAX_MULTIMODAL_DOCUMENT_BYTES`; above that, a signed download URL that lasts 15 minutes. Local file storage always sends inline. |
+  | Gemini on Vertex | 50 MB | A `gs://` URI (`StorageProvider.model_input_uri`) |
+  | Gemini API | 50 MB | Inline. One 50 MB guide adds about 250 MiB to the API's memory. |
+  | Others | `MAX_MULTIMODAL_DOCUMENT_BYTES` | Inline |
+
 - A PowerPoint goes as its extracted text in one untrusted frame, so colours it
   shows only as swatches are missing. A PDF of the deck gives better colours.
 - The instructions and framing live in `prompts.py`. They treat the guide as

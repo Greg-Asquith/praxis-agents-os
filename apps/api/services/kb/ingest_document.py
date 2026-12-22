@@ -4,7 +4,7 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx2
 from pydantic_ai.models import Model
@@ -210,11 +210,10 @@ async def _ingest_live_document(
     await db.commit()
 
     chunks = build_kb_chunks(document, markdown)
-    db.add_all(chunks)
-    document.chunk_count = len(chunks)
-    await db.flush()
-
+    for chunk in chunks:
+        chunk.id = uuid4()
     if document.annotation_enabled:
+        # The chunks are saved afterwards, so no connection waits on the model.
         await annotate_chunks(
             db,
             document=document,
@@ -224,6 +223,8 @@ async def _ingest_live_document(
 
     if not await _relock_version(db, document, source_version):
         return
+    db.add_all(chunks)
+    document.chunk_count = len(chunks)
     await _complete_source_success(db, document, loaded, content_changed=content_changed)
     from services.jobs.enqueue_job import enqueue_job
 

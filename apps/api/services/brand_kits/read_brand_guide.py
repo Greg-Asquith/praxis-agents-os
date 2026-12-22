@@ -2,6 +2,7 @@
 
 """Reads a brand guide into a draft kit with one vision model call."""
 
+from datetime import timedelta
 from uuid import UUID
 
 from pydantic_ai import Agent as PydanticAgent
@@ -11,7 +12,7 @@ from pydantic_ai.usage import UsageLimits
 from core.settings import settings
 from models.files import File, FileRevision
 from services.agents.models import build_model
-from services.agents.models.domain import ResolvedModel
+from services.agents.models.domain import PROVIDER_OPENAI, ResolvedModel
 from services.ai_usage.domain import PURPOSE_BRAND_KIT_EXTRACTION, AIUsageEventData
 from services.ai_usage.run_metered_helper import HelperUsage, run_tiered_helper
 from services.assets.utils import normalize_content_type
@@ -21,6 +22,9 @@ from services.brand_kits.utils import PDF, guide_storage_uri, resolve_extraction
 from services.files.attachment_text import markdown_for_revision
 from services.files.utils import file_revision_ref
 from services.storage.factory import get_storage_provider
+
+# Covers the job's 10-minute timeout, so the link outlives a retried model request.
+_GUIDE_URL_TTL = timedelta(minutes=15)
 
 
 async def read_brand_guide(
@@ -71,5 +75,15 @@ async def _guide_content(
         return guide_text_prompt(file_id=file.id, text=markdown)
     if (uri := guide_storage_uri(resolved, revision)) is not None:
         return DocumentUrl(url=uri, media_type=PDF, identifier=str(file.id))
-    data = await get_storage_provider().get_object(file_revision_ref(revision))
+    storage = get_storage_provider()
+    ref = file_revision_ref(revision)
+    if (
+        resolved.provider == PROVIDER_OPENAI
+        and revision.size_bytes > settings.MAX_MULTIMODAL_DOCUMENT_BYTES
+        and settings.STORAGE_PROVIDER != "local_fs"
+    ):
+        # Sent inline, a PDF this large takes several times its size in the API's memory.
+        signed = await storage.create_signed_download(ref, expires_in=_GUIDE_URL_TTL)
+        return DocumentUrl(url=signed.url, media_type=PDF, identifier=str(file.id))
+    data = await storage.get_object(ref)
     return BinaryContent(data=data, media_type=PDF, identifier=str(file.id))

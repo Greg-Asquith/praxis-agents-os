@@ -5,20 +5,21 @@
 import asyncio
 import logging
 import os
+from collections import Counter
 from contextlib import suppress
-from uuid import UUID
 
 from core.settings import settings
-from services.jobs.claim_next_job import claim_next_job
+from services.jobs.claim_next_job import ClaimedJob, claim_next_job
 from services.jobs.domain import JobDeferredError
 from services.jobs.execute_claimed_job import defer_claimed_job, execute_claimed_job
-from services.jobs.registry import prompt_job_kinds
+from services.jobs.registry import JOB_HANDLERS, prompt_job_kinds
 
 logger = logging.getLogger(__name__)
 
 # Finds work no notification announced: a lost one, a retry, a deferral, or a later start.
 _POLL_SECONDS = 15.0
-# Cloud Run stops an instance 10 seconds after it asks, so both waits must fit inside that.
+# Cloud Run stops an instance 10 seconds after it asks. Both waits must fit inside that, after the
+# 2 seconds the server gives open connections (`--timeout-graceful-shutdown`).
 _CLAIM_STOP_SECONDS = 2.0
 _JOB_STOP_SECONDS = 5.0
 
@@ -34,7 +35,7 @@ class PromptJobLane:
         self._wake = asyncio.Event()
         self._stopping = False
         self._loop_task: asyncio.Task[None] | None = None
-        self._running: dict[asyncio.Task[None], tuple[UUID, UUID]] = {}
+        self._running: dict[asyncio.Task[None], ClaimedJob] = {}
 
     def start(self) -> None:
         """Starts looking for work, unless `JOBS_API_CONCURRENCY` is 0."""
@@ -57,7 +58,7 @@ class PromptJobLane:
         for task in unfinished:
             task.cancel()
         await asyncio.gather(
-            *(self._return_to_queue(task, *claim) for task, claim in self._running.items())
+            *(self._return_to_queue(task, claimed) for task, claimed in self._running.items())
         )
 
     async def _run(self) -> None:
@@ -72,42 +73,55 @@ class PromptJobLane:
 
     async def _fill(self) -> None:
         while not self._stopping and len(self._running) < settings.JOBS_API_CONCURRENCY:
-            claim = await claim_next_job(
-                owner_instance_id=self._owner_instance_id, kinds=prompt_job_kinds()
+            claimed = await claim_next_job(
+                owner_instance_id=self._owner_instance_id, kinds=self._claimable_kinds()
             )
-            if claim is None:
+            if claimed is None:
                 return
-            job_id, lease_token = claim
             task = asyncio.create_task(
-                execute_claimed_job(job_id, lease_token=lease_token), name=f"prompt-job:{job_id}"
+                execute_claimed_job(claimed.job_id, lease_token=claimed.lease_token),
+                name=f"prompt-job:{claimed.job_id}",
             )
-            self._running[task] = claim
+            self._running[task] = claimed
             task.add_done_callback(self._finish)
 
+    def _claimable_kinds(self) -> frozenset[str]:
+        """Returns the prompt kinds, less a long-running one that would take the last free slot."""
+        slots = max(settings.JOBS_API_CONCURRENCY - 1, 1)
+        running = Counter(claimed.kind for claimed in self._running.values())
+        return frozenset(
+            kind
+            for kind in prompt_job_kinds()
+            if running[kind] < slots or not JOB_HANDLERS[kind].long_running
+        )
+
     def _finish(self, task: asyncio.Task[None]) -> None:
-        job_id, _lease_token = self._running.pop(task)
+        claimed = self._running.pop(task)
         self._wake.set()
         if not task.cancelled() and (exc := task.exception()) is not None:
-            logger.error("Prompt job execution failed", exc_info=exc, extra={"job_id": str(job_id)})
+            logger.error(
+                "Prompt job execution failed",
+                exc_info=exc,
+                extra={"job_id": str(claimed.job_id)},
+            )
 
-    async def _return_to_queue(
-        self, task: asyncio.Task[None], job_id: UUID, lease_token: UUID
-    ) -> None:
+    async def _return_to_queue(self, task: asyncio.Task[None], claimed: ClaimedJob) -> None:
+        log_extra = {"job_id": str(claimed.job_id)}
         task.cancel()
         _, unfinished = await asyncio.wait({task}, timeout=_JOB_STOP_SECONDS)
         if unfinished:
             # Still running, so another process must not start it before the lease expires.
-            logger.error("Prompt job didn't stop in time", extra={"job_id": str(job_id)})
+            logger.error("Prompt job didn't stop in time", extra=log_extra)
             return
         if not task.cancelled():
             return
         try:
             await defer_claimed_job(
-                job_id,
-                lease_token=lease_token,
+                claimed.job_id,
+                lease_token=claimed.lease_token,
                 deferral=JobDeferredError(
                     "The API stopped before the job finished", delay_seconds=0
                 ),
             )
         except Exception:
-            logger.exception("Failed to return a job to the queue", extra={"job_id": str(job_id)})
+            logger.exception("Failed to return a job to the queue", extra=log_extra)

@@ -200,6 +200,12 @@ a merge. Each job sends at most 25 emails, or stops starting sends after
 about 8 minutes, then queues the next chunk. Sends from one merge are
 `MAIL_MERGE_SEND_INTERVAL_SECONDS` apart, give or take 30%.
 
+The API runs the job, so sending starts within a second or two of approval. A
+long merge carries on for as long as an API instance is up. If none is, the
+worker takes the next chunk at its next start. If the API stops during a chunk,
+the job returns to the queue. The next attempt checks each `sending` row against
+its provider draft before it sends anything, so no email goes twice.
+
 Before each send, under the merge's row lock, the job checks that:
 
 - It still holds its job lease.
