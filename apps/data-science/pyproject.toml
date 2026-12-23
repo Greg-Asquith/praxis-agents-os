@@ -6,10 +6,10 @@ version = "0.1.0"
 description = "Isolated CPU data science service for Praxis Agents OS"
 requires-python = "==3.12.*"
 dependencies = [
-    "holidays==0.110",
+    "holidays==0.111",
     "numpy==2.5.5",
     "timestral",
-    "torch==2.15.0",
+    "torch==2.16.0",
 ]
 
 [dependency-groups]
