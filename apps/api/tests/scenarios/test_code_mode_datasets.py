@@ -357,7 +357,7 @@ async def test_direct_dataset_calls_frame_everything_a_file_supplied(
 
     assert result.run.status == "completed"
     loaded = result.tool_returns("load_dataset")[-1]
-    for key in ("columns", "sample_rows", "errors"):
+    for key in ("columns", "sample_rows", "errors", "file_name"):
         assert loaded["content"][key]["node"] == "praxis_untrusted"
     # The transcript card reads plain rows.
     assert loaded["metadata"]["public_result"]["sample_rows"][0]["target"] == 0
@@ -448,6 +448,7 @@ async def test_long_report_becomes_a_dataset_that_a_later_message_queries(
                             "query_datasets",
                             {"sql": "SELECT count(*) AS n FROM scenario_long_report"},
                         ),
+                        ToolCall("list_datasets", {}),
                     )
                 ),
                 "Done.",
@@ -455,6 +456,10 @@ async def test_long_report_becomes_a_dataset_that_a_later_message_queries(
         ),
     )
     assert second.tool_returns("query_datasets")[-1]["content"]["rows"] == [{"n": 300}]
+    # A later message still learns that an account failed and another stopped at its row limit.
+    (listed,) = second.tool_returns("list_datasets")[-1]["content"]["datasets"]
+    assert listed["incomplete"] is True
+    assert [error["external_id"] for error in listed["metadata"]["errors"]] == ["999"]
     assert len(long_report_calls) == 1
 
 

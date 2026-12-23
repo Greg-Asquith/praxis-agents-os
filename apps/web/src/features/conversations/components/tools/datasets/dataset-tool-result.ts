@@ -24,6 +24,8 @@ type DatasetColumn = { name: string; type: string }
 type DatasetListItem = {
   // Null when the column names came from untrusted content, so the list leaves them out.
   columnCount: number | null
+  // True when the saved report stopped at a row limit or an account failed.
+  incomplete: boolean
   name: string
   rowCount: number
   sizeBytes: number
@@ -86,7 +88,8 @@ function listResult(result: Record<string, unknown>): DatasetListResult | null {
       return null
     }
     const columnCount = Array.isArray(item["columns"]) ? item["columns"].length : null
-    datasets.push({ columnCount, name, rowCount, sizeBytes, toolName })
+    const incomplete = item["incomplete"] === true
+    datasets.push({ columnCount, incomplete, name, rowCount, sizeBytes, toolName })
   }
   return { datasets, kind: "list" }
 }

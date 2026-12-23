@@ -18,7 +18,8 @@ waits for its result:
 
 - If a person waits, pass `prompt=True` to `@job_handler`.
 - If the job can also run for minutes, add `long_running=True`. The lane then
-  leaves one slot free of that kind, so a mail merge can't hold up an upload.
+  leaves one slot free of long-running kinds, so a mail merge and a folder
+  import together can't hold up an upload.
   With `JOBS_API_CONCURRENCY=1` there is no slot to spare.
 - If no one waits, as with sweeps, clean-up, and reconciliation, leave the
   default.
@@ -35,7 +36,9 @@ waits for its result:
 
 A scheduled pass can queue a prompt kind too, such as the regular check of a
 synced folder. Pass `priority=BACKGROUND_JOB_PRIORITY` there, so the job runs
-after those a person waits for.
+after those a person waits for. A handler that queues a follow-up job passes
+its own job's priority on, so a scheduled refresh's ingestion, embedding, and
+schema sync stay behind a person's work too.
 
 A prompt handler runs beside requests and agent turns, so follow these rules:
 

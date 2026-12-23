@@ -122,6 +122,8 @@ async def load_dataset(
     """Loads a CSV, TSV, workbook, or JSON File as a dataset of the conversation."""
     file, revision, file_format = await resolve_file(ctx, internal_entity_id(file_id), table_format)
     selection = {"sheet": sheet, "range": range, "header_row": header_row, "list_name": list_name}
+    # Ends the read transaction, so no connection waits on the load.
+    await ctx.deps.db.commit()
     try:
         ingested = await ingest_dataset_file(
             ctx.deps.db,

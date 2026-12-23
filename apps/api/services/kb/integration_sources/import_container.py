@@ -90,6 +90,7 @@ async def import_integration_container(db: AsyncSession, job: Job) -> None:
                 payload=payload,
                 synced=synced,
                 outcome=outcome,
+                priority=job.priority,
             )
         except AuthorizationError:
             outcome.stop_reason = "write_access"
@@ -140,6 +141,7 @@ async def _walk(
     payload: KBIntegrationContainerImportJob,
     synced: KBSyncedContainer | None,
     outcome: ContainerImportOutcome,
+    priority: int,
 ) -> None:
     actor = await db.get(User, actor_id)
     workspace = await db.get(Workspace, workspace_id)
@@ -202,6 +204,7 @@ async def _walk(
                 is_private=is_private,
                 keep_deleted_out=synced is not None,
                 outcome=outcome,
+                priority=priority,
             )
             if recursive:
                 children = [item.reference for item in page.items if item.browsable]
@@ -224,6 +227,7 @@ async def _import_page(
     is_private: bool,
     keep_deleted_out: bool,
     outcome: ContainerImportOutcome,
+    priority: int,
 ) -> None:
     """Creates the page's missing documents in one short transaction and commits it.
 
@@ -288,6 +292,7 @@ async def _import_page(
                         origin_ref=source.url,
                     ),
                     meta={"provider_key": provider_key, "source_title": source.title[:500]},
+                    priority=priority,
                 )
         except AppValidationError:
             # One source the Knowledge Base rejects must not end the import of the rest.

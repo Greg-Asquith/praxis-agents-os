@@ -11,7 +11,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv
 
-COPY --from=ghcr.io/astral-sh/uv:0.11.7 /uv /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /bin/
 
 WORKDIR /build
 COPY --from=api pyproject.toml uv.lock ./

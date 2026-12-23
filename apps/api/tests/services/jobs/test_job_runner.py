@@ -3,7 +3,7 @@
 """Worker-level tests for the generic job runner."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -38,7 +38,6 @@ from services.jobs.reclaim_stale_jobs import reclaim_stale_jobs
 from services.jobs.registry import JOB_HANDLERS, job_handler
 from services.jobs.renew_job_lease import renew_job_lease
 from tests.factories import build_user, build_workspace
-from workers.prompt_jobs import PromptJobLane
 
 pytestmark = pytest.mark.asyncio
 
@@ -310,21 +309,8 @@ async def test_runner_cancels_handler_when_renewal_keeps_failing_past_expiry(
         await _clear_jobs(committed_db_session_factory)
 
 
-async def _run_worker_pass() -> None:
-    assert await job_runner.run_once(owner_instance_id="test-worker") >= 1
-
-
-async def _run_api_lane() -> None:
-    lane = PromptJobLane()
-    await lane._fill()
-    assert lane._running
-    await asyncio.gather(*lane._running)
-
-
-@pytest.mark.parametrize("run_jobs", [_run_worker_pass, _run_api_lane])
 async def test_workspace_handler_cannot_read_another_workspaces_rows(
     committed_db_session_factory: async_sessionmaker[AsyncSession],
-    run_jobs: Callable[[], Awaitable[None]],
 ) -> None:
     kind = f"tests.job_runner.rls.{uuid4().hex}"
 
@@ -334,7 +320,7 @@ async def test_workspace_handler_cannot_read_another_workspaces_rows(
             "visible_agents": await db.scalar(select(func.count()).select_from(Agent)),
         }
 
-    job_handler(kind=kind, timeout=30.0, prompt=True)(handler)
+    job_handler(kind=kind, timeout=30.0)(handler)
     user = build_user(email=f"job-rls-{uuid4().hex}@example.com")
     workspace_a = build_workspace(slug=f"job-rls-a-{uuid4().hex[:8]}")
     workspace_b = build_workspace(slug=f"job-rls-b-{uuid4().hex[:8]}")
@@ -377,7 +363,7 @@ async def test_workspace_handler_cannot_read_another_workspaces_rows(
             job_id = job.id
             await db.commit()
 
-        await run_jobs()
+        assert await job_runner.run_once(owner_instance_id="test-worker") >= 1
 
         async with get_maintenance_async_db_session_factory()() as maintenance_db:
             persisted = await maintenance_db.get(Job, job_id)

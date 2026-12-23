@@ -17,6 +17,7 @@ async def enqueue_metadata_sync(
     *,
     connection: IntegrationConnection,
     initiated_by_user_id: UUID | None = None,
+    priority: int = 100,
 ) -> Job | None:
     """Enqueue one deduplicated metadata sync when the provider contributes one."""
     from services.jobs.enqueue_job import enqueue_job
@@ -35,4 +36,5 @@ async def enqueue_metadata_sync(
         subject_id=connection.id,
         content_hash=f"{kind}:connection",
         initiated_by_user_id=initiated_by_user_id,
+        priority=priority,
     )

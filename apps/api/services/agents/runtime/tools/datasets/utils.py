@@ -44,6 +44,8 @@ class DatasetSummary(BaseModel):
     row_count: int = Field(ge=0)
     size_bytes: int = Field(ge=0)
     columns: list[DatasetColumn] | None = None
+    metadata: dict[str, Any] | None = None
+    incomplete: bool
     tainted: bool
     created_at: str
 
@@ -68,7 +70,7 @@ class SaveDatasetOutput(BaseModel):
 class LoadDatasetOutput(SaveDatasetOutput):
     file_id: str
     revision_id: str
-    file_name: str
+    file_name: str | UntrustedNode
     uncalculated_count: int = Field(ge=0)
 
 
@@ -102,7 +104,9 @@ def saved_dataset_result(
         **fields,
     }
     fitted = fit_direct_result(ctx, result, _SAVED_LISTS)
-    return mark_untrusted_lists(ctx, fitted, _SAVED_LISTS, dataset.taint_sources)
+    # A File's name is as untrusted as its rows.
+    untrusted = (*_SAVED_LISTS, "file_name") if "file_name" in fields else _SAVED_LISTS
+    return mark_untrusted_values(ctx, fitted, untrusted, dataset.taint_sources)
 
 
 def fit_direct_result(
@@ -126,16 +130,16 @@ def fit_direct_result(
     return fitted
 
 
-def mark_untrusted_lists(
+def mark_untrusted_values(
     ctx: RunContext[RuntimeDeps],
     result: dict[str, Any],
     keys: Sequence[str],
     taint_sources: Sequence[Mapping[str, str]],
 ) -> dict[str, Any] | ToolReturn:
-    """Marks the lists of a result that were read from untrusted datasets.
+    """Marks the values of a result that were read from untrusted datasets.
 
     A script gets the plain values and becomes tainted. A direct call gets each
-    list framed as untrusted content, and its transcript card gets the plain lists.
+    value framed as untrusted content, and its transcript card gets the plain values.
     """
     if not taint_sources:
         return result
@@ -143,9 +147,10 @@ def mark_untrusted_lists(
         report_untrusted_sources(ctx, taint_sources)
         return result
     framed = {
-        key: UntrustedNode(**taint_sources[0], content=result_json(result[key])).model_dump(
-            mode="json"
-        )
+        key: UntrustedNode(
+            **taint_sources[0],
+            content=value if isinstance(value := result[key], str) else result_json(value),
+        ).model_dump(mode="json")
         for key in keys
     }
     return ToolReturn(return_value=result | framed, metadata={"public_result": result})

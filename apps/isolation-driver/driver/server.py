@@ -200,14 +200,14 @@ def handle_request(
 
 
 def _upload_outputs(
-    context: OperationContext, transfers: list[SignedTransfer]
+    context: OperationContext, transfers: list[tuple[SignedTransfer, int]]
 ) -> list[dict[str, Any]]:
     outputs = []
-    for index, transfer in enumerate(transfers):
+    for index, (transfer, max_size_bytes) in enumerate(transfers):
         path = context.output_path(index)
         if not path.is_file() or path.is_symlink():
             raise OperationError("missing_output", "The operation produced no output.")
-        if path.stat().st_size > context.config.max_output_bytes:
+        if path.stat().st_size > max_size_bytes:
             raise OperationError("output_too_large", "The output is too large.")
         try:
             size, digest = upload(transfer, path, deadline=context.deadline)
@@ -270,7 +270,7 @@ def _parse_request(
         "operation": payload["operation"],
         "timeout_seconds": timeout,
         "inputs": _parse_inputs(inputs, config),
-        "outputs": [_parse_transfer(item, config) for item in outputs],
+        "outputs": [_parse_output(item, config) for item in outputs],
         "arguments": arguments,
     }
 
@@ -288,6 +288,20 @@ def _parse_inputs(inputs: list[Any], config: DriverConfig) -> list[tuple[SignedT
     if sum(size for _, size in parsed) > config.max_input_bytes:
         raise OperationError("input_too_large", "The input is too large for the renderer.")
     return parsed
+
+
+def _parse_output(value: Any, config: DriverConfig) -> tuple[SignedTransfer, int]:
+    """Parses a signed upload and the largest file to send it.
+
+    A caller may give `max_size_bytes`, the size its URL accepts, to lower the service's limit.
+    """
+    if not isinstance(value, dict) or "max_size_bytes" not in value:
+        return _parse_transfer(value, config), config.max_output_bytes
+    limit = value["max_size_bytes"]
+    if type(limit) is not int or limit < 1:
+        raise OperationError("invalid_request", "An output has the wrong size limit.")
+    transfer = _parse_transfer(value, config, extra_keys={"max_size_bytes"})
+    return transfer, min(limit, config.max_output_bytes)
 
 
 def _parse_transfer(

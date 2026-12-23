@@ -74,7 +74,7 @@ async def ingest_dataset_file(
         alias=alias,
         default_alias=PurePath(file_name).stem,
         taint_sources=taint_sources,
-        metadata=metadata,
+        metadata={**metadata, **({"errors": ingested.errors} if ingested.errors else {})},
     )
     return IngestedDatasetFile(
         dataset, ingested.sample_rows, ingested.errors, ingested.uncalculated_count

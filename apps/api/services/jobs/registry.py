@@ -48,8 +48,8 @@ def job_handler(
     If `prompt` is true, the API also runs the kind, as soon as it is due. Set it only when a
     person waits for the result. If false, the job waits for the worker's next pass.
 
-    Set `long_running` on a prompt kind that can run for minutes. The API then keeps one slot
-    free of that kind, so it can't hold up shorter work.
+    Set `long_running` on a prompt kind that can run for minutes. The API keeps one slot free
+    of long-running kinds, so they can't hold up shorter work.
     """
     if not is_valid_job_kind(kind):
         raise RuntimeError(f"Invalid job kind: {kind}")
@@ -80,8 +80,3 @@ def job_handler(
 def get_job_handler(kind: str) -> JobHandlerDefinition | None:
     """Return the registered handler definition for a kind, if any."""
     return JOB_HANDLERS.get(kind)
-
-
-def prompt_job_kinds() -> frozenset[str]:
-    """Returns the kinds the API runs as soon as they are due."""
-    return frozenset(kind for kind, handler in JOB_HANDLERS.items() if handler.prompt)

@@ -28,8 +28,11 @@ from services.datasets.utils import summarize_dataset
     label="List Datasets",
     description=(
         "List the datasets saved in this conversation, with each one's SQL table alias, source "
-        "tool, row count, and columns. Check them before running a slow report again. A dataset "
-        "of untrusted content lists no columns; run `DESCRIBE alias` with `query_datasets`."
+        "tool, row count, and columns. Check them before running a slow report again. "
+        "`incomplete` means the report stopped at a row limit or an account failed, so say that "
+        "totals from it are partial; `metadata` holds the failed accounts, flags, and totals "
+        "that came beside the rows. A dataset of untrusted content lists no columns or "
+        "metadata; run `DESCRIBE alias` with `query_datasets`."
     ),
     effect=TOOL_EFFECT_READ,
     effect_scope=TOOL_EFFECT_SCOPE_INTERNAL,

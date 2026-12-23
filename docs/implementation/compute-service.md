@@ -84,7 +84,10 @@ prefixes.
 The result is `{"value": {...}, "data": "BASE64"}`, where `data` is `null` when
 the operation returns no bytes. `document.edit`, `dataset.ingest_rows`, and
 `dataset.ingest_file` return a file. They always need one signed upload, and
-`outputs` in the response gives its size and SHA-256.
+`outputs` in the response gives its size and SHA-256. The API sends
+`max_size_bytes` with the upload, the size its signed URL accepts, so the
+service refuses a larger file instead of trying the upload. For a dataset that
+is the conversation's storage limit, and the person is told so.
 
 ### Errors
 
@@ -98,7 +101,7 @@ A failed request returns one of these codes, besides the driver's own such as
 | `ocr_required` | The PDF has no text layer |
 | `unreadable` | The file couldn't be opened |
 | `resource_limit` | The child passed its memory, CPU, or file-size limit |
-| `output_too_large` | The JSON result is over 16 MiB, or inline bytes are over 20 MiB |
+| `output_too_large` | The JSON result is over 16 MiB, inline bytes are over 20 MiB, or the file is larger than its upload accepts |
 | `failed` | Anything else |
 
 `rejected` and `request` carry the worker's message, up to 500 characters. It

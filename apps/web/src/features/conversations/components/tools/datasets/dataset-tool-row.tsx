@@ -55,6 +55,8 @@ const LIST_COLUMNS: DataColumn[] = [
   { key: "size", kind: "text", label: "Size", width: 96 },
 ]
 
+const STATUS_COLUMN: DataColumn = { key: "status", kind: "status", label: "Status" }
+
 export function DatasetToolRow({
   activity,
   defaultOpen,
@@ -102,6 +104,7 @@ export function DatasetToolRow({
 
 function ListCard({ defaultOpen, result }: { defaultOpen: boolean; result: DatasetListResult }) {
   const count = result.datasets.length
+  const incomplete = result.datasets.filter((dataset) => dataset.incomplete).length
   return (
     <ToolResultCard
       ariaLabel="Saved tables in this conversation"
@@ -113,22 +116,37 @@ function ListCard({ defaultOpen, result }: { defaultOpen: boolean; result: Datas
           ? result.datasets.map((dataset) => dataset.name).join(", ")
           : "This conversation has no saved tables."
       }
-      trailing={<ActivityStatusBadge status="completed" />}
+      trailing={
+        incomplete > 0 ? (
+          <Badge variant="warning">Incomplete</Badge>
+        ) : (
+          <ActivityStatusBadge status="completed" />
+        )
+      }
     >
-      <DataTable
-        columns={LIST_COLUMNS}
-        exportFilename="saved-tables.csv"
-        pageSize={PAGE_SIZE}
-        rowDetails={false}
-        rowNoun={["table", "tables"]}
-        rows={result.datasets.map((dataset) => ({
-          columns: dataset.columnCount,
-          name: dataset.name,
-          rows: dataset.rowCount,
-          size: formatBytes(dataset.sizeBytes),
-          source: sourceLabel(dataset.toolName),
-        }))}
-      />
+      <div className="grid min-w-0 gap-3">
+        {incomplete > 0 ? (
+          <Notice title={`${counted(incomplete, "Table")} Incomplete`}>
+            A report stopped at its row limit or an account failed, so totals from{" "}
+            {incomplete === 1 ? "this table" : "these tables"} are partial.
+          </Notice>
+        ) : null}
+        <DataTable
+          columns={incomplete > 0 ? [...LIST_COLUMNS, STATUS_COLUMN] : LIST_COLUMNS}
+          exportFilename="saved-tables.csv"
+          pageSize={PAGE_SIZE}
+          rowDetails={false}
+          rowNoun={["table", "tables"]}
+          rows={result.datasets.map((dataset) => ({
+            columns: dataset.columnCount,
+            name: dataset.name,
+            rows: dataset.rowCount,
+            size: formatBytes(dataset.sizeBytes),
+            source: sourceLabel(dataset.toolName),
+            status: dataset.incomplete ? "Incomplete" : "Complete",
+          }))}
+        />
+      </div>
     </ToolResultCard>
   )
 }

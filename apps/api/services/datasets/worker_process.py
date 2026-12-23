@@ -44,8 +44,7 @@ _READ_ONLY_MESSAGE = "Only one read-only SELECT, WITH, DESCRIBE, or SUMMARIZE qu
 _ALIAS = re.compile(r"[a-z_][a-z0-9_]{0,63}")
 _LEADING_COMMENTS = re.compile(r"(?:\s+|--[^\n]*|/\*.*?\*/)*", re.DOTALL)
 _LEADING_WORD = re.compile(r"[A-Za-z_]+")
-# Every key stays a column however many there are, and only ISO dates become dates,
-# because DuckDB would guess whether 03-04-2026 is in March or April.
+# Every key stays a column, and only ISO dates become dates: 03-04-2026 could be March or April.
 _READ_ROWS = (
     "SELECT * FROM read_json(?, format='newline_delimited', sample_size=-1, "
     "map_inference_threshold=-1, field_appearance_threshold=0, "

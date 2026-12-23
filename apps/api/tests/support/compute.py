@@ -61,6 +61,8 @@ class FakeComputeService:
         if not response["ok"]:
             raise ComputeError(response["error"], response.get("message", ""))
         for target in payload["outputs"]:
+            if len(written) > target["max_size_bytes"]:
+                raise ComputeError("output_too_large", "The output is too large.")
             await provider.put_object(signed_ref(target["url"]), written, overwrite=False)
         inline = base64.b64encode(written).decode() if written and not payload["outputs"] else None
         return {

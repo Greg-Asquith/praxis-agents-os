@@ -43,7 +43,7 @@ async def execute_claimed_job(job_id: UUID, *, lease_token: UUID) -> None:
         )
         if claimed_job is None:
             logger.warning(
-                "Claimed job is no longer executable by this worker",
+                "Claimed job is no longer executable by this process",
                 extra={"job_id": str(job_id), "lease_token": str(lease_token)},
             )
             return
@@ -89,7 +89,7 @@ async def execute_claimed_job(job_id: UUID, *, lease_token: UUID) -> None:
             if job is None:
                 await db.rollback()
                 logger.warning(
-                    "Claimed job is no longer executable by this worker",
+                    "Claimed job is no longer executable by this process",
                     extra={"job_id": str(job_id), "lease_token": str(lease_token)},
                 )
                 return
@@ -234,7 +234,7 @@ async def _record_job_failure(
             if job is None:
                 await db.rollback()
                 logger.warning(
-                    "Skipped recording failure for job no longer owned by this worker",
+                    "Skipped recording failure for job no longer owned by this process",
                     extra={"job_id": str(job_id), "lease_token": str(lease_token)},
                 )
                 return
@@ -298,6 +298,6 @@ async def defer_claimed_job(job_id: UUID, *, lease_token: UUID, deferral: JobDef
 
 def _log_stale_job_result(job_id: UUID, *, lease_token: UUID) -> None:
     logger.warning(
-        "Dropped generic job result because this worker no longer owns the lease",
+        "Dropped generic job result because this process no longer owns the lease",
         extra={"job_id": str(job_id), "lease_token": str(lease_token)},
     )

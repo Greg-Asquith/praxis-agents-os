@@ -27,7 +27,7 @@ from services.agents.runtime.tools.datasets.utils import (
     QueryDatasetsOutput,
     dataset_tool_error,
     fit_direct_result,
-    mark_untrusted_lists,
+    mark_untrusted_values,
 )
 from services.agents.runtime.tools.registry import runtime_tool
 from services.datasets.query_datasets import query_conversation_datasets
@@ -115,4 +115,4 @@ async def query_datasets(
                 "or run the query inside run_code."
             )
         result |= {"row_count": len(result["rows"]), "truncated": True}
-    return mark_untrusted_lists(ctx, result, _RESULT_LISTS, queried.taint_sources)
+    return mark_untrusted_values(ctx, result, _RESULT_LISTS, queried.taint_sources)

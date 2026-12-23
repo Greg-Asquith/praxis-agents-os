@@ -12,6 +12,12 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Reading a large spreadsheet or querying a long report no longer slows the
+  chat for everyone else. An isolated compute service (`apps/compute`) runs
+  document and dataset work when `COMPUTE_URL` is set, each call in a fresh
+  process with no network and its own memory, CPU, and time limits. The GCP
+  deployment creates the service and scales it to zero when idle. Without
+  `COMPUTE_URL`, the API runs that work in its own worker processes as before.
 - Work a person waits for starts within a second or two, even when the worker
   runs on a schedule. This covers uploaded files, Knowledge Base pages and folder
   imports, new connections, brand guides, mail merges, and saved
@@ -889,6 +895,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 - `meta_ads_run_insights` returns the whole report when `limit` is left out,
   up to `META_ADS_INSIGHTS_MAX_ROWS`, which now defaults to 50,000. It used
   to return 100 rows by default and at most 1,000.
+- `MEDIA_RENDERER_LOCAL_STORAGE_URL` is now `ISOLATED_SERVICE_LOCAL_STORAGE_URL`,
+  because the compute service uses it too. It applies to local development
+  only, and the default is unchanged.
 - Gemini Decision 2 replaces Gemini Decision 1 for progress reviews and
   classifiers, at the same price. It now runs on Vertex too, where Google
   offers it in Preview without a data residency commitment. Saved classifiers
@@ -1184,6 +1193,19 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Fixed
 
+- An agent that returns to a saved report in a later message now knows when
+  the report is incomplete. `list_datasets` and the system prompt say when an
+  account failed or a report stopped at its row limit, and `list_datasets`
+  returns the failed accounts and totals that came with the report. The list of
+  saved tables in the conversation marks an incomplete table.
+- A table too large for the conversation's dataset storage is refused with
+  that reason when the compute service builds it. It used to fail with "The
+  dataset work couldn't be completed."
+- A mail merge and a folder import running together no longer take every slot
+  the API uses for work a person waits for. Long jobs together leave one free.
+- A scheduled Knowledge Base refresh, synced folder check, or nightly
+  rediscovery no longer queues its follow-up jobs ahead of work a person waits
+  for.
 - A conversation with a large attachment no longer fails partway through and
   then refuses to load. Its history now loads without the attachment's
   contents. If the history can't load, the page keeps showing the run's
@@ -1383,6 +1405,21 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- parse5 8.1.1 fixes a page crash from crafted text in rendered Markdown
+  (GHSA-wp8c-jm64-5g84), and es-toolkit 1.54.0 fixes code injection in a
+  template function the app doesn't call (GHSA-mc5p-3gj7-h877).
+- The API, compute, and data science images build with uv 0.14.0, which no
+  longer trusts a compromised certificate authority (CVE-2026-119327) and
+  fixes a fault in unpacking wheels (CVE-2026-114109). Installs were already
+  checked against the hashes in the lock files.
+- Pillow 13.0.0 has a crash in `ImageMath` division (CVE-2026-137940) with no
+  fixed release yet. Nothing here calls `ImageMath`, so the dependency audit
+  carries a reviewed exception until 2027-01-22.
+- `load_dataset` frames the File's name as untrusted content in a direct call,
+  as every other File read does.
+- The compute service client refuses a staged file of another workspace as an
+  input, and dataset work applies the same workspace check when it runs in the
+  API's own worker processes.
 - The progress check at an agent's step limit no longer treats an automatic
   summary of the conversation, or content a tool returned, as your own words.
 - firecrawl-anydoc 0.2.5 fixes five vulnerabilities in the zip library it

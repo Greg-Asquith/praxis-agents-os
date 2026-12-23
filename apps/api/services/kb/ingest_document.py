@@ -68,8 +68,9 @@ async def ingest_kb_document(
     workspace_id: UUID | None,
     initiated_by_user_id: UUID | None,
     annotation_model: Model | None = None,
+    priority: int = 100,
 ) -> None:
-    """Replace one document's chunks and queue additive embeddings."""
+    """Replace one document's chunks and queue additive embeddings at the same priority."""
     workspace_id = require_kb_workspace_id(workspace_id)
     document = await _lock_live_document(
         db,
@@ -106,6 +107,7 @@ async def ingest_kb_document(
             source_version=source_version,
             initiated_by_user_id=initiated_by_user_id,
             annotation_model=annotation_model,
+            priority=priority,
         )
     except KBSourceUnavailableError as exc:
         await _record_definitive_source_failure(
@@ -155,6 +157,7 @@ async def _ingest_live_document(
     source_version: UUID,
     initiated_by_user_id: UUID | None,
     annotation_model: Model | None,
+    priority: int,
 ) -> None:
     loaded = await _load_markdown(db, document)
     if not await _relock_version(db, document, source_version):
@@ -235,6 +238,7 @@ async def _ingest_live_document(
         subject_type="kb_document",
         subject_id=document.id,
         initiated_by_user_id=initiated_by_user_id,
+        priority=priority,
     )
 
 

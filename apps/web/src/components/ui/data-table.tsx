@@ -653,7 +653,7 @@ function statusVariant(value: string): "success" | "warning" | "destructive" | "
   if (normalized === "enabled" || normalized === "active" || normalized === "success") {
     return "success"
   }
-  if (normalized === "paused" || normalized === "pending") {
+  if (normalized === "paused" || normalized === "pending" || normalized === "incomplete") {
     return "warning"
   }
   if (normalized === "removed" || normalized === "failed" || normalized === "error") {

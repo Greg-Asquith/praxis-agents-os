@@ -41,6 +41,7 @@ def test_local_master_keys_cannot_leave_local() -> None:
         ({"SECRET_KEY": LOCAL_EXAMPLE_SECRET_KEY}, "SECRET_KEY"),
         ({"ENCRYPTION_KEYS": LOCAL_EXAMPLE_ENCRYPTION_KEY}, "ENCRYPTION_KEYS"),
         ({"SECURE_COOKIES": False}, "SECURE_COOKIES"),
+        ({"COMPUTE_AUTH": "none"}, "COMPUTE_AUTH=none"),
     ],
 )
 def test_public_local_security_defaults_cannot_leave_local(overrides, expected) -> None:

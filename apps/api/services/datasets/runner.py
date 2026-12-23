@@ -18,6 +18,7 @@ from core.exceptions.general import AppValidationError
 from core.settings import settings
 from services.compute import run_compute_operation
 from services.compute.domain import ComputeError, ComputeResult, StoredInput, UploadTarget
+from services.compute.utils import require_workspace_objects
 from services.datasets.worker import (
     DatasetParquet,
     DatasetQueryError,
@@ -77,6 +78,7 @@ async def load_file(
     args: dict[str, Any],
 ) -> StoredFileTable:
     """Saves a stored CSV, TSV, workbook, or JSON file as a Parquet object at `destination`."""
+    _require_own_inputs(workspace_id, [source])
     if settings.COMPUTE_URL:
         # The service refuses an empty download, and the worker explains an empty file.
         payload = [source if source.size_bytes else b""]
@@ -103,6 +105,7 @@ async def run_query(
     max_bytes: int,
 ) -> QueryRows:
     """Runs one read-only query over stored Parquet tables, each with its alias."""
+    _require_own_inputs(workspace_id, [table for _, table in datasets])
     if settings.COMPUTE_URL:
         args = {
             "sql": sql,
@@ -123,6 +126,14 @@ async def run_query(
         max_rows=max_rows,
         max_bytes=max_bytes,
     )
+
+
+def _require_own_inputs(workspace_id: UUID, inputs: Sequence[StoredInput]) -> None:
+    """Applies the service's workspace rule when the work runs in this process too."""
+    try:
+        require_workspace_objects(workspace_id, inputs)
+    except ComputeError as exc:
+        raise _dataset_error(exc) from exc
 
 
 async def _store(parquet: DatasetParquet, destination: StorageObjectRef) -> StoredParquet:
@@ -171,7 +182,18 @@ async def _call_service(
             timeout_seconds=settings.AGENT_DATASET_TIMEOUT_SECONDS,
         )
     except ComputeError as exc:
+        if output is not None and exc.code == "output_too_large":
+            raise dataset_storage_limit_error() from exc
         raise _dataset_error(exc) from exc
+
+
+def dataset_storage_limit_error() -> AppValidationError:
+    """Returns the refusal for a table that doesn't fit the conversation's dataset storage."""
+    limit_mib = settings.AGENT_DATASET_MAX_CONVERSATION_BYTES // (1024 * 1024)
+    return AppValidationError(
+        f"This conversation reached its dataset storage limit of {limit_mib} MiB. Narrow the "
+        "report, or start a new conversation."
+    )
 
 
 def _dataset_error(exc: ComputeError) -> AppValidationError:

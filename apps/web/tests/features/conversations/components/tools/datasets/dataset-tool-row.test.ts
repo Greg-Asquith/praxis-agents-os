@@ -64,12 +64,15 @@ describe("dataset tool cards", () => {
           columns: null,
           row_count: 2,
           size_bytes: 10,
+          incomplete: true,
           tool_name: "load_dataset",
         },
       ],
     })
 
-    expect(parsed).toMatchObject({ datasets: [{ columnCount: null, name: "targets" }] })
+    expect(parsed).toMatchObject({
+      datasets: [{ columnCount: null, incomplete: true, name: "targets" }],
+    })
   })
 
   it("names the service a saved report came from", () => {

@@ -25,7 +25,7 @@ class FilesSettingsMixin:
     AVAILABLE_FILES_PROMPT_BUDGET: int = Field(
         default=4000,
         gt=0,
-        description="Soft character budget for the available-files runtime prompt block.",
+        description="Soft character budget for each of the available-files and datasets prompt blocks.",
     )
     AVAILABLE_FILES_MAX_LISTED: int = Field(
         default=50,

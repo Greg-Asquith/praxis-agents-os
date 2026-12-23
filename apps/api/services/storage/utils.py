@@ -95,7 +95,7 @@ def service_transfer_url(url: str) -> str:
     origin = settings.APP_BASE_URL.rstrip("/")
     if settings.STORAGE_PROVIDER != "local_fs" or not url.startswith(f"{origin}/"):
         return url
-    return settings.MEDIA_RENDERER_LOCAL_STORAGE_URL.rstrip("/") + url[len(origin) :]
+    return settings.ISOLATED_SERVICE_LOCAL_STORAGE_URL.rstrip("/") + url[len(origin) :]
 
 
 async def storage_object_response(

@@ -48,8 +48,8 @@ async def run_compute_operation(
     The caller must have authorised every stored input for `workspace_id`; without a
     workspace, only platform objects are allowed. When any part of `payload` is stored, or its
     bytes pass the inline limit, every part of bytes travels through staging. The service gets
-    one signed GET per part and one signed PUT for `output`, which is create-only; a failed call
-    leaves no object there.
+    one signed GET per part and one signed PUT for `output`, which is create-only. A failed call
+    deletes that object, though an upload still running can land afterwards.
     """
     require_workspace_objects(workspace_id, payload, output)
     staged: list[StorageObjectRef] = []
@@ -112,7 +112,14 @@ async def _run_signed(
         "arguments": arguments,
     }
     try:
-        body = await post_isolated_operation(_service(), request, request_seconds=request_seconds)
+        service = IsolatedService(
+            label="compute service",
+            url=str(settings.COMPUTE_URL),
+            auth=settings.COMPUTE_AUTH,
+            shared_secret=settings.COMPUTE_SHARED_SECRET,
+            error=ComputeError,
+        )
+        body = await post_isolated_operation(service, request, request_seconds=request_seconds)
         value, data = _read_result(body)
         return ComputeResult(value, data, await _stored_size(output) if output else 0)
     except BaseException as exc:
@@ -124,16 +131,6 @@ async def _run_signed(
                 "Compute operation failed", extra={"operation": operation, "code": exc.code}
             )
         raise
-
-
-def _service() -> IsolatedService:
-    return IsolatedService(
-        label="compute service",
-        url=str(settings.COMPUTE_URL),
-        auth=settings.COMPUTE_AUTH,
-        shared_secret=settings.COMPUTE_SHARED_SECRET,
-        error=ComputeError,
-    )
 
 
 async def _signed_input(item: StoredInput, expires_in: timedelta) -> dict[str, Any]:
@@ -152,7 +149,12 @@ async def _signed_output(output: UploadTarget, expires_in: timedelta) -> dict[st
         max_size_bytes=output.max_size_bytes,
         expires_in=expires_in,
     )
-    return {"url": service_transfer_url(signed.url), "headers": signed.headers}
+    return {
+        "url": service_transfer_url(signed.url),
+        "headers": signed.headers,
+        # Storage refuses a larger body, so the service says so instead of trying the upload.
+        "max_size_bytes": output.max_size_bytes,
+    }
 
 
 def _read_result(body: dict[str, Any]) -> tuple[dict[str, Any], bytes | None]:

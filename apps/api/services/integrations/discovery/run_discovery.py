@@ -60,6 +60,7 @@ async def run_discovery(
     *,
     connection_id: UUID,
     job_id: UUID | None = None,
+    priority: int = 100,
 ) -> IntegrationDiscoveryRun:
     """Run provider discovery and idempotently reconcile the local resource mirror."""
     connection = await db.scalar(
@@ -163,7 +164,7 @@ async def run_discovery(
             resource_id=connection.id,
             details={"provider_key": connection.provider_key, **counters},
         )
-        await enqueue_metadata_sync(db, connection=connection)
+        await enqueue_metadata_sync(db, connection=connection, priority=priority)
         await db.flush()
         return discovery_run
     except Exception as exc:

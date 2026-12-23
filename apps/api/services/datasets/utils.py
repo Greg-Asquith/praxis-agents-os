@@ -62,7 +62,8 @@ def unused_dataset_alias(raw: str, used: Container[str]) -> str:
 def summarize_dataset(dataset: ConversationDataset) -> dict[str, Any]:
     """Returns what the dataset list tells the model about one dataset.
 
-    Column names of untrusted content are left out, so the list itself stays trusted.
+    Column names and metadata of untrusted content are left out, so the list itself stays
+    trusted. `incomplete` is still given for them.
     """
     return {
         "dataset_id": str(dataset.id),
@@ -71,9 +72,25 @@ def summarize_dataset(dataset: ConversationDataset) -> dict[str, Any]:
         "row_count": dataset.row_count,
         "size_bytes": dataset.size_bytes,
         "columns": None if dataset.tainted else dataset.schema_json,
+        "metadata": None if dataset.tainted else dataset.metadata_json,
+        "incomplete": dataset_is_incomplete(dataset),
         "tainted": dataset.tainted,
         "created_at": dataset.created_at.isoformat(),
     }
+
+
+def dataset_is_incomplete(dataset: ConversationDataset) -> bool:
+    """Returns whether the saved report stopped at a row limit or lost an account."""
+    metadata = dataset.metadata_json
+    accounts = metadata.get("accounts")
+    return bool(
+        metadata.get("errors")
+        or metadata.get("truncated") is True
+        or any(
+            isinstance(account, Mapping) and account.get("truncated") is True
+            for account in (accounts if isinstance(accounts, list) else ())
+        )
+    )
 
 
 def merge_taint_sources(*groups: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:

@@ -1,12 +1,22 @@
 # apps/api/core/settings/isolated_service.py
 
-"""Checks shared by the settings of the isolated services."""
+"""Settings and checks shared by the isolated services."""
 
 from typing import Any
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
+
+# Providers whose signed URLs an isolated service can use. Azure and S3 adapters are pending.
+ISOLATED_SERVICE_STORAGE_PROVIDERS = frozenset({"gcs", "local_fs"})
 
 _MIN_SECRET_CHARS = 32
+
+
+class IsolatedServiceSettingsMixin:
+    ISOLATED_SERVICE_LOCAL_STORAGE_URL: str = Field(
+        default="http://host.docker.internal:8000",
+        description="Local only: the API origin as a service container reaches it.",
+    )
 
 
 def normalize_service_url(value: Any, *, name: str) -> str | None:

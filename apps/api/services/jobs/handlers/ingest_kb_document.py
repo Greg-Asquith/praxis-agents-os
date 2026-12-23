@@ -21,4 +21,5 @@ async def handle_ingest_kb_document(db: AsyncSession, job: Job) -> None:
         document_id=job.subject_id,
         workspace_id=job.workspace_id,
         initiated_by_user_id=job.initiated_by_user_id,
+        priority=job.priority,
     )

@@ -14,7 +14,11 @@ from core.exceptions.general import AppValidationError
 from models.jobs import Job
 from models.kb import KBChunk, KBDocument
 from services.files.utils import private_ref_from_key
-from services.jobs.domain import JOB_STATUS_RUNNING, JOB_STATUS_SUCCEEDED
+from services.jobs.domain import (
+    BACKGROUND_JOB_PRIORITY,
+    JOB_STATUS_RUNNING,
+    JOB_STATUS_SUCCEEDED,
+)
 from services.jobs.finalize_job import finalize_job_success
 from services.jobs.handlers.ingest_kb_document import handle_ingest_kb_document
 from services.kb import create_kb_document
@@ -53,7 +57,13 @@ async def test_manual_ingest_is_lexically_ready_before_embedding(
         content="# Access\n\nConfigure the orbital VPN before connecting.",
     )
 
-    await _ingest(db_session, kb_actors, document)
+    await ingest_kb_document(
+        db_session,
+        document_id=document.id,
+        workspace_id=kb_actors.workspace.id,
+        initiated_by_user_id=kb_actors.user.id,
+        priority=BACKGROUND_JOB_PRIORITY,
+    )
 
     await db_session.refresh(document)
     chunks = (
@@ -71,15 +81,14 @@ async def test_manual_ingest_is_lexically_ready_before_embedding(
         )
     )
     assert lexical_count
-    assert (
-        await db_session.scalar(
-            select(func.count(Job.id)).where(
-                Job.kind == "kb.embed_chunks",
-                Job.subject_id == document.id,
-            )
+    # A scheduled refresh's embedding stays behind work a person waits for.
+    embed_priorities = await db_session.scalars(
+        select(Job.priority).where(
+            Job.kind == "kb.embed_chunks",
+            Job.subject_id == document.id,
         )
-        == 1
     )
+    assert embed_priorities.all() == [BACKGROUND_JOB_PRIORITY]
 
 
 async def test_no_connection_waits_while_the_model_annotates(

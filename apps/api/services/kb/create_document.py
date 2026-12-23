@@ -56,8 +56,9 @@ async def create_kb_document(
     annotate: bool | None = None,
     meta: dict[str, Any] | None = None,
     provenance: KBProvenance | None = None,
+    priority: int = 100,
 ) -> KBDocument:
-    """Persist one private workspace document and queue its ingestion."""
+    """Persist one private workspace document and queue its ingestion at `priority`."""
     normalized_title = title.strip()
     if not normalized_title:
         raise AppValidationError("Document title is required", field="title")
@@ -172,6 +173,7 @@ async def create_kb_document(
         subject_type="kb_document",
         subject_id=document.id,
         initiated_by_user_id=created_by_user_id,
+        priority=priority,
     )
     await ensure_kb_sweep_job(db)
     return document

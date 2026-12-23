@@ -1,4 +1,13 @@
 {
   "schema_version": 1,
-  "exceptions": []
+  "exceptions": [
+    {
+      "ecosystem": "python",
+      "package": "pillow",
+      "advisory": "CVE-2026-137940",
+      "rationale": "No fixed release exists; 13.0.0 is the newest. The fault is in ImageMath integer division and modulo, which no code in this repository or its installed dependencies calls.",
+      "owner": "Greg-Asquith",
+      "expires": "2027-01-22"
+    }
+  ]
 }

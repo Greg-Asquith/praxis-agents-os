@@ -40,6 +40,11 @@ class ExtractedDataset:
     metadata: dict[str, Any]
     taint_sources: list[dict[str, str]]
 
+    @property
+    def kept_metadata(self) -> dict[str, Any]:
+        """What the dataset keeps beside its rows: the metadata and the accounts that failed."""
+        return self.metadata | ({"errors": self.errors} if self.errors else {})
+
 
 def extract_dataset_rows(
     value: Any, *, list_name: str | None = None, list_path: str | None = None

@@ -46,11 +46,21 @@ async def run_document_operation(
     A stored `source` must be an object the caller authorised for `workspace_id`. Without a
     workspace, it must be a platform object. Edits need a workspace.
     """
+    size_bytes = source.size_bytes if isinstance(source, StoredInput) else len(source)
+    request_args = checked_args(
+        args,
+        document_format=document_format,
+        size_bytes=size_bytes,
+        attachments=attachments,
+        max_source_bytes=settings.DOCUMENT_TOOLS_MAX_SOURCE_BYTES,
+    )
     try:
         require_workspace_objects(workspace_id, [source])
         if settings.COMPUTE_URL:
+            # The service refuses an empty download, and the worker explains an empty file.
+            payload = [source if size_bytes else b"", *attachments]
             return await _run_in_service(
-                operation, document_format, source, workspace_id, args, attachments
+                operation, document_format, payload, workspace_id, request_args
             )
     except ComputeError as exc:
         raise _document_error(exc, document_format) from exc
@@ -64,19 +74,10 @@ async def run_document_operation(
 async def _run_in_service(
     operation: str,
     document_format: str,
-    source: bytes | StoredInput,
+    payload: Sequence[bytes | StoredInput],
     workspace_id: UUID | None,
-    args: dict[str, Any] | None,
-    attachments: Sequence[bytes],
+    request_args: dict[str, Any],
 ) -> DocumentWorkerResult:
-    size_bytes = source.size_bytes if isinstance(source, StoredInput) else len(source)
-    request_args = checked_args(
-        args,
-        document_format=document_format,
-        size_bytes=size_bytes,
-        attachments=attachments,
-        max_source_bytes=settings.DOCUMENT_TOOLS_MAX_SOURCE_BYTES,
-    )
     output = None
     if operation == _FILE_OPERATION:
         if workspace_id is None:
@@ -90,8 +91,7 @@ async def _run_in_service(
         f"document.{operation}",
         workspace_id=workspace_id,
         args=request_args,
-        # The service refuses an empty download, and the worker explains an empty file.
-        payload=[source if size_bytes else b"", *attachments],
+        payload=payload,
         document_format=document_format,
         output=output,
         timeout_seconds=settings.DOCUMENT_TOOLS_TIMEOUT_SECONDS,

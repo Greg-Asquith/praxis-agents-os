@@ -40,7 +40,7 @@ def use_fake_renderer(
     monkeypatch.setattr(settings, "MEDIA_RENDERER_URL", "http://renderer.test")
     monkeypatch.setattr(settings, "MEDIA_RENDERER_AUTH", "none")
     monkeypatch.setattr(
-        settings, "MEDIA_RENDERER_LOCAL_STORAGE_URL", "http://host.docker.internal:8000"
+        settings, "ISOLATED_SERVICE_LOCAL_STORAGE_URL", "http://host.docker.internal:8000"
     )
     reset_storage_provider_cache()
     monkeypatch.setattr(run_media_operation_module, "_post", post)

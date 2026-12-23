@@ -5,21 +5,19 @@
 import asyncio
 import logging
 import os
-from collections import Counter
 from contextlib import suppress
 
 from core.settings import settings
 from services.jobs.claim_next_job import ClaimedJob, claim_next_job
 from services.jobs.domain import JobDeferredError
 from services.jobs.execute_claimed_job import defer_claimed_job, execute_claimed_job
-from services.jobs.registry import JOB_HANDLERS, prompt_job_kinds
+from services.jobs.registry import JOB_HANDLERS
 
 logger = logging.getLogger(__name__)
 
 # Finds work no notification announced: a lost one, a retry, a deferral, or a later start.
 _POLL_SECONDS = 15.0
-# Cloud Run stops an instance 10 seconds after it asks. Both waits must fit inside that, after the
-# 2 seconds the server gives open connections (`--timeout-graceful-shutdown`).
+# Both waits and the server's 2-second `--timeout-graceful-shutdown` must fit in Cloud Run's 10.
 _CLAIM_STOP_SECONDS = 2.0
 _JOB_STOP_SECONDS = 5.0
 
@@ -86,13 +84,15 @@ class PromptJobLane:
             task.add_done_callback(self._finish)
 
     def _claimable_kinds(self) -> frozenset[str]:
-        """Returns the prompt kinds, less a long-running one that would take the last free slot."""
-        slots = max(settings.JOBS_API_CONCURRENCY - 1, 1)
-        running = Counter(claimed.kind for claimed in self._running.values())
+        """Returns the prompt kinds, less the long-running ones when they would take the last slot."""
+        long_slots = max(settings.JOBS_API_CONCURRENCY - 1, 1)
+        long_running = sum(
+            JOB_HANDLERS[claimed.kind].long_running for claimed in self._running.values()
+        )
         return frozenset(
             kind
-            for kind in prompt_job_kinds()
-            if running[kind] < slots or not JOB_HANDLERS[kind].long_running
+            for kind, handler in JOB_HANDLERS.items()
+            if handler.prompt and (long_running < long_slots or not handler.long_running)
         )
 
     def _finish(self, task: asyncio.Task[None]) -> None:

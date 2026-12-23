@@ -32,10 +32,14 @@ from core.settings.embeddings import EmbeddingsSettingsMixin
 from core.settings.files import FilesSettingsMixin
 from core.settings.gcp import GcpSettingsMixin
 from core.settings.integrations import IntegrationsSettingsMixin
+from core.settings.isolated_service import (
+    ISOLATED_SERVICE_STORAGE_PROVIDERS,
+    IsolatedServiceSettingsMixin,
+)
 from core.settings.jobs import JobsSettingsMixin
 from core.settings.kb import KBSettingsMixin
 from core.settings.mail_merge import MailMergeSettingsMixin
-from core.settings.media import RENDERER_STORAGE_PROVIDERS, MediaSettingsMixin
+from core.settings.media import MediaSettingsMixin
 from core.settings.memory import MemorySettingsMixin
 from core.settings.microsoft_graph import MicrosoftGraphSettingsMixin
 from core.settings.models import LLMSettingsMixin
@@ -77,6 +81,7 @@ class Settings(
     FilesSettingsMixin,
     GcpSettingsMixin,
     IntegrationsSettingsMixin,
+    IsolatedServiceSettingsMixin,
     JobsSettingsMixin,
     KBSettingsMixin,
     MailMergeSettingsMixin,
@@ -131,16 +136,11 @@ class Settings(
                 "WORKSPACE_BUCKET_PREFIX must identify the deployment outside local environments"
             )
 
-        if self.MEDIA_RENDERER_AUTH == "none" and self.ENVIRONMENT != "local":
-            raise ValueError("MEDIA_RENDERER_AUTH=none is only allowed when ENVIRONMENT=local")
+        for name in ("MEDIA_RENDERER_AUTH", "DATA_SCIENCE_AUTH", "COMPUTE_AUTH"):
+            if getattr(self, name) == "none" and self.ENVIRONMENT != "local":
+                raise ValueError(f"{name}=none is only allowed when ENVIRONMENT=local")
 
-        if self.DATA_SCIENCE_AUTH == "none" and self.ENVIRONMENT != "local":
-            raise ValueError("DATA_SCIENCE_AUTH=none is only allowed when ENVIRONMENT=local")
-
-        if self.COMPUTE_AUTH == "none" and self.ENVIRONMENT != "local":
-            raise ValueError("COMPUTE_AUTH=none is only allowed when ENVIRONMENT=local")
-
-        if self.COMPUTE_URL and self.STORAGE_PROVIDER not in RENDERER_STORAGE_PROVIDERS:
+        if self.COMPUTE_URL and self.STORAGE_PROVIDER not in ISOLATED_SERVICE_STORAGE_PROVIDERS:
             raise ValueError("COMPUTE_URL requires STORAGE_PROVIDER=gcs or local_fs")
 
         if self.EMAIL_PROVIDER == "console" and self.ENVIRONMENT != "local":
@@ -342,7 +342,7 @@ class Settings(
         """Checks the renderer is configured and the storage provider can stage for it."""
         return (
             self.MEDIA_RENDERER_URL is not None
-            and self.STORAGE_PROVIDER in RENDERER_STORAGE_PROVIDERS
+            and self.STORAGE_PROVIDER in ISOLATED_SERVICE_STORAGE_PROVIDERS
         )
 
     @property

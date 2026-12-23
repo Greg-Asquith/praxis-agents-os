@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.exceptions.general import AppValidationError
 from core.settings import settings
 from models.conversation_dataset import ConversationDataset
-from services.datasets.runner import StoredParquet
+from services.datasets.runner import StoredParquet, dataset_storage_limit_error
 from services.datasets.utils import (
     dataset_alias,
     merge_taint_sources,
@@ -24,8 +24,6 @@ from services.datasets.utils import (
 )
 from services.storage.factory import get_storage_provider
 from services.storage.utils import discard_object
-
-_MIB = 1024 * 1024
 
 
 async def save_parquet_dataset(
@@ -105,8 +103,4 @@ def _check_limits(kept: Sequence[ConversationDataset], added_bytes: int) -> None
         sum(item.size_bytes for item in kept) + added_bytes
         > settings.AGENT_DATASET_MAX_CONVERSATION_BYTES
     ):
-        raise AppValidationError(
-            f"This conversation reached its dataset storage limit of "
-            f"{settings.AGENT_DATASET_MAX_CONVERSATION_BYTES // _MIB} MiB. Narrow the report, "
-            "or start a new conversation."
-        )
+        raise dataset_storage_limit_error()

@@ -51,7 +51,7 @@ async def save_tool_result_dataset(
         tool_name=tool_name,
         rows=extracted.rows,
         taint_sources=merge_taint_sources(extracted.taint_sources, taint_sources),
-        metadata=extracted.metadata,
+        metadata=extracted.kept_metadata,
     )
     dataset = created.dataset
     return SavedToolResult(

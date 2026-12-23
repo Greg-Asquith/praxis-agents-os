@@ -311,6 +311,8 @@ def _render_available_datasets(datasets: Sequence[AvailableDataset]) -> str:
             shown += f", and {len(dataset.columns) - _MAX_DATASET_COLUMNS_SHOWN} more"
         # Column names of untrusted content stay out of the system prompt.
         detail = f"columns: {shown}" if dataset.columns else "untrusted content"
+        if dataset.incomplete:
+            detail += "; incomplete, so totals from it are partial"
         lines.append(
             f"- `{dataset.alias}`: {dataset.row_count:,} rows from {dataset.tool_name}, {detail}"
         )

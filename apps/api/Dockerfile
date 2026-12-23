@@ -9,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv
 
-COPY --from=ghcr.io/astral-sh/uv:0.11.7 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 
 WORKDIR /app
 
@@ -65,6 +65,5 @@ FROM runtime AS production
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
   CMD python -c "import os, urllib.request; urllib.request.urlopen(f\"http://localhost:{os.getenv('PORT', '8080')}/healthz\", timeout=5)"
 
-# Respect Cloud Run's PORT and bind to all interfaces. Open connections get 2 seconds at shutdown,
-# so running jobs return to the queue inside Cloud Run's 10.
+# Open connections get 2 seconds at shutdown, so running jobs return to the queue in Cloud Run's 10.
 CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8080} --no-access-log --timeout-graceful-shutdown 2"]

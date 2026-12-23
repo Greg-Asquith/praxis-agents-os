@@ -39,6 +39,14 @@ OPERATIONS = {
         input_count=lambda arguments: arguments["count"],
         max_inputs=12,
     ),
+    "write": Operation(
+        validate=lambda arguments: arguments,
+        output_count=lambda arguments: 1,
+        run=lambda context, arguments: {
+            "written": context.output_path(0).write_bytes(b"\0" * arguments["size"])
+        },
+        input_count=lambda arguments: 0,
+    ),
     # Reports the address-space limit its child runs under.
     "child_memory": Operation(
         validate=lambda arguments: arguments,
@@ -181,6 +189,26 @@ def test_an_operation_can_take_more_inputs_up_to_its_own_limit(
     with pytest.raises(OperationError) as error:
         handle_request(request(13), config=config, operations=OPERATIONS)
     assert error.value.code == "invalid_request"
+
+
+def test_an_output_over_the_callers_limit_is_refused_before_it_is_uploaded(
+    storage: FakeStorage, config: DriverConfig
+) -> None:
+    def request(size: int) -> dict:
+        return {
+            "operation": "write",
+            "timeout_seconds": 10,
+            "inputs": [],
+            "outputs": [storage.target(f"{size}.bin") | {"max_size_bytes": 100}],
+            "arguments": {"size": size},
+        }
+
+    handle_request(request(100), config=config, operations=OPERATIONS)
+    with pytest.raises(OperationError) as error:
+        handle_request(request(101), config=config, operations=OPERATIONS)
+
+    assert error.value.code == "output_too_large"
+    assert list(storage.uploads) == ["100.bin"]
 
 
 def test_a_child_memory_limit_can_only_be_lowered(config: DriverConfig) -> None:

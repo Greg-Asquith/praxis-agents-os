@@ -299,7 +299,7 @@ class CodeModeBridge:
                 output = _tainted_node(self._outer_tool_call_id, output)
 
         return_value: Any = result
-        note = "\n".join(filter(None, (note, self._cut_short_note()))) or None
+        note = self._with_cut_short_note(note)
         if output or note:
             # Wrap only when there is more to say, so ordinary results keep their shape.
             return_value = {"result": result}
@@ -332,7 +332,7 @@ class CodeModeBridge:
             output_truncated=output_truncated,
             approver_changes=self._approver_changes(),
             session_names=() if note else session_names,
-            note="\n".join(filter(None, (note, self._cut_short_note()))) or None,
+            note=self._with_cut_short_note(note),
         )
         # The error or a print may quote untrusted data the script read.
         if self._taint.tainted:
@@ -373,10 +373,10 @@ class CodeModeBridge:
         if cut_short := _cut_short_call(tool_name, result):
             trace_entry[_CUT_SHORT_KEY] = cut_short
 
-    def _cut_short_note(self) -> str | None:
-        """Says which results lacked rows, because a script can leave their flags out."""
+    def _with_cut_short_note(self, note: str | None) -> str | None:
+        """Adds which results lacked rows, because a script can leave their flags out."""
         reports: dict[str, None] = {}
-        notes: list[str] = []
+        notes = [note] if note else []
         query_cut_short = False
         for entry in self._trace:
             if not isinstance(cut_short := entry.get(_CUT_SHORT_KEY), str):

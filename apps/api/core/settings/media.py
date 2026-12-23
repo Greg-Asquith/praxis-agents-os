@@ -8,9 +8,6 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 
 from core.settings.isolated_service import normalize_service_url, require_shared_secret
 
-# Providers whose signed URLs an isolated service can use. Azure and S3 adapters are pending.
-RENDERER_STORAGE_PROVIDERS = frozenset({"gcs", "local_fs"})
-
 
 class MediaSettingsMixin:
     MEDIA_RENDERER_URL: str | None = Field(
@@ -98,10 +95,6 @@ class MediaSettingsMixin:
         ge=0,
         le=3000,
         description="How far a snapped cut may move to land on a shot boundary.",
-    )
-    MEDIA_RENDERER_LOCAL_STORAGE_URL: str = Field(
-        default="http://host.docker.internal:8000",
-        description="Local only: the API origin as a service container reaches it.",
     )
 
     @field_validator("MEDIA_RENDERER_URL", mode="before")

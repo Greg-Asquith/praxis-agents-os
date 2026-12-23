@@ -22,9 +22,7 @@ def require_workspace_objects(
         ComputeError: With the code `forbidden`, if an object isn't allowed.
     """
     readable = all(
-        item.ref.bucket == StorageBucket.PLATFORM_PRIVATE or _is_owned(item.ref, workspace_id)
-        for item in inputs
-        if isinstance(item, StoredInput)
+        _is_readable(item.ref, workspace_id) for item in inputs if isinstance(item, StoredInput)
     )
     writable = (
         output is None
@@ -33,6 +31,13 @@ def require_workspace_objects(
     )
     if not readable or not writable:
         raise ComputeError("forbidden", "The file isn't in this workspace.")
+
+
+def _is_readable(ref: StorageObjectRef, workspace_id: UUID | None) -> bool:
+    if ref.bucket != StorageBucket.PLATFORM_PRIVATE:
+        return _is_owned(ref, workspace_id)
+    # Staging holds each workspace's own bytes; other platform objects are shared.
+    return not ref.key.startswith(f"{MEDIA_STAGING_PREFIX}/") or _is_staged_for(ref, workspace_id)
 
 
 def _is_owned(ref: StorageObjectRef, workspace_id: UUID | None) -> bool:

@@ -43,6 +43,7 @@ _SETTLE_ALLOWANCE_SECONDS = 30.0
 async def discover_resources(db: AsyncSession, job: Job) -> None:
     job_id = job.id
     subject_id = job.subject_id
+    priority = job.priority
     is_final_attempt = job.attempts >= job.max_attempts
     # Its own deadline, because a cancellation also means a shutdown, which isn't a failure.
     deadline = asyncio.timeout(settings.INTEGRATIONS_DISCOVERY_TIMEOUT_SECONDS)
@@ -50,7 +51,7 @@ async def discover_resources(db: AsyncSession, job: Job) -> None:
         if subject_id is None:
             raise ValueError("Integration discovery job requires a connection subject")
         async with deadline:
-            await run_discovery(db, connection_id=subject_id, job_id=job_id)
+            await run_discovery(db, connection_id=subject_id, job_id=job_id, priority=priority)
     except IntegrationAuthError:
         raise
     except Exception as exc:

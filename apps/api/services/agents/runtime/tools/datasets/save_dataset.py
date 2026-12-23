@@ -120,7 +120,7 @@ async def save_dataset(
             rows=extracted.rows,
             alias=alias,
             taint_sources=merge_taint_sources(extracted.taint_sources, script_sources),
-            metadata=extracted.metadata,
+            metadata=extracted.kept_metadata,
         )
     except AppValidationError as exc:
         raise dataset_tool_error(ctx, exc) from exc

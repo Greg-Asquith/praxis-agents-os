@@ -16,6 +16,7 @@ from services.datasets.create_dataset import create_dataset
 from services.datasets.query_datasets import query_conversation_datasets
 from services.datasets.utils import new_dataset_ref
 from services.datasets.worker import DatasetQueryError, DatasetWorkerBusyError, DatasetWorkerError
+from services.media.utils import staging_ref
 from services.storage.domain import StorageObjectRef
 from services.storage.factory import get_storage_provider
 from tests.support.compute import (
@@ -87,7 +88,12 @@ async def test_a_load_that_fails_or_passes_a_limit_leaves_no_object(
         )
         with pytest.raises(AppValidationError, match="dataset storage limit"):
             await save_dataset_rows(db, conversation, "third")
+        # A table that alone passes the limit is refused by the service, with the same reason.
+        monkeypatch.setattr(settings, "AGENT_DATASET_MAX_CONVERSATION_BYTES", first.size_bytes - 1)
+        with pytest.raises(AppValidationError, match="dataset storage limit"):
+            await save_dataset_rows(db, conversation, "fourth")
         assert len(_stored_files(tmp_path)) == 1
+        monkeypatch.setattr(settings, "AGENT_DATASET_MAX_CONVERSATION_BYTES", 10_000)
 
         async def post_with(change):
             async def post(*args, **kwargs):
@@ -158,6 +164,7 @@ async def test_another_workspaces_objects_are_never_signed(service: FakeComputeS
     await get_storage_provider().put_object(foreign_target, b"theirs")
     for source, target in (
         (table(uuid4()), table(workspace_id)),
+        (staging_ref(uuid4(), uuid4(), 0, ".bin"), table(workspace_id)),
         (table(workspace_id), foreign_target),
     ):
         with pytest.raises(ComputeError) as error:

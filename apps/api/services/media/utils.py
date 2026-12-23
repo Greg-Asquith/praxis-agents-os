@@ -15,6 +15,7 @@ from services.media.domain import (
 )
 from services.storage.domain import StorageBucket, StorageObjectRef, make_storage_object_ref
 from services.storage.factory import get_storage_provider
+from services.storage.utils import discard_object
 
 logger = logging.getLogger(__name__)
 
@@ -57,10 +58,7 @@ async def discard_staged_outputs(
     provider = get_storage_provider()
     for item in outputs:
         ref = item.ref if isinstance(item, StagedMediaOutput) else item
-        try:
-            await provider.delete_object(ref)
-        except Exception:
-            logger.warning("Failed to delete staged media output", extra={"object_key": ref.key})
+        await discard_object(provider, ref)
 
 
 def normalized_token(text: str) -> str:

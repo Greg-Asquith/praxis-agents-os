@@ -19,8 +19,7 @@ from services.documents.precheck import PackageLimits
 from utils.worker_pool import WorkerPool
 
 _MAX_RESULT_BYTES = 128 * 1024 * 1024
-# DuckDB's memory limit leaves out long strings and Python's own objects, so the
-# process needs a limit too. The largest load measured used 1.3 GiB of address space.
+# DuckDB's own limit leaves out long strings and Python objects; the largest load used 1.3 GiB.
 _ADDRESS_SPACE_BYTES = 2 * 1024 * 1024 * 1024
 _MAX_ERROR_CHARS = 500
 

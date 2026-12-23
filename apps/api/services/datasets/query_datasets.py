@@ -56,6 +56,8 @@ async def query_conversation_datasets(
     words = set(_WORD.findall(sql.lower()))
     datasets = [dataset for dataset in active if dataset.alias in words]
     taint_sources = merge_taint_sources(*(dataset.taint_sources for dataset in datasets))
+    # Ends the read transaction, so no connection waits on the query.
+    await db.commit()
     try:
         result = await run_query(
             sql,

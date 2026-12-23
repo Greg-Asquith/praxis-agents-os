@@ -36,6 +36,13 @@ block of the system prompt lists them, newest first, with their row counts and
 first columns, so an agent can answer a follow-up question without running a
 slow report again.
 
+A dataset keeps what its report held beside the rows in `metadata_json`: the
+totals, the truncation flags, and `errors`, the accounts that failed.
+`list_datasets` returns it as `metadata`, and sets `incomplete` when an account
+failed or a report stopped at its row limit. The system prompt block marks an
+incomplete dataset too, so a later message doesn't present partial totals as
+complete.
+
 ### Long reports are saved automatically
 
 When a script calls a read tool that declares `preview_list_path` and the
@@ -62,14 +69,20 @@ The transcript card shows the report's own first rows, and the tool's audit
 record carries `result_dataset_id`. A direct call isn't affected: a long result
 there is saved as a File. `query_datasets` results are never saved again.
 
-If the conversation is at a dataset limit or dataset work is busy, the script gets
-the plain result and the API logs a warning. When the plain result is also over
+If the save is refused, the script gets the plain result and the API logs a
+warning. That covers a conversation at a dataset limit, busy dataset work, a
+load that passes its time or memory limit, and rows DuckDB can't store. When the plain result is also over
 `AGENT_CODE_MODE_VALUE_MAX_BYTES`, the call fails and says why the result
 couldn't be saved. The call also fails when storage or the database fails.
 
 In the conversation, each tool has its own card. The cards call a dataset a
 saved table, show failed accounts and formulas without a value before the
-rows, and keep the SQL under **Show SQL**.
+rows, and keep the SQL under **Show SQL**. The list of saved tables marks an
+incomplete one and says that its totals are partial.
+
+A table larger than `AGENT_DATASET_MAX_CONVERSATION_BYTES` is refused with the
+storage limit as the reason, wherever the work runs. The compute service gets
+that size with its upload URL and stops before it uploads.
 
 ## Storage and limits
 
@@ -86,6 +99,9 @@ row-level security. Datasets never appear in **Files**.
 | `AGENT_DATASET_AUTO_SAVE_BYTES` | 1 MiB | JSON bytes of a report before a script gets a dataset |
 | `AGENT_DATASET_QUERY_MAX_ROWS` | 5,000 | Rows one query returns |
 | `AGENT_DATASET_QUERY_MAX_BYTES` | 2 MiB | JSON bytes one query returns |
+
+`load_dataset` also refuses a File over `DOCUMENT_TOOLS_MAX_SOURCE_BYTES` and
+applies the document tools' ZIP package limits to a workbook.
 
 A dataset's alias is its SQL table name, and it is unique in the conversation.
 Saving to an alias in use replaces that dataset. The replaced dataset loses
@@ -198,18 +214,18 @@ and both it and `save_dataset` add the sources of a script that is already
 tainted, because its arguments can carry untrusted text. A query returns the sources of every dataset its SQL
 mentions, so the caller can treat the result as untrusted.
 
-The tools apply that to every value a File can supply: column names, rows,
-sample rows, the messages in `errors`, and the text of a DuckDB error, which
-can quote a cell.
+The tools apply that to every value a File can supply: its name, column names,
+rows, sample rows, the messages in `errors`, and the text of a DuckDB error,
+which can quote a cell.
 
 - **In a script,** the values arrive plain, so SQL results are easy to use. The
   tool calls `report_untrusted_sources` (`code_mode/metadata.py`), and the
   bridge taints the script. A failed call reports its sources too, because a
   script can catch the error and read its message.
-- **In a direct call,** each list is framed as an `UntrustedNode`, and a failed
-  query returns its message framed.
+- **In a direct call,** each list and the File name are framed as an
+  `UntrustedNode`, and a failed query returns its message framed.
 - **In lists and the system prompt,** an untrusted dataset appears without its
-  column names. Its alias is shown. An alias can come from the File's name, so
+  column names or metadata; `incomplete` is still given. Its alias is shown. An alias can come from the File's name, so
   it is cut to 64 characters of letters, digits, and underscores.
 
 ## Module layout
@@ -229,10 +245,13 @@ apps/api/
     list_datasets.py                   # a conversation's unexpired datasets
     query_datasets.py                  # conversation-scoped SQL
     sweep_expired_datasets.py          # deletion
+    utils.py                           # aliases, storage keys, summaries, and taint sources
+  services/jobs/handlers/sweep_expired_datasets.py  # the `datasets.sweep_expired` job
   services/agents/runtime/tools/datasets/
     list_datasets.py, load_dataset.py, query_datasets.py, save_dataset.py
     utils.py                           # result shapes, size fitting, and framing
 apps/web/src/features/conversations/components/tools/datasets/
+  dataset-tool-presenter.tsx           # which calls the cards take
   dataset-tool-result.ts               # result parsing
   dataset-tool-row.tsx                 # the four cards
 ```

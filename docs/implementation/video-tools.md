@@ -282,7 +282,7 @@ The client settings are as follows:
 | `MEDIA_RENDERER_TIMEOUT_SECONDS` | `900` | Total time one operation can take, transfers included. The client waits 60 seconds more (`REQUEST_ALLOWANCE_SECONDS`). |
 | `MEDIA_RENDERER_MAX_OUTPUT_BYTES` | `2147483648` | Largest file one operation can write (2 GiB). |
 | `MEDIA_STAGING_URL_TTL_SECONDS` | `1800` | Lifetime of the renderer's signed URLs; at least the timeout plus 60 seconds. |
-| `MEDIA_RENDERER_LOCAL_STORAGE_URL` | `http://host.docker.internal:8000` | Local only: the API origin as the renderer container reaches it. |
+| `ISOLATED_SERVICE_LOCAL_STORAGE_URL` | `http://host.docker.internal:8000` | Local only: the API origin as the renderer and compute containers reach it. |
 
 ## Video probe
 

@@ -265,6 +265,13 @@ async def retain_structured_result(
     )
 
 
+def _measured_json(raw: Any) -> tuple[Any, int, int]:
+    """Returns a result as JSON values, with its length in characters and in bytes."""
+    value = to_jsonable_python(raw)
+    encoded = result_json(value)
+    return value, len(encoded), len(encoded.encode())
+
+
 async def _save_nested_result(
     ctx: Any,
     definition: RuntimeToolDefinition | None,
@@ -283,13 +290,11 @@ async def _save_nested_result(
         or definition.name == QUERY_DATASETS_TOOL_NAME
     ):
         return None
-    value = to_jsonable_python(result.return_value if isinstance(result, ToolReturn) else result)
-    if not isinstance(value, dict):
-        return None
-    encoded = result_json(value)
-    original_chars, size = len(encoded), len(encoded.encode())
-    del encoded
-    if size <= settings.AGENT_DATASET_AUTO_SAVE_BYTES:
+    # Converting and measuring a long report takes long enough to hold up other requests.
+    value, original_chars, size = await asyncio.to_thread(
+        _measured_json, result.return_value if isinstance(result, ToolReturn) else result
+    )
+    if not isinstance(value, dict) or size <= settings.AGENT_DATASET_AUTO_SAVE_BYTES:
         return None
     call_metadata = ctx.tool_call_metadata
     try:

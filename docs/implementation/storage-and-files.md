@@ -54,10 +54,12 @@ For person uploads, the source limit applies only on storage providers that
 sign direct uploads (`gcs` and `s3`). Azure and local storage relay uploads
 through the API, so their workspace uploads keep `MAX_FILE_SIZE_VIDEO`. The
 relay streams each body to storage instead of buffering it
-(`put_object_stream`, create-only; a refused body leaves no object), and
-uploads from the isolated services may use the full
-`MEDIA_RENDERER_MAX_OUTPUT_BYTES` or `AGENT_DATASET_MAX_CONVERSATION_BYTES`,
-whichever is larger, on every provider. Platform uploads keep `MAX_FILE_SIZE_VIDEO`, because
+(`put_object_stream`, create-only; a refused body leaves no object). On every
+provider, an upload to a staging key, which is where the isolated services
+write renderer outputs and edited documents, may use the full
+`MEDIA_RENDERER_MAX_OUTPUT_BYTES`. Any other relayed upload may use the largest
+of the agent file, document, video, audio, and
+`AGENT_DATASET_MAX_CONVERSATION_BYTES` limits. Platform uploads keep `MAX_FILE_SIZE_VIDEO`, because
 publication reads the whole revision. Upload confirmation hashes the object by streaming
 and doesn't load a source video into memory. A signed upload URL must be used
 within 10 minutes, but a Files upload's confirmation token lasts as long as

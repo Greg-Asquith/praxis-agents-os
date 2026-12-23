@@ -21,6 +21,7 @@ from models.workspace import Workspace, WorkspaceMembership
 from services.agent_runs.settle_run_family import lock_run_family
 from services.agents.runtime.subagents.build_subagent import runtime_agent_for_run
 from services.datasets.list_datasets import list_conversation_datasets
+from services.datasets.utils import dataset_is_incomplete
 from services.files.utils import file_for_revision, get_visible_file_revision
 from services.files.visibility import visible_file_filter
 from services.workspaces.utils import get_active_membership
@@ -50,6 +51,7 @@ class AvailableDataset:
     tool_name: str
     row_count: int
     columns: tuple[str, ...]
+    incomplete: bool
 
 
 async def load_run_context(
@@ -188,6 +190,7 @@ async def load_available_datasets(
             columns=()
             if dataset.tainted
             else tuple(column["name"] for column in dataset.schema_json),
+            incomplete=dataset_is_incomplete(dataset),
         )
         for dataset in datasets
     ]

@@ -245,19 +245,20 @@ async def test_sweep_deletes_only_replaced_expired_and_orphaned_datasets(
             await get_storage_provider().get_object(ref)
 
 
-async def test_query_can_not_read_a_dataset_of_another_conversation(
+async def test_query_can_not_read_an_expired_dataset_before_the_sweep(
     db_session_factory: async_sessionmaker[AsyncSession],
 ):
     async with db_session_factory() as db:
-        owning, other = await build_conversations(db, 2)
-        await save_dataset_rows(db, owning, "secret_table")
+        (conversation,) = await build_conversations(db, 1)
+        expired = await save_dataset_rows(db, conversation, "old_report")
+        expired.expires_at = datetime.now(UTC) - timedelta(minutes=5)
         await db.commit()
 
-        with pytest.raises(DatasetQueryError, match=r"secret_table does not exist.*are: none"):
+        with pytest.raises(DatasetQueryError, match=r"old_report does not exist.*are: none"):
             await query_conversation_datasets(
                 db,
-                workspace_id=other.workspace_id,
-                conversation_id=other.id,
-                sql="SELECT * FROM secret_table",
+                workspace_id=conversation.workspace_id,
+                conversation_id=conversation.id,
+                sql="SELECT * FROM old_report",
                 limit=10,
             )

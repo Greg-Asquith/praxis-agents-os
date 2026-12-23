@@ -173,26 +173,28 @@ async def test_a_long_running_kind_leaves_a_slot_for_other_work(
     probe: LaneProbe,
 ) -> None:
     monkeypatch.setattr(settings, "JOBS_API_CONCURRENCY", 2)
-    long_kind = f"{probe.kind}.long"
+    long_kinds = [f"{probe.kind}.merge", f"{probe.kind}.import"]
     long_started: list[str] = []
 
     async def long_handler(_db: AsyncSession, job: Job) -> None:
         long_started.append(job.payload["name"])
         await asyncio.Event().wait()
 
-    job_handler(kind=long_kind, timeout=30.0, prompt=True, long_running=True)(long_handler)
-    await _enqueue(committed_db_session_factory, long_kind, "first merge")
-    await _enqueue(committed_db_session_factory, long_kind, "second merge")
+    for long_kind in long_kinds:
+        job_handler(kind=long_kind, timeout=30.0, prompt=True, long_running=True)(long_handler)
+    await _enqueue(committed_db_session_factory, long_kinds[0], "merge")
+    await _enqueue(committed_db_session_factory, long_kinds[1], "import")
     await _enqueue(committed_db_session_factory, probe.kind, "upload")
     lane = PromptJobLane()
     lane.start()
     try:
         await asyncio.wait_for(probe.started.wait(), timeout=30)
-        # The upload's slot is free again, and the second merge still can't take it.
+        # The upload's slot is free again, and the other long job still can't take it.
         await asyncio.wait_for(probe.idle.wait(), timeout=30)
     finally:
         await lane.stop()
-        JOB_HANDLERS.pop(long_kind)
+        for long_kind in long_kinds:
+            JOB_HANDLERS.pop(long_kind)
 
     assert probe.handled == ["upload"]
-    assert long_started == ["first merge"]
+    assert long_started == ["merge"]
