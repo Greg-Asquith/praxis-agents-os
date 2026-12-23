@@ -56,14 +56,14 @@ describe("production nginx security headers", () => {
     }
   })
 
-  it("lets the app frame signed previews from a separate artifact origin", () => {
+  it("lets the app frame only the signed views, from the API and a separate artifact origin", () => {
     const headers = renderSecurityHeaders({
       apiBaseUrl: "https://api.example.com/api/v1",
       artifactOrigin: "https://usercontent.example.com",
     })
 
     expect(headers).toContain(
-      "frame-src 'self' https://api.example.com https://usercontent.example.com;"
+      "frame-src 'self' https://api.example.com/artifacts/view/ https://api.example.com/artifacts/files/ https://usercontent.example.com/artifacts/view/ https://usercontent.example.com/artifacts/files/;"
     )
   })
 

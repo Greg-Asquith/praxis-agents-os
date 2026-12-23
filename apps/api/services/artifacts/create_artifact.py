@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.exceptions.general import AppValidationError
 from models.agent import Agent
 from models.agent_run import AgentRun
 from models.artifacts import Artifact, ArtifactRevision
@@ -19,6 +20,8 @@ from services.artifacts.utils import (
     artifact_revision_ref,
     validate_artifact_content,
 )
+from services.artifacts.widgets import validate_widget_content
+from services.artifacts.widgets.schemas import WidgetSettings
 from services.storage.factory import get_storage_provider
 from services.storage.utils import put_new_object_with_cleanup
 
@@ -34,12 +37,20 @@ async def create_artifact(
     conversation: Conversation | None = None,
     run: AgentRun | None = None,
     actor_user_id: UUID | None = None,
+    widget: WidgetSettings | None = None,
 ) -> tuple[Artifact, ArtifactRevision]:
-    data = validate_artifact_content(
-        artifact_type=artifact_type,
-        title=title,
-        content=content,
-    )
+    if (artifact_type == "widget") != (widget is not None):
+        raise AppValidationError(
+            "A widget needs a size, and only a widget has one", field="artifact_type"
+        )
+    if widget is not None:
+        data = validate_widget_content(title=title, content=content)
+    else:
+        data = validate_artifact_content(
+            artifact_type=artifact_type,
+            title=title,
+            content=content,
+        )
     actor = ArtifactRevisionActor(
         user_id=actor_user_id,
         agent_id=agent.id if agent is not None else None,
@@ -78,6 +89,7 @@ async def create_artifact(
         size_bytes=len(data),
         content_hash=artifact_content_hash(data),
         object_key=object_key,
+        live_settings=widget.model_dump(mode="json") if widget is not None else None,
         **actor_columns,
     )
     db.add(revision)

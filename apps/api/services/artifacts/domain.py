@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from core.settings import settings
 
-ARTIFACT_TYPES = frozenset({"html", "markdown", "mermaid", "csv", "image-ref"})
+ARTIFACT_TYPES = frozenset({"html", "markdown", "mermaid", "csv", "image-ref", "widget"})
 CREATABLE_ARTIFACT_TYPES = frozenset({"html", "markdown", "mermaid", "csv"})
 CLEANUP_PLATFORM_ARTIFACT_OBJECT_KIND = "platform.artifacts.cleanup_object"
 CLEANUP_ARTIFACT_COPY_KIND = "artifacts.cleanup_copy"
@@ -15,18 +15,21 @@ ARTIFACT_EXTENSIONS = {
     "markdown": ".md",
     "mermaid": ".mmd",
     "csv": ".csv",
+    "widget": ".html",
 }
 ARTIFACT_CONTENT_TYPES = {
     "html": "text/html; charset=utf-8",
     "markdown": "text/plain; charset=utf-8",
     "mermaid": "text/plain; charset=utf-8",
     "csv": "text/plain; charset=utf-8",
+    "widget": "text/html; charset=utf-8",
 }
 ARTIFACT_STORAGE_CONTENT_TYPES = {
     "html": "text/html",
     "markdown": "text/markdown",
     "mermaid": "text/plain",
     "csv": "text/csv",
+    "widget": "text/html",
 }
 
 
@@ -48,12 +51,18 @@ HTML_SANDBOX_TOKENS = (
 )
 
 
-def build_html_csp(*, connect_src: str, frame_ancestors: str) -> str:
+# A widget only runs scripts: it can't open a window, download, or show a modal dialog.
+WIDGET_SANDBOX_TOKENS = "allow-scripts"
+
+
+def build_html_csp(
+    *, connect_src: str, frame_ancestors: str, sandbox: str = HTML_SANDBOX_TOKENS
+) -> str:
     return (
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
         "img-src data: blob:; font-src data:; "
         f"connect-src {connect_src}; frame-ancestors {frame_ancestors}; "
-        f"base-uri 'none'; form-action 'none'; object-src 'none'; sandbox {HTML_SANDBOX_TOKENS}"
+        f"base-uri 'none'; form-action 'none'; object-src 'none'; sandbox {sandbox}"
     )
 
 
@@ -78,6 +87,10 @@ def serving_headers(
     frame_ancestors = artifact_frame_ancestors()
     if artifact_type == "html":
         csp = build_html_csp(connect_src="'none'", frame_ancestors=frame_ancestors)
+    elif artifact_type == "widget":
+        csp = build_html_csp(
+            connect_src="'none'", frame_ancestors=frame_ancestors, sandbox=WIDGET_SANDBOX_TOKENS
+        )
     elif rendered:
         csp = build_document_csp(frame_ancestors=frame_ancestors)
     else:

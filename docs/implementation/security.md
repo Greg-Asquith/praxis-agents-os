@@ -81,7 +81,8 @@ The following contracts apply in this area:
   printing, and new tabs (`allow-downloads`, `allow-modals`, `allow-popups`,
   `allow-popups-to-escape-sandbox`); see
   [storage and files](storage-and-files.md#artifacts-web-ui). Markdown and CSV
-  open as rendered pages under a bare `sandbox` with no script source. HTML artifacts also keep
+  open as rendered pages under a bare `sandbox` with no script source.
+  Widgets run under `sandbox allow-scripts` alone. HTML artifacts also keep
   `connect-src 'none'` and `form-action 'none'`, with `no-referrer`,
   `no-store`, and `nosniff`. The remaining risks are these:
   - **Domain reputation.** A hostile or phishing-style artifact on the main

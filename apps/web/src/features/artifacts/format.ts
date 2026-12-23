@@ -7,6 +7,7 @@ export function artifactTypeLabel(type: ArtifactType) {
   if (type === "html") return "HTML"
   if (type === "csv") return "CSV"
   if (type === "image-ref") return "Image"
+  if (type === "widget") return "Widget"
   return type === "mermaid" ? "Mermaid" : "Markdown"
 }
 

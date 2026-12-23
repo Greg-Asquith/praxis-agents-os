@@ -214,9 +214,11 @@ function artifactReference(value: unknown): ArtifactReference | null {
 }
 
 function isArtifactType(value: unknown): value is ArtifactType {
-  return isCreatableArtifactType(value) || value === "image-ref"
+  return isCreatableArtifactType(value) || value === "image-ref" || value === "widget"
 }
 
-function isCreatableArtifactType(value: unknown): value is Exclude<ArtifactType, "image-ref"> {
+function isCreatableArtifactType(
+  value: unknown
+): value is Exclude<ArtifactType, "image-ref" | "widget"> {
   return value === "html" || value === "markdown" || value === "mermaid" || value === "csv"
 }

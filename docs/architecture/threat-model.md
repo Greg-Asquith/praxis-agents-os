@@ -632,6 +632,42 @@ with their own rather than replacing it.
 `tests/components/markdown/markdown-content.test.ts` covers the overlay
 input and the classes code blocks and task lists keep.
 
+### Widgets
+
+A widget is a page an agent wrote, so its script is untrusted: injected text
+can shape what the agent writes. No tool creates one yet. The controls are:
+
+- **Sandbox.** The API serves a widget under `default-src 'none'`,
+  `connect-src 'none'`, and `sandbox allow-scripts`, and the frame repeats the
+  `sandbox`. The page has an opaque origin, so it can't read the app's
+  cookies, storage, or DOM, open a window, or download a file.
+- **Navigation.** The app's `frame-src` allows only the signed view paths, in
+  production and in development, so a framed widget can't move itself to
+  another site or API route. The limit belongs to the app's page. A signed
+  view URL opened in its own tab doesn't have it, so the app offers no
+  **Open** for widgets.
+- **One port.** The app gives a message port to the first page in each frame,
+  after checking the sender's window. It accepts one message on it,
+  `open_link`.
+- **Links.** The app follows a link only when the frame holds the focus and
+  the browser reports a recent click, once for each click. In-app links go to
+  a fixed list of pages with no query string, so a link can't fill in a
+  composer or a form. Any other address must be `https:`, and the person sees
+  the whole address before it opens.
+
+These risks remain:
+
+- **Ways out that the policy doesn't close.** In a check with Chromium and
+  Safari, a script could start a WebRTC connection, and a `preconnect` hint
+  reached another host. In Chromium, a blocked navigation still opened a
+  connection, with no request seen. Firefox wasn't checked. A widget holds
+  only what its writer put in it, and the app sends it only a theme, its
+  public font files, a size, a locale, and a time zone. Settle this before a widget receives account data.
+- A script can take the focus after a click elsewhere in the app and then
+  open one listed app page, or show the link dialog.
+- A widget can draw text that looks like part of the app. The frame is a
+  fixed box, and approvals, sign-in, and permissions never appear in one.
+
 ## 7. Code Mode composition contract
 
 Code mode changes how already-authorized tools compose; it does not create a

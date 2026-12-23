@@ -51,6 +51,8 @@ async def create_artifact_share(
         artifact_id=artifact_id,
         workspace_only=True,
     )
+    if artifact.artifact_type == "widget":
+        raise AppValidationError("A widget is for Home and can't have a share link.")
     if artifact.current_version_id is None:
         raise RuntimeError("Artifact has no current revision")
     await check_workspace_share_rate_limit(db, workspace_id=workspace.id)

@@ -19,6 +19,7 @@ class ArtifactSettingsMixin:
         ge=1024,
         le=10_485_760,
     )
+    WIDGET_MAX_CONTENT_BYTES: int = Field(default=262_144, ge=1024, le=1_048_576)
     ARTIFACT_READ_TOOL_MAX_CHARS: int = Field(
         default=50_000,
         ge=1_000,

@@ -749,9 +749,12 @@ can't reach the app through `window.opener`. In-app previews frame the signed
 view URL with the same `sandbox` attribute instead of a `srcdoc` document,
 because a `srcdoc` frame inherits the app's `script-src 'self'`. The browser
 mints one URL when the preview mounts and never reloads it, since a reload
-would wipe what the person has done on the page. The web image's `frame-src`
-allows the API origin and `WEB_ARTIFACT_ORIGIN`, which the GCP deploy sets from
-`ARTIFACT_ORIGIN`. Version 1 view URLs are rejected; clients obtain a
+would wipe what the person has done on the page. The app's `frame-src` allows
+only `/artifacts/view/` and `/artifacts/files/` on the API origin and
+`WEB_ARTIFACT_ORIGIN`, which the GCP deploy sets from `ARTIFACT_ORIGIN`. The
+development server sends the same `frame-src`. If you set `ARTIFACT_ORIGIN`
+locally, set `WEB_ARTIFACT_ORIGIN` in `apps/web/.env` to the same value.
+Widgets have a narrower sandbox; see [Home widgets](home-widgets.md). Version 1 view URLs are rejected; clients obtain a
 fresh URL through the authenticated API. Anonymous platform sharing remains
 forbidden. Previously delivered bytes cannot be recalled.
 

@@ -24,6 +24,7 @@ type ConfirmDialogProps = {
   onConfirm: () => void | Promise<void>
   onOpenChange: (open: boolean) => void
   open: boolean
+  returnFocus?: boolean
   title: string
   variant?: ConfirmDialogVariant
 }
@@ -37,6 +38,7 @@ export function ConfirmDialog({
   onConfirm,
   onOpenChange,
   open,
+  returnFocus = true,
   title,
   variant = "destructive",
 }: ConfirmDialogProps) {
@@ -49,7 +51,7 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
+      <DialogContent finalFocus={returnFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

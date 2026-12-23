@@ -49,6 +49,7 @@ def build_artifact_revision(
         "mermaid": ".mmd",
         "csv": ".csv",
         "image-ref": ".png",
+        "widget": ".html",
     }[artifact.artifact_type]
     defaults = {
         "id": selected_revision_id,

@@ -1,0 +1,94 @@
+// apps/web/src/components/html/use-widget-port.ts
+
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from "react"
+
+import { findAppFonts, readFontFile } from "@/lib/app-fonts"
+import {
+  WIDGET_INIT_TYPE,
+  isWidgetReady,
+  readWidgetContext,
+  readWidgetPortMessage,
+  type WidgetAppMessage,
+} from "@/lib/widget-bridge"
+import type { WidgetSize } from "@/lib/widgets"
+
+// Hands one message port to the widget in a frame, and keeps it told of the theme and size.
+export function useWidgetPort({
+  frameRef,
+  onOpenLink,
+  size,
+}: {
+  frameRef: RefObject<HTMLIFrameElement | null>
+  onOpenLink: (href: string) => void
+  size: WidgetSize
+}) {
+  const portRef = useRef<MessagePort | null>(null)
+  const send = useEffectEvent((type: "init" | "context") => {
+    portRef.current?.postMessage({ type, ...readWidgetContext(size) } satisfies WidgetAppMessage)
+  })
+  const sentFontsRef = useRef(new Set<string>())
+  // The frame can't load a file, so the app passes over the ones it uses. A widget draws in the
+  // system font until they arrive.
+  const sendFonts = useEffectEvent(() => {
+    const port = portRef.current
+    if (!port) {
+      return
+    }
+    for (const { url, ...font } of findAppFonts()) {
+      if (sentFontsRef.current.has(url)) {
+        continue
+      }
+      sentFontsRef.current.add(url)
+      void readFontFile(url).then((data) => {
+        if (data) {
+          port.postMessage({ type: "font", data, ...font } satisfies WidgetAppMessage)
+        }
+      })
+    }
+  })
+  const receive = useEffectEvent((data: unknown) => {
+    const message = readWidgetPortMessage(data)
+    if (message) {
+      onOpenLink(message.href)
+    }
+  })
+
+  // A layout effect, so the app is listening before the frame can load and announce itself.
+  useLayoutEffect(() => {
+    function handleMessage(event: MessageEvent) {
+      const frame = frameRef.current?.contentWindow ?? null
+      // One port per frame: a page the widget moved itself to announces itself too, and gets none.
+      if (portRef.current || !frame || !isWidgetReady(event, frame)) {
+        return
+      }
+      const channel = new MessageChannel()
+      channel.port1.onmessage = (message) => {
+        receive(message.data)
+      }
+      portRef.current = channel.port1
+      // The frame's origin is opaque, so no narrower target origin exists. No data goes with it.
+      frame.postMessage({ type: WIDGET_INIT_TYPE }, "*", [channel.port2])
+      send("init")
+      sendFonts()
+    }
+    window.addEventListener("message", handleMessage)
+    document.fonts.addEventListener("loadingdone", sendFonts)
+    return () => {
+      window.removeEventListener("message", handleMessage)
+      document.fonts.removeEventListener("loadingdone", sendFonts)
+      portRef.current?.close()
+      portRef.current = null
+    }
+  }, [frameRef])
+
+  useEffect(() => {
+    send("context")
+    const observer = new MutationObserver(() => {
+      send("context")
+    })
+    observer.observe(document.documentElement, { attributeFilter: ["class"] })
+    return () => {
+      observer.disconnect()
+    }
+  }, [size])
+}

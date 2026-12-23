@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.dependencies import require_super_admin_user
-from core.exceptions.general import ConflictError
+from core.exceptions.general import AppValidationError, ConflictError
 from models.artifacts import Artifact, ArtifactRevision
 from models.user import User
 from models.workspace import Workspace
@@ -60,6 +60,8 @@ async def create_artifact(
             for_update=True,
             workspace_only=True,
         )
+        if source.artifact_type == "widget":
+            raise AppValidationError("A widget can't be published to every workspace.")
         require_expected(source, payload.expected_current_version_id)
         source_revision = await get_artifact_revision(
             maintenance_db, artifact=source, version_id=payload.version_id

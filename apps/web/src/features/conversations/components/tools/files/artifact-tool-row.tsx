@@ -8,6 +8,7 @@ import {
   FilesIcon,
   FileTextIcon,
   ImageIcon,
+  LayoutGridIcon,
   RefreshCwIcon,
   Table2Icon,
   WorkflowIcon,
@@ -490,6 +491,9 @@ function ArtifactTypeIcon({ type }: { type: ArtifactType }) {
   }
   if (type === "image-ref") {
     return <ImageIcon className="size-4" />
+  }
+  if (type === "widget") {
+    return <LayoutGridIcon className="size-4" />
   }
   return <FileTextIcon className="size-4" />
 }

@@ -57,6 +57,20 @@ export function renderFrameSecurityHeaders() {
   ].join("\n")
 }
 
+// The app frames only signed Artifact and File views. The paths matter as much as the origin:
+// without them, a framed page could move itself to any other API address.
+export function renderFrameSources({ apiBaseUrl, artifactOrigin = "" }) {
+  const origins = new Set([parseOrigin(apiBaseUrl, "VITE_API_BASE_URL")])
+  if (artifactOrigin.trim()) {
+    origins.add(parseOrigin(artifactOrigin.trim(), "WEB_ARTIFACT_ORIGIN"))
+  }
+  const views = [...origins].flatMap((origin) => [
+    `${origin}/artifacts/view/`,
+    `${origin}/artifacts/files/`,
+  ])
+  return `frame-src 'self' ${views.join(" ")}`
+}
+
 export function renderSecurityHeaders({
   apiBaseUrl,
   artifactOrigin = "",
@@ -65,13 +79,6 @@ export function renderSecurityHeaders({
 }) {
   const apiOrigin = parseOrigin(apiBaseUrl, "VITE_API_BASE_URL")
   const mediaOrigins = [...new Set([apiOrigin, ...parseAdditionalOrigins(assetOrigins)])]
-  // Artifact and HTML file previews frame signed pages from ARTIFACT_ORIGIN when it is set.
-  const frameOrigins = [
-    ...new Set([
-      apiOrigin,
-      ...(artifactOrigin.trim() ? [parseOrigin(artifactOrigin.trim(), "WEB_ARTIFACT_ORIGIN")] : []),
-    ]),
-  ]
   const csp = [
     "default-src 'self'",
     "object-src 'none'",
@@ -81,7 +88,7 @@ export function renderSecurityHeaders({
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     `connect-src 'self' ${mediaOrigins.join(" ")}`,
-    `frame-src 'self' ${frameOrigins.join(" ")}`,
+    renderFrameSources({ apiBaseUrl, artifactOrigin }),
     `img-src 'self' data: blob: ${mediaOrigins.join(" ")}`,
     `media-src 'self' data: blob: ${mediaOrigins.join(" ")}`,
   ].join("; ")

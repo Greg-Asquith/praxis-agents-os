@@ -17,11 +17,11 @@ from sqlalchemy import (
     inspect,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from models.base import Base, BaseModel, CreatedAtMixin, TimestampMixin, UUIDMixin
 
-ARTIFACT_TYPES = ("html", "markdown", "mermaid", "csv", "image-ref")
+ARTIFACT_TYPES = ("html", "markdown", "mermaid", "csv", "image-ref", "widget")
 ARTIFACT_REVISION_KINDS = ("create", "edit", "restore")
 
 
@@ -136,6 +136,8 @@ class ArtifactRevision(Base, UUIDMixin, CreatedAtMixin):
         ForeignKey("artifact_revisions.id"),
         nullable=True,
     )
+    # Fixed with the revision. NULL for every type except a widget.
+    live_settings = Column(JSONB, nullable=True)
 
     __table_args__ = (
         CheckConstraint(

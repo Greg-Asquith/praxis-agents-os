@@ -1,10 +1,14 @@
 // apps/web/src/features/artifacts/components/artifact-preview-frame.tsx
 
+import { useQuery } from "@tanstack/react-query"
+
 import { SignedHtmlFrame } from "@/components/html/signed-html-frame"
+import { WidgetFrame } from "@/components/html/widget-frame"
 import { MarkdownContent } from "@/components/markdown/markdown-content"
 import { MermaidDiagram } from "@/components/mermaid/mermaid-diagram"
 import { HtmlContentFrame } from "@/components/tool-ui/html-content-frame"
 import { artifactViewUrlQueryOptions } from "@/features/artifacts/api/create-view-url"
+import { artifactQueryOptions } from "@/features/artifacts/api/get-artifact"
 import type { ArtifactContent, ArtifactType } from "@/features/artifacts/types"
 import { parseCsv } from "@/lib/csv"
 
@@ -45,6 +49,9 @@ export function ArtifactPreviewFrame({
       />
     )
   }
+  if (artifactType === "widget") {
+    return <WidgetPreview artifactId={artifactId} title={title} versionId={versionId} />
+  }
   if (artifactType === "image-ref" && content.download_url) {
     return (
       <div className="bg-muted/30 flex min-h-64 items-center justify-center rounded-lg border p-3">
@@ -77,6 +84,31 @@ export function ArtifactPreviewFrame({
     <pre className="bg-muted/30 max-h-128 overflow-auto rounded-lg border p-4 font-mono text-xs whitespace-pre-wrap">
       {content.content ?? "Preview unavailable"}
     </pre>
+  )
+}
+
+function WidgetPreview({
+  artifactId,
+  title,
+  versionId,
+}: {
+  artifactId: string
+  title: string
+  versionId: string
+}) {
+  const { data: artifact, isPending } = useQuery(artifactQueryOptions(artifactId))
+  const version = artifact?.versions.find((item) => item.id === versionId)
+  return (
+    <div className="bg-muted/30 flex min-h-43 justify-center overflow-hidden rounded-lg border p-4">
+      {isPending ? null : (
+        <WidgetFrame
+          key={versionId}
+          size={version?.live_settings?.size ?? "small"}
+          title={title}
+          viewUrlQuery={artifactViewUrlQueryOptions(artifactId, versionId)}
+        />
+      )}
+    </div>
   )
 }
 

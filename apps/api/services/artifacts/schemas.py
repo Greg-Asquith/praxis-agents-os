@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from services.agents.runtime.entity_references.domain import ArtifactReference
 from services.agents.runtime.untrusted import UntrustedNode
+from services.artifacts.widgets.schemas import WidgetSettings
 from utils.content import ContentScope
 
 
@@ -64,6 +65,8 @@ class ArtifactVersionRead(BaseModel):
     revision_number: int
     revision_kind: str
     restored_from_revision_id: UUID | None
+    # Null for every type except a widget.
+    live_settings: WidgetSettings | None = None
 
 
 class ArtifactBaseRead(BaseModel):

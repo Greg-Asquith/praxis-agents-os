@@ -1,0 +1,51 @@
+/* apps/api/services/artifacts/widget_kit/widget.css */
+
+/* A reset and a fixed box that never scrolls. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+html { font: 14px/1.4 var(--font-sans, system-ui); -webkit-text-size-adjust: 100%; }
+/* Hidden until the app sends its colours, so a widget never shows without them. */
+html:not([data-theme]) body { visibility: hidden; }
+body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.5rem;
+  container-type: size;
+  overflow: hidden;
+  padding: 0.25rem 1rem 0.875rem;
+  background: var(--card);
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+p, h1, h2, h3, h4, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+h1, h2, h3, h4 { font-size: 1rem; font-weight: 600; }
+ul, ol { list-style: none; }
+svg { display: block; max-width: 100%; }
+img { max-width: 100%; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
+[hidden] { display: none !important; }
+
+/* A widget fills its box at every size. Charts, lists, tables, and grids take the spare height, */
+/* and with none of them the parts spread from top to bottom. :where keeps a widget's own CSS on top. */
+:where(body > :is(div, section, main, article, ul, ol):only-of-type) { flex: 1 1 auto; min-height: 0; }
+:where(body > .pw-stack) { justify-content: space-between; }
+:where(body, .pw-stack) > :where(.pw-list, .pw-table, .pw-grid) { flex: 1 1 auto; }
+:where(body, .pw-stack) > :where(.pw-chart) { flex: 1 1 0; }
+:where(body, .pw-stack) > :where(.pw-row):has(.pw-chart, .pw-list) {
+  flex: 1 1 0;
+  align-items: stretch;
+  min-height: 0;
+}
+
+/* A large widget with only text shows its value larger, so it isn't lost in the box. */
+:where(body[data-size="large"]:not(:has(.pw-chart, .pw-list, .pw-table, .pw-grid))) .pw-value { font-size: 3rem; }
+:where(body[data-size="large"]:not(:has(.pw-chart, .pw-list, .pw-table, .pw-grid))) .pw-value.small { font-size: 2rem; }
+
+/* Size helpers: show or hide parts as the card changes size. */
+body[data-size="small"] .pw-hide-small,
+body[data-size="wide"] .pw-hide-wide,
+body[data-size="large"] .pw-hide-large,
+body:not([data-size="large"]) .pw-only-large { display: none !important; }

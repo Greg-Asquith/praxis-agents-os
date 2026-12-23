@@ -86,8 +86,9 @@ Build for a non-technical operator:
   origin directly. Production nginx CSP permits browser connections to the API
   and the explicit `WEB_PUBLIC_ASSET_ORIGINS` allowlist so direct cloud-storage
   uploads work without widening `connect-src` to wildcard origins. Its
-  `frame-src` permits the API and `WEB_ARTIFACT_ORIGIN`, so Artifact and HTML
-  File previews can frame their signed pages.
+  `frame-src` permits only the signed view paths on the API and
+  `WEB_ARTIFACT_ORIGIN`, so Artifact and HTML File previews can frame their
+  pages. The development server sends the same `frame-src`.
 
 ## Read for your task
 
@@ -105,6 +106,7 @@ table are relative to this file:
 | Native tool results, generated files, or classifier settings                       | [Native helper tools](../../docs/implementation/native-tools.md)                              |
 | Fetch URL rows and saving fetched pages                                            | [Web tools](../../docs/implementation/web-tools.md)                                           |
 | File links and uploads                                                             | [Storage and files](../../docs/implementation/storage-and-files.md)                           |
+| Widget frames, their messages, or the widget kit                                   | [Home widgets](../../docs/implementation/home-widgets.md)                                     |
 | Video rows, players, and video attachments                                         | [Video tools](../../docs/implementation/video-tools.md)                                       |
 | Authentication redirects or audit presentation                                     | [Security](../../docs/implementation/security.md)                                             |
 | Knowledge Base imports or refresh                                                  | [Knowledge sources](../../docs/implementation/knowledge-sources.md)                           |

@@ -1,6 +1,8 @@
 // apps/web/src/features/artifacts/types.ts
 
-export type ArtifactType = "html" | "markdown" | "mermaid" | "csv" | "image-ref"
+import type { WidgetSettings } from "@/lib/widgets"
+
+export type ArtifactType = "html" | "markdown" | "mermaid" | "csv" | "image-ref" | "widget"
 export type ArtifactScope = "workspace" | "platform"
 export type ArtifactScopeFilter = "all" | ArtifactScope
 export type ArtifactSortDirection = "asc" | "desc"
@@ -21,6 +23,8 @@ export type ArtifactVersion = {
   revision_number: number
   revision_kind: "create" | "edit" | "restore"
   restored_from_revision_id: string | null
+  // Null for every type but a widget.
+  live_settings: WidgetSettings | null
 }
 
 export type ArtifactSummary = {

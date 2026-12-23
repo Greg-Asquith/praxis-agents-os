@@ -1,0 +1,126 @@
+/* apps/api/services/artifacts/widget_kit/kit.css */
+
+/* Stored widgets depend on the pw- names, so never rename or remove one. */
+/* Every colour, the font, and the radius come from apps/web/src/index.css: the app sends its own values */
+/* when a widget starts and when the theme changes. Never set or repeat a value here. */
+:root[data-theme="dark"] { color-scheme: dark; }
+
+[class^="pw-"], [class*=" pw-"] { box-sizing: border-box; }
+
+/* Layout */
+.pw-stack { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; min-height: 0; }
+.pw-row { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.pw-row.between { justify-content: space-between; }
+.pw-row.baseline { align-items: baseline; }
+.pw-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: 0.75rem; }
+.pw-fill { flex: 1 1 0; min-width: 0; min-height: 0; }
+.pw-truncate, .pw-label, .pw-caption, .pw-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Text */
+.pw-label { color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 500; }
+.pw-value { font-size: 1.75rem; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; }
+.pw-value.small { font-size: 1.25rem; }
+.pw-caption { color: var(--muted-foreground); font-size: 0.75rem; }
+/* The arrow gives the direction. Add good or bad for colour, because a rise can be either. */
+.pw-delta { color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 500; white-space: nowrap; }
+.pw-delta.up::before { content: "\2191\00a0"; }
+.pw-delta.down::before { content: "\2193\00a0"; }
+.pw-delta.flat::before { content: "\2192\00a0"; }
+.pw-delta.good { color: var(--success); }
+.pw-delta.bad { color: var(--destructive); }
+
+/* Data */
+.pw-list { display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; }
+.pw-list-item {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--border);
+}
+.pw-list-item:first-child { border-top: 0; }
+.pw-list-item > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pw-list-item > :last-child:not(:first-child) { flex: none; color: var(--muted-foreground); }
+.pw-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.8125rem; }
+.pw-table th, .pw-table td {
+  overflow: hidden;
+  padding: 0.35rem 0.5rem 0.35rem 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-table th { border-top: 0; color: var(--muted-foreground); font-weight: 500; }
+.pw-table .num { text-align: right; padding-right: 0; }
+.pw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pw-badge.success { border-color: transparent; background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.pw-badge.warning { border-color: transparent; background: color-mix(in srgb, var(--warning) 20%, transparent); color: var(--warning-text); }
+.pw-badge.destructive { border-color: transparent; background: color-mix(in srgb, var(--destructive) 12%, transparent); color: var(--destructive); }
+.pw-progress { height: 0.5rem; overflow: hidden; border-radius: 999px; background: var(--muted); }
+.pw-progress > * { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.pw-dot { display: inline-block; flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--muted-foreground); }
+.pw-dot.success { background: var(--success); }
+.pw-dot.warning { background: var(--warning); }
+.pw-dot.destructive { background: var(--destructive); }
+/* Legend dots in chart order: c1 is the first series. */
+.pw-dot.c1 { background: var(--chart-1); }
+.pw-dot.c2 { background: var(--chart-2); }
+.pw-dot.c3 { background: var(--chart-3); }
+.pw-dot.c4 { background: var(--chart-4); }
+.pw-dot.c5 { background: var(--chart-5); }
+.pw-chart { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pw-chart svg { width: 100%; height: 100%; min-height: 0; overflow: visible; }
+.pw-chart-labels { display: grid; flex: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-top: 0.25rem; color: var(--muted-foreground); font-size: 0.6875rem; text-align: center; }
+.pw-chart-labels > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pw-legend { display: flex; flex-direction: column; justify-content: center; gap: 0.3rem; min-width: 0; font-size: 0.8125rem; }
+.pw-legend > * { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+
+/* Actions */
+.pw-link { font-size: 0.8125rem; font-weight: 500; }
+.pw-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.8);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pw-button:hover { background: var(--muted); text-decoration: none; }
+.pw-button.primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
+
+/* States */
+.pw-skeleton { border-radius: calc(var(--radius) * 0.6); background: var(--muted); color: transparent; animation: pw-pulse 1.6s ease-in-out infinite; }
+.pw-empty, .pw-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.pw-error { color: var(--destructive); }
+@keyframes pw-pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .pw-skeleton { animation: none; } }

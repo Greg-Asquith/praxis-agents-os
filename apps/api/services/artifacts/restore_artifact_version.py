@@ -72,6 +72,7 @@ async def restore_artifact_version(
         created_by_user_id=actor.id,
         created_by_system=False,
         restored_from_revision_id=source.id,
+        live_settings=source.live_settings,
     )
     db.add(revision)
     await db.flush()

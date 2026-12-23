@@ -1,5 +1,10 @@
 // apps/web/docker/render-nginx-config.d.mts
 
+export function renderFrameSources(options: {
+  apiBaseUrl: string
+  artifactOrigin?: string | undefined
+}): string
+
 export function renderSecurityHeaders(options: {
   apiBaseUrl: string
   artifactOrigin?: string

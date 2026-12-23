@@ -1,0 +1,118 @@
+<!-- docs/implementation/home-widgets.md -->
+
+# Home widgets
+
+A widget is a small view an agent writes, meant for a person's Home page. It
+is an Artifact of type `widget`: a fragment of HTML that runs in a sandboxed
+frame, at one of three fixed sizes, with a design kit the server adds.
+
+**Status:** pending. The type, its checks, the kit, and the frame exist. No
+tool or route creates a widget yet, and Home doesn't show them.
+
+## Where the code is
+
+| Part | Path |
+| --- | --- |
+| Settings, content checks, and the served page | `apps/api/services/artifacts/widgets/` |
+| The kit's styles and scripts | `apps/api/services/artifacts/widget_kit/` |
+| The served policy | `apps/api/services/artifacts/domain.py` |
+| The frame, its port, and its links | `apps/web/src/components/html/widget-frame.tsx`, `use-widget-port.ts`, `use-widget-links.ts` |
+| Messages, link rules, and sizes | `apps/web/src/lib/widget-bridge.ts`, `widget-links.ts`, `widgets.ts` |
+
+## The type
+
+- `artifact_revisions.live_settings` holds a widget's settings, which are
+  its `size`: `small`, `wide`, or `large`. It is null for every other type.
+  Each version keeps its own, so an old version shows at its own size and a
+  restore brings the size back.
+- `create_artifact(widget=WidgetSettings(...))` is the only way to save one.
+  The general create and edit paths refuse the type, and so do share links
+  and publication to every workspace.
+- The Artifacts page shows a widget at its size. It hides **Edit**,
+  **Publish to platform**, share links, and **Open** for one.
+
+## Content checks
+
+`validate_widget_content` refuses anything the frame would block, and names
+each problem with its line so the writer can fix it:
+
+- document tags, frames, `<base>`, `<link>`, `<meta>`, and embeds
+- any address that loads something from outside, in markup or CSS; `data:`
+  images and fonts are fine
+- a link that isn't an `https:` address, a `#` link, or one of the app pages
+  in `WIDGET_LINK_SECTIONS`
+- content over `WIDGET_MAX_CONTENT_BYTES` (256 KB), or a title over 60
+  characters
+
+The checks help the writer. They aren't the security boundary, because a
+script can build the same things as it runs. The sandbox and the app's own
+checks are the boundary.
+
+## The kit
+
+`render_widget_document` wraps the fragment when it is served, so a stored
+widget never holds a copy of the kit and a fix reaches every widget. The
+styles are `kit.css` and `widget.css`. The files in `scripts/` run in
+filename order inside one function, before any script in the fragment.
+
+Stored widgets depend on the kit's names. Add to them, but never rename or
+remove one:
+
+- **Tokens:** every variable in the `:root` block of `apps/web/src/index.css`.
+  The app reads its own current values and sends them when a widget starts and
+  when the theme changes. The kit holds no colour, font, or radius of its own, so a
+  rebrand in `index.css` reaches every widget, including stored ones. If you
+  add a variable there, add its name to `TOKEN_NAMES` in `widget-bridge.ts`; a
+  test checks the two match.
+- **Font:** the app's main font, which is the one `index.css` gives the page.
+  The frame can't load a file, so `lib/app-fonts.ts` finds the font files the
+  app has loaded and sends their bytes over the port. A widget draws in the
+  fallback font until they arrive. A character that needs a file the app hasn't
+  loaded also shows in the fallback font. The font's `@font-face` rule must be
+  in the app's own stylesheet, served from the app's origin.
+- **Classes:** `pw-` for layout, text, data, and states. `pw-hide-small`,
+  `pw-hide-wide`, `pw-hide-large`, and `pw-only-large` change what shows at
+  each size.
+- **`app.ready(draw)`** runs once the page is parsed and the app has sent
+  its context. The page stays hidden until then. `app.onContext(redraw)`
+  runs on each later change of theme, size, or locale.
+- **`app.text`, `app.list`, `app.el`** write values as text, never as markup.
+- **`app.format`** and **`app.daysUntil`** use the person's locale and time
+  zone. A value that isn't a number shows as "–".
+- **`app.chart`** has `sparkline`, `bars`, and `donut`. Up to 8 bars have
+  their names below them.
+
+A widget fills its box. Charts, lists, tables, and grids take the spare
+height, and a widget with none of them spreads its parts from top to bottom,
+with a larger `pw-value` at the `large` size.
+A widget's own class rules override these.
+
+If a widget throws an error before its first draw, the kit shows a short
+message in its place. A later error leaves what is on screen.
+
+## The frame
+
+The API serves a widget with `connect-src 'none'` and `sandbox
+allow-scripts`. The frame has the same `sandbox` attribute. The page has an
+opaque origin and can't open a window, download a file, or show a dialog. See
+the [threat model](../architecture/threat-model.md#widgets).
+
+1. The kit posts `app-frame-ready` to its parent as it loads.
+2. The app checks that the message came from that frame's own window, and
+   answers `app-frame-init` with one end of a `MessageChannel`. It does this
+   once for each frame, so a page the widget moves itself to gets no port.
+   A new view URL gets a new frame.
+3. Everything after that uses the port.
+
+| Message | From | Carries |
+| --- | --- | --- |
+| `init`, `context` | App | Theme, token values, size, locale, and time zone |
+| `font` | App | One font file, with its family, weight, style, and character range |
+| `open_link` | Widget | The address of a link the person clicked |
+
+The app opens a link only when the frame holds the focus and the browser
+reports a recent click, and only once for each click. An app page opens in
+place. An `https:` address opens in a new tab after the person confirms it
+in a dialog that shows the whole address. The dialog doesn't return the focus
+to the frame: Chromium would then keep reporting that frame as focused, and
+links in other widgets would stop working.

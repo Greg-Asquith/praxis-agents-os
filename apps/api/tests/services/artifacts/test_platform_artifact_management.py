@@ -33,6 +33,7 @@ from services.artifacts.platform.schemas import (
 )
 from services.artifacts.platform.update_artifact import update_artifact
 from services.artifacts.platform.withdraw_artifact import withdraw_artifact
+from services.artifacts.widgets.schemas import WidgetSettings
 from services.storage.domain import StorageBucket, make_storage_object_ref
 from services.storage.factory import get_storage_provider
 from tests.factories import build_user, build_workspace, build_workspace_membership
@@ -122,6 +123,22 @@ async def _edit(db, context, artifact, content="<p>Edited report</p>"):
             content=content,
         ),
     )
+
+
+async def test_a_widget_cannot_be_published_to_every_workspace(db_session, platform_context):
+    await _tenant(db_session, platform_context)
+    source = await create_workspace_artifact(
+        db_session,
+        workspace=platform_context["workspace"],
+        title="Launch",
+        artifact_type="widget",
+        content="<p>12 days</p>",
+        actor_user_id=platform_context["actor"].id,
+        widget=WidgetSettings(size="small"),
+    )
+    await db_session.commit()
+    with pytest.raises(AppValidationError, match="widget"):
+        await _create(db_session, platform_context, source=source)
 
 
 async def test_platform_artifact_copies_selected_bytes_without_provenance_or_shares(

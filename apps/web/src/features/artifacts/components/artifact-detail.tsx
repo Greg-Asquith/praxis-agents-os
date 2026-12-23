@@ -70,11 +70,13 @@ export function ArtifactDetail({
     (version) => version.id === artifact.current_version_id
   )
   const isPlatform = artifact.scope === "platform"
+  // Agents write widgets, and one works only inside the app.
+  const isWidget = artifact.artifact_type === "widget"
   const isCurrent = activeVersionId === artifact.current_version_id
-  const editableContent = artifact.can_edit ? selectedContent.content : null
+  const editableContent = artifact.can_edit && !isWidget ? selectedContent.content : null
   const canCopy =
     isPlatform && artifact.is_published && canEditWorkspace(workspace.current_user_role)
-  const canManageShares = !isPlatform && canEditWorkspace(workspace.current_user_role)
+  const canManageShares = !isPlatform && !isWidget && canEditWorkspace(workspace.current_user_role)
   const versionCount = artifact.versions.length
 
   async function handleOpen() {
@@ -124,6 +126,7 @@ export function ArtifactDetail({
                 />
               ) : null}
               {!isPlatform &&
+              !isWidget &&
               isSuperAdmin &&
               selectedVersion &&
               selectedContent.content !== null ? (
@@ -185,7 +188,7 @@ export function ArtifactDetail({
                 version={selectedVersion}
               />
             ) : null}
-            {!isPlatform || artifact.is_published ? (
+            {!isWidget && (!isPlatform || artifact.is_published) ? (
               <Button
                 aria-label={`Open artifact ${artifact.title}`}
                 disabled={opening}

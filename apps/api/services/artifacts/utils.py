@@ -17,6 +17,7 @@ from models.workspace import WorkspaceMembership
 from services.artifacts.domain import CREATABLE_ARTIFACT_TYPES
 from services.artifacts.schemas import ArtifactRead, ArtifactSummaryRead, ArtifactVersionRead
 from services.artifacts.visibility import visible_artifact_filter
+from services.artifacts.widgets.schemas import read_widget_settings
 from services.storage.domain import StorageBucket, StorageObjectRef, make_storage_object_ref
 from services.workspaces.utils import EDITOR_ROLES
 from utils.content import ContentScope, can_manage_platform_content
@@ -108,6 +109,10 @@ async def check_workspace_share_rate_limit(
 
 
 def validate_artifact_content(*, artifact_type: str, title: str, content: str) -> bytes:
+    if artifact_type == "widget":
+        raise AppValidationError(
+            "A widget can't be saved as a general artifact", field="artifact_type"
+        )
     if artifact_type not in CREATABLE_ARTIFACT_TYPES:
         raise AppValidationError("Unsupported artifact type", field="artifact_type")
     if not title.strip() or len(title.strip()) > 255:
@@ -267,6 +272,7 @@ def artifact_to_read(
                     and revision.restored_from_revision_id not in visible_revision_ids
                     else revision.restored_from_revision_id
                 ),
+                live_settings=read_widget_settings(revision),
             )
             for revision in revisions
         ],

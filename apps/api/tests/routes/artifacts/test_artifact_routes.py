@@ -27,6 +27,7 @@ from services.artifacts.domain import (
     build_html_csp,
     build_plain_csp,
 )
+from services.artifacts.widgets.schemas import WidgetSettings
 from services.storage.errors import StorageNotFoundError
 from services.storage.factory import get_storage_provider
 from tests.factories import build_user, build_workspace, build_workspace_membership
@@ -61,6 +62,7 @@ async def _seed(
     artifact_type: str = "html",
     content: str = "<h1>Report</h1>",
     role: WorkspaceRole = WorkspaceRole.MEMBER,
+    widget: WidgetSettings | None = None,
 ) -> tuple[dict[str, str], Artifact, UUID, str]:
     user = build_user(email=f"artifact-route-{uuid4().hex}@example.com")
     workspace = build_workspace(slug=f"artifact-route-{uuid4().hex[:8]}")
@@ -79,6 +81,7 @@ async def _seed(
         artifact_type=artifact_type,
         content=content,
         actor_user_id=user.id,
+        widget=widget,
     )
     session = await session_manager.create_session(db, str(user.id))
     await db.commit()
@@ -525,6 +528,42 @@ async def test_html_serving_headers_are_exact_and_cookie_free(
     assert response.headers["cache-control"] == "no-store"
     assert "x-frame-options" not in response.headers
     assert "set-cookie" not in response.headers
+
+
+async def test_widget_is_served_in_its_kit_and_only_inside_the_app(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    local_storage_settings: None,
+) -> None:
+    fragment = '<p id="days"></p><script>app.ready(() => app.text("#days", 12))</script>'
+    headers, artifact, version_id, _token = await _seed(
+        db_session,
+        artifact_type="widget",
+        content=fragment,
+        widget=WidgetSettings(size="large"),
+    )
+    path = f"/api/v1/artifacts/{artifact.id}"
+    view = await db_async_client.get(f"{path}/versions/{version_id}/view-url", headers=headers)
+    served = await db_async_client.get(_relative_url(view.json()["url"]))
+    assert served.status_code == 200
+    csp = served.headers["content-security-policy"]
+    assert csp.endswith("sandbox allow-scripts")
+    assert "default-src 'none'" in csp
+    assert "connect-src 'none'" in csp
+    # The kit runs before the widget's own script, which is served as it was written.
+    assert served.text.index("window.app = app") < served.text.index(fragment)
+    assert '<body data-size="large">' in served.text
+
+    shared = await db_async_client.post(
+        f"{path}/shares", headers=headers, json={"expires_in_days": 7}
+    )
+    edited = await db_async_client.patch(path, headers=headers, json={"content": "<p>Changed</p>"})
+    assert (shared.status_code, edited.status_code) == (400, 400)
+
+    restored = await db_async_client.post(f"{path}/versions/{version_id}/restore", headers=headers)
+    assert restored.status_code == 200
+    sizes = [version["live_settings"] for version in restored.json()["versions"]]
+    assert sizes == [{"size": "large"}, {"size": "large"}]
 
 
 async def test_signed_serving_fails_closed_for_all_invalid_targets(

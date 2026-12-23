@@ -16,6 +16,8 @@ from services.artifacts.render_document import (
     render_artifact_document,
 )
 from services.artifacts.utils import artifact_revision_ref, get_artifact_revision
+from services.artifacts.widgets import render_widget_document
+from services.artifacts.widgets.schemas import read_widget_settings
 from services.storage.errors import StorageNotFoundError
 from services.storage.factory import get_storage_provider
 from services.storage.paths import build_content_disposition
@@ -54,6 +56,10 @@ async def serve_artifact_version(
             content=content,
         )
         content_type = "text/html; charset=utf-8"
+    if artifact.artifact_type == "widget" and not download:
+        content = render_widget_document(
+            title=artifact.title, content=content, settings=read_widget_settings(revision)
+        )
     headers = serving_headers(
         artifact_type=artifact.artifact_type,
         content_type=content_type,
