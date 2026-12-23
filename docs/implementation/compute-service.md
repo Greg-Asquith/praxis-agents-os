@@ -7,8 +7,10 @@ the same worker code that the API's worker pools run (see
 [Document tools](document-tools.md) and [Datasets](datasets.md)).
 
 Status: when `COMPUTE_URL` is set, the API and the jobs worker send all document
-and dataset work to the service. A deployment target that creates the service
-is pending. Without `COMPUTE_URL`, the work runs in their own worker pools.
+and dataset work to the service. The GCP deployment always creates the service
+and sets `COMPUTE_URL`; see [GCP deployment](../../deploy/gcp/README.md#compute-service).
+Without `COMPUTE_URL`, as in local development by default, the work runs in
+their own worker pools.
 
 ## Layout
 
@@ -95,7 +97,7 @@ A failed request returns one of these codes, besides the driver's own such as
 | `request` | The arguments don't match the file or data, or the SQL was refused |
 | `ocr_required` | The PDF has no text layer |
 | `unreadable` | The file couldn't be opened |
-| `resource_limit` | The child passed its memory or CPU limit |
+| `resource_limit` | The child passed its memory, CPU, or file-size limit |
 | `output_too_large` | The JSON result is over 16 MiB, or inline bytes are over 20 MiB |
 | `failed` | Anything else |
 
@@ -126,8 +128,11 @@ workspace can name only platform objects.
   as a File revision.
 
 The client waits twice the operation's timeout, because an instance might have
-to start first. The signed URLs last 60 seconds longer than that. A `429`, or
-no answer in that time, is `busy`. A failed connection is `unavailable`.
+to start first. The signed URLs last 60 seconds longer than that. A `429` means
+that every instance is in use and nothing ran, so the client tries again after a
+random wait that grows from about 0.5 to 4 seconds. It stops when the time left is
+shorter than the operation's timeout. That, or no answer in time, is `busy`. A
+failed connection is `unavailable`.
 
 The API reads these settings:
 
@@ -157,9 +162,23 @@ exits.
 
 ## Settings
 
-The driver needs `RENDERER_ALLOWED_URL_PREFIXES`. Set
-`RENDERER_CHILD_MEMORY_BYTES` to `2147483648` (2 GiB), because the driver's
-default is 8 GiB. The worker limits use the API's setting names and defaults:
+The driver needs `RENDERER_ALLOWED_URL_PREFIXES`. On GCP, that is the
+deployment's workspace buckets and its platform-private bucket. Set these too,
+because the driver's defaults are for larger services:
+
+| Setting | GCP and Compose | Limit |
+| --- | --- | --- |
+| `RENDERER_CHILD_MEMORY_BYTES` | 1.25 GiB | Address space of a dataset child |
+| `RENDERER_MAX_OUTPUT_BYTES` | 384 MiB | Largest file a child writes, including temporary files |
+| `RENDERER_MAX_INPUT_BYTES` | 256 MiB | Downloads for one request. On GCP, it rises with `AGENT_DATASET_MAX_CONVERSATION_BYTES` |
+
+These fit an instance with 2 GiB of memory, where `/tmp` counts as memory too. A
+104 MiB JSON load used almost all of the child's memory in a local test. CSV and
+workbook loads first write their rows as JSON that repeats the column names, so
+a wide 34 MiB CSV became about 283 MiB. A load that passes either limit returns
+`resource_limit`.
+
+The worker limits use the API's setting names and defaults:
 
 | Setting | Default | Limit |
 | --- | --- | --- |

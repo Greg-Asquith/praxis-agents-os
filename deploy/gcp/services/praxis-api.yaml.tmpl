@@ -192,10 +192,10 @@ ${MICROSOFT_GRAPH_ENV_YAML}
               value: "${FORECAST_MAX_HORIZON}"
             - name: FORECAST_MAX_COVARIATES
               value: "${FORECAST_MAX_COVARIATES}"
-            - name: DOCUMENT_TOOLS_WORKERS
-              value: "${DOCUMENT_TOOLS_WORKERS}"
-            - name: DOCUMENT_TOOLS_WORKER_MEMORY_BYTES
-              value: "${DOCUMENT_TOOLS_WORKER_MEMORY_BYTES}"
+            - name: COMPUTE_URL
+              value: ${COMPUTE_URL}
+            - name: DOCUMENT_TOOLS_TIMEOUT_SECONDS
+              value: "${DOCUMENT_TOOLS_TIMEOUT_SECONDS}"
             - name: MAIL_MERGE_DAILY_CAP_GMAIL_PERSONAL
               value: "${MAIL_MERGE_DAILY_CAP_GMAIL_PERSONAL}"
             - name: MAIL_MERGE_DAILY_CAP_GOOGLE_WORKSPACE
@@ -240,16 +240,14 @@ ${MICROSOFT_GRAPH_ENV_YAML}
               value: "${PAGESPEED_BATCH_DEADLINE_SECONDS}"
             - name: PAGESPEED_RUN_BUDGET
               value: "${PAGESPEED_RUN_BUDGET}"
+            - name: AGENT_CODE_MODE_POOL_SIZE
+              value: "${AGENT_CODE_MODE_POOL_SIZE}"
+            - name: AGENT_CODE_MODE_MEMORY_MAX_BYTES
+              value: "${AGENT_CODE_MODE_MEMORY_MAX_BYTES}"
             - name: AGENT_CODE_MODE_SESSION_MAX_BYTES
               value: "${AGENT_CODE_MODE_SESSION_MAX_BYTES}"
-            - name: AGENT_DATASET_POOL_SIZE
-              value: "${AGENT_DATASET_POOL_SIZE}"
             - name: AGENT_DATASET_TIMEOUT_SECONDS
               value: "${AGENT_DATASET_TIMEOUT_SECONDS}"
-            - name: AGENT_DATASET_MEMORY_MAX_MB
-              value: "${AGENT_DATASET_MEMORY_MAX_MB}"
-            - name: AGENT_DATASET_THREADS
-              value: "${AGENT_DATASET_THREADS}"
             - name: AGENT_DATASET_AUTO_SAVE_BYTES
               value: "${AGENT_DATASET_AUTO_SAVE_BYTES}"
             - name: AGENT_DATASET_QUERY_MAX_ROWS

@@ -167,7 +167,7 @@ FERNET_KEY=$(python3 -c 'import base64,secrets; print(base64.urlsafe_b64encode(s
 - [ ] Optional local preview:
       `deploy/gcp/deploy.sh --render-only /tmp/praxis-render $ENV_FILE`
 - [ ] `make gcp-deploy ENV_FILE=$ENV_FILE` — builds and pushes the API, web,
-      media renderer, and data science images, runs the migration job, then
+      media renderer, data science, and compute images, runs the migration job, then
       creates the services and the worker job.
       A failed migration stops the script before any service is created.
 - [ ] Until this first deployment completes, the Scheduler trigger fails every
@@ -394,8 +394,8 @@ services accept public requests as soon as they deploy. If your organization
 enforces the `constraints/run.managed.requireInvokerIam` policy, the
 deployment fails; remove the `run.googleapis.com/invoker-iam-disabled`
 annotation from both service templates and grant `roles/run.invoker` to
-`allUsers` instead. The media renderer and data science service already
-require invoker IAM.
+`allUsers` instead. The media renderer, data science service, and compute
+service already require invoker IAM.
 
 Map the custom domains from the env file (`APP_BASE_URL`, `FRONTEND_URL`)
 with Cloud Run domain mappings. They exist only in the regions listed in the
@@ -510,6 +510,18 @@ machine with `make gcp-deploy ENV_FILE=$ENV_FILE`.
 - [ ] Upload a short video to **Files**. It shows as processing, then as
       ready with its duration, which confirms the media renderer and its
       invoker grant work end to end.
+- [ ] Documents and datasets run in the compute service: upload a Word file and
+      ask an agent about it. Its page is read, and `praxis-compute` logs
+      `renderer ready` for the instance that started. Leave the service idle
+      until it has no instances, then ask again and time the answer. If the
+      service takes over 10 seconds to start, report it before you share the
+      environment.
+- [ ] A large table loads: upload a CSV File of about 100 MB and ask an agent to
+      load it as a dataset. If it stops at the time limit, raise
+      `AGENT_DATASET_TIMEOUT_SECONDS` and deploy again.
+- [ ] Read the peak memory of `praxis-api` and the `praxis-worker` job in Cloud
+      Monitoring after a day of use. See [Script interpreters](#script-interpreters)
+      before you lower `API_MEMORY` or `JOB_MEMORY`.
 - [ ] Public-assets bucket: a representative object is anonymously readable
       while listing and anonymous writes fail. (The bucket holds only
       application-owned avatars/icons under `users/` and `workspaces/`;
@@ -537,20 +549,25 @@ the previous revision is compatible with persisted metadata.
 - [ ] If the change adds a Vertex partner model or changes the Vertex project,
       complete [model enablement](#enable-serverless-partner-models) for that
       model and project, then verify inference after deployment.
-- [ ] `make gcp-deploy ENV_FILE=$ENV_FILE` — builds and pushes the four
+- [ ] `make gcp-deploy ENV_FILE=$ENV_FILE` — builds and pushes the five
       images tagged with the git SHA (override via `GIT_SHA=...`), replaces
       and waits for the migration job, then replaces the media renderer, data
-      science service, API, web, and worker.
+      science service, compute service, API, web, and worker.
       A failed migration stops the script before any serving revision
       changes. Re-running the same SHA is safe.
 - [ ] To build and deploy only some services, pass `SERVICES` as a
-      comma-separated list of `api`, `web`, `media-renderer`, and
-      `data-science`, for example
+      comma-separated list of `api`, `web`, `media-renderer`,
+      `data-science`, and `compute`, for example
       `make gcp-deploy ENV_FILE=$ENV_FILE SERVICES=api,web`. `api` also runs
       the migration job and replaces the worker job, which share its image.
       Services left out keep their current revision, so include
-      `media-renderer` or `data-science` when the change touches
-      `apps/isolation-driver` or those apps.
+      `media-renderer`, `data-science`, or `compute` when the change touches
+      `apps/isolation-driver` or those apps. Include `compute` with `api` when
+      the change touches `apps/api/services/documents` or
+      `apps/api/services/datasets`, because its image holds that worker code.
+- [ ] If the environment has no `praxis-compute` service, run `make gcp-bootstrap`
+      first to create its service account, and include `compute` in the
+      deployment. The script refuses to deploy `api` without the service.
 - [ ] If the migration failed: do not deploy the services. Inspect the
       failed execution, fix the forward migration, rerun the same SHA.
       Never roll the shared schema backward to match an old container.
@@ -651,38 +668,74 @@ The example starts the worker every minute. A longer interval, such as
 `*/5 * * * *`, costs less. With `JOBS_API_CONCURRENCY=0`, every job waits for the
 schedule.
 
-## Document workers
+## Compute service
 
-Each API instance and worker execution converts PDF and Office files to
-Markdown in `DOCUMENT_TOOLS_WORKERS` document worker processes, each limited
-to `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES`. A file that needs more memory than
-one worker has fails with a message that it is too large. The deploy script
-refuses an `API_MEMORY` or `JOB_MEMORY` smaller than the workers' total plus
-256 MiB. With the defaults, one 768 MiB worker fits the 1 GiB API and job.
+`praxis-compute` is a Cloud Run service that reads, edits, and converts
+documents, and loads and queries conversation datasets. The API and worker send
+it all of that work, and hold no document or dataset process of their own. The
+deploy passes them its URL as `COMPUTE_URL`, the stable
+`https://praxis-compute-PROJECT_NUMBER.REGION.run.app` address, and they
+authenticate with a Google ID token. `make gcp-deploy` builds its image from
+`apps/compute`, with `apps/isolation-driver` and `apps/api` as named build
+contexts, and deploys it before the API and worker. See
+[Compute service](../../docs/implementation/compute-service.md).
 
-The Gemini API takes a brand guide inline, so a 50 MB PDF needs about 256 MiB
-more in the API. With `BRAND_KIT_EXTRACTION_PROVIDER=google` and
-`GOOGLE_VERTEX_AI=false`, the deploy script also counts that for each guide the
-API can read at once. OpenAI and Gemini on Vertex fetch a large PDF from storage.
+- **Identity:** it runs as `praxis-compute@PROJECT.iam.gserviceaccount.com`
+  (`COMPUTE_SERVICE_ACCOUNT`). Bootstrap creates the account and grants it no
+  IAM roles, so it has no storage permission of its own. It has no secrets and
+  no Cloud SQL connection. It fetches only signed URLs for the workspace buckets
+  (`WORKSPACE_BUCKET_PREFIX-`) and the platform-private bucket.
+- **Access:** the same as the media renderer. Ingress is `all` with invoker
+  IAM required, and the deploy grants `roles/run.invoker` to the API and
+  worker accounts only, then reads the policy back.
+- **Scaling:** one call per instance (`containerConcurrency: 1`), from zero to
+  `COMPUTE_MAX_INSTANCES`. Unused instances cost nothing, so the default is
+  high enough that people don't meet it in normal use. When every instance is in
+  use, the API waits and tries again before it reports that the work is busy.
+- **Memory:** Cloud Run counts temporary files against memory, so
+  `COMPUTE_MEMORY` must cover `COMPUTE_CHILD_MEMORY_BYTES` plus 256 MiB, and the
+  larger of two file totals. A query reads up to
+  `AGENT_DATASET_MAX_CONVERSATION_BYTES`. A load or an edit reads up to 100 MiB and
+  writes up to `COMPUTE_MAX_OUTPUT_BYTES`. The deploy script refuses a smaller
+  value.
+- **What fits in 2 GiB:** a 104 MiB JSON load needed almost all of the child's
+  memory in a local test. A CSV or workbook is written out as rows that repeat the
+  column names, so a wide one can pass `COMPUTE_MAX_OUTPUT_BYTES` even when the
+  file itself is small. Both fail with a message to use fewer rows or columns. To
+  load larger tables, raise `COMPUTE_MEMORY` with those two settings.
+- **Cost:** it bills per request and scales to zero. The largest loads took as long
+  on 2 vCPU as on 1 in a local test, so the default is 1.
+- **Timeout:** the service accepts the longer of `DOCUMENT_TOOLS_TIMEOUT_SECONDS`
+  and `AGENT_DATASET_TIMEOUT_SECONDS`. The Cloud Run request timeout is 60
+  seconds more.
 
-| Variable | Default | Applies to |
-|---|---|---|
-| `DOCUMENT_TOOLS_WORKERS` | 1 | API and worker |
-| `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES` | 805306368 (768 MiB; 256 MiB to 64 GiB) | API and worker |
-
-## Conversation datasets
-
-Each API instance and worker execution loads and queries conversation datasets
-in up to `AGENT_DATASET_POOL_SIZE` DuckDB processes. The `API_MEMORY` and
-`JOB_MEMORY` check doesn't count them. The deploy script checks these settings
-against the API's bounds, and each one applies to the API and the worker:
+These settings apply to the service, except the timeouts, which the API and
+worker send with each call:
 
 | Variable | Default | Limit |
 |---|---|---|
-| `AGENT_DATASET_POOL_SIZE` | 2 | DuckDB processes kept |
-| `AGENT_DATASET_TIMEOUT_SECONDS` | 30 | Time for one load or query, in whole seconds |
-| `AGENT_DATASET_MEMORY_MAX_MB` | 256 (at least 32) | DuckDB memory for one process, in MiB |
-| `AGENT_DATASET_THREADS` | 2 | DuckDB threads for one process |
+| `COMPUTE_MAX_INSTANCES` | 20 | Calls that run at once |
+| `COMPUTE_CPU` | 1 | vCPUs for one instance |
+| `COMPUTE_MEMORY` | 2Gi | Memory for one instance |
+| `COMPUTE_CHILD_MEMORY_BYTES` | 1342177280 (1.25 GiB) | Memory for one dataset call |
+| `COMPUTE_MAX_OUTPUT_BYTES` | 402653184 (384 MiB) | Largest file one call writes, including its temporary files |
+| `DOCUMENT_TOOLS_TIMEOUT_SECONDS` | 60 (1-900) | Time for one document call, in whole seconds |
+| `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES` | 805306368 (768 MiB; at least 256 MiB, at most `COMPUTE_CHILD_MEMORY_BYTES`) | Memory for one document call |
+| `DOCUMENT_TOOLS_MAX_ZIP_ENTRIES` | 5000 | Parts in one Office file |
+| `DOCUMENT_TOOLS_MAX_UNCOMPRESSED_BYTES` | 209715200 (200 MiB) | Uncompressed size of one Office file |
+| `DOCUMENT_TOOLS_MAX_COMPRESSION_RATIO` | 100 | Compression ratio of one large part |
+| `AGENT_DATASET_TIMEOUT_SECONDS` | 30 (1-900) | Time for one load or query, in whole seconds |
+| `AGENT_DATASET_MEMORY_MAX_MB` | 256 (at least 32) | DuckDB memory for one call, in MiB |
+| `AGENT_DATASET_THREADS` | 2 | DuckDB threads for one call |
+
+## Conversation datasets
+
+The API and the worker decide what to save as a dataset and how long to keep it.
+The deploy script checks these settings against the API's bounds, and each one
+applies to both:
+
+| Variable | Default | Limit |
+|---|---|---|
 | `AGENT_DATASET_AUTO_SAVE_BYTES` | 1048576 (below 12 MiB) | Report size above which a script gets a dataset |
 | `AGENT_DATASET_QUERY_MAX_ROWS` | 5000 | Rows one query returns |
 | `AGENT_DATASET_QUERY_MAX_BYTES` | 2097152 (below 12 MiB) | JSON bytes one query returns |
@@ -690,9 +743,28 @@ against the API's bounds, and each one applies to the API and the worker:
 | `AGENT_DATASET_MAX_PER_CONVERSATION` | 25 (1-100) | Datasets in one conversation |
 | `AGENT_DATASET_MAX_CONVERSATION_BYTES` | 262144000 (250 MiB) | Parquet bytes in one conversation |
 
-The deploy doesn't create the
-[compute service](../../docs/implementation/compute-service.md) or set
-`COMPUTE_URL`, so dataset work runs in these processes.
+## Script interpreters
+
+Scripts that agents write run in the API and worker, not in the compute service.
+Each API instance and worker execution keeps up to `AGENT_CODE_MODE_POOL_SIZE`
+interpreters, each limited to `AGENT_CODE_MODE_MEMORY_MAX_BYTES`. The deploy
+script refuses an `API_MEMORY` or `JOB_MEMORY` smaller than the interpreters'
+total plus 256 MiB.
+
+| Variable | Default | Applies to |
+|---|---|---|
+| `AGENT_CODE_MODE_POOL_SIZE` | 2 | API and worker |
+| `AGENT_CODE_MODE_MEMORY_MAX_BYTES` | 268435456 (256 MiB) | API and worker |
+
+The defaults need 768 MiB. Keep `API_MEMORY` at 1 GiB until you have read its peak
+in Cloud Monitoring. In a local test, an idle API used 207 MiB, and 582 MiB with
+two scripts holding large values. At 768 MiB, that leaves about 50 MiB for agent
+turns and background jobs if both scripts reach their limit.
+
+The Gemini API takes a brand guide inline, so a 50 MB PDF needs about 256 MiB
+more in the API. With `BRAND_KIT_EXTRACTION_PROVIDER=google` and
+`GOOGLE_VERTEX_AI=false`, the deploy script also counts that for each guide the
+API can read at once. OpenAI and Gemini on Vertex fetch a large PDF from storage.
 
 ## Rotate secrets and keys
 

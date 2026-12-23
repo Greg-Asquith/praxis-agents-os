@@ -168,10 +168,11 @@ setting.
 DuckDB reads the Parquet files as the query runs, so a query's memory follows
 the columns and rows it uses and not the size of its datasets. Its memory
 limit doesn't count long strings or Python objects, so on Linux each worker
-also has a 2 GiB address-space limit. A call that passes either limit fails,
-and the next call works. That limit is larger than the memory of a small API
-instance, so it stops one call from growing without bound but doesn't reserve
-room for it.
+also has an address-space limit: 2 GiB in the API's own processes, and
+`RENDERER_CHILD_MEMORY_BYTES` in the compute service. A call that passes either
+limit fails, and the next call works. 2 GiB is larger than the memory of a small
+API instance, so it stops one call from growing without bound but doesn't
+reserve room for it.
 
 The parent holds one copy of each dataset it sends, and sends it in 1 MiB
 pieces. Where the temporary directory is memory-backed, as on Cloud Run, the

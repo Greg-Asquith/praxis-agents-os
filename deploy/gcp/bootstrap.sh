@@ -26,6 +26,7 @@ VERTEX_PARTNER_MODELS_ENABLED=${VERTEX_PARTNER_MODELS_ENABLED:-false}
 PAGESPEED_ENABLED=${PAGESPEED_ENABLED:-false}
 MEDIA_RENDERER_SERVICE_ACCOUNT=${MEDIA_RENDERER_SERVICE_ACCOUNT:-praxis-media-renderer@${GCP_PROJECT_ID}.iam.gserviceaccount.com}
 DATA_SCIENCE_SERVICE_ACCOUNT=${DATA_SCIENCE_SERVICE_ACCOUNT:-praxis-data-science@${GCP_PROJECT_ID}.iam.gserviceaccount.com}
+COMPUTE_SERVICE_ACCOUNT=${COMPUTE_SERVICE_ACCOUNT:-praxis-compute@${GCP_PROJECT_ID}.iam.gserviceaccount.com}
 set +a
 VERTEX_PARTNER_MODEL_LOCATIONS_YAML=$(python3 "$SCRIPT_DIR/helpers.py" partner-locations)
 export VERTEX_PARTNER_MODEL_LOCATIONS_YAML
@@ -53,7 +54,8 @@ for variable_name in "${required_vars[@]}"; do
   [[ -n "${!variable_name:-}" ]] || die "required variable $variable_name is unset or empty"
 done
 for variable_name in API_SERVICE_ACCOUNT WEB_SERVICE_ACCOUNT WORKER_SERVICE_ACCOUNT \
-  MIGRATE_SERVICE_ACCOUNT MEDIA_RENDERER_SERVICE_ACCOUNT DATA_SCIENCE_SERVICE_ACCOUNT; do
+  MIGRATE_SERVICE_ACCOUNT MEDIA_RENDERER_SERVICE_ACCOUNT DATA_SCIENCE_SERVICE_ACCOUNT \
+  COMPUTE_SERVICE_ACCOUNT; do
   [[ "${!variable_name}" == *"@${GCP_PROJECT_ID}.iam.gserviceaccount.com" ]] \
     || die "$variable_name must be a service account in project $GCP_PROJECT_ID"
 done
@@ -653,8 +655,9 @@ echo "Checking dedicated service accounts and IAM"
 service_accounts=(
   "$API_SERVICE_ACCOUNT" "$WEB_SERVICE_ACCOUNT" "$WORKER_SERVICE_ACCOUNT"
   "$MIGRATE_SERVICE_ACCOUNT" "$MEDIA_RENDERER_SERVICE_ACCOUNT" "$DATA_SCIENCE_SERVICE_ACCOUNT"
+  "$COMPUTE_SERVICE_ACCOUNT"
 )
-# The media renderer and data science accounts hold no IAM roles and no secrets.
+# The media renderer, data science, and compute accounts hold no IAM roles and no secrets.
 # Callers get run.invoker on each service during deploy, once the service exists.
 for service_account in "${service_accounts[@]}"; do
   if ! gcloud iam service-accounts describe "$service_account" --project="$GCP_PROJECT_ID" \

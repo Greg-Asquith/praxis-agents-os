@@ -8,6 +8,19 @@ from typing import Any
 import yaml
 
 
+# Limits of the worker code that the compute service runs, under the API's setting names.
+COMPUTE_WORKER_LIMITS = frozenset(
+    {
+        "DOCUMENT_TOOLS_WORKER_MEMORY_BYTES",
+        "DOCUMENT_TOOLS_MAX_ZIP_ENTRIES",
+        "DOCUMENT_TOOLS_MAX_UNCOMPRESSED_BYTES",
+        "DOCUMENT_TOOLS_MAX_COMPRESSION_RATIO",
+        "AGENT_DATASET_MEMORY_MAX_MB",
+        "AGENT_DATASET_THREADS",
+    }
+)
+
+
 def _load(path: Path) -> dict[str, Any]:
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict):
@@ -45,7 +58,9 @@ def _check_unique_env_names(document: dict[str, Any], name: str) -> None:
             raise ValueError(f"{name} sets {', '.join(duplicates)} more than once")
 
 
-def _check_isolated_service(document: dict[str, Any], name: str) -> None:
+def _check_isolated_service(
+    document: dict[str, Any], name: str, *, worker_limits: frozenset[str] = frozenset()
+) -> None:
     # Ingress is open because there is no VPC, so invoker IAM must stay on.
     annotations = document["metadata"]["annotations"]
     if "run.googleapis.com/invoker-iam-disabled" in annotations:
@@ -59,8 +74,8 @@ def _check_isolated_service(document: dict[str, Any], name: str) -> None:
     if not isinstance(template["metadata"]["annotations"]["autoscaling.knative.dev/maxScale"], str):
         raise TypeError(f"{name} maxScale must render as a string")
     env_names = {entry["name"] for entry in template["spec"]["containers"][0]["env"]}
-    if any(not env_name.startswith("RENDERER_") for env_name in env_names):
-        raise ValueError(f"{name} must receive only RENDERER_* settings")
+    if any(not env_name.startswith("RENDERER_") for env_name in env_names - worker_limits):
+        raise ValueError(f"{name} must receive only RENDERER_* settings and its worker limits")
 
 
 def main() -> None:
@@ -70,12 +85,13 @@ def main() -> None:
         "web": _load(rendered_dir / "services/praxis-web.yaml"),
         "renderer": _load(rendered_dir / "services/praxis-media-renderer.yaml"),
         "data-science": _load(rendered_dir / "services/praxis-data-science.yaml"),
+        "compute": _load(rendered_dir / "services/praxis-compute.yaml"),
         "migrate": _load(rendered_dir / "jobs/praxis-migrate.yaml"),
         "worker": _load(rendered_dir / "jobs/praxis-worker.yaml"),
     }
     for name, document in manifests.items():
         _check_unique_env_names(document, name)
-    for name in ("api", "web", "renderer", "data-science"):
+    for name in ("api", "web", "renderer", "data-science", "compute"):
         cpu = _service_cpu(manifests[name])
         if not isinstance(cpu, str):
             raise TypeError(f"{name} CPU limit must render as a string, got {cpu!r}")
@@ -93,6 +109,9 @@ def main() -> None:
             raise ValueError(f"{name} sets PORT, a reserved Cloud Run env name")
     _check_isolated_service(manifests["renderer"], "media renderer")
     _check_isolated_service(manifests["data-science"], "data science service")
+    _check_isolated_service(
+        manifests["compute"], "compute service", worker_limits=COMPUTE_WORKER_LIMITS
+    )
     # Series travel inline, so the data science service must not fetch any URL.
     if "RENDERER_ALLOWED_URL_PREFIXES" in _service_env_names(manifests["data-science"]):
         raise ValueError("data science service must not allow transfer URLs")

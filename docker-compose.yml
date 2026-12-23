@@ -186,13 +186,14 @@ services:
     environment:
       # Only the local API's signed storage URLs are fetchable; no other host is.
       RENDERER_ALLOWED_URL_PREFIXES: http://host.docker.internal:8000/api/v1/storage/
-      RENDERER_CHILD_MEMORY_BYTES: "2147483648"
+      # The same limits as deploy/gcp.
+      RENDERER_CHILD_MEMORY_BYTES: "1342177280"
       RENDERER_MAX_INPUT_BYTES: "268435456"
-      RENDERER_MAX_OUTPUT_BYTES: "1073741824"
+      RENDERER_MAX_OUTPUT_BYTES: "402653184"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     user: "1001:1001"
-    mem_limit: 4g
+    mem_limit: 2g
     restart: unless-stopped
     networks:
       - praxis-network

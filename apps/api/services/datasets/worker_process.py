@@ -7,6 +7,7 @@ application settings, database, or storage modules. Requests and responses are
 the frames `utils.worker_frames` defines.
 """
 
+import errno
 import json
 import math
 import os
@@ -89,6 +90,9 @@ def handle(
         # Heap state is unreliable after a failed allocation, so the worker exits.
         os._exit(MEMORY_EXIT_CODE)
     except Exception as exc:
+        # The compute service limits file size, and rows can be far larger than their CSV.
+        if isinstance(exc, OSError) and exc.errno == errno.EFBIG:
+            return {"ok": False, "error": "limit"}, b""
         # The message can hold dataset content, so only the type and place are logged.
         sys.stderr.write(f"Dataset worker failed: {type(exc).__name__}\n")
         traceback.print_tb(exc.__traceback__)

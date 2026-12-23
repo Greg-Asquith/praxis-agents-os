@@ -231,7 +231,8 @@ only the current request, and Cloud Run replaces the instance.
 The driver is the only part with network access. It transfers only URLs that
 start with a prefix in `RENDERER_ALLOWED_URL_PREFIXES`
 (`https://storage.googleapis.com/` on GCP), ignores proxy settings, and
-refuses redirects. A request takes 1 to 10 inputs, together at most
+refuses redirects. A prefix needs a `/` after the host, and can end inside a
+bucket name. A request takes 1 to 10 inputs, together at most
 `RENDERER_MAX_INPUT_BYTES`, because they share the instance's in-memory disk.
 
 A request's `timeout_seconds` bounds the download, every child, and the
@@ -243,7 +244,8 @@ or write waits at most 30 seconds, so a stalled transfer ends inside the
 
 `apps/api/services/media/` calls the renderer. The HTTP post, auth header,
 and error mapping are shared with the data science and compute clients in
-`apps/api/utils/isolated_service.py`. With `google_id_token`, the token
+`apps/api/utils/isolated_service.py`. It retries a `429` as the
+[compute client](compute-service.md#api-client) describes. With `google_id_token`, the token
 comes from `core/cloud_identity/gcp_metadata.py`, and a fetch that takes
 longer than two seconds fails the call as unavailable:
 

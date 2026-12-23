@@ -15,6 +15,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, NoReturn
+from urllib.parse import urlsplit
 
 from driver.child import ChildResult, kill_stray_processes, run_child
 from driver.isolation import ChildLimits, IsolationError, make_driver_undumpable
@@ -63,8 +64,10 @@ class DriverConfig:
         if not transfers:
             if prefixes:
                 raise SystemExit("RENDERER_ALLOWED_URL_PREFIXES must be unset for this service")
-        elif not prefixes or any(not prefix.endswith("/") for prefix in prefixes):
-            raise SystemExit("RENDERER_ALLOWED_URL_PREFIXES must list URL prefixes ending in /")
+        elif not prefixes or not all(map(_names_whole_host, prefixes)):
+            raise SystemExit(
+                "RENDERER_ALLOWED_URL_PREFIXES must list URL prefixes with a / after the host"
+            )
         shared_secret = os.environ.get("RENDERER_SHARED_SECRET", "")
         if shared_secret and len(shared_secret) < 32:
             raise SystemExit("RENDERER_SHARED_SECRET must be at least 32 characters")
@@ -76,6 +79,12 @@ class DriverConfig:
             child_memory_bytes=int(os.environ.get("RENDERER_CHILD_MEMORY_BYTES", 8 * 1024**3)),
             shared_secret=shared_secret,
         )
+
+
+def _names_whole_host(prefix: str) -> bool:
+    """Without a / after the host, https://storage.example also allows https://storage.example.org."""
+    parts = urlsplit(prefix)
+    return parts.scheme in {"https", "http"} and bool(parts.hostname) and parts.path != ""
 
 
 @dataclass

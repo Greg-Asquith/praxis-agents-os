@@ -2,6 +2,9 @@
 
 """Posts one operation to an isolated service built on the shared isolation driver."""
 
+import asyncio
+import random
+import time
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Any, Literal
@@ -13,6 +16,9 @@ from core.cloud_identity import GcpIdTokenUnavailableError, fetch_gcp_id_token
 
 # The longest message a service sends: a dataset worker's SQL error.
 MAX_MESSAGE_CHARS = 500
+# Longest waits between attempts while every instance is in use.
+_FIRST_RETRY_SECONDS = 0.5
+_MAX_RETRY_SECONDS = 4.0
 
 IsolatedServiceAuth = Literal["google_id_token", "shared_secret", "none"]
 
@@ -42,17 +48,11 @@ async def post_isolated_operation(
 ) -> dict[str, Any]:
     """Returns the service's response body, raising ``service.error`` unless it reports ok.
 
-    The code is ``busy`` when no instance took the request or answered in time.
+    ``request_seconds`` covers every attempt. The code is ``busy`` when no instance took the
+    request or answered in time.
     """
     try:
-        async with httpx.AsyncClient(timeout=request_seconds) as client:
-            response = await client.post(
-                f"{service.url}/v1/operations",
-                json=payload,
-                headers=await _auth_headers(service),
-            )
-        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-            raise _busy(service)
+        response = await _post_until_taken(service, payload, request_seconds)
         body = response.json()
     except httpx.ReadTimeout as exc:
         raise _busy(service) from exc
@@ -67,6 +67,35 @@ async def post_isolated_operation(
             str(error.get("message") or f"The {service.label} failed.")[:MAX_MESSAGE_CHARS],
         )
     return body
+
+
+async def _post_until_taken(
+    service: IsolatedService, payload: dict[str, Any], request_seconds: float
+) -> httpx.Response:
+    """Posts again after each 429, which means no instance took the request and nothing ran.
+
+    Retries stop once too little time is left for the operation's own ``timeout_seconds``.
+    """
+    deadline = time.monotonic() + request_seconds
+    last_start = deadline - payload["timeout_seconds"]
+    longest_wait = _FIRST_RETRY_SECONDS
+    headers = await _auth_headers(service)
+    async with httpx.AsyncClient() as client:
+        while True:
+            response = await client.post(
+                f"{service.url}/v1/operations",
+                json=payload,
+                headers=headers,
+                timeout=deadline - time.monotonic(),
+            )
+            if response.status_code != HTTPStatus.TOO_MANY_REQUESTS:
+                return response
+            # Random waits keep callers that were refused together from returning together.
+            wait = random.uniform(longest_wait / 2, longest_wait)  # noqa: S311
+            if time.monotonic() + wait > last_start:
+                raise _busy(service)
+            await asyncio.sleep(wait)
+            longest_wait = min(longest_wait * 2, _MAX_RETRY_SECONDS)
 
 
 def _busy(service: IsolatedService) -> IsolatedServiceError:

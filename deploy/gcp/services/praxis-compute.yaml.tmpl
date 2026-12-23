@@ -1,0 +1,73 @@
+# deploy/gcp/services/praxis-compute.yaml.tmpl
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: praxis-compute
+  namespace: "${GCP_PROJECT_NUMBER}"
+  labels:
+    cloud.googleapis.com/location: ${GCP_REGION}
+  annotations:
+    # The deployment has no VPC, so internal ingress would block the API. Invoker
+    # IAM stays on: only the API and worker identities hold run.invoker.
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "${COMPUTE_MAX_INSTANCES}"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/execution-environment: gen2
+        # Start-up reads a workbook and queries a table before serving.
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      # One call per instance: the child process owns the CPU and memory.
+      containerConcurrency: 1
+      timeoutSeconds: ${COMPUTE_REQUEST_TIMEOUT_SECONDS}
+      # A dedicated identity with no IAM roles, secrets, or database access.
+      serviceAccountName: ${COMPUTE_SERVICE_ACCOUNT}
+      containers:
+        - name: praxis-compute
+          image: ${COMPUTE_IMAGE}
+          ports:
+            - name: http1
+              containerPort: 8080
+          resources:
+            limits:
+              cpu: "${COMPUTE_CPU}"
+              memory: ${COMPUTE_MEMORY}
+          env:
+            # Only this deployment's workspace buckets and platform-private bucket.
+            - name: RENDERER_ALLOWED_URL_PREFIXES
+              value: "https://storage.googleapis.com/${WORKSPACE_BUCKET_PREFIX}-,https://storage.googleapis.com/${GCS_PLATFORM_PRIVATE_BUCKET}/"
+            - name: RENDERER_MAX_INPUT_BYTES
+              value: "${COMPUTE_MAX_INPUT_BYTES}"
+            - name: RENDERER_MAX_OUTPUT_BYTES
+              value: "${COMPUTE_MAX_OUTPUT_BYTES}"
+            - name: RENDERER_MAX_TIMEOUT_SECONDS
+              value: "${COMPUTE_TIMEOUT_SECONDS}"
+            - name: RENDERER_CHILD_MEMORY_BYTES
+              value: "${COMPUTE_CHILD_MEMORY_BYTES}"
+            - name: DOCUMENT_TOOLS_WORKER_MEMORY_BYTES
+              value: "${DOCUMENT_TOOLS_WORKER_MEMORY_BYTES}"
+            - name: DOCUMENT_TOOLS_MAX_ZIP_ENTRIES
+              value: "${DOCUMENT_TOOLS_MAX_ZIP_ENTRIES}"
+            - name: DOCUMENT_TOOLS_MAX_UNCOMPRESSED_BYTES
+              value: "${DOCUMENT_TOOLS_MAX_UNCOMPRESSED_BYTES}"
+            - name: DOCUMENT_TOOLS_MAX_COMPRESSION_RATIO
+              value: "${DOCUMENT_TOOLS_MAX_COMPRESSION_RATIO}"
+            - name: AGENT_DATASET_MEMORY_MAX_MB
+              value: "${AGENT_DATASET_MEMORY_MAX_MB}"
+            - name: AGENT_DATASET_THREADS
+              value: "${AGENT_DATASET_THREADS}"
+          # Checked every second, because a person waits for a new instance to start.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            timeoutSeconds: 1
+            failureThreshold: 60
+            periodSeconds: 1
+  traffic:
+    - percent: 100
+      latestRevision: true

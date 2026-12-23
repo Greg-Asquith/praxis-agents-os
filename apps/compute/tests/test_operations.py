@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -124,7 +125,9 @@ def test_a_refusal_keeps_the_workers_code_and_message(config: DriverConfig) -> N
     assert "read-only" in write.value.message
 
 
-def test_work_past_its_limits_fails_and_the_next_request_succeeds(config: DriverConfig) -> None:
+def test_work_past_its_limits_fails_and_the_next_request_succeeds(
+    storage: FakeStorage, config: DriverConfig
+) -> None:
     endless = "SELECT count(*) AS n FROM range(10000000) a, range(10000000) b"
     with pytest.raises(OperationError) as slow:
         _call(config, "dataset.query", b"", timeout_seconds=3, args=_query_args(endless, []))
@@ -137,9 +140,22 @@ def test_work_past_its_limits_fails_and_the_next_request_succeeds(config: Driver
     with pytest.raises(OperationError) as large_document:
         _call(config, "document.read_table", rows, small_child, format="json", args={})
 
+    # Each row repeats the column names, so the rows are far larger than the CSV.
+    wide_csv = b",".join(b"column_with_a_long_name_%d" % i for i in range(20))
+    wide_csv += (b"\n" + b",".join([b"1"] * 20)) * 5_000
+    small_files = replace(config, max_output_bytes=MIB)
+    with pytest.raises(OperationError) as large_file:
+        _request(
+            small_files,
+            "dataset.ingest_file",
+            {"args": {"format": "csv"}, "data": _encoded(wide_csv)},
+            outputs=[storage.target("wide")],
+        )
+
     assert slow.value.code == "timeout"
     assert large_query.value.code == "resource_limit"
     assert large_document.value.code == "resource_limit"
+    assert large_file.value.code == "resource_limit"
     answer = _call(config, "dataset.query", b"", args=_query_args("SELECT 42 AS answer", []))
     assert answer["value"]["rows"] == [{"answer": 42}]
 

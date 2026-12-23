@@ -521,7 +521,8 @@ both places:
 Callers pass bytes, or a stored object with the workspace it belongs to. Pass
 the stored object when there is one, so its bytes don't go through the API.
 Failures raise the same errors in both places. `busy` also covers a service that
-didn't answer in twice the timeout, and `unavailable` one that can't be reached.
+couldn't take the call, or didn't answer in twice the timeout. `unavailable`
+covers one that can't be reached.
 
 ## Worker processes
 
@@ -619,13 +620,13 @@ No library resolves entities or loads external resources:
 | `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES` | 768 MiB |
 | `DOCUMENT_TOOLS_WORKERS` | 1 |
 
-Every worker can use its full memory limit at once, so
+Without the compute service, every worker can use its full memory limit at once, so
 `DOCUMENT_TOOLS_WORKERS` × `DOCUMENT_TOOLS_WORKER_MEMORY_BYTES`, plus about
 256 MiB for the process itself, must fit in the container. Otherwise the
 container runs out of memory before any worker reaches its own limit, and
-every job in it fails. The GCP deploy script refuses settings that don't fit
-in `API_MEMORY` or `JOB_MEMORY`. A file too large for these limits fails
-with a message that it is too large.
+every job in it fails. A GCP deployment uses the service, so
+`DOCUMENT_TOOLS_WORKERS` isn't set there. A file too large for these limits
+fails with a message that it is too large.
 
 `openpyxl` loads a whole workbook into memory at about 100 times its
 compressed size. A full load followed by a save, as an edit needs, fits about

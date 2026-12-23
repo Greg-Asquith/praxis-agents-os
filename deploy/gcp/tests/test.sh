@@ -78,6 +78,7 @@ test -s "$TEST_TMP/rendered/services/praxis-api.yaml"
 test -s "$TEST_TMP/rendered/services/praxis-web.yaml"
 test -s "$TEST_TMP/rendered/services/praxis-media-renderer.yaml"
 test -s "$TEST_TMP/rendered/services/praxis-data-science.yaml"
+test -s "$TEST_TMP/rendered/services/praxis-compute.yaml"
 test -s "$TEST_TMP/rendered/jobs/praxis-migrate.yaml"
 test -s "$TEST_TMP/rendered/jobs/praxis-worker.yaml"
 if grep -R -E '\$\{[A-Za-z_][A-Za-z0-9_]*\}' "$TEST_TMP/rendered"; then
@@ -101,6 +102,31 @@ fi
 grep -A1 'name: RENDERER_MAX_INPUT_BYTES' "$TEST_TMP/rendered/services/praxis-media-renderer.yaml" \
   | grep -q 'value: "4294967296"'
 grep -q 'timeoutSeconds: 960' "$TEST_TMP/rendered/services/praxis-media-renderer.yaml"
+
+# The compute service may fetch only this deployment's workspace and platform-private buckets.
+grep -A1 'name: RENDERER_ALLOWED_URL_PREFIXES' "$TEST_TMP/rendered/services/praxis-compute.yaml" \
+  | grep -Fq 'value: "https://storage.googleapis.com/praxis-example-staging-,https://storage.googleapis.com/praxis-platform-example-staging/"'
+
+# Its input limit and timeout must follow the API settings that decide what it's sent.
+printf '\nAGENT_DATASET_MAX_CONVERSATION_BYTES=536870912\nAGENT_DATASET_TIMEOUT_SECONDS=120\n' \
+  | cat "$GCP_DIR/.env.example" - > "$TEST_TMP/large-datasets.env"
+"$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/large-datasets-render" \
+  "$TEST_TMP/large-datasets.env" abcdef0123456789
+compute_manifest="$TEST_TMP/large-datasets-render/services/praxis-compute.yaml"
+grep -A1 'name: RENDERER_MAX_INPUT_BYTES' "$compute_manifest" | grep -q 'value: "536870912"'
+grep -A1 'name: RENDERER_MAX_TIMEOUT_SECONDS' "$compute_manifest" | grep -q 'value: "120"'
+grep -q 'timeoutSeconds: 180' "$compute_manifest"
+
+# Compute memory must hold its files and child together.
+sed 's/^COMPUTE_MEMORY=.*$/COMPUTE_MEMORY=1Gi/' \
+  "$GCP_DIR/.env.example" > "$TEST_TMP/small-compute.env"
+if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/small-compute-render" \
+  "$TEST_TMP/small-compute.env" abcdef0123456789 \
+  >"$TEST_TMP/small-compute.out" 2>&1; then
+  echo "render unexpectedly accepted compute memory below its files and child" >&2
+  exit 1
+fi
+grep -q 'COMPUTE_MEMORY must cover' "$TEST_TMP/small-compute.out"
 
 # One nondefault source-video limit must reach uploads, workers, and the renderer.
 sed 's/^MAX_FILE_SIZE_SOURCE_VIDEO=.*$/MAX_FILE_SIZE_SOURCE_VIDEO=2147483648/' \
@@ -136,18 +162,20 @@ if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/small-renderer-render" \
 fi
 grep -q 'MEDIA_RENDERER_MEMORY must cover' "$TEST_TMP/small-renderer.out"
 
-# Every document worker the API or worker keeps must fit in its memory.
-printf '\nDOCUMENT_TOOLS_WORKERS=2\n' | cat "$GCP_DIR/.env.example" - > "$TEST_TMP/document-workers.env"
-if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/document-workers-render" \
-  "$TEST_TMP/document-workers.env" abcdef0123456789 \
-  >"$TEST_TMP/document-workers.out" 2>&1; then
-  echo "render unexpectedly accepted document workers larger than the job memory" >&2
+# Every script interpreter the API or worker keeps must fit in its memory.
+sed 's/^API_MEMORY=.*$/API_MEMORY=767Mi/' \
+  "$GCP_DIR/.env.example" > "$TEST_TMP/small-api.env"
+if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/small-api-render" \
+  "$TEST_TMP/small-api.env" abcdef0123456789 \
+  >"$TEST_TMP/small-api.out" 2>&1; then
+  echo "render unexpectedly accepted an API smaller than its script interpreters" >&2
   exit 1
 fi
-grep -q 'must cover DOCUMENT_TOOLS_WORKERS times' "$TEST_TMP/document-workers.out"
+grep -q 'API_MEMORY must cover AGENT_CODE_MODE_POOL_SIZE times' "$TEST_TMP/small-api.out"
 
 # A brand guide sent inline to the Gemini Developer API needs its own room in the API.
-sed 's/^BRAND_KIT_EXTRACTION_PROVIDER=.*$/BRAND_KIT_EXTRACTION_PROVIDER=google/' \
+sed -e 's/^BRAND_KIT_EXTRACTION_PROVIDER=.*$/BRAND_KIT_EXTRACTION_PROVIDER=google/' \
+  -e 's/^API_MEMORY=.*$/API_MEMORY=768Mi/' \
   "$GCP_DIR/.env.example" > "$TEST_TMP/inline-guide.env"
 if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/inline-guide-render" \
   "$TEST_TMP/inline-guide.env" abcdef0123456789 \
@@ -155,7 +183,7 @@ if "$GCP_DIR/deploy.sh" --render-only "$TEST_TMP/inline-guide-render" \
   echo "render unexpectedly accepted inline brand guides without API memory for them" >&2
   exit 1
 fi
-grep -q 'API_MEMORY must cover the document workers plus 256Mi for each brand guide' \
+grep -q 'API_MEMORY must cover the script interpreters plus 256Mi for each brand guide' \
   "$TEST_TMP/inline-guide.out"
 
 # PageSpeed needs its key bound as a secret, and the bootstrap's key stays restricted and unprinted.
@@ -226,6 +254,8 @@ for manifest in \
     | grep -q 'value: https://praxis-media-renderer-123456789012.europe-west4.run.app'
   grep -A1 'name: DATA_SCIENCE_URL' "$manifest" \
     | grep -q 'value: https://praxis-data-science-123456789012.europe-west4.run.app'
+  grep -A1 'name: COMPUTE_URL' "$manifest" \
+    | grep -q 'value: https://praxis-compute-123456789012.europe-west4.run.app'
 done
 grep -q 'value: drain' "$TEST_TMP/rendered/jobs/praxis-worker.yaml"
 grep -A1 'name: GOOGLE_VERTEX_AI' "$TEST_TMP/rendered/jobs/praxis-migrate.yaml" \

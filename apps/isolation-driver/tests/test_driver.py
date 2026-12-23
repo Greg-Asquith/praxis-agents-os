@@ -97,6 +97,21 @@ def test_a_progressing_download_stops_at_the_deadline(
     assert handle_request(request, config=config, operations=OPERATIONS)["ok"] is True
 
 
+def test_an_allowed_prefix_can_end_inside_a_bucket_name_but_not_a_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RENDERER_ALLOWED_URL_PREFIXES", "https://storage.example/praxis-")
+    prefixes = DriverConfig.from_environment().allowed_url_prefixes
+
+    transfer.require_allowed_url("https://storage.example/praxis-one/file", prefixes)
+    with pytest.raises(transfer.TransferError):
+        transfer.require_allowed_url("https://storage.example/other/file", prefixes)
+
+    monkeypatch.setenv("RENDERER_ALLOWED_URL_PREFIXES", "https://storage.example")
+    with pytest.raises(SystemExit):
+        DriverConfig.from_environment()
+
+
 def test_requests_need_the_shared_secret_when_one_is_set(config: DriverConfig) -> None:
     secret = "s" * 32
     server = RendererServer(
