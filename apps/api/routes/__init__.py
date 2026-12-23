@@ -18,6 +18,7 @@ from routes.conversations import router as conversations_router
 from routes.email_suppressions import router as email_suppressions_router
 from routes.files import router as files_router
 from routes.health import router as health_router
+from routes.home import router as home_router
 from routes.integrations import router as integrations_router
 from routes.kb import router as kb_router
 from routes.mail_merges import router as mail_merges_router
@@ -48,6 +49,7 @@ api_router.include_router(classifiers_router)
 api_router.include_router(conversations_router)
 api_router.include_router(email_suppressions_router)
 api_router.include_router(files_router)
+api_router.include_router(home_router)
 api_router.include_router(integrations_router)
 api_router.include_router(kb_router)
 api_router.include_router(mail_merges_router)

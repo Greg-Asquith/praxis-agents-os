@@ -13,22 +13,24 @@ import { WIDGET_FRAME_BOX_CLASS, type WidgetSize } from "@/lib/widgets"
 // Matches the API's widget CSP: no popups, downloads, modals, or same-origin access. Never add one.
 const WIDGET_FRAME_SANDBOX = "allow-scripts"
 
-// Frames a signed widget at its own size and gives it the one way it has to reach the app.
+// Frames a signed widget and gives it the one way it has to reach the app.
 export function WidgetFrame<TKey extends QueryKey>({
+  fill = false,
   size,
   title,
   viewUrlQuery,
 }: {
+  // True inside a card that has its own border and title. False gives the widget a box of its size.
+  fill?: boolean
   size: WidgetSize
   title: string
   viewUrlQuery: UseQueryOptions<SignedViewUrl, Error, SignedViewUrl, TKey>
 }) {
   const { data, isError } = useQuery(viewUrlQuery)
   // The kit leaves little room at the top, so the frame's own padding evens it out.
-  const boxClass = cn(
-    "box-content max-w-full shrink-0 rounded-lg border pt-2.5",
-    WIDGET_FRAME_BOX_CLASS[size]
-  )
+  const boxClass = fill
+    ? "min-h-0 w-full flex-1"
+    : cn("box-content max-w-full shrink-0 rounded-lg border pt-2.5", WIDGET_FRAME_BOX_CLASS[size])
   if (isError) {
     return (
       <div

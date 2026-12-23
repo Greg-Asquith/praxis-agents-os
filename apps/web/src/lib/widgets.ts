@@ -1,6 +1,13 @@
 // apps/web/src/lib/widgets.ts
 
-export type WidgetSize = "small" | "wide" | "large"
+export const WIDGET_SIZES = ["small", "wide", "large"] as const
+export type WidgetSize = (typeof WIDGET_SIZES)[number]
+
+export const WIDGET_SIZE_LABELS = {
+  small: "Small",
+  wide: "Wide",
+  large: "Large",
+} satisfies Record<WidgetSize, string>
 
 // Saved with each version, so an old version shows at its own size.
 export type WidgetSettings = { size: WidgetSize }

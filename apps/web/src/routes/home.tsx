@@ -18,6 +18,7 @@ import {
 import { useConversationWorkspace } from "@/features/conversations/conversation-workspace-context"
 import { sortConversations } from "@/features/conversations/sort"
 import { AttentionQueue } from "@/features/home/components/attention-queue"
+import { HomeWidgets } from "@/features/home/components/home-widgets"
 import { RecentConversations } from "@/features/home/components/recent-conversations"
 import {
   modelCatalogQueryOptions,
@@ -68,6 +69,7 @@ export function HomeRoute() {
 
       <div className="divide-border flex min-w-0 flex-col divide-y *:py-7 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
         <AttentionQueue conversations={conversations} />
+        <HomeWidgets />
         <RecentConversations conversations={conversations} />
       </div>
     </div>

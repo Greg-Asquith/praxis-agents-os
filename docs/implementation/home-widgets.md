@@ -6,8 +6,9 @@ A widget is a small view an agent writes, meant for a person's Home page. It
 is an Artifact of type `widget`: a fragment of HTML that runs in a sandboxed
 frame, at one of three fixed sizes, with a design kit the server adds.
 
-**Status:** pending. The type, its checks, the kit, and the frame exist. No
-tool or route creates a widget yet, and Home doesn't show them.
+**Status:** pending. The type, its checks, the kit, the frame, and each
+person's Home layout exist. No tool or route creates a widget yet, so Home
+shows nothing new.
 
 ## Where the code is
 
@@ -17,6 +18,8 @@ tool or route creates a widget yet, and Home doesn't show them.
 | The kit's styles and scripts | `apps/api/services/artifacts/widget_kit/` |
 | The served policy | `apps/api/services/artifacts/domain.py` |
 | The frame, its port, and its links | `apps/web/src/components/html/widget-frame.tsx`, `use-widget-port.ts`, `use-widget-links.ts` |
+| Each person's layout | `apps/api/services/home/`, `apps/api/routes/home/` |
+| The Home section | `apps/web/src/features/home/` |
 | Messages, link rules, and sizes | `apps/web/src/lib/widget-bridge.ts`, `widget-links.ts`, `widgets.ts` |
 
 ## The type
@@ -116,3 +119,44 @@ place. An `https:` address opens in a new tab after the person confirms it
 in a dialog that shows the whole address. The dialog doesn't return the focus
 to the frame: Chromium would then keep reporting that frame as focused, and
 links in other widgets would stop working.
+
+## Home layout
+
+A widget belongs to its workspace, and any member can add it. The layout is
+each person's own. `workspace_memberships.home_widgets` holds up to 12 entries
+of `artifact_id` and `size`, in display order. It is null until the person
+first adds a widget. A layout change is a display choice, so it writes no
+audit event.
+
+| Route | What it does |
+| --- | --- |
+| `GET /home/widgets` | Lists the caller's widgets |
+| `POST /home/widgets` | Adds one at the end, at the size it was built for; one already there stays as it is |
+| `PUT /home/widgets` | Replaces the whole list: order, sizes, and removals |
+| `DELETE /home/widgets/mine` | Clears the caller's own layout |
+
+- Every role can use the routes, and each acts only on the caller's own
+  membership. A write locks that row first, so two at once can't drop a widget.
+- A read leaves out a widget that is deleted, is in another workspace, or has
+  settings that can't be read. `PUT` refuses a list that names one.
+- `conversation_id` is set only when the conversation that made the widget is
+  the caller's own, because nobody else can continue it.
+
+On the web side:
+
+- **Saves run one at a time.** `useChangeHomeWidgetsMutation` takes one change
+  and applies it to the last saved layout when its turn comes. The page shows
+  unsaved changes on top of the saved layout. Each change names its result (a
+  position, not a direction), so applying it twice does no harm.
+- **Frames never move in the page.** A frame that moves in the document
+  reloads. `keepDocumentOrder` keeps the cards where they are, and the CSS
+  `order` property shows the person's order. `reading-flow` makes the keyboard
+  follow that order in browsers that support it.
+- **Frames ignore the pointer during a drag.** Otherwise a frame takes the
+  drag events and a drop on it is lost. **Move Earlier** and **Move Later** do
+  the same job without a mouse.
+- A widget loads once its card is within one screen of view.
+
+A widget's page under **Artifacts** has **Add To Home** and **Remove From
+Home**. The **Widgets** section shows only when the person has a widget on
+Home.

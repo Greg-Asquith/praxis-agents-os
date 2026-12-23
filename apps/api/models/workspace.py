@@ -117,6 +117,8 @@ class WorkspaceMembership(BaseModel):
     )
     # Replaces the workspace default for this member; NULL follows the workspace default.
     default_active_context = Column(JSONB, nullable=True)
+    # Home widgets in display order, each an artifact ID and a size; NULL until first arranged.
+    home_widgets = Column(JSONB, nullable=True)
 
     workspace = relationship("Workspace", back_populates="memberships")
     user = relationship(

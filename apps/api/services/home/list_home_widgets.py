@@ -1,0 +1,65 @@
+# apps/api/services/home/list_home_widgets.py
+
+"""Reads the caller's Home widgets, leaving out any that are gone."""
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from models.conversation import Conversation
+from models.user import User
+from models.workspace import Workspace, WorkspaceMembership
+from services.artifacts.utils import can_edit_artifact
+from services.home.schemas import HomeWidgetRead, HomeWidgetsRead
+from services.home.utils import get_visible_widgets, read_home_layout
+
+
+async def list_home_widgets(
+    db: AsyncSession,
+    *,
+    actor: User,
+    workspace: Workspace,
+    membership: WorkspaceMembership,
+) -> HomeWidgetsRead:
+    entries = read_home_layout(membership)
+    widgets = await get_visible_widgets(
+        db, workspace_id=workspace.id, artifact_ids=[entry.artifact_id for entry in entries]
+    )
+    conversation_ids = {
+        artifact.conversation_id
+        for artifact, _settings in widgets.values()
+        if artifact.conversation_id is not None
+    }
+    own_conversation_ids = (
+        set(
+            await db.scalars(
+                select(Conversation.id).where(
+                    Conversation.id.in_(conversation_ids),
+                    Conversation.workspace_id == workspace.id,
+                    Conversation.user_id == actor.id,
+                    Conversation.deleted.is_(False),
+                )
+            )
+        )
+        if conversation_ids
+        else set()
+    )
+    items = []
+    for entry in entries:
+        if entry.artifact_id not in widgets:
+            continue
+        artifact, _settings = widgets[entry.artifact_id]
+        items.append(
+            HomeWidgetRead(
+                artifact_id=artifact.id,
+                title=artifact.title,
+                current_version_id=artifact.current_version_id,
+                size=entry.size,
+                conversation_id=(
+                    artifact.conversation_id
+                    if artifact.conversation_id in own_conversation_ids
+                    else None
+                ),
+                can_edit=can_edit_artifact(artifact, actor=actor, membership=membership),
+            )
+        )
+    return HomeWidgetsRead(items=items)

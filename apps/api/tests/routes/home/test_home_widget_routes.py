@@ -1,0 +1,149 @@
+# apps/api/tests/routes/home/test_home_widget_routes.py
+
+"""Each member's Home layout."""
+
+from uuid import uuid4
+
+import pytest
+from httpx2 import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.auth.sessions import session_manager
+from models.artifacts import Artifact
+from models.user import User
+from models.workspace import Workspace, WorkspaceMembership, WorkspaceRole
+from tests.factories import (
+    build_artifact,
+    build_artifact_revision,
+    build_conversation,
+    build_user,
+    build_workspace,
+    build_workspace_membership,
+)
+from tests.support.auth import bearer_headers
+
+pytestmark = pytest.mark.asyncio
+
+URL = "/api/v1/home/widgets"
+
+
+async def _member(
+    db: AsyncSession,
+    *,
+    workspace: Workspace | None = None,
+    role: WorkspaceRole = WorkspaceRole.MEMBER,
+) -> tuple[dict[str, str], User, Workspace, WorkspaceMembership]:
+    user = build_user(email=f"home-widget-{uuid4().hex}@example.com")
+    if workspace is None:
+        workspace = build_workspace(slug=f"home-widget-{uuid4().hex[:8]}")
+        db.add(workspace)
+    membership = build_workspace_membership(workspace_id=workspace.id, user_id=user.id, role=role)
+    db.add_all([user, membership])
+    await db.flush()
+    session = await session_manager.create_session(db, str(user.id))
+    headers = bearer_headers(session["session_token"])
+    headers["X-Workspace"] = workspace.slug
+    return headers, user, workspace, membership
+
+
+async def _artifact(
+    db: AsyncSession, *, workspace: Workspace, size: str | None = "wide", **overrides
+) -> Artifact:
+    artifact = build_artifact(
+        workspace=workspace, **{"artifact_type": "widget", "title": "Launch", **overrides}
+    )
+    db.add(artifact)
+    await db.flush()
+    revision = build_artifact_revision(
+        artifact=artifact, live_settings={"size": size} if size else None
+    )
+    db.add(revision)
+    await db.flush()
+    artifact.current_version_id = revision.id
+    await db.flush()
+    return artifact
+
+
+def _layout(*artifacts: Artifact) -> dict[str, list[dict[str, str]]]:
+    return {"items": [{"artifact_id": str(item.id), "size": "small"} for item in artifacts]}
+
+
+def _ids(response) -> list[str]:
+    assert response.status_code == 200, response.text
+    return [item["artifact_id"] for item in response.json()["items"]]
+
+
+async def test_layout_refuses_too_many_widgets_other_types_and_other_workspaces(
+    db_session: AsyncSession, db_async_client: AsyncClient
+) -> None:
+    headers, _, workspace, _ = await _member(db_session)
+    _, _, other_workspace, _ = await _member(db_session)
+    widgets = [await _artifact(db_session, workspace=workspace) for _ in range(13)]
+    page = await _artifact(db_session, workspace=workspace, artifact_type="html", size=None)
+    foreign = await _artifact(db_session, workspace=other_workspace)
+    await db_session.commit()
+
+    saved = await db_async_client.put(URL, headers=headers, json=_layout(*widgets[:12]))
+    assert _ids(saved) == [str(item.id) for item in widgets[:12]]
+    for refused in (widgets, [page], [foreign], [widgets[0], widgets[0]]):
+        response = await db_async_client.put(URL, headers=headers, json=_layout(*refused))
+        assert response.status_code == 400
+    added = await db_async_client.post(
+        URL, headers=headers, json={"artifact_id": str(widgets[12].id)}
+    )
+    assert added.status_code == 400
+    added = await db_async_client.post(URL, headers=headers, json={"artifact_id": str(foreign.id)})
+    assert added.status_code == 404
+    # A refused change leaves the layout as it was.
+    kept = await db_async_client.get(URL, headers=headers)
+    assert _ids(kept) == [str(item.id) for item in widgets[:12]]
+
+
+async def test_a_layout_is_personal_and_hides_a_teammates_conversation(
+    db_session: AsyncSession, db_async_client: AsyncClient
+) -> None:
+    headers, _, workspace, _ = await _member(db_session, role=WorkspaceRole.READ_ONLY)
+    teammate_headers, teammate, _, _ = await _member(db_session, workspace=workspace)
+    conversation = build_conversation(user=teammate, workspace=workspace)
+    db_session.add(conversation)
+    await db_session.flush()
+    widget = await _artifact(db_session, workspace=workspace, conversation_id=conversation.id)
+    await db_session.commit()
+    body = {"artifact_id": str(widget.id)}
+
+    await db_async_client.post(URL, headers=headers, json=body)
+    again = await db_async_client.post(URL, headers=headers, json=body)
+
+    assert again.json()["items"] == [
+        {
+            "artifact_id": str(widget.id),
+            "title": "Launch",
+            "current_version_id": str(widget.current_version_id),
+            "size": "wide",
+            "conversation_id": None,
+            "can_edit": False,
+        }
+    ]
+    assert _ids(await db_async_client.get(URL, headers=teammate_headers)) == []
+    theirs = await db_async_client.post(URL, headers=teammate_headers, json=body)
+    assert theirs.json()["items"][0]["conversation_id"] == str(conversation.id)
+    assert _ids(await db_async_client.delete(f"{URL}/mine", headers=teammate_headers)) == []
+    assert _ids(await db_async_client.get(URL, headers=headers)) == [str(widget.id)]
+
+
+async def test_home_leaves_out_what_is_gone_or_unreadable(
+    db_session: AsyncSession, db_async_client: AsyncClient
+) -> None:
+    headers, _, workspace, membership = await _member(db_session)
+    _, _, other_workspace, _ = await _member(db_session)
+    kept = await _artifact(db_session, workspace=workspace)
+    deleted = await _artifact(db_session, workspace=workspace, deleted=True)
+    foreign = await _artifact(db_session, workspace=other_workspace)
+    broken = await _artifact(db_session, workspace=workspace, size="enormous")
+    membership.home_widgets = [
+        {"artifact_id": "not-an-id", "size": "small"},
+        *_layout(deleted, foreign, broken, kept)["items"],
+    ]
+    await db_session.commit()
+
+    assert _ids(await db_async_client.get(URL, headers=headers)) == [str(kept.id)]

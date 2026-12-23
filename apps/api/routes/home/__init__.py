@@ -1,0 +1,19 @@
+# apps/api/routes/home/__init__.py
+
+"""Home route registry."""
+
+from fastapi import APIRouter, Depends
+
+from core.dependencies import require_read
+from routes.home.add_widget import router as add_widget_router
+from routes.home.list_widgets import router as list_widgets_router
+from routes.home.reset_widgets import router as reset_widgets_router
+from routes.home.set_widgets import router as set_widgets_router
+
+router = APIRouter(prefix="/home", tags=["home"], dependencies=[Depends(require_read)])
+router.include_router(list_widgets_router)
+router.include_router(set_widgets_router)
+router.include_router(add_widget_router)
+router.include_router(reset_widgets_router)
+
+__all__ = ["router"]

@@ -28,6 +28,7 @@ import { PlatformArtifactActions } from "@/features/artifacts/components/platfor
 import { PublishArtifactDialog } from "@/features/artifacts/components/publish-artifact-dialog"
 import { artifactTypeLabel, publicationLabel } from "@/features/artifacts/format"
 import type { Artifact, PlatformArtifact } from "@/features/artifacts/types"
+import { WidgetHomeButton } from "@/features/home/components/widget-home-button"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { canEditWorkspace } from "@/features/workspaces/permissions"
 import { getErrorMessage } from "@/lib/api/errors"
@@ -108,6 +109,7 @@ export function ArtifactDetail({
         <PageHeader
           actions={
             <div className="flex flex-wrap items-start gap-2 md:justify-end">
+              {isWidget && !management ? <WidgetHomeButton artifactId={artifact.id} /> : null}
               {canCopy ? (
                 <CopyArtifactButton
                   artifact={artifact}
