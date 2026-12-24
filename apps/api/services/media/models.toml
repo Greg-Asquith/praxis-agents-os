@@ -285,6 +285,69 @@ usd_per_edit_second_by_resolution = { "720p" = "0.188", "1080p" = "0.282" }
 ratios_by_resolution = { "720p" = { "9:16" = "720:1280", "16:9" = "1280:720" }, "1080p" = { "9:16" = "1080:1920", "16:9" = "1920:1080" } }
 
 [[models]]
+id = "kling-4.5"
+label = "Kling 4.5"
+tasks = ["text_to_video", "image_to_video"]
+lab = "Kuaishou"
+processing = "global"
+strengths = "Kuaishou's latest model, lifelike people and motion with native sound at 1080p only, from a prompt or one PNG or JPEG opening image that also sets the clip's shape"
+indemnified = false
+
+[models.limits]
+aspect_ratios = ["9:16", "16:9"]
+durations_seconds = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+# Its only other size is a 480p draft.
+resolutions = ["1080p"]
+# The image is always the opening frame; it takes no other references.
+max_input_images = 1
+native_audio = true
+
+[[models.routes]]
+route = "runway"
+model = "kling_4_5"
+# 24.6 credits a second at 1080p, with sound (checked 2026-12-24).
+usd_per_second = "0.246"
+ratios_by_resolution = { "1080p" = { "9:16" = "1080:1920", "16:9" = "1920:1080" } }
+
+[[models]]
+id = "seedance-2.6"
+label = "Seedance 2.6"
+tasks = ["text_to_video", "image_to_video", "reference_to_video", "edit_video"]
+lab = "ByteDance"
+processing = "global"
+strengths = "ByteDance's latest cinematic model with native sound, follows reference images and clips closely, up to 4K, and edits that rework a whole clip of up to 30 seconds and keep 4K, at a slightly higher price than Seedance 2.5"
+indemnified = false
+
+[models.limits]
+aspect_ratios = ["9:16", "16:9"]
+durations_seconds = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+resolutions = ["720p", "1080p", "4k"]
+max_input_images = 6
+# Runway takes reference clips of up to 30 seconds together.
+reference_clips_by_length = { "15" = 3 }
+max_reference_seconds = 10
+native_audio = true
+# An edited clip; at least 480p (https://docs.dev.runwayml.com/assets/inputs/).
+max_input_seconds = 30
+# Runway refuses a longer prompt.
+max_prompt_chars = 15000
+
+[[models.routes]]
+route = "runway"
+model = "seedance2_6"
+# 32 credits a second at 720p, 72 at 1080p, and 117 at 4K, with a minimum of 128 a clip
+# (checked 2026-12-24).
+usd_per_second = "0.32"
+usd_per_second_by_resolution = { "720p" = "0.32", "1080p" = "0.72", "4k" = "1.17" }
+# Reference clips at 16 credits a second at 720p, 36 at 1080p, and 61 at 4K.
+usd_per_input_second = "0.16"
+usd_per_input_second_by_resolution = { "720p" = "0.16", "1080p" = "0.36", "4k" = "0.61" }
+# An edit keeps the clip's shape, length, and resolution up to 4K: output plus input at 32
+# and 16 credits a second at 720p, 72 and 36 at 1080p, 117 and 61 at 4K.
+usd_per_edit_second_by_resolution = { "720p" = "0.48", "1080p" = "1.08", "4k" = "1.78" }
+ratios_by_resolution = { "720p" = { "9:16" = "720:1280", "16:9" = "1280:720" }, "1080p" = { "9:16" = "1080:1920", "16:9" = "1920:1080" }, "4k" = { "9:16" = "2160:3840", "16:9" = "3840:2160" } }
+
+[[models]]
 id = "seedance-2.5"
 label = "Seedance 2.5"
 tasks = ["text_to_video", "image_to_video", "reference_to_video", "edit_video"]
@@ -313,8 +376,9 @@ model = "seedance2_5"
 # 30 credits a second at 720p, 68 at 1080p, and 110 at 4K, with a minimum of 80 a clip.
 usd_per_second = "0.30"
 usd_per_second_by_resolution = { "720p" = "0.30", "1080p" = "0.68", "4k" = "1.10" }
-# Reference clips at 15 credits a second; Runway charges 34 at 1080p and 57 at 4K.
+# Reference clips at 15 credits a second at 720p, 34 at 1080p, and 57 at 4K.
 usd_per_input_second = "0.15"
+usd_per_input_second_by_resolution = { "720p" = "0.15", "1080p" = "0.34", "4k" = "0.57" }
 # An edit keeps the clip's shape and length, at 1080p for a source above 720p: output plus
 # input at 30 and 15 credits a second at 720p, 68 and 34 at 1080p.
 usd_per_edit_second_by_resolution = { "720p" = "0.45", "1080p" = "1.02" }

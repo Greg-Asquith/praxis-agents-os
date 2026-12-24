@@ -113,6 +113,8 @@ class MediaModelRoute(_Record):
     usd_per_second_by_resolution: dict[str, Decimal] = Field(default_factory=dict)
     # Input video a video edit sends or chains from, which some providers bill.
     usd_per_input_second: Decimal | None = Field(default=None, gt=0)
+    # Input video billed by the output's resolution; usd_per_input_second is the default's.
+    usd_per_input_second_by_resolution: dict[str, Decimal] = Field(default_factory=dict)
     # An edit's whole price a second of the clip by output resolution, input included, for
     # routes that price edits apart from generation.
     usd_per_edit_second_by_resolution: dict[str, Decimal] = Field(default_factory=dict)
@@ -142,12 +144,18 @@ class MediaModelRoute(_Record):
         """Return the per-second price at one output resolution."""
         return self.usd_per_second_by_resolution.get(resolution) or self.price("text_to_video")
 
+    def price_per_input_second(self, resolution: str) -> Decimal:
+        """Return the price of a second of input video at one output resolution."""
+        by_resolution = self.usd_per_input_second_by_resolution
+        return by_resolution.get(resolution) or self.usd_per_input_second or Decimal(0)
+
     def clip_estimate(
         self, resolution: str, seconds: Decimal, *, input_seconds: Decimal = Decimal(0)
     ) -> Decimal:
         """Return a clip's estimated price: its output, plus any input video it's billed for."""
-        input_price = self.usd_per_input_second or Decimal(0)
-        return seconds * self.price_per_second(resolution) + input_seconds * input_price
+        return seconds * self.price_per_second(
+            resolution
+        ) + input_seconds * self.price_per_input_second(resolution)
 
     def edit_estimate(self, resolution: str, seconds: Decimal) -> Decimal:
         """Return an edit's estimated price, for a clip that keeps its length."""
@@ -190,9 +198,14 @@ class MediaModel(_Record):
                 route.price(task)
             if unknown := set(route.task_models) - set(self.tasks):
                 raise ValueError(f"{self.id} names a model for tasks it lacks: {sorted(unknown)}.")
-            by_resolution = route.usd_per_second_by_resolution
-            if by_resolution and (unpriced := set(self.limits.resolutions) - set(by_resolution)):
-                raise ValueError(f"{self.id} has no price at {sorted(unpriced)}.")
+            for by_resolution in (
+                route.usd_per_second_by_resolution,
+                route.usd_per_input_second_by_resolution,
+            ):
+                if by_resolution and (
+                    unpriced := set(self.limits.resolutions) - set(by_resolution)
+                ):
+                    raise ValueError(f"{self.id} has no price at {sorted(unpriced)}.")
             by_size = route.usd_per_image_by_size
             if by_size and (unpriced := set(self.limits.image_sizes) - set(by_size)):
                 raise ValueError(f"{self.id} has no price at {sorted(unpriced)}.")

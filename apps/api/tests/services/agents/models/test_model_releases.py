@@ -282,7 +282,10 @@ async def test_fable_tool_loop_preserves_thinking_and_recovers_binding(
     assert requests[2]["thinking"]["block_binding"]["prefix_mismatch_behavior"] == "drop_block"
 
 
-async def test_fable_structured_output_avoids_forcing_tools(monkeypatch):
+@pytest.mark.parametrize(
+    ("model_id", "speed"), [("claude-fable-5-2", "fast"), ("claude-opus-5-6", None)]
+)
+async def test_claude_structured_output_avoids_forcing_tools(monkeypatch, model_id, speed):
     monkeypatch.setattr(models, "ALLOW_MODEL_REQUESTS", True)
     monkeypatch.setattr(settings, "ANTHROPIC_VERTEX_AI", False)
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", SecretStr("test-key"))
@@ -299,10 +302,10 @@ async def test_fable_structured_output_avoids_forcing_tools(monkeypatch):
         return anthropic_message_response(
             request,
             {
-                "id": "msg_fable",
+                "id": "msg_release",
                 "type": "message",
                 "role": "assistant",
-                "model": "claude-fable-5-2",
+                "model": model_id,
                 "content": [{"type": "text", "text": '{"answer":"Record found"}'}],
                 "stop_reason": "end_turn",
                 "usage": {"input_tokens": 3, "output_tokens": 2},
@@ -314,7 +317,7 @@ async def test_fable_structured_output_avoids_forcing_tools(monkeypatch):
         model = factory.build_model(
             resolve_catalog_model(
                 "anthropic",
-                "claude-fable-5-2",
+                model_id,
                 settings_overrides={
                     "max_tokens": 1024,
                     "thinking": False,
@@ -329,8 +332,8 @@ async def test_fable_structured_output_avoids_forcing_tools(monkeypatch):
 
     assert result.output.answer == "Record found"
     [body] = bodies
-    assert body["model"] == "claude-fable-5-2"
-    assert body["speed"] == "fast"
+    assert body["model"] == model_id
+    assert body.get("speed") == speed
     assert body["thinking"] == {"type": "adaptive", "display": "summarized"}
     assert body["output_config"]["format"]["type"] == "json_schema"
     assert body.get("tool_choice", {}).get("type") not in {"any", "tool"}

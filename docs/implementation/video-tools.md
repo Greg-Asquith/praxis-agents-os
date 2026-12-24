@@ -699,7 +699,8 @@ Runway's handling is under [Runway](#runway). Each
 is audited as a File read (`video_generation_reference`), and the saved
 revision's provenance lists their revisions (`reference_revision_ids`).
 The approval card lists the references, and its estimate adds the reference
-clips' measured length at the route's `usd_per_input_second`, because Google,
+clips' measured length at the route's `usd_per_input_second`, or its
+`usd_per_input_second_by_resolution` for the chosen resolution, because Google,
 Runway, and Meta bill them as input (Google at about 5,800 tokens a second,
 measured live). Each
 reference image is about 1,100 input tokens, about $0.002, so the estimate
@@ -709,7 +710,7 @@ The model comes from the media catalogue (`services/media/models.toml`, see
 [native tools](native-tools.md#media-model-catalogue)): `DEFAULT_VIDEO_GENERATION_MODEL`
 (`omni-1.2-flash`) when the agent names none. Each model's limits (shapes,
 durations, resolutions, and `max_prompt_chars`: 1,000 for Gen-4.5 and
-15,000 for Seedance 2.5) are checked before any call, and a prompt that's too
+15,000 for Seedance 2.5 and 2.6) are checked before any call, and a prompt that's too
 long asks the agent to shorten it or choose another model. Reference clips and
 uploaded edits share one check (`require_clip_fits`) of the model's shortest
 length, fastest frame rate, and exact `input_sizes`. A route may price a second
@@ -822,7 +823,7 @@ MP4). Then it picks how the provider gets the clip:
   Runway keeps nothing to chain from, so its edits always upload.
 - **Uploaded:** otherwise the tool reads the probe and refuses a clip outside
   the model's `min_input_seconds` and `max_input_seconds` (Omni: up to 10;
-  Aleph: 2 to 30; Kling 4: 3 to 20; Seedance 2.5: up to 30), above its
+  Aleph: 2 to 30; Kling 4: 3 to 20; Seedance 2.5 and 2.6: up to 30), above its
   `max_input_fps` (30 for Aleph, 60 for Kling 4), not one of its `input_sizes`
   (Muse Video 2), or larger than `MAX_FILE_SIZE_VIDEO`, telling the agent to
   cut the shot with `cut_video_clips` first or choose another model. It audits
@@ -939,27 +940,33 @@ remain unverified.
 #### Runway
 
 `services/media/runway_video.py` serves the catalogue's Runway video models
-(`kling-4`, `seedance-2.5`, `gen-4.5`, and `aleph-2.0`) through the Runway client described
-in [native tools](native-tools.md#runway). `start` submits one
+(`kling-4`, `kling-4.5`, `seedance-2.5`, `seedance-2.6`, `gen-4.5`, and
+`aleph-2.0`) through the Runway client described in
+[native tools](native-tools.md#runway). `start` submits one
 `/v1/text_to_video` task with `model`, `promptText`, `duration`, and
 `ratio`, the pixel size the route's `ratios_by_resolution` gives for the
 chosen resolution and shape. Reference images go as `references` and
 reference clips as `referenceVideos`, each as a data URI up to 5 MB or else
-an ephemeral upload. Gen-4.5 reads an image only as the opening frame, so
-its call goes to `/v1/image_to_video` with the image as `promptImage` at
-`position: "first"`, and the catalogue gives it one image. Kling 4 and
-Gen-4.5 list no `reference_to_video` task, so a call with reference clips
+an ephemeral upload. Gen-4.5 and Kling 4.5 read an image only as the opening
+frame, so their calls go to `/v1/image_to_video` with the image as
+`promptImage` at `position: "first"`, and the catalogue gives each one image.
+With an image, Kling 4.5 takes `ratio: "auto_1080p"` and keeps the image's
+shape, whichever shape the call asked for. It makes 1080p clips only: Praxis
+doesn't offer its 480p drafts, its closing frame, or lengths over 15 seconds.
+Seedance 2.6 is also held to 15 seconds, though Runway accepts 30. Kling 4,
+Kling 4.5, and Gen-4.5 list no `reference_to_video` task, so a call with reference clips
 is refused before the paid record.
 
 `start_edit` submits one `/v1/video_to_video` task with the clip (a data URI
 up to 5 MB, else an ephemeral upload) and `promptText`, in each model's
 shape: Aleph 2.0 (`aleph2`) takes `videoUri` and, for guide images,
 `keyframes` of `{"uri", "seconds"}`; Kling 4 takes `videoUri` and `ratio:
-"auto_720p"` or `"auto_1080p"`, keeping the source's shape; Seedance 2.5
-takes `promptVideo` with `mode: "edit"` and `duration: "auto"`. Gen-4.5
-doesn't edit. Which model suits which edit is in each entry's `strengths`:
+"auto_720p"` or `"auto_1080p"`, keeping the source's shape; Seedance 2.5 and
+2.6 take `promptVideo` with `mode: "edit"` and `duration: "auto"`. Seedance
+2.6 returns a 4K source at 4K, where 2.5 returns 1080p. Gen-4.5 and Kling 4.5
+don't edit. Which model suits which edit is in each entry's `strengths`:
 Aleph for precise changes that keep the rest of the shot, Kling 4 for
-low-cost edits of filmed clips (60 fps included), and Seedance 2.5 for
+low-cost edits of filmed clips (60 fps included), and Seedance for
 reworking a whole clip at a higher price. A Kling 4 edit keeps the clip's
 length, size, and frame rate and makes new sound (live check, 2026-11-30).
 Runway refuses a Seedance edit unless the balance covers what it holds back
@@ -983,7 +990,8 @@ be an MP4 (`ftyp` box, not QuickTime). Every finished task carries Runway's
 charge, success or failure, as `GeneratedVideo.billed_usd` or
 `VideoGenerationError.billed_usd`, which the tool meters as `billed_usd`
 and returns as the call's cost. Runway returns no notes on the prompt.
-Omni 1.2 on the Runway route is pending.
+Omni 1.2 on the Runway route is pending. Live calls to Kling 4.5 and Seedance
+2.6 remain unverified.
 
 ### Video skill and evals
 

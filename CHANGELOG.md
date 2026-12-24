@@ -73,6 +73,13 @@ minor release. Patch releases contain backward-compatible fixes only.
   Muse Video 2 makes clips of 4 to 30 seconds with sound, in six shapes, from
   up to 20 reference images, and edits the clips it made.
 - GPT-6.3 Astra, the new default OpenAI Max model.
+- Claude Opus 5.6 and Claude Sonnet 5.6, the new default Anthropic Powerful
+  and Standard models, at the same prices as 5.5. Opus 5.6 needs 30-day data
+  retention, or data sharing on Google Cloud; use Opus 5.5 where you can't
+  allow that. Agents already set to a 5.5 model keep it.
+- Grok 4.7 through Google Cloud, as an xAI Powerful model.
+- Kling 4.5 and Seedance 2.6 through Runway. Kling 4.5 makes 1080p clips in
+  `generate_video`; Seedance 2.6 also edits clips in `edit_video`, up to 4K.
 - Gemini Helium, the new default Google Standard model. Web search, page
   questions, video understanding, and Gemini transcription use it too. Vertex
   doesn't serve Helium from the EU, so deployments on

@@ -144,9 +144,9 @@ def _openai_price(
     )
 
 
-# Standard OpenAI API rates as of 2026-12-16. Prompts over 272K input tokens take the
+# Standard OpenAI API rates as of 2026-12-24. Prompts over 272K input tokens take the
 # long-context rates; data residency hosts add `REGIONAL_PREMIUMS`.
-# https://developers.openai.com/api/docs/pricing (long-context rates checked 2026-12-16)
+# https://developers.openai.com/api/docs/pricing (long-context rates checked 2026-12-24)
 _OPENAI_PRICES = (
     # https://developers.openai.com/api/docs/models/gpt-6.3-astra (2026-12-16).
     _openai_price("gpt-6.3-astra", date(2026, 12, 11), "8", "0.4", "10", "40"),
@@ -178,12 +178,14 @@ _OPENAI_PRICES = (
 )
 
 # Standard Claude API rates, shared by direct and global Vertex transports, as of
-# 2026-09-05. Cache writes use the default five-minute rate; no call site asks for
+# 2026-12-24. Cache writes use the default five-minute rate; no call site asks for
 # one-hour writes. Vertex regional endpoints add `REGIONAL_PREMIUMS`.
 # https://platform.claude.com/docs/en/about-claude/pricing
 _ANTHROPIC_PRICES = (
     # https://platform.claude.com/docs/en/models/fable-5-2/overview (2026-11-11).
     _price("anthropic", "claude-fable-5-2", date(2026, 11, 9), "8", "0.2", "10", "40"),
+    _price("anthropic", "claude-opus-5-6", date(2026, 12, 21), "4", "0.2", "5", "20"),
+    _price("anthropic", "claude-sonnet-5-6", date(2026, 12, 21), "2", "0.1", "2.5", "10"),
     # https://platform.claude.com/docs/en/about-claude/pricing (2026-09-29).
     _price("anthropic", "claude-opus-5-5", date(2026, 9, 22), "4", "0.2", "5", "20"),
     _price("anthropic", "claude-sonnet-5-5", date(2026, 9, 28), "2", "0.2", "2.5", "10"),
@@ -212,7 +214,7 @@ _ANTHROPIC_PRICES = (
     _price("anthropic", "claude-haiku-4-5", date(2026, 5, 27), "1", "0.1", "1.25", "5"),
 )
 
-# Standard Gemini Developer API rates as of 2026-12-18. Context-cache storage
+# Standard Gemini Developer API rates as of 2026-12-24. Context-cache storage
 # duration and non-standard execution tiers are outside the ledger contract.
 # https://ai.google.dev/gemini-api/docs/pricing
 _GOOGLE_PRICES = (
@@ -274,11 +276,21 @@ _GOOGLE_PRICES = (
 # https://www.ollama.com/pricing (local models are unlimited on local hardware)
 _OLLAMA_PRICES = (_price("ollama", "bge-m3", date(2024, 1, 1), "0", "0", "0", "0"),)
 
-# Vertex public rates checked 2026-11-30. Prompts over 200K tokens double every rate.
+# Vertex public rates checked 2026-12-24. Prompts over 200K tokens double every rate.
 # Cache writes use the input rate, as Vertex lists none.
 # https://cloud.google.com/model-garden/partner-models/pricing
 _GROK_LONG_CONTEXT = _long(200_000, "2.5", "0.4", "2.5", "5")
 _XAI_PRICES = (
+    _price(
+        "xai",
+        "grok-4-7",
+        date(2026, 9, 30),
+        "2",
+        "0.5",
+        "2",
+        "6",
+        _long(200_000, "4", "1", "4", "12"),
+    ),
     _price(
         "xai",
         "grok-4-20-reasoning",

@@ -50,17 +50,11 @@ _PROVIDER_KEY_SETTING = {
 
 def provider_model_profile(provider: str, model: str) -> ModelProfile | None:
     """Supplies profile settings for catalogue models Pydantic AI does not cover."""
-    if provider == PROVIDER_GOOGLE and model == "gemini-helium":
-        # Pydantic AI 2.82 predates Helium, so it assumes Gemini 3 levels and penalties.
-        return {
-            "thinking_always_enabled": True,
-            "google_thinking_levels": frozenset({"MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"}),
-            "google_supports_penalties": False,
-        }
     if provider == PROVIDER_GOOGLE and model in {
         "gemini-4-carbon",
         "gemini-4-hydrogen",
         "gemini-4-neon",
+        "gemini-helium",
     }:
         # Pydantic AI supplies the supported levels but lacks always-on thinking.
         return {"thinking_always_enabled": True}

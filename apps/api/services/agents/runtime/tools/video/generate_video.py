@@ -134,8 +134,10 @@ async def _display_args(deps: RuntimeDeps, args: dict[str, Any]) -> dict[str, An
     if seconds:
         display["_reference_seconds"] = str(seconds)
         display["_input_prices"] = {
-            model_id: str(route.usd_per_input_second)
-            for model_id, (_model, route) in routes.items()
+            model_id: {
+                item: str(route.price_per_input_second(item)) for item in model.limits.resolutions
+            }
+            for model_id, (model, route) in routes.items()
             if route.usd_per_input_second is not None
         }
     return display

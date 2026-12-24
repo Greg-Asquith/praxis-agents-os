@@ -244,19 +244,21 @@ describe("video cost estimates", () => {
 
   it("adds the reference clips the model reads as input", () => {
     const args = {
-      model: "omni-1.2-flash",
+      model: "seedance-2.6",
       resolution: "720p",
       duration_seconds: 8,
-      _prices: prices,
+      _prices: { "seedance-2.6": { "720p": "0.32", "4k": "1.17" } },
       _reference_seconds: "9",
-      _input_prices: { "omni-1.2-flash": "0.0087" },
+      _input_prices: { "seedance-2.6": { "720p": "0.16", "4k": "0.61" } },
     }
 
-    // $0.556 for the clip plus 9 s at $0.0087 is $0.6343.
+    // $2.56 for the clip plus 9 s at $0.16 is $4.00.
     expect(generateVideoEstimate(args, {})).toEqual({
-      usd: "0.63",
+      usd: "4.00",
       basis: "8 s, Vertical, 720p, plus 9.0 s of reference clips",
     })
+    // The approver's resolution reprices the reference clips too: $9.36 plus 9 s at $0.61.
+    expect(generateVideoEstimate(args, { resolution: "4k" })?.usd).toBe("14.85")
   })
 
   it("shows the server's edit estimate for the chosen model only", () => {

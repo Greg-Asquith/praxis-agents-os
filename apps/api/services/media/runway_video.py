@@ -28,13 +28,14 @@ from services.media.runway import (
 )
 
 # Models that read an image only as the clip's opening frame, through image-to-video.
-_FIRST_FRAME_MODELS = frozenset({"gen4.5"})
+_FIRST_FRAME_MODELS = frozenset({"gen4.5", "kling_4_5"})
 # What each model needs to edit its input in place, beside the instruction and clip:
 # Seedance edits only in its edit mode, and Kling sizes the output from the source.
 _EDIT_FIELDS: dict[str, tuple[str, dict[str, str]]] = {
     "aleph2": ("videoUri", {}),
     "kling_4": ("videoUri", {}),
     "seedance2_5": ("promptVideo", {"mode": "edit", "duration": "auto"}),
+    "seedance2_6": ("promptVideo", {"mode": "edit", "duration": "auto"}),
 }
 
 
@@ -60,6 +61,9 @@ class RunwayVideoBackend:
                     body["promptImage"] = [
                         {"uri": await _uri(client, images[0]), "position": "first"}
                     ]
+                    if route.model == "kling_4_5":
+                        # The opening frame sets the shape, so Kling 4.5 takes no pixel size.
+                        body["ratio"] = f"auto_{request.resolution}"
                 elif images:
                     body["references"] = [{"uri": await _uri(client, item)} for item in images]
                 if clips:

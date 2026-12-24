@@ -206,7 +206,8 @@ and saves it to Files.
   stays sharp and editable.
 - Match the reel: 9:16 for Reels, Shorts, and TikTok, 16:9 for wide video.
   Use 1080p unless the person needs more; 4K costs more and takes
-  longer, and not every model can use 4K.
+  longer, and not every model can use 4K. Kling 4.5 makes only 1080p, so
+  pass `resolution` when you choose it.
 - Ask for the length the edit needs, usually 3 to 6 seconds for B-roll.
   Trim or join it with `cut_video_clips`.
 - Leave `model` out unless the person named one.
@@ -221,7 +222,8 @@ pass it as a reference rather than describing it:
   up to 20 on Meta's Muse Video 2). Say in the prompt how each is used, such as
   "start on the first image" or "the bottle in the second image stays on
   the table" (on Muse Video 2, name inputs `@Image1`, `@Image2`, `@Video1`,
-  and so on in order).
+  and so on in order). Gen-4.5 and Kling 4.5 take one image, always as the
+  opening frame.
 - Pass short clips as `reference_video_file_ids` to follow a subject,
   motion, or style: up to three for a clip of up to 10 seconds, one for a
   longer clip on Omni (3 seconds or less each, with their sound ignored).

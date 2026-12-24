@@ -136,6 +136,19 @@ _CATALOG: tuple[ModelInfo, ...] = (
         supports_thinking=True,
         supports_vision=True,
     ),
+    # https://platform.claude.com/docs/en/models/opus-5-6/overview (2026-12-24)
+    ModelInfo(
+        provider=PROVIDER_ANTHROPIC,
+        model="claude-opus-5-6",
+        vertex_model="claude-opus-5-6",
+        display_name="Claude Opus 5.6",
+        context_window=1_000_000,
+        model_type="powerful",
+        chars_per_token=3.0,
+        supports_thinking=True,
+        supports_vision=True,
+        default_settings={"anthropic_thinking": {"type": "adaptive", "display": "summarized"}},
+    ),
     # https://platform.claude.com/docs/en/models/opus-5-5/overview
     ModelInfo(
         provider=PROVIDER_ANTHROPIC,
@@ -144,6 +157,19 @@ _CATALOG: tuple[ModelInfo, ...] = (
         display_name="Claude Opus 5.5",
         context_window=1_000_000,
         model_type="powerful",
+        chars_per_token=3.0,
+        supports_thinking=True,
+        supports_vision=True,
+        default_settings={"anthropic_thinking": {"type": "adaptive", "display": "summarized"}},
+    ),
+    # https://platform.claude.com/docs/en/models/sonnet-5-6/overview (2026-12-24)
+    ModelInfo(
+        provider=PROVIDER_ANTHROPIC,
+        model="claude-sonnet-5-6",
+        vertex_model="claude-sonnet-5-6",
+        display_name="Claude Sonnet 5.6",
+        context_window=1_000_000,
+        model_type="standard",
         chars_per_token=3.0,
         supports_thinking=True,
         supports_vision=True,
@@ -379,6 +405,22 @@ _CATALOG: tuple[ModelInfo, ...] = (
         partner_transport="mistral-publisher",
         vertex_default_location="europe-west4",
         vertex_supported_locations=("us-central1", "europe-west4"),
+    ),
+    # https://docs.cloud.google.com/gemini/platform/models/partner-models/grok/grok-4-7
+    # Context from https://docs.grok.com/docs/models. Checked 2026-12-24.
+    ModelInfo(
+        provider=PROVIDER_XAI,
+        model="grok-4-7",
+        display_name="Grok 4.7",
+        context_window=500_000,
+        model_type="powerful",
+        supports_thinking=True,
+        supports_vision=True,
+        vertex_model="xai/grok-4.7",
+        partner_transport="chat-completions",
+        vertex_default_location="global",
+        # Vertex also lists the `us` multi-region, which partner_base_url doesn't build.
+        vertex_supported_locations=("global",),
     ),
     # Model Garden Grok 4.20 cards; streaming, tools, JSON, and vision probed 2026-09-05.
     # https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/grok/grok-4-20

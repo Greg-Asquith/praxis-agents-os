@@ -33,8 +33,8 @@ No helper provider runs code. Agents run code with `run_code` (Code Mode,
 see [Code Mode](code-mode.md)) and work with Office files, CSV, and saved
 results through the [document tools](document-tools.md).
 
-The registered GPT-6.1 Sol, GPT-6 Sol, GPT-6 Luna, Claude Opus 5.5, and
-Claude Sonnet 5.5 models can use the existing eligible helper paths. Live
+The registered GPT-6.1 Sol, GPT-6 Sol, GPT-6 Luna, Claude Opus 5.6 and 5.5,
+and Claude Sonnet 5.6 and 5.5 models can use the existing eligible helper paths. Live
 capability probes for these model versions remain pending. Earlier model probe
 results do not qualify these versions.
 
@@ -93,7 +93,8 @@ processing location, a one-line `strengths`, and whether the vendor
 indemnifies output. Each route names the provider's own model ID, per task
 where it differs, and an estimated price per image or per second, optionally
 by output resolution, plus, for a video model that edits, a price a second
-for the input clip (`usd_per_input_second`), or an edit's whole price a
+for the input clip (`usd_per_input_second`, or
+`usd_per_input_second_by_resolution` where it varies), or an edit's whole price a
 second by resolution where the route prices edits apart from generation
 (`usd_per_edit_second_by_resolution`). A Runway route also maps each
 of the model's aspect ratios to Runway's pixel size (`ratios`; for video,
@@ -120,7 +121,9 @@ that can't do its task fails startup.
 | `omni-1.2-flash` | `google`: `gemini-omni-1.2-flash` | $0.07 a second at 720p, $0.10 at 1080p, $0.21 at 4K, and $0.009 a second of input clip for an edit (billed by token) | Globally |
 | `muse-video-2` | `meta`: `muse-video-2.0` | $0.08 a second at 720p, plus $0.08 a second of input video (4 to 30 seconds, native audio) | Globally |
 | `kling-4` | `runway`: `kling_4` | $0.157 a second at 720p, $0.235 at 1080p, with sound; edits $0.188 a second at 720p and $0.282 at 1080p, input included | Globally (pending Runway's answer) |
-| `seedance-2.5` | `runway`: `seedance2_5` | $0.30 a second at 720p, $0.68 at 1080p, $1.10 at 4K, plus $0.15 a second of reference clip; edits $0.45 a second at 720p and $1.02 at 1080p, input included | Globally (pending Runway's answer) |
+| `kling-4.5` | `runway`: `kling_4_5` | $0.246 a second at 1080p, with sound | Globally (pending Runway's answer) |
+| `seedance-2.6` | `runway`: `seedance2_6` | $0.32 a second at 720p, $0.72 at 1080p, $1.17 at 4K, plus $0.16, $0.36, or $0.61 a second of reference clip; edits $0.48 a second at 720p, $1.08 at 1080p, and $1.78 at 4K, input included | Globally (pending Runway's answer) |
+| `seedance-2.5` | `runway`: `seedance2_5` | $0.30 a second at 720p, $0.68 at 1080p, $1.10 at 4K, plus $0.15, $0.34, or $0.57 a second of reference clip; edits $0.45 a second at 720p and $1.02 at 1080p, input included | Globally (pending Runway's answer) |
 | `gen-4.5` | `runway`: `gen4.5` | $0.12 a second at 720p, silent | Globally (pending Runway's answer) |
 | `aleph-2.0` | `runway`: `aleph2` | $0.28 a second of the edited clip, edits only | Globally (pending Runway's answer) |
 

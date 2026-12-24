@@ -59,6 +59,49 @@ exposes **Muse Image 2** (`muse-image-2.0`, $0.01 per successful image, see
 [Video tools](video-tools.md#generation)) on the `meta` media route. Live calls
 against `api.meta.ai` remain unverified with a Praxis key.
 
+### Claude Opus 5.6 and Sonnet 5.6
+
+Anthropic released `claude-opus-5-6` and `claude-sonnet-5-6` on 21 December
+2026. Opus 5.6 is the Anthropic **Powerful** default and Sonnet 5.6 the
+**Standard** default. Opus 5.5, Sonnet 5.5, and Sonnet 5 stay selectable, and
+Anthropic hasn't deprecated them. These details come from the
+[Opus](https://platform.claude.com/docs/en/models/opus-5-6/overview) and
+[Sonnet](https://platform.claude.com/docs/en/models/sonnet-5-6/overview)
+overviews and the
+[pricing page](https://platform.claude.com/docs/en/about-claude/pricing),
+checked on 24 December 2026.
+
+Both accept text and images, return text, and have a 1,000,000-token context,
+128,000 maximum output tokens, and an October 2026 knowledge cutoff. Prices
+match the 5.5 models, in USD per million tokens:
+
+| Model | Input | Cache read | Five-minute cache write | Output |
+| --- | --- | --- | --- | --- |
+| `claude-opus-5-6` | $4 | $0.20 | $5 | $20 |
+| `claude-sonnet-5-6` | $2 | $0.10 | $2.50 | $10 |
+
+Opus 5.6 requires 30-day data retention unless Anthropic approves zero data
+retention for it. Without that, the Claude API returns HTTP 400. On Google
+Cloud, requests return HTTP 403 until the project
+[turns on data sharing](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed#data-sharing),
+which gives Anthropic access to prompts and responses. Opus 5.5 has no such
+requirement, so choose it for those deployments. Sonnet 5.6 has none either.
+
+Thinking is always on, with `medium` default effort. Both models reject
+disabled and budget-based thinking, forced tool choice, and non-default
+sampling settings. A replayed thinking block whose earlier turns changed
+returns HTTP 400, which the SDK's single stale-block retry covers. Thinking
+summaries arrive after the reasoning ends instead of streaming during it, so
+the transcript can show no thinking text for longer than on 5.5. A response
+that can't match its schema stops with `schema_enforcement_failed`, and
+Pydantic AI discards its content. Pydantic AI 2.84 is the first release with
+these profiles: earlier releases let both models disable thinking and force
+tools.
+
+Google Cloud serves both from `global`, `us`, and `eu` under the same IDs.
+Enable each model in Model Garden and add it to `ANTHROPIC_VERTEX_MODELS`.
+Live access hasn't been checked with a Praxis key or project.
+
 ### Gemini Helium
 
 Google released `gemini-helium` on 18 December 2026 as the successor to
@@ -98,8 +141,8 @@ name 3.8 Flash keep it.
 Helium accepts `minimal`, `low`, `medium`, `high` (the default), and `xhigh`
 thinking. Google doesn't document turning thinking off, so disabled thinking
 sends `minimal`. It rejects `thinking_budget` and penalties, and ignores
-custom temperature and top-p. Pydantic AI 2.82 has no Helium profile, so
-`provider_model_profile` supplies these levels. 3.8 Flash defaults to
+custom temperature and top-p. Pydantic AI 2.84 supplies these levels, and
+`provider_model_profile` adds the always-on-thinking flag. 3.8 Flash defaults to
 `medium`, so Helium can bill more thinking tokens for the same request.
 Transcription sends `medium` to leave room for a full audio chunk's output.
 
@@ -566,8 +609,8 @@ Explicit forced tool choice fails locally. Provider computer-use tools remain
 outside Praxis's governed tool catalogue.
 
 The provider type defaults are GPT-6.3 Astra for OpenAI **Max**, GPT-6.2 Sol for
-OpenAI **Powerful**, Luna for OpenAI **Standard**, Opus 5.5 for Anthropic
-**Powerful**, and Sonnet 5.5 for Anthropic **Standard**. OpenAI has no **Light**
+OpenAI **Powerful**, Luna for OpenAI **Standard**, Opus 5.6 for Anthropic
+**Powerful**, and Sonnet 5.6 for Anthropic **Standard**. OpenAI has no **Light**
 model. Existing saved agent model selections remain explicit. GPT-6 Luna is also
 the default for unpinned agents, conversation names, history summaries, learning
 from conversations, Knowledge Base annotations, native classification, and the
@@ -649,7 +692,7 @@ Partner models use locked, off-loop ADC loading and refresh.
 `VERTEX_PARTNER_MODELS_ENABLED` gates construction, and
 `VERTEX_PARTNER_MODELS` selects the enabled models. Resolution carries
 immutable transport, project, model ID, and location into the factory.
-Meta Llama 4 defaults to `us-east5` and Grok 4.20 to `global`, using Chat
+Meta Llama 4 defaults to `us-east5` and Grok to `global`, using Chat
 Completions. Both Llama models default to 8,192 output tokens because Vertex
 rejects requests that omit an output limit. Llama schemas move dictionary-value
 constraints into descriptions because Vertex rejects schema-valued
@@ -657,7 +700,16 @@ constraints into descriptions because Vertex rejects schema-valued
 Muse Ember 1.1 uses Meta's publisher Responses API on `global`, with no
 output-limit default and Pydantic AI's Responses model.
 Prefer European partner endpoints where supported. Meta Llama 4, Muse Ember
-1.1, and Grok 4.20 have no supported European regional endpoint.
+1.1, and Grok have no supported European regional endpoint.
+Grok 4.7 is the xAI **Powerful** default where a deployment lists it, ahead of
+Grok 4.20 (Reasoning). It accepts text and images, supports function calls and
+structured output, and reasons without an effort setting. Its
+[Google Cloud card](https://docs.cloud.google.com/gemini/platform/models/partner-models/grok/grok-4-7)
+gives no context size, so the catalogue uses the 500,000 tokens that
+[xAI documents](https://docs.grok.com/docs/models). Vertex also serves it from
+the `us` multi-region, which Praxis doesn't support yet. The card and prices
+were checked on 24 December 2026. The card names only the Responses API, so
+Chat Completions and live access remain unverified for Grok 4.7.
 Mistral Small defaults to `europe-west4` and uses the publisher
 `rawPredict`/`streamRawPredict` API, with endpoint-bound HTTP clients and
 the existing Pydantic AI chat model. Its profile sends `max_tokens`.
@@ -749,8 +801,8 @@ Pydantic AI leaves uncategorised. Only rate limits tell the user to try again
 later. The shared transport pools
 up to 1,000 connections, 100 kept alive, matching the provider SDKs.
 
-The API locks Pydantic AI, slim, evals, and graph to 2.82.0, with OpenAI
-3.72.0, Anthropic 2.5.0, and Google Gen AI 2.34.0. The manifest retains minimum
+The API locks Pydantic AI, slim, evals, and graph to 2.84.0, with OpenAI
+3.72.0, Anthropic 2.25.0, and Google Gen AI 2.34.0. The manifest retains minimum
 version ranges. The OpenAI SDK comes through Pydantic AI's `openai` extra
 (`openai>=3.31.0`), which includes the Decisions API. It explicitly selects Pydantic AI's `retries` extra and
 Tenacity because the transport imports their retry APIs. The `retries` extra

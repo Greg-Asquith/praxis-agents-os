@@ -247,7 +247,7 @@ and partner model quotas stay at zero. Enabling it creates the default Compute
 Engine service account, which Praxis doesn't use. Remove any Editor grant it
 receives.
 Model defaults select `us-east5` for Meta Llama 4, `global` for Muse Ember 1.1
-and Grok 4.20, and `europe-west4` for Mistral Small. The operator selects the
+and Grok, and `europe-west4` for Mistral Small. The operator selects the
 model; the application selects its supported transport and region. Llama and
 Grok use Chat Completions; Muse Ember uses Meta's publisher Responses API;
 Mistral Small uses the publisher API.
@@ -261,7 +261,8 @@ and [Llama 4 Maverick](https://docs.cloud.google.com/gemini-enterprise-agent-pla
 list only `us-east5`.
 [Grok 4.20 region availability](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/grok/grok-4-20)
 lists only `global` for both variants; that setting does not select a European
-region. [Muse Ember 1.1](https://docs.cloud.google.com/gemini/platform/models/partner-models/meta/muse-ember-1-1)
+region. [Grok 4.7](https://docs.cloud.google.com/gemini/platform/models/partner-models/grok/grok-4-7)
+adds a `us` multi-region, which Praxis doesn't support. [Muse Ember 1.1](https://docs.cloud.google.com/gemini/platform/models/partner-models/meta/muse-ember-1-1)
 is in Preview and also lists only `global`.
 
 Remove `VERTEX_PARTNER_LOCATION` from existing environment files. The removed
@@ -293,6 +294,10 @@ access do not complete this step.
    including the exact Claude model version. If **Enable** is available,
    click it and complete the model's access and terms flow as the authorized
    operator. Repeat for each environment and each additional model.
+   Claude Opus 5.6 also needs
+   [data sharing turned on](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed#data-sharing),
+   which gives Anthropic access to prompts and responses. Without it, requests
+   return HTTP 403. Use Claude Opus 5.5 if you can't allow that.
 3. After deployment, send a small streamed request through Praxis for each
    selected model. Confirm a model response before considering the model
    ready for use; API health alone does not verify model access.
@@ -352,8 +357,8 @@ binding present, the API doesn't start until the secret has a version.
 #### Optional: Offer Runway's image and video models
 
 With a Runway API key, agents can generate and edit images and video with
-the models Runway sells, such as Seedream 5.5, Ideogram 4.5, Kling 4,
-Seedance 2.5, and Aleph 2.0, billed to the Runway account. To turn it on, do
+the models Runway sells, such as Seedream 5.5, Ideogram 4.5, Kling 4.5,
+Seedance 2.6, and Aleph 2.0, billed to the Runway account. To turn it on, do
 the following:
 
 1. In the environment file, append

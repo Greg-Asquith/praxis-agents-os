@@ -203,7 +203,7 @@ export type VideoCostEstimate = { usd: string; basis: string }
 
 // The model's price a second at the chosen resolution, from the server's `_prices`, times the
 // length, following the approver's edits. Reference clips are billed as input, so their
-// measured length at the model's `_input_prices` is added.
+// measured length at the model's `_input_prices` for that resolution is added.
 export function generateVideoEstimate(
   args: unknown,
   edits: EditedValues
@@ -214,14 +214,13 @@ export function generateVideoEstimate(
   const values = { ...args, ...edits }
   const { model, resolution } = values
   const seconds = Number(values["duration_seconds"])
-  const prices = typeof model === "string" ? args["_prices"][model] : null
-  const price = isRecord(prices) && typeof resolution === "string" ? prices[resolution] : null
+  const price = resolutionPrice(args["_prices"], model, resolution)
   // Whole millionths of a dollar, so the cents round exactly.
   const micros = typeof price === "string" ? Math.round(Number(price) * 1_000_000) : NaN
   if (!Number.isFinite(micros) || !Number.isInteger(seconds) || seconds <= 0) {
     return null
   }
-  const input = referenceInput(args, model)
+  const input = referenceInput(args, model, resolution)
   const plan = generateVideoPlan({ ...values, duration_seconds: seconds })
   return {
     usd: (Math.round((micros * seconds + input.micros) / 10_000) / 100).toFixed(2),
@@ -229,10 +228,14 @@ export function generateVideoEstimate(
   }
 }
 
-function referenceInput(args: Record<string, unknown>, model: unknown) {
+function resolutionPrice(prices: unknown, model: unknown, resolution: unknown): unknown {
+  const byResolution = isRecord(prices) && typeof model === "string" ? prices[model] : null
+  return isRecord(byResolution) && typeof resolution === "string" ? byResolution[resolution] : null
+}
+
+function referenceInput(args: Record<string, unknown>, model: unknown, resolution: unknown) {
   const seconds = Number(args["_reference_seconds"])
-  const prices = args["_input_prices"]
-  const price = isRecord(prices) && typeof model === "string" ? prices[model] : null
+  const price = resolutionPrice(args["_input_prices"], model, resolution)
   if (!(seconds > 0) || typeof price !== "string") {
     return { micros: 0, seconds: null }
   }

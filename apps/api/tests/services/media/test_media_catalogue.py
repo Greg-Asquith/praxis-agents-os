@@ -121,6 +121,15 @@ def test_the_approval_estimate_for_a_10_second_720p_omni_clip_matches_billed_pri
     assert abs(estimate - billed) < Decimal("0.005")
 
 
+def test_reference_clips_are_estimated_at_the_output_resolutions_rate() -> None:
+    seedance = catalogue.media_catalogue().get("seedance-2.6")
+    assert seedance is not None
+    [route] = seedance.routes
+
+    # Runway bills 117 credits a second of 4K output and 61 a second of input.
+    assert route.clip_estimate("4k", Decimal(8), input_seconds=Decimal(9)) == Decimal("14.85")
+
+
 def test_meta_media_models_require_meta_ai_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "META_AI_API_KEY", None)
     muse_image = catalogue.media_catalogue().get("muse-image-2")

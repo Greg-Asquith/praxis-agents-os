@@ -61,6 +61,12 @@ locations. See
 [Fable pricing and transport limits](model-providers.md#claude-fable-52) for
 the one-hour cache rate and fast mode.
 
+Claude Opus 5.6 and Sonnet 5.6 rates apply from 21 December 2026 and match the
+5.5 models. See
+[model providers](model-providers.md#claude-opus-56-and-sonnet-56). Grok 4.7
+rates apply from 30 September 2026: $2 input, $0.50 cached input, and $6 output
+per million tokens, doubled for prompts over 200,000 tokens.
+
 GPT-6 Sol, GPT-6 Luna, and Claude Opus 5.5 have base rates effective from
 22 September 2026. Claude Sonnet 5.5 rates apply from 28 September 2026 and
 GPT-6.1 Sol rates from 29 September 2026. From 7 October 2026, Claude Sonnet
@@ -82,8 +88,8 @@ Two more details keys select a price the same way:
   requests whose prompt was over the model's long-context threshold, and
   prices at the model's long-context rates. The thresholds are over 100,000
   input tokens for Claude Haiku 5.5, over 272,000 for GPT-6.3, 6.2, 6.1, 6,
-  5.6, 5.5, and 5.4, and over 200,000 for Gemini 3.1 Pro and Grok 4.20. Other
-  models have no long-context tier.
+  5.6, 5.5, and 5.4, and over 200,000 for Gemini 3.1 Pro, Grok 4.7, and
+  Grok 4.20. Other models have no long-context tier.
 - `details.region` is the region that served the request: the Vertex
   location for Gemini, Claude, and partner models on Google Cloud, or the
   data residency region of an OpenAI host such as `eu.api.openai.com`. A

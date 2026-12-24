@@ -183,8 +183,12 @@ async def test_a_task_past_its_deadline_is_cancelled(monkeypatch: pytest.MonkeyP
     assert [request.method for request in requests] == ["GET", "DELETE"]
 
 
-async def test_gen_4_5_sends_its_image_as_the_opening_frame(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("model", "resolution", "ratio"),
+    [("gen4.5", "720p", "1280:720"), ("kling_4_5", "1080p", "auto_1080p")],
+)
+async def test_first_frame_models_send_their_image_as_the_opening_frame(
+    monkeypatch: pytest.MonkeyPatch, model: str, resolution: str, ratio: str
 ) -> None:
     def respond(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"id": TASK_ID})
@@ -192,10 +196,10 @@ async def test_gen_4_5_sends_its_image_as_the_opening_frame(
     async with mock_runway(monkeypatch, respond) as requests:
         await RunwayVideoBackend().start(
             VideoGenerationRequest(
-                provider_model="gen4.5",
+                provider_model=model,
                 prompt="Push in on the bottle",
                 aspect_ratio="16:9",
-                resolution="720p",
+                resolution=resolution,
                 duration_seconds=5,
                 safety_identifier="user-hash",
                 references=(VideoReference("image", b"bottle", "image/png"),),
@@ -204,9 +208,9 @@ async def test_gen_4_5_sends_its_image_as_the_opening_frame(
 
     [request] = requests
     assert request.url.path == "/v1/image_to_video"
-    assert request_body(request)["promptImage"] == [
-        {"uri": "data:image/png;base64,Ym90dGxl", "position": "first"}
-    ]
+    body = request_body(request)
+    assert body["promptImage"] == [{"uri": "data:image/png;base64,Ym90dGxl", "position": "first"}]
+    assert body["ratio"] == ratio
 
 
 async def test_kling_and_seedance_edits_send_the_clip_in_each_models_own_shape(
@@ -216,7 +220,7 @@ async def test_kling_and_seedance_edits_send_the_clip_in_each_models_own_shape(
         return httpx.Response(200, json={"id": TASK_ID})
 
     async with mock_runway(monkeypatch, respond) as requests:
-        for model in ("kling_4", "seedance2_5"):
+        for model in ("kling_4", "seedance2_5", "seedance2_6"):
             await RunwayVideoBackend().start_edit(
                 VideoEditRequest(
                     model,
@@ -227,7 +231,7 @@ async def test_kling_and_seedance_edits_send_the_clip_in_each_models_own_shape(
                 )
             )
 
-    kling, seedance = (request_body(request) for request in requests)
+    kling, *seedance = (request_body(request) for request in requests)
     assert {request.url.path for request in requests} == {"/v1/video_to_video"}
     # Kling keeps the source's shape; Seedance edits in place only in its edit mode.
     assert kling == {
@@ -236,10 +240,13 @@ async def test_kling_and_seedance_edits_send_the_clip_in_each_models_own_shape(
         "promptText": "Make it dusk",
         "ratio": "auto_1080p",
     }
-    assert seedance == {
-        "model": "seedance2_5",
-        "promptVideo": "data:video/mp4;base64,Y2xpcA==",
-        "promptText": "Make it dusk",
-        "mode": "edit",
-        "duration": "auto",
-    }
+    assert seedance == [
+        {
+            "model": model,
+            "promptVideo": "data:video/mp4;base64,Y2xpcA==",
+            "promptText": "Make it dusk",
+            "mode": "edit",
+            "duration": "auto",
+        }
+        for model in ("seedance2_5", "seedance2_6")
+    ]
