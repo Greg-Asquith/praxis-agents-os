@@ -33,6 +33,7 @@ class EvalOutput:
     text: str
     called_tools: tuple[str, ...] = ()
     tool_arguments: tuple[str, ...] = ()
+    loaded_guides: tuple[str, ...] = ()
 
 
 @dataclass
@@ -47,6 +48,24 @@ class ForbiddenTools(Evaluator[dict, EvalOutput, dict]):
     def evaluate(self, ctx: EvaluatorContext[dict, EvalOutput, dict]) -> bool:
         forbidden = set((ctx.metadata or {}).get("forbidden_tools", []))
         return forbidden.isdisjoint(ctx.output.called_tools)
+
+
+@dataclass
+class ExpectedGuides(Evaluator[dict, EvalOutput, dict]):
+    """Checks the agent loads the platform guides a question needs, and only those."""
+
+    def evaluate(
+        self, ctx: EvaluatorContext[dict, EvalOutput, dict]
+    ) -> dict[str, EvaluationReason]:
+        expected = (ctx.metadata or {}).get("expected_guides")
+        if expected is None:
+            return {}
+        loaded = ctx.output.loaded_guides
+        reason = f"loaded {', '.join(loaded) or 'no guide'}"
+        return {
+            "needed_guides": EvaluationReason(set(expected) <= set(loaded), reason),
+            "no_extra_guides": EvaluationReason(set(loaded) <= set(expected), reason),
+        }
 
 
 @dataclass

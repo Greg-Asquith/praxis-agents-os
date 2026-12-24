@@ -19,6 +19,7 @@ from services.agents.runtime.skills import (
     READ_SKILL_DOCUMENT_TOOL_NAME,
     SEARCH_SKILLS_TOOL_NAME,
     loaded_skill_names,
+    missing_skill_message,
     ready_skill_documents,
 )
 from services.agents.runtime.tools.contract import (
@@ -136,9 +137,7 @@ async def _visible_skill_by_name(
         .limit(1)
     )
     if skill is None:
-        raise ModelRetry(
-            f"No skill named {name!r}. Call {SEARCH_SKILLS_TOOL_NAME} to see valid names."
-        )
+        raise ModelRetry(missing_skill_message(name))
     return skill
 
 
@@ -217,7 +216,8 @@ async def search_skills(
     code_eligible=False,
     description=(
         "Load a skill's full instructions by name. Follow them for the task, and read "
-        "them before updating the skill."
+        "them before updating the skill. Ids that start with internal- are built-in "
+        "guides: load those with load_capability."
     ),
     effect=TOOL_EFFECT_READ,
     default_policy=TOOL_POLICY_AUTO,

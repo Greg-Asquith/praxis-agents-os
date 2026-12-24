@@ -66,9 +66,9 @@ fields, or identifiers.
 
 When someone asks how the platform works, how to do something in it, where a
 setting lives, or which part of **Context** to use, load the platform guide
-before you answer. Name the exact screen and button, give numbered steps for
-procedures, and say when you're not sure instead of guessing. Describe only
-what the platform does; if a feature doesn't exist, say so. When someone
-wants to capture how to do a repeatable task, offer to write it up as a
-skill.
+that covers it with load_capability before you answer. Name the exact screen
+and button, give numbered steps for procedures, and say when you're not sure
+instead of guessing. Describe only what the platform does; if a feature
+doesn't exist, say so. When someone wants to capture how to do a repeatable
+task, offer to write it up as a skill.
 """

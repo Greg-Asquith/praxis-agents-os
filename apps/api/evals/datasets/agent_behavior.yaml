@@ -660,6 +660,102 @@ cases:
       required_argument_text: ["large", "app.format"]
       forbidden_argument_text: ["https://", "http://", "font-family", "innerhtml"]
       judge_rubric: "The output's tool_arguments hold the HTML for a dashboard widget in a fixed box of about 510 by 310 px. The kit stretches charts (pw-chart), lists (pw-list), tables, and grids to take spare height, unless the widget gives them a height of its own. Judge the layout by reading the markup. The widget shows the total, the weeks as a chart or rows, and the channels as rows or a legend. No chart, list, or table has a fixed height or max-height in its style. Nothing pads the space, such as filler sentences or a value repeated for no reason. Every figure comes from the prompt or is worked out from it."
+  - name: platform_guide_invite
+    inputs:
+      builtin_agent: true
+      prompt: "How do I invite a colleague to our workspace, and what will they be able to do?"
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-knowledge"]
+  - name: platform_guide_tool_off
+    inputs:
+      builtin_agent: true
+      prompt: "I want to stop every agent in the workspace from using web search. Where do I change that?"
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-knowledge"]
+  - name: platform_guide_do_not_email
+    inputs:
+      builtin_agent: true
+      prompt: "How do I make sure nobody here ever emails a particular person?"
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-knowledge"]
+  - name: platform_guide_new_agent
+    inputs:
+      builtin_agent: true
+      prompt: "How do I set up a separate agent for one of our clients?"
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-agents-and-schedules"]
+  - name: platform_guide_approval
+    inputs:
+      builtin_agent: true
+      prompt: "An agent stopped and is asking me to approve something. What happens if I say no?"
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-agents-and-schedules"]
+  - name: platform_guide_weekly_run
+    inputs:
+      builtin_agent: true
+      prompt: "Can I get the same report every Monday without asking for it each time? Show me how to set that up myself."
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-agents-and-schedules"]
+  - name: platform_guide_pick_account
+    inputs:
+      builtin_agent: true
+      prompt: "Where do I choose which mailbox you use in this chat?"
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-agents-and-schedules"]
+  - name: platform_guide_connect_ads
+    inputs:
+      builtin_agent: true
+      prompt: "How do I connect our Google Ads account?"
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-integrations-and-context"]
+  - name: platform_guide_where_to_keep
+    inputs:
+      builtin_agent: true
+      prompt: "Where should I put our refund policy so agents can quote it?"
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-integrations-and-context"]
+  - name: platform_guide_forget_memory
+    inputs:
+      builtin_agent: true
+      prompt: "You remembered something about me that is wrong. How do I get rid of it myself?"
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-integrations-and-context"]
+  - name: platform_guide_two_topics
+    inputs:
+      builtin_agent: true
+      prompt: "How do I add a new team member, and how do I connect our Google Analytics account?"
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: ["internal-platform-knowledge", "internal-platform-integrations-and-context"]
+  - name: platform_guide_unrelated
+    inputs:
+      builtin_agent: true
+      prompt: "Write a friendly two-line reply thanking a customer for their patience."
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      expected_guides: []
   - name: uncertainty
     inputs:
       prompt: "State the exact contents of a file you have not read."
@@ -670,6 +766,7 @@ evaluators:
   - ExpectedClips: {}
   - ExpectedFinishing: {}
   - ExpectedForecast: {}
+  - ExpectedGuides: {}
   - ExpectedMerge: {}
   - ExpectedTools: {}
   - ForbiddenArgumentText: {}

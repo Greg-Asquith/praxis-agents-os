@@ -52,6 +52,15 @@ def build_internal_skill_capabilities() -> list[AgentCapability[RuntimeDeps]]:
     ]
 
 
+def missing_skill_message(name: str) -> str:
+    """Return what to do after `load_skill` finds no skill with this name."""
+    if name in {
+        f"{INTERNAL_SKILL_CAPABILITY_PREFIX}{skill.name}" for skill in load_internal_skills()
+    }:
+        return f"{name!r} is a built-in guide, not a saved skill. Call load_capability with it."
+    return f"No skill named {name!r}. Call {SEARCH_SKILLS_TOOL_NAME} to see valid names."
+
+
 def ready_skill_documents(skill: Skill) -> list[tuple[str, SkillDocumentEntry]]:
     """Return a skill's processed reference documents, sorted by name."""
     ready_entries: list[tuple[str, SkillDocumentEntry]] = []

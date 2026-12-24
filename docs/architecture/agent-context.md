@@ -85,8 +85,11 @@ Reusable _procedural_ knowledge: how an agent should perform a class of task.
   ship with the code and mount on every agent as deferred capabilities with
   the `internal-` id prefix. They have no rows, so workspaces can't edit or
   delete them, and each release updates them. `skill-authoring` teaches agents
-  to interview the user, draft a skill, and save it. `platform-knowledge` is a
-  user-point-of-view guide to the product's screens, roles, and flows.
+  to interview the user, draft a skill, and save it. Three guides describe the
+  product from the user's point of view, and each says when to load the others: `platform-knowledge` covers screens, roles, and workspace
+  settings, `platform-agents-and-schedules` covers agents, conversations,
+  approvals, and schedules, and `platform-integrations-and-context` covers
+  connected accounts, skills, the Knowledge Base, files, artifacts, and memory.
   `office-documents` holds the working rules for reading, editing, and
   creating Office files and for totalling saved rows. `forecasting` covers
   gathering history for `forecast_series`, holidays and planned events, when

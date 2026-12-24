@@ -16,6 +16,9 @@ EVALS_MODEL=openai:gpt-6-luna OPENAI_API_KEY=... make evals
 Run a change's evals on each default provider: `anthropic:claude-haiku-5-5`,
 `openai:gpt-6-luna`, and `google:gemini-helium`.
 
+To pay for only some cases, set `EVALS_CASES` to the start of their names, such as
+`EVALS_CASES=platform_guide_`. The memory and brand guide evaluations are then skipped.
+
 The response judges, each case's `judge_rubric`, and the learning-from-conversations
 cases run on `EVALS_JUDGE_MODEL`, which defaults to `EVALS_MODEL`. The case
 itself always runs on `EVALS_MODEL`. Set a separate judge when the eval model's
@@ -178,9 +181,15 @@ checks that the answer names the 404 page, gives the two-hop redirect chain
 hop by hop, and reports the blocked page as refusing automated requests
 rather than broken. Fixtures live in `tests/fixtures/site_audit_evals/`.
 
+The `platform_guide_*` cases ask the built-in agent (`builtin_agent: true` in the
+case inputs) how the product works. `ExpectedGuides` gives two results.
+`needed_guides` fails when the agent answers without a platform guide that covers
+the question. `no_extra_guides` fails when it loads one the question doesn't need,
+which costs time and tokens but doesn't make the answer wrong.
+
 The evals have no workspace session, so discovery and planning calls run
 without dispatch and don't end a case: `search_tools` and `load_capability`
-run normally, `search_skills` finds no workspace skills, `read_todos` finds no
+run normally, `search_skills` and `load_skill` find no workspace skills, `read_todos` finds no
 plan, and `write_todos` returns the plan without saving it. The runner stops before any other tool
 runs.
 

@@ -215,6 +215,8 @@ async def test_search_and_load_see_only_active_skills_from_this_workspace_or_sha
     for hidden in (foreign.name, "old-report"):
         with pytest.raises(ModelRetry, match="No skill named"):
             await load_skill(ctx, name=hidden)
+    with pytest.raises(ModelRetry, match="load_capability"):
+        await load_skill(ctx, name="internal-platform-knowledge")
 
 
 async def test_read_skill_document_requires_the_skill_loaded_in_this_conversation(
