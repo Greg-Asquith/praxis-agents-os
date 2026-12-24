@@ -906,6 +906,10 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- The active context picker handles long lists. With more than eight options
+  it adds a search box, lists accounts under their integration, keeps what you
+  have selected at the top, and shortens each long integration to five rows
+  with **Show All**.
 - `meta_ads_run_insights` returns the whole report when `limit` is left out,
   up to `META_ADS_INSIGHTS_MAX_ROWS`, which now defaults to 50,000. It used
   to return 100 rows by default and at most 1,000.

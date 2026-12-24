@@ -167,7 +167,9 @@ To choose context in a conversation:
 
 1. In the message box, open the context picker (**No Active Context** when
    nothing is selected).
-2. Select from **Context Groups** or **Connected Resources**.
+2. Select from **Context Groups** or the accounts listed under each
+   integration. In a long list, type in the search box to find an account or
+   group by name, or click **Show All** under an integration.
 
 A change applies from the next message. To connect more accounts, click
 **Manage Integrations**. **Connect Your Gmail** means the default uses a
