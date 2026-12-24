@@ -21,6 +21,8 @@ from services.artifacts.utils import (
     get_artifact_row,
     validate_artifact_content,
 )
+from services.artifacts.widgets import validate_widget_content
+from services.artifacts.widgets.schemas import WidgetSettings
 from services.storage.factory import get_storage_provider
 from services.storage.utils import put_new_object_with_cleanup
 
@@ -36,6 +38,7 @@ async def update_artifact(
     conversation: Conversation | None = None,
     run: AgentRun | None = None,
     actor_user_id: UUID | None = None,
+    widget: WidgetSettings | None = None,
 ) -> tuple[Artifact, ArtifactRevision]:
     artifact = await get_artifact_row(
         db,
@@ -45,11 +48,14 @@ async def update_artifact(
         workspace_only=True,
     )
     resolved_title = title if title is not None else artifact.title
-    data = validate_artifact_content(
-        artifact_type=artifact.artifact_type,
-        title=resolved_title,
-        content=content,
-    )
+    if widget is not None:
+        data = validate_widget_content(title=resolved_title, content=content)
+    else:
+        data = validate_artifact_content(
+            artifact_type=artifact.artifact_type,
+            title=resolved_title,
+            content=content,
+        )
     actor_columns = ArtifactRevisionActor(
         user_id=actor_user_id,
         agent_id=agent.id if agent is not None else None,
@@ -79,6 +85,7 @@ async def update_artifact(
         size_bytes=len(data),
         content_hash=artifact_content_hash(data),
         object_key=object_key,
+        live_settings=widget.model_dump(mode="json") if widget is not None else None,
         **actor_columns,
     )
     db.add(revision)

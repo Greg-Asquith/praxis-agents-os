@@ -12,6 +12,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Added
 
+- Widgets on Home. Ask an agent for a small view, such as a countdown or last
+  week's figures, and click **Add To Home** on its card. Move, resize, or
+  remove your widgets without changing anyone else's Home. Ask for a change
+  and the widget on Home updates. A widget shows the values it was written
+  with; it doesn't read live data yet.
 - Reading a large spreadsheet or querying a long report no longer slows the
   chat for everyone else. An isolated compute service (`apps/compute`) runs
   document and dataset work when `COMPUTE_URL` is set, each call in a fresh

@@ -32,7 +32,7 @@ Use these references before changing the corresponding behaviour:
 | Worker admission, leases, and shutdown | [Workers](implementation/workers.md) | Runtime |
 | Usage recording and cost estimates | [AI usage](implementation/ai-usage.md) | Governance |
 | Storage, uploads, and file references | [Storage and files](implementation/storage-and-files.md) | [Agent context](architecture/agent-context.md) |
-| Home widgets: the type, design kit, frame, and Home layout (pending) | [Home widgets](implementation/home-widgets.md) | [Threat model](architecture/threat-model.md) |
+| Home widgets: the type, tools, design kit, frame, and Home layout | [Home widgets](implementation/home-widgets.md) | [Threat model](architecture/threat-model.md) |
 | Office document worker and tools | [Document tools](implementation/document-tools.md) | [Threat model](architecture/threat-model.md) |
 | Conversation datasets and the DuckDB worker | [Datasets](implementation/datasets.md) | [Code Mode design](architecture/code-mode.md), [threat model](architecture/threat-model.md) |
 | Media renderer and video operations | [Video tools](implementation/video-tools.md) | [Threat model](architecture/threat-model.md) |

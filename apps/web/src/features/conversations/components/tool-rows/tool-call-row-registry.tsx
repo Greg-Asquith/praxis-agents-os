@@ -30,6 +30,7 @@ import {
   videoResultPresenter,
   videoToolPresenters,
 } from "@/features/conversations/components/tools/video/video-tool-presenter"
+import { widgetToolPresenter } from "@/features/conversations/components/tools/home/widget-tool-presenter"
 import { webSearchToolPresenter } from "@/features/conversations/components/tools/web/web-search-tool-presenter"
 import { customToolRowPresenters } from "@/custom"
 import type { ToolActivity, ToolRowPresenter, ToolRowPresenterProps } from "@/integrations/contract"
@@ -46,6 +47,7 @@ const TOOL_ROW_PRESENTERS: ToolRowPresenter[] = [
   codeModeWorkflowPresenter,
   completionReportPresenter,
   artifactToolPresenter,
+  widgetToolPresenter,
   classifierToolPresenter,
   chartToolPresenter,
   forecastToolPresenter,

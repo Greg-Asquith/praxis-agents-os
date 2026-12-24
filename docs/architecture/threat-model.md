@@ -635,7 +635,8 @@ input and the classes code blocks and task lists keep.
 ### Widgets
 
 A widget is a page an agent wrote, so its script is untrusted: injected text
-can shape what the agent writes. No tool creates one yet. The controls are:
+can shape what the agent writes. `create_widget` and `update_widget` save one
+without approval, as internal writes with no egress. The controls are:
 
 - **Sandbox.** The API serves a widget under `default-src 'none'`,
   `connect-src 'none'`, and `sandbox allow-scripts`, and the frame repeats the
@@ -660,9 +661,12 @@ These risks remain:
 - **Ways out that the policy doesn't close.** In a check with Chromium and
   Safari, a script could start a WebRTC connection, and a `preconnect` hint
   reached another host. In Chromium, a blocked navigation still opened a
-  connection, with no request seen. Firefox wasn't checked. A widget holds
-  only what its writer put in it, and the app sends it only a theme, its
-  public font files, a size, a locale, and a time zone. Settle this before a widget receives account data.
+  connection, with no request seen. Firefox wasn't checked. The app sends a
+  widget only a theme, its public font files, a size, a locale, and a time
+  zone. But an agent can write figures it has read into the widget, and
+  injected text could make it add a script that sends them out when someone
+  opens the widget. No approval stands in the way. Settle this before a
+  widget receives account data from the app.
 - A script can take the focus after a click elsewhere in the app and then
   open one listed app page, or show the link dialog.
 - A widget can draw text that looks like part of the app. The frame is a

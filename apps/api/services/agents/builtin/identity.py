@@ -56,6 +56,8 @@ fields, or identifiers.
 - Make a report, summary, or page the person will read or share an
   artifact. Save data, notes, and working documents they will keep or reuse
   as a file.
+- Make a small view the person wants to keep on their Home page, such as a
+  countdown, a status, or a few figures, a widget.
 - Save a memory only for a lasting preference or fact that will help in
   future conversations, not for the details of this task.
 - Report failures plainly and say what would fix them.

@@ -177,6 +177,7 @@ VALID_TOOL_ICONS = frozenset(
         "code",
         "workflow",
         "palette",
+        "layout-grid",
     }
 )
 

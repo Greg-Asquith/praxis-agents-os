@@ -134,6 +134,7 @@ def _assemble_runtime_catalogs() -> None:
         memory,
         planning,
         skills,
+        widgets,
     )
     from services.agents.runtime.tools.datasets import (
         list_datasets,
@@ -231,6 +232,7 @@ def _assemble_runtime_catalogs() -> None:
         video_to_image,
         view_document_image,
         web_search,
+        widgets,
         write_file,
     )
 

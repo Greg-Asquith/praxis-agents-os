@@ -6,9 +6,8 @@ A widget is a small view an agent writes, meant for a person's Home page. It
 is an Artifact of type `widget`: a fragment of HTML that runs in a sandboxed
 frame, at one of three fixed sizes, with a design kit the server adds.
 
-**Status:** pending. The type, its checks, the kit, the frame, and each
-person's Home layout exist. No tool or route creates a widget yet, so Home
-shows nothing new.
+**Status:** implemented for widgets whose values are fixed when they are
+written. Live data from a connected account is pending.
 
 ## Where the code is
 
@@ -20,6 +19,9 @@ shows nothing new.
 | The frame, its port, and its links | `apps/web/src/components/html/widget-frame.tsx`, `use-widget-port.ts`, `use-widget-links.ts` |
 | Each person's layout | `apps/api/services/home/`, `apps/api/routes/home/` |
 | The Home section | `apps/web/src/features/home/` |
+| The tools | `apps/api/services/agents/runtime/tools/widgets.py` |
+| The guide agents read first | `apps/api/services/agents/runtime/internal_skills/home-widgets.md` |
+| The tool card | `apps/web/src/features/conversations/components/tools/home/` |
 | Messages, link rules, and sizes | `apps/web/src/lib/widget-bridge.ts`, `widget-links.ts`, `widgets.ts` |
 
 ## The type
@@ -28,9 +30,9 @@ shows nothing new.
   its `size`: `small`, `wide`, or `large`. It is null for every other type.
   Each version keeps its own, so an old version shows at its own size and a
   restore brings the size back.
-- `create_artifact(widget=WidgetSettings(...))` is the only way to save one.
-  The general create and edit paths refuse the type, and so do share links
-  and publication to every workspace.
+- Only the widget tools save one, through `create_artifact(widget=...)` and
+  `update_widget`. The general create and edit paths refuse the type, and so do
+  share links and publication to every workspace.
 - The Artifacts page shows a widget at its size. It hides **Edit**,
   **Publish to platform**, share links, and **Open** for one.
 
@@ -50,6 +52,32 @@ each problem with its line so the writer can fix it:
 The checks help the writer. They aren't the security boundary, because a
 script can build the same things as it runs. The sandbox and the app's own
 checks are the boundary.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `create_widget` | Saves a new widget from a title, a size, and a fragment |
+| `update_widget` | Saves a new version. It takes only what changes and keeps the rest |
+
+- Both are automatic internal writes with no egress, and every agent has them.
+- A failed content check goes back to the model as a retry that names each
+  problem, so nothing is saved until the fragment passes.
+- `update_widget` reads the current settings after it locks the widget, so a
+  size and a title changed at the same time are both kept. For content, the
+  last write wins, and the earlier version can be restored.
+- `read_artifact` returns `widget_size` for a widget. `update_artifact` refuses
+  one and names `update_widget`.
+- The `home-widgets` internal skill holds the kit's names, what each size
+  should hold, and two complete examples. When you add to the kit, add it there.
+  Tests check that every name in the skill exists in the kit, and that the
+  examples pass the content checks and draw.
+
+The tool card stays closed, and loads the widget only while it is open. It
+shows the version that call saved, with **Add To Home**. A new version
+reaches everyone who has the widget the next time their Home loads. A new
+size doesn't, because each person chooses the size on their own Home. The card
+of an update has a button that applies the new size to the person's own Home.
 
 ## The kit
 
@@ -158,5 +186,5 @@ On the web side:
 - A widget loads once its card is within one screen of view.
 
 A widget's page under **Artifacts** has **Add To Home** and **Remove From
-Home**. The **Widgets** section shows only when the person has a widget on
-Home.
+Home**. The **Widgets** section on Home shows for everyone. With no widgets, it
+says how to get one.

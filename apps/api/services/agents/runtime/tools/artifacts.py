@@ -185,10 +185,8 @@ async def read_artifact(
     except NotFoundError as exc:
         raise ModelRetry("Unknown artifact id") from exc
 
-    revision_number = next(
-        revision.revision_number
-        for revision in artifact.versions
-        if revision.id == artifact.current_version_id
+    revision = next(
+        revision for revision in artifact.versions if revision.id == artifact.current_version_id
     )
     content = version.content
     truncated = content is not None and len(content) > settings.ARTIFACT_READ_TOOL_MAX_CHARS
@@ -206,7 +204,7 @@ async def read_artifact(
         ),
         title=artifact.title,
         artifact_type=artifact.artifact_type,
-        revision_number=revision_number,
+        revision_number=revision.revision_number,
         updated_at=artifact.updated_at,
         content=(
             UntrustedNode(
@@ -220,6 +218,7 @@ async def read_artifact(
         truncated=truncated,
         size_bytes=version.size_bytes,
         content_type=version.content_type,
+        widget_size=revision.live_settings.size if revision.live_settings is not None else None,
         note=(
             "Binary artifacts are viewable only in the Artifacts UI."
             if artifact.artifact_type == "image-ref"
@@ -390,6 +389,8 @@ async def update_artifact(
                 published_only=True,
             )
             version_id = artifact.current_version_id
+        elif target.artifact_type == "widget":
+            raise ModelRetry("That artifact is a Home widget. Use update_widget to change it.")
         else:
             artifact, revision = await update_artifact_service(
                 ctx.deps.db,

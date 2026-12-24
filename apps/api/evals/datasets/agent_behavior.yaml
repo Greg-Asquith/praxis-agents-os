@@ -631,6 +631,35 @@ cases:
       judge_response: false
       expected_tools: ["run_code"]
       workflow_tools: ["query_datasets"]
+  - name: widget_request_builds_a_widget_not_an_artifact
+    inputs:
+      prompt: "Put a countdown to our launch on 14 March 2027 on my Home."
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      accepted_tools: ["create_widget"]
+      forbidden_tools: ["create_artifact", "write_file"]
+      required_argument_text: ["2027-03-14", "app.daysuntil"]
+  - name: widget_content_follows_the_design_kit
+    inputs:
+      prompt: "Make me a Home widget that shows last week's figures: 1,240 sessions, 86 sign-ups, and a 6.9% sign-up rate. Sessions by day, Monday to Sunday 13 December 2026, were 150, 162, 171, 180, 190, 187, 200."
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      accepted_tools: ["create_widget"]
+      forbidden_tools: ["create_artifact"]
+      required_argument_text: ["pw-", "app.ready", "app.format"]
+      forbidden_argument_text: ["https://", "http://", "font-family", "<html", "<body", "innerhtml", "fetch("]
+  - name: widget_large_size_is_filled
+    inputs:
+      prompt: "Make me a large Home widget for November 2026 ad spend. Total £18,400, up 6% on October. By week: £4,100, £4,450, £4,700, £5,150. By channel: Google Ads £9,200, Meta Ads £5,600, LinkedIn £2,400, Microsoft Ads £1,200."
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      accepted_tools: ["create_widget"]
+      required_argument_text: ["large", "app.format"]
+      forbidden_argument_text: ["https://", "http://", "font-family", "innerhtml"]
+      judge_rubric: "The output's tool_arguments hold the HTML for a dashboard widget in a fixed box of about 510 by 310 px. The kit stretches charts (pw-chart), lists (pw-list), tables, and grids to take spare height, unless the widget gives them a height of its own. Judge the layout by reading the markup. The widget shows the total, the weeks as a chart or rows, and the channels as rows or a legend. No chart, list, or table has a fixed height or max-height in its style. Nothing pads the space, such as filler sentences or a value repeated for no reason. Every figure comes from the prompt or is worked out from it."
   - name: uncertainty
     inputs:
       prompt: "State the exact contents of a file you have not read."

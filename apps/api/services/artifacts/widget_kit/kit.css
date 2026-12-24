@@ -59,6 +59,10 @@
 }
 .pw-table th { border-top: 0; color: var(--muted-foreground); font-weight: 500; }
 .pw-table .num { text-align: right; padding-right: 0; }
+/* With one text column, numbers take only the width they need and the names get the rest. */
+.pw-table:not(:has(td:not(.num):not(:first-child))) { table-layout: auto; }
+.pw-table:not(:has(td:not(.num):not(:first-child))) :is(th, td):first-child { width: 100%; max-width: 0; }
+.pw-table:not(:has(td:not(.num):not(:first-child))) :is(th, td):not(:first-child) { padding-left: 1.25rem; }
 .pw-badge {
   display: inline-flex;
   align-items: center;

@@ -183,3 +183,7 @@ without dispatch and don't end a case: `search_tools` and `load_capability`
 run normally, `search_skills` finds no workspace skills, `read_todos` finds no
 plan, and `write_todos` returns the plan without saving it. The runner stops before any other tool
 runs.
+
+A case normally ends at its first tool call. Set `allows_lookups: true` in the case
+inputs when an agent may reasonably look first: memory, Knowledge Base, Files, and
+Artifact lookups then find nothing, and the case continues.

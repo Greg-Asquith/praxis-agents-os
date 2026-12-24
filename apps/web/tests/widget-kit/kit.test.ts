@@ -54,6 +54,9 @@ function loadKit() {
   return {
     app: child.app,
     body: child.document.body,
+    run: (script: string) => {
+      child.eval(script)
+    },
     document: child.document,
     parse: () => child.document.dispatchEvent(new Event("DOMContentLoaded")),
     // What the app does when it answers: a port in a window message, then a message on it.
@@ -68,6 +71,11 @@ function loadKit() {
 }
 
 const CONTEXT = { type: "init", theme: "dark", size: "large", tokens: { "--link": "red" } }
+
+const SKILL = readFileSync(
+  path.resolve(API_ARTIFACTS, "../agents/runtime/internal_skills/home-widgets.md"),
+  "utf8"
+)
 
 describe("widget kit start", () => {
   it("draws once with the app's context, and takes a port only from the app", () => {
@@ -205,4 +213,37 @@ it("takes every colour from the app's stylesheet and keeps none of its own", () 
   const used = [...(kitCss + KIT).matchAll(/var\((--[\w-]+)[,)]/g)].map((match) => match[1])
   expect(used.filter((name) => !["--font-sans", ...TOKEN_NAMES].includes(name ?? ""))).toEqual([])
   expect(kitCss).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\(|^\s*--[\w-]+:/im)
+})
+
+// Agents write widgets from this guide, so a name it has wrong breaks every one they build.
+describe("the widget guide", () => {
+  it("names only classes and helpers the kit has", () => {
+    const { app } = loadKit()
+    const kitCss = ["kit.css", "widget.css"]
+      .map((name) => readFileSync(`${API_ARTIFACTS}/widget_kit/${name}`, "utf8"))
+      .join("")
+    const classes = [...SKILL.matchAll(/\bpw-[a-z][a-z-]*[a-z]/g)].map(([name]) => name)
+    expect(classes.filter((name) => !kitCss.includes(`.${name}`))).toEqual([])
+    const helpers = [...SKILL.matchAll(/\bapp\.([a-z]\w*(?:\.\w+)?)/g)].map((match) => match[1])
+    const has = (name = "") =>
+      name.split(".").reduce<unknown>((at, key) => (at as Record<string, unknown>)[key], app) !==
+      undefined
+    expect(helpers.length).toBeGreaterThan(0)
+    expect(helpers.filter((name) => !has(name))).toEqual([])
+  })
+
+  it("has examples that draw", () => {
+    const examples = [...SKILL.matchAll(/```html\n([\s\S]*?)<script>([\s\S]*?)<\/script>/g)]
+    expect(examples.length).toBeGreaterThan(0)
+    for (const [, markup = "", script = ""] of examples) {
+      const { body, connect, parse, run } = loadKit()
+      body.innerHTML = markup
+      run(script)
+      parse()
+      connect().onmessage?.({ data: { ...CONTEXT, locale: "en-GB", timeZone: "Europe/London" } })
+      expect(body.querySelector(".pw-error")).toBeNull()
+      const empty = [...body.querySelectorAll("[id]")].filter((node) => !node.textContent)
+      expect(empty.map((node) => node.id)).toEqual([])
+    }
+  })
 })

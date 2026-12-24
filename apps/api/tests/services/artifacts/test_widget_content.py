@@ -2,10 +2,13 @@
 
 """Checks on a widget's stored fragment."""
 
+import re
+
 import pytest
 
 from core.exceptions.general import AppValidationError
 from core.settings import settings
+from services.agents.runtime.skills import load_internal_skills
 from services.artifacts.widgets import validate_widget_content
 
 
@@ -41,3 +44,11 @@ def test_refuses_a_fragment_over_the_size_limit(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(settings, "WIDGET_MAX_CONTENT_BYTES", 10)
     # Counted in bytes, not characters.
     assert "12 bytes" in _problem("ééé" * 2)
+
+
+def test_the_examples_agents_copy_pass_the_checks() -> None:
+    [skill] = [skill for skill in load_internal_skills() if skill.name == "home-widgets"]
+    examples = re.findall(r"```html\n(.*?)```", skill.instructions, re.DOTALL)
+    assert examples
+    for example in examples:
+        validate_widget_content(title="Example", content=example)

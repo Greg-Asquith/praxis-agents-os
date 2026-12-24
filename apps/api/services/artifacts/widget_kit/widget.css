@@ -40,6 +40,9 @@ a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border
   min-height: 0;
 }
 
+/* Closer rows, so a heading, three rows, and a caption fit the two short sizes. */
+body:not([data-size="large"]) .pw-table :is(th, td) { padding-top: 0.2rem; padding-bottom: 0.2rem; }
+
 /* A large widget with only text shows its value larger, so it isn't lost in the box. */
 :where(body[data-size="large"]:not(:has(.pw-chart, .pw-list, .pw-table, .pw-grid))) .pw-value { font-size: 3rem; }
 :where(body[data-size="large"]:not(:has(.pw-chart, .pw-list, .pw-table, .pw-grid))) .pw-value.small { font-size: 2rem; }

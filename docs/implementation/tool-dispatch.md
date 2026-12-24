@@ -387,6 +387,9 @@ The following contracts apply in this area:
   typed rendered view with an adjacent raw-content tab, show only the bounded current
   version returned by the tool, and keep image reads metadata-only without
   signed URLs.
+- `create_widget` and `update_widget` results use `WidgetToolRow`, which loads
+  the widget only while the row is open. See
+  [Home widgets](home-widgets.md#tools).
 
 ## Entity and record editors
 

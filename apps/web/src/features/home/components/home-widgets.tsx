@@ -4,6 +4,7 @@ import { useState } from "react"
 import { PlusIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useChangeHomeWidgetsMutation } from "@/features/home/api/change-home-widgets"
 import { HomeSection } from "@/features/home/components/home-section"
 import { HomeWidgetCard } from "@/features/home/components/home-widget-card"
@@ -13,14 +14,10 @@ import { useHomeWidgets } from "@/features/home/use-home-widgets"
 import { keepDocumentOrder, type WidgetLayoutChange } from "@/features/home/widget-layout"
 import { getErrorMessage } from "@/lib/api/errors"
 
-// Shows nothing until the person has a widget on Home.
 export function HomeWidgets() {
   const { isError, items, refetch } = useHomeWidgets()
   const changeMutation = useChangeHomeWidgetsMutation()
   const [isDialogOpen, setIsDialogOpen] = useState(false)
-  if (!isError && !changeMutation.isError && !items?.length) {
-    return null
-  }
   return (
     <HomeSection
       action={
@@ -44,9 +41,16 @@ export function HomeWidgets() {
           {getErrorMessage(changeMutation.error)}
         </p>
       ) : null}
-      {items ? (
-        <WidgetGrid items={items} onChange={changeMutation.mutate} />
-      ) : (
+      {items?.length ? <WidgetGrid items={items} onChange={changeMutation.mutate} /> : null}
+      {items?.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          No widgets yet. Ask an agent to build one, such as a countdown to a launch.
+        </p>
+      ) : null}
+      {!items && !isError ? (
+        <Skeleton aria-label="Loading your widgets" className="h-44 rounded-lg" role="status" />
+      ) : null}
+      {isError ? (
         <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
           <p className="text-muted-foreground">Your widgets couldn&apos;t load.</p>
           <Button
@@ -60,7 +64,7 @@ export function HomeWidgets() {
             Try Again
           </Button>
         </div>
-      )}
+      ) : null}
       <NewWidgetDialog onOpenChange={setIsDialogOpen} open={isDialogOpen} />
     </HomeSection>
   )
@@ -82,7 +86,7 @@ function WidgetGrid({
   }
   // reading-flow keeps the keyboard and screen readers in the order shown, where supported.
   return (
-    <ul className="grid auto-rows-[11rem] grid-cols-1 gap-4 [reading-flow:grid-order] sm:grid-cols-2 xl:grid-cols-4">
+    <ul className="grid auto-rows-44 grid-cols-1 gap-4 [reading-flow:grid-order] sm:grid-cols-2 xl:grid-cols-4">
       {order.map((id) => {
         const index = ids.indexOf(id)
         const widget = items[index]

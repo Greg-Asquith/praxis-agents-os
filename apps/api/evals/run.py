@@ -92,12 +92,15 @@ _LOCAL_TOOL_NAMES = frozenset(
         LIST_AVAILABLE_CONTEXT_TOOL_NAME,
     }
 )
-# An agent can look here for which client is meant, so these don't end an account selection case.
-_SEARCH_TOOL_NAMES = frozenset({"search_memory", "search_knowledge", "list_files"})
+# An agent can look here first, so these find nothing and don't end a case that allows lookups.
+_SEARCH_TOOL_NAMES = frozenset(
+    {"search_memory", "search_knowledge", "list_files", "list_artifacts"}
+)
 # Cases run at the same time, each in its own task.
 _SELECTABLE_ACCOUNTS: ContextVar[tuple[AvailableContextAccount, ...]] = ContextVar(
     "selectable_accounts", default=()
 )
+_ALLOWS_LOOKUPS: ContextVar[bool] = ContextVar("allows_lookups", default=False)
 
 
 def _configured_model(name: str = "EVALS_MODEL") -> tuple[str, str]:
@@ -136,6 +139,7 @@ async def _run_case(inputs: EvalInputs) -> EvalOutput:
     summary = _history_summary_fixture(inputs)
     selectable = _selectable_accounts_fixture(inputs)
     _SELECTABLE_ACCOUNTS.set(selectable)
+    _ALLOWS_LOOKUPS.set(bool(selectable) or inputs.get("allows_lookups", False))
     runtime = build_runtime_agent(
         agent_config,
         active_context=_active_context_fixture(inputs, selectable),
@@ -203,9 +207,7 @@ def _user_prompt(inputs: EvalInputs) -> str | list[UserContent]:
 
 def _is_local_tool(name: str) -> bool:
     """Checks whether the case continues after a call to the tool."""
-    return name in _LOCAL_TOOL_NAMES or (
-        name in _SEARCH_TOOL_NAMES and bool(_SELECTABLE_ACCOUNTS.get())
-    )
+    return name in _LOCAL_TOOL_NAMES or (name in _SEARCH_TOOL_NAMES and _ALLOWS_LOOKUPS.get())
 
 
 async def _run_local_tool(_ctx, *, call, tool_def, args, handler):
@@ -216,6 +218,8 @@ async def _run_local_tool(_ctx, *, call, tool_def, args, handler):
         return {"skills": [], "total": 0}
     if call.tool_name == "list_files":
         return {"files": [], "total": 0}
+    if call.tool_name == "list_artifacts":
+        return {"items": [], "total": 0, "returned": 0}
     if call.tool_name in _SEARCH_TOOL_NAMES:
         return {"query": args["query"], "results": []}
     if call.tool_name == "read_todos":

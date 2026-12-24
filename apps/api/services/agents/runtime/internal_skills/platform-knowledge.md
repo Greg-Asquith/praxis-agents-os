@@ -25,8 +25,8 @@ Follow these rules when you answer:
 The sidebar has five main pages:
 
 - **Home**: a message box to start a conversation, **Needs your
-  attention** (approvals, failing schedules, and unread results), and
-  **Continue Conversations**.
+  attention** (approvals, failing schedules, and unread results),
+  **Widgets**, and **Continue Conversations**.
 - **Agents**: every agent in the workspace.
 - **Context**: everything agents can draw on. It links to **Skills**,
   **Knowledge Base**, **Memory**, **Files**, **Artifacts**, and **Context
@@ -341,16 +341,17 @@ renames, moves, and deletions aren't versioned.
 
 ### Artifacts
 
-Only agents create artifacts: reports, web pages, diagrams, and tables. You
-can open one, click **Edit Artifact** to change it, and click **Save New
-Version**.
-Every earlier version is kept, so you can compare it with the current one and
-**Restore** it. Artifacts can't be deleted.
+Only agents create artifacts: reports, web pages, diagrams, and tables. To
+change one, open it, click **Edit Artifact**, and **Save New Version**.
+Earlier versions are kept to compare and **Restore**. You can't delete one.
+
+A widget is a small view for **Home**, such as a countdown. Ask an agent
+for one, then click **Add To Home** on its card.
 
 Owners and admins can click **Create Share Link** to share the current
-version with people outside the workspace. Choose when the link expires (1,
-7, or 30 days) and click **Revoke Link** to stop it early. Share links only
-appear when the platform administrator has turned on artifact sharing.
+version outside the workspace. Choose an expiry (1, 7, or 30 days), and click
+**Revoke Link** to end it early. The platform administrator must turn
+sharing on first.
 
 ### Memory
 
