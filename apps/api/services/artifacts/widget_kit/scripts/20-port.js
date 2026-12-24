@@ -34,6 +34,7 @@ function addFont({ data, family, range, style, weight }) {
 function onPortMessage(event) {
   const message = event.data
   if (message?.type === "font") addFont(message)
+  if (message?.type === "data.result") takeData(message)
   if (!message || (message.type !== "init" && message.type !== "context")) return
   applyContext(message)
   contextReceived = true
@@ -51,11 +52,17 @@ window.addEventListener("message", (event) => {
 // Sent before any widget script runs, so the app's one port goes to this document.
 if (window.parent !== window) window.parent.postMessage({ type: "app-frame-ready" }, "*")
 
-// Every link goes through the app, which decides whether and how to open it.
+// Every link and prompt goes through the app, which decides whether and how to open it.
 document.addEventListener("click", (event) => {
-  const link = event.target instanceof Element ? event.target.closest("a[href]") : null
-  const href = link?.getAttribute("href")
-  if (!href || href.startsWith("#") || event.defaultPrevented) return
+  if (!(event.target instanceof Element) || event.defaultPrevented) return
+  const prompt = event.target.closest("[data-ask]")
+  if (prompt) {
+    event.preventDefault()
+    send({ type: "prompt.open", key: prompt.dataset.ask })
+    return
+  }
+  const href = event.target.closest("a[href]")?.getAttribute("href")
+  if (!href || href.startsWith("#")) return
   event.preventDefault()
   send({ type: "open_link", href })
 })

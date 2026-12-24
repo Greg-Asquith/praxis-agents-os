@@ -37,6 +37,7 @@ import {
   DEFAULT_MEMORY_FILTERS,
   memoryListParams,
 } from "@/features/memories/components/memory-filters"
+import { validateNewConversationSearch } from "@/features/conversations/new-conversation-search"
 import { scheduleQueryOptions } from "@/features/schedules/api/get-schedule"
 import { workspacesQueryOptions } from "@/features/workspaces/api/list-workspaces"
 import { loadAcceptInvitation } from "@/features/workspaces/routes/accept-invitation-loader"
@@ -52,8 +53,6 @@ import { setActiveUserId } from "@/lib/workspace"
 type RouterContext = {
   queryClient: QueryClient
 }
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: () => <Outlet />,
@@ -204,14 +203,7 @@ const conversationRuntimeRoute = createRoute({
 const newConversationRoute = createRoute({
   getParentRoute: () => conversationRuntimeRoute,
   path: "/conversations/new",
-  validateSearch: (search): { agent?: string; file?: string } => {
-    const agent = search["agent"]
-    const file = search["file"]
-    return {
-      ...(typeof agent === "string" && UUID_PATTERN.test(agent) ? { agent } : {}),
-      ...(typeof file === "string" && UUID_PATTERN.test(file) ? { file } : {}),
-    }
-  },
+  validateSearch: validateNewConversationSearch,
   pendingMs: Infinity,
   loader: async ({ context }) => {
     await Promise.all([

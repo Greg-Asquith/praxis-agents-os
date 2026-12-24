@@ -414,6 +414,7 @@ def test_first_party_tool_egress_classifications_are_exhaustive() -> None:
         "search_knowledge": "none",
         "search_memory": "none",
         "search_skills": "none",
+        "set_widget_data": "none",
         "update_artifact": "external_write",
         "update_widget": "none",
         "update_memory": "none",
@@ -516,6 +517,7 @@ def test_first_party_tool_code_eligibility_is_exhaustive() -> None:
         "read_word_document",
         "read_workbook",
         "save_dataset",
+        "set_widget_data",
         "write_file",
     }
 

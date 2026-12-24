@@ -9,17 +9,22 @@ import {
   readWidgetContext,
   readWidgetPortMessage,
   type WidgetAppMessage,
+  type WidgetDataAnswer,
 } from "@/lib/widget-bridge"
 import type { WidgetSize } from "@/lib/widgets"
 
 // Hands one message port to the widget in a frame, and keeps it told of the theme and size.
 export function useWidgetPort({
   frameRef,
+  getData,
   onOpenLink,
+  onOpenPrompt,
   size,
 }: {
   frameRef: RefObject<HTMLIFrameElement | null>
+  getData: (key: string) => Promise<WidgetDataAnswer>
   onOpenLink: (href: string) => void
+  onOpenPrompt: (key: string) => void
   size: WidgetSize
 }) {
   const portRef = useRef<MessagePort | null>(null)
@@ -47,9 +52,28 @@ export function useWidgetPort({
     }
   })
   const receive = useEffectEvent((data: unknown) => {
+    const port = portRef.current
     const message = readWidgetPortMessage(data)
-    if (message) {
-      onOpenLink(message.href)
+    const answer = (id: string, result: WidgetDataAnswer) => {
+      port?.postMessage({ type: "data.result", id, ...result } satisfies WidgetAppMessage)
+    }
+    switch (message?.type) {
+      case "open_link":
+        onOpenLink(message.href)
+        break
+      case "prompt.open":
+        onOpenPrompt(message.key)
+        break
+      case "data.get":
+        void getData(message.key).then((result) => {
+          answer(message.id, result)
+        })
+        break
+      case "unreadable":
+        answer(message.id, { status: "error" })
+        break
+      case undefined:
+        break
     }
   })
 

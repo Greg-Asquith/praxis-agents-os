@@ -562,8 +562,8 @@ async def test_widget_is_served_in_its_kit_and_only_inside_the_app(
 
     restored = await db_async_client.post(f"{path}/versions/{version_id}/restore", headers=headers)
     assert restored.status_code == 200
-    sizes = [version["live_settings"] for version in restored.json()["versions"]]
-    assert sizes == [{"size": "large"}, {"size": "large"}]
+    sizes = [version["live_settings"]["size"] for version in restored.json()["versions"]]
+    assert sizes == ["large", "large"]
 
 
 async def test_signed_serving_fails_closed_for_all_invalid_targets(

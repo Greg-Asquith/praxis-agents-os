@@ -6,8 +6,9 @@ A widget is a small view an agent writes, meant for a person's Home page. It
 is an Artifact of type `widget`: a fragment of HTML that runs in a sandboxed
 frame, at one of three fixed sizes, with a design kit the server adds.
 
-**Status:** implemented for widgets whose values are fixed when they are
-written. Live data from a connected account is pending.
+**Status:** implemented for values written into the widget, data an agent
+saves to it later, and buttons that start a conversation. Live data from a
+connected account is pending.
 
 ## Where the code is
 
@@ -16,7 +17,9 @@ written. Live data from a connected account is pending.
 | Settings, content checks, and the served page | `apps/api/services/artifacts/widgets/` |
 | The kit's styles and scripts | `apps/api/services/artifacts/widget_kit/` |
 | The served policy | `apps/api/services/artifacts/domain.py` |
-| The frame, its port, and its links | `apps/web/src/components/html/widget-frame.tsx`, `use-widget-port.ts`, `use-widget-links.ts` |
+| The frame and its port | `apps/web/src/components/html/widget-frame.tsx`, `use-widget-port.ts` |
+| Links, prompts, and data in a frame | `use-widget-links.ts`, `use-widget-prompts.ts`, `use-widget-data.ts`, and `use-frame-click.ts` beside them |
+| A saved version with its data | `apps/web/src/features/artifacts/components/saved-widget-frame.tsx` |
 | Each person's layout | `apps/api/services/home/`, `apps/api/routes/home/` |
 | The Home section | `apps/web/src/features/home/` |
 | The tools | `apps/api/services/agents/runtime/tools/widgets.py` |
@@ -26,10 +29,11 @@ written. Live data from a connected account is pending.
 
 ## The type
 
-- `artifact_revisions.live_settings` holds a widget's settings, which are
-  its `size`: `small`, `wide`, or `large`. It is null for every other type.
+- `artifact_revisions.live_settings` holds a widget's settings: its `size`
+  (`small`, `wide`, or `large`), its [slots](#slots), and its
+  [prompts](#prompts). It is null for every other type.
   Each version keeps its own, so an old version shows at its own size and a
-  restore brings the size back.
+  restore brings its settings back.
 - Only the widget tools save one, through `create_artifact(widget=...)` and
   `update_widget`. The general create and edit paths refuse the type, and so do
   share links and publication to every workspace.
@@ -46,6 +50,8 @@ each problem with its line so the writer can fix it:
   images and fonts are fine
 - a link that isn't an `https:` address, a `#` link, or one of the app pages
   in `WIDGET_LINK_SECTIONS`
+- an `app.onData("key")` or a `data-ask` that names a slot or prompt the
+  widget doesn't declare; a key the script works out as it runs isn't checked
 - content over `WIDGET_MAX_CONTENT_BYTES` (256 KB), or a title over 60
   characters
 
@@ -57,19 +63,22 @@ checks are the boundary.
 
 | Tool | What it does |
 | --- | --- |
-| `create_widget` | Saves a new widget from a title, a size, and a fragment |
-| `update_widget` | Saves a new version. It takes only what changes and keeps the rest |
+| `create_widget` | Saves a new widget from a title, a size, a fragment, and any slots and prompts |
+| `update_widget` | Saves a new version. It takes only what changes and keeps the rest. An empty list removes the slots or prompts |
+| `set_widget_data` | Replaces the data in one slot. The widget keeps its version |
 
-- Both are automatic internal writes with no egress, and every agent has them.
+- All three are automatic internal writes with no egress, and every agent has them.
 - A failed content check goes back to the model as a retry that names each
   problem, so nothing is saved until the fragment passes.
 - `update_widget` reads the current settings after it locks the widget, so a
   size and a title changed at the same time are both kept. For content, the
   last write wins, and the earlier version can be restored.
-- `read_artifact` returns `widget_size` for a widget. `update_artifact` refuses
+- `set_widget_data` can also run inside `run_code`.
+- `read_artifact` returns a widget's settings in `widget`, so an agent on a
+  schedule can find its slots. `update_artifact` refuses
   one and names `update_widget`.
 - The `home-widgets` internal skill holds the kit's names, what each size
-  should hold, and two complete examples. When you add to the kit, add it there.
+  should hold, and complete examples. When you add to the kit, add it there.
   Tests check that every name in the skill exists in the kit, and that the
   examples pass the content checks and draw.
 
@@ -78,6 +87,44 @@ shows the version that call saved, with **Add To Home**. A new version
 reaches everyone who has the widget the next time their Home loads. A new
 size doesn't, because each person chooses the size on their own Home. The card
 of an update has a button that applies the new size to the person's own Home.
+The card of `set_widget_data` names the slot by its description and shows the
+widget with the latest data, which can be newer than that call.
+
+## Slots
+
+A slot is a named place for data an agent saves. It reads nothing from
+outside. A widget declares up to 4, each with a `key` and a `description`.
+
+`live_data_snapshots` holds one row for each slot that has data: the latest
+value, when it was saved, and the agent and run that saved it. There is no
+history.
+
+- A write is refused for a key the current version doesn't declare, and for
+  data over 64 KB. Values that a JSONB column refuses are cleaned first: NUL
+  characters are removed and NaN becomes null.
+- `POST /home/widgets/{artifact_id}/data` takes a `version_id` and a `key`,
+  and returns `data` and `saved_at`. Both are null before the first write. Any
+  member can read a slot that version declares.
+- The table's row-level security policy allows a row of the current workspace
+  with no `user_id`, or with the current person's. A slot's row has no person,
+  so the whole workspace can read it.
+- A job runs every `JOBS_SWEEP_INTERVAL_SECONDS` and deletes the rows of
+  deleted widgets and of slots the current version no longer declares.
+
+To keep a slot current, a person creates a schedule whose instructions tell the
+agent to call `set_widget_data`. Home shows the new data the next time it loads.
+
+## Prompts
+
+A prompt is a fixed message, up to 500 characters. A widget declares up to 3,
+and an element with `data-ask="key"` opens one: the app starts a new
+conversation at `/conversations/new?prompt=…&agent=…`, with the agent that
+wrote the prompt chosen and the text typed in. The app never sends it. If that
+agent is no longer active, the person's first active agent is chosen.
+
+**New Widget** and **Edit With Agent** use the same link. **Edit With Agent**
+opens the conversation that made the widget when it is the person's own.
+Otherwise it opens a new one that names the widget.
 
 ## The kit
 
@@ -107,6 +154,11 @@ remove one:
 - **`app.ready(draw)`** runs once the page is parsed and the app has sent
   its context. The page stays hidden until then. `app.onContext(redraw)`
   runs on each later change of theme, size, or locale.
+- **`app.onData(key, render)`** asks for a slot's data and calls
+  `render(data, { savedAt })`. A cover hides the widget while it loads, when
+  every slot is empty, and when a read or a `render` fails. A request that
+  gets no answer in 35 seconds counts as failed, and a later answer still
+  draws. `render` doesn't run for an empty slot.
 - **`app.text`, `app.list`, `app.el`** write values as text, never as markup.
 - **`app.format`** and **`app.daysUntil`** use the person's locale and time
   zone. A value that isn't a number shows as "–".
@@ -140,9 +192,16 @@ the [threat model](../architecture/threat-model.md#widgets).
 | `init`, `context` | App | Theme, token values, size, locale, and time zone |
 | `font` | App | One font file, with its family, weight, style, and character range |
 | `open_link` | Widget | The address of a link the person clicked |
+| `prompt.open` | Widget | The key of a prompt the person clicked |
+| `data.get` | Widget | A request's `id` and a slot's key |
+| `data.result` | App | The request's `id` and `status`, with `data` and `saved_at` when it worked |
 
-The app opens a link only when the frame holds the focus and the browser
-reports a recent click, and only once for each click. An app page opens in
+The app answers `data.get` only for a declared slot. It gives the same answer
+for 5 seconds, so a script in a loop can't flood the API. A message it can't
+read gets an error if it has an `id`.
+
+The app opens a link or a prompt only when the frame holds the focus and the browser
+reports a recent click, and only one of them for each click. An app page opens in
 place. An `https:` address opens in a new tab after the person confirms it
 in a dialog that shows the whole address. The dialog doesn't return the focus
 to the frame: Chromium would then keep reporting that frame as focused, and
@@ -162,6 +221,8 @@ audit event.
 | `POST /home/widgets` | Adds one at the end, at the size it was built for; one already there stays as it is |
 | `PUT /home/widgets` | Replaces the whole list: order, sizes, and removals |
 | `DELETE /home/widgets/mine` | Clears the caller's own layout |
+
+The data route is under [Slots](#slots).
 
 - Every role can use the routes, and each acts only on the caller's own
   membership. A write locks that row first, so two at once can't drop a widget.

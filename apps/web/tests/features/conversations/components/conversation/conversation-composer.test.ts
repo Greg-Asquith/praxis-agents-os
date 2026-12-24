@@ -79,6 +79,10 @@ function agentDefault(target: ActiveContextSelectionValue): DefaultContextRead {
 let root: Root
 
 beforeEach(async () => {
+  await mount()
+})
+
+async function mount(initialPrompt?: string) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   controls.sendFirstMessage.mockReset().mockResolvedValue(undefined)
   const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
@@ -95,12 +99,13 @@ beforeEach(async () => {
     agents,
     mode: "create",
     modelCatalog,
+    ...(initialPrompt ? { initialPrompt } : {}),
   })
   await act(async () => {
     root.render(createElement(QueryClientProvider, { client: queryClient }, composer))
     await Promise.resolve()
   })
-})
+}
 
 afterEach(() => {
   act(() => {
@@ -146,4 +151,16 @@ it("starts with the chosen agent's default until the person changes the picker",
     active_context: { targets: [account("picked")] },
     agent_id: "agent-1",
   })
+})
+
+it("types a link's prompt in and leaves sending to the person", async () => {
+  act(() => {
+    root.unmount()
+  })
+  document.body.innerHTML = ""
+  await mount("Build a widget that shows ")
+  const textarea = document.querySelector("textarea")
+  expect(textarea?.value).toBe("Build a widget that shows ")
+  expect(document.activeElement).toBe(textarea)
+  expect(controls.sendFirstMessage).not.toHaveBeenCalled()
 })

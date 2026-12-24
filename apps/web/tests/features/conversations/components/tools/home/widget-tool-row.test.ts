@@ -17,6 +17,7 @@ const RESULT = { artifact_id: "launch", version_id: "v2", title: "Launch", size:
 let root: Root
 let onHome: Entry[]
 let sent: { method: string; body: unknown }[]
+let dataReads: unknown[]
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
@@ -26,8 +27,13 @@ beforeEach(() => {
   })
   onHome = []
   sent = []
+  dataReads = []
   stubFetch((input, init) => {
     const path = new URL(input instanceof Request ? input.url : input).pathname
+    if (path.endsWith("/data")) {
+      dataReads.push(getJsonRequestBody(init ?? {}))
+      return jsonResponse({ data: { open: 4 }, saved_at: "2026-03-02T09:00:00Z" })
+    }
     if (path.endsWith("/view-url")) {
       return jsonResponse({ url: `https://usercontent.example.com${path}`, expires_at: "" })
     }
@@ -48,6 +54,8 @@ beforeEach(() => {
         conversation_id: null,
         current_version_id: "v2",
         title: entry.artifact_id,
+        slots: [],
+        prompts: [],
       })),
       max_items: 12,
     })
@@ -68,14 +76,14 @@ async function settle() {
   })
 }
 
-async function mount(name: string) {
+async function mount(name: string, result: object = RESULT) {
   const activity: ToolActivity = {
     id: "tool-1",
     kind: "result",
     name,
     status: "completed",
     args: {},
-    result: RESULT,
+    result,
   }
   expect(widgetToolPresenter.matches(activity)).toBe(true)
   const host = document.createElement("div")
@@ -160,5 +168,23 @@ describe("widget tool row", () => {
         result: { ...RESULT, size: "huge" },
       })
     ).toBe(false)
+  })
+
+  it("shows saved data in its widget, read for that widget and version", async () => {
+    const slots = [{ key: "orders", description: "Open orders" }]
+    await mount("set_widget_data", { ...RESULT, slots, key: "orders", saved_at: "" })
+    await click(/^Expand/)
+    const frame = document.querySelector("iframe")?.contentWindow
+    if (!frame) throw new Error("The widget frame did not render")
+    let port: MessagePort | undefined
+    vi.spyOn(frame, "postMessage").mockImplementation((...args: unknown[]) => {
+      port = (args[2] as MessagePort[])[0]
+    })
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { type: "app-frame-ready" }, source: frame })
+    )
+    port?.postMessage({ type: "data.get", id: "1", key: "orders" })
+    await settle()
+    expect(dataReads).toEqual([{ key: "orders", version_id: "v2" }])
   })
 })

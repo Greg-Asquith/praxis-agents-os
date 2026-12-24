@@ -47,7 +47,7 @@ async def list_home_widgets(
     for entry in entries:
         if entry.artifact_id not in widgets:
             continue
-        artifact, _settings = widgets[entry.artifact_id]
+        artifact, settings = widgets[entry.artifact_id]
         items.append(
             HomeWidgetRead(
                 artifact_id=artifact.id,
@@ -60,6 +60,8 @@ async def list_home_widgets(
                     else None
                 ),
                 can_edit=can_edit_artifact(artifact, actor=actor, membership=membership),
+                slots=settings.slots,
+                prompts=settings.prompts,
             )
         )
     return HomeWidgetsRead(items=items)

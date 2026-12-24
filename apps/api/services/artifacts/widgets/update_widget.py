@@ -15,7 +15,13 @@ from models.workspace import Workspace
 from services.artifacts.get_version_content import get_version_content
 from services.artifacts.update_artifact import update_artifact
 from services.artifacts.utils import get_artifact_revision, get_artifact_row
-from services.artifacts.widgets.schemas import WidgetSettings, WidgetSize, read_widget_settings
+from services.artifacts.widgets.schemas import (
+    WidgetPrompt,
+    WidgetSettings,
+    WidgetSize,
+    WidgetSlot,
+    read_widget_settings,
+)
 
 
 async def update_widget(
@@ -26,13 +32,21 @@ async def update_widget(
     content: str | None = None,
     title: str | None = None,
     size: WidgetSize | None = None,
+    slots: list[WidgetSlot] | None = None,
+    prompts: list[WidgetPrompt] | None = None,
     agent: Agent | None = None,
     conversation: Conversation | None = None,
     run: AgentRun | None = None,
     actor_user_id: UUID | None = None,
 ) -> tuple[Artifact, ArtifactRevision]:
-    if content is None and title is None and size is None:
-        raise AppValidationError("Give the content, title, or size to change")
+    """Gives the widget a new version. An empty list removes its slots or prompts."""
+    changes = {
+        name: value
+        for name, value in (("size", size), ("slots", slots), ("prompts", prompts))
+        if value is not None
+    }
+    if content is None and title is None and not changes:
+        raise AppValidationError("Give the content, title, size, slots, or prompts to change")
     # The lock covers the read and the save, so two edits at once can't undo each other's settings.
     artifact = await get_artifact_row(
         db,
@@ -51,8 +65,8 @@ async def update_widget(
         db, artifact=artifact, version_id=artifact.current_version_id
     )
     widget = read_widget_settings(current) or WidgetSettings(size="small")
-    if size is not None:
-        widget = widget.model_copy(update={"size": size})
+    # Built again rather than copied, so the checks between settings run.
+    widget = WidgetSettings(**{**dict(widget), **changes})
     if content is None:
         stored = await get_version_content(db, artifact=artifact, version_id=current.id)
         content = stored.content or ""

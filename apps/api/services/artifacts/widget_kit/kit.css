@@ -107,10 +107,13 @@
   border-radius: calc(var(--radius) * 0.8);
   background: var(--background);
   color: var(--foreground);
+  font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 500;
   white-space: nowrap;
+  cursor: pointer;
 }
+.pw-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .pw-button:hover { background: var(--muted); text-decoration: none; }
 .pw-button.primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
 

@@ -44,7 +44,7 @@ async def create_artifact(
             "A widget needs a size, and only a widget has one", field="artifact_type"
         )
     if widget is not None:
-        data = validate_widget_content(title=title, content=content)
+        data = validate_widget_content(title=title, content=content, widget=widget)
     else:
         data = validate_artifact_content(
             artifact_type=artifact_type,
@@ -89,7 +89,7 @@ async def create_artifact(
         size_bytes=len(data),
         content_hash=artifact_content_hash(data),
         object_key=object_key,
-        live_settings=widget.model_dump(mode="json") if widget is not None else None,
+        live_settings=widget.stored() if widget is not None else None,
         **actor_columns,
     )
     db.add(revision)

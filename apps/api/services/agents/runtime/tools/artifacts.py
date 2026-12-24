@@ -218,7 +218,7 @@ async def read_artifact(
         truncated=truncated,
         size_bytes=version.size_bytes,
         content_type=version.content_type,
-        widget_size=revision.live_settings.size if revision.live_settings is not None else None,
+        widget=revision.live_settings,
         note=(
             "Binary artifacts are viewable only in the Artifacts UI."
             if artifact.artifact_type == "image-ref"

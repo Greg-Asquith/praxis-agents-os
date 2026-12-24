@@ -2,6 +2,7 @@
 
 """Each member's Home layout."""
 
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -9,7 +10,7 @@ from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth.sessions import session_manager
-from models.artifacts import Artifact
+from models.artifacts import Artifact, LiveDataSnapshot
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership, WorkspaceRole
 from tests.factories import (
@@ -47,16 +48,22 @@ async def _member(
 
 
 async def _artifact(
-    db: AsyncSession, *, workspace: Workspace, size: str | None = "wide", **overrides
+    db: AsyncSession,
+    *,
+    workspace: Workspace,
+    size: str | None = "wide",
+    slots: tuple[str, ...] = (),
+    **overrides,
 ) -> Artifact:
     artifact = build_artifact(
         workspace=workspace, **{"artifact_type": "widget", "title": "Launch", **overrides}
     )
     db.add(artifact)
     await db.flush()
-    revision = build_artifact_revision(
-        artifact=artifact, live_settings={"size": size} if size else None
-    )
+    live_settings = {"size": size} if size else None
+    if slots:
+        live_settings["slots"] = [{"key": key, "description": "Figures"} for key in slots]
+    revision = build_artifact_revision(artifact=artifact, live_settings=live_settings)
     db.add(revision)
     await db.flush()
     artifact.current_version_id = revision.id
@@ -122,6 +129,8 @@ async def test_a_layout_is_personal_and_hides_a_teammates_conversation(
             "size": "wide",
             "conversation_id": None,
             "can_edit": False,
+            "slots": [],
+            "prompts": [],
         }
     ]
     assert _ids(await db_async_client.get(URL, headers=teammate_headers)) == []
@@ -147,3 +156,37 @@ async def test_home_leaves_out_what_is_gone_or_unreadable(
     await db_session.commit()
 
     assert _ids(await db_async_client.get(URL, headers=headers)) == [str(kept.id)]
+
+
+async def test_any_member_reads_a_declared_slot_and_no_other_workspace_can(
+    db_session: AsyncSession, db_async_client: AsyncClient
+) -> None:
+    headers, _, workspace, _ = await _member(db_session, role=WorkspaceRole.READ_ONLY)
+    other_headers, _, _, _ = await _member(db_session)
+    widget = await _artifact(db_session, workspace=workspace, slots=("orders", "stock"))
+    saved_at = datetime(2026, 3, 2, 9, tzinfo=UTC)
+    for key in ("orders", "removed"):
+        db_session.add(
+            LiveDataSnapshot(
+                workspace_id=workspace.id,
+                artifact_id=widget.id,
+                source_key=key,
+                payload={"open": 4},
+                saved_at=saved_at,
+            )
+        )
+    await db_session.commit()
+
+    async def read(key: str, headers: dict[str, str]):
+        return await db_async_client.post(
+            f"{URL}/{widget.id}/data",
+            headers=headers,
+            json={"version_id": str(widget.current_version_id), "key": key},
+        )
+
+    saved = (await read("orders", headers)).json()
+    assert saved["data"] == {"open": 4}
+    assert datetime.fromisoformat(saved["saved_at"]) == saved_at
+    assert (await read("stock", headers)).json() == {"data": None, "saved_at": None}
+    assert (await read("removed", headers)).status_code == 404
+    assert (await read("orders", other_headers)).status_code == 404

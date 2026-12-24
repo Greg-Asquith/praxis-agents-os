@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 
-import { WidgetFrame } from "@/components/html/widget-frame"
-import { artifactViewUrlQueryOptions } from "@/features/artifacts/api/create-view-url"
+import { SavedWidgetFrame } from "@/features/artifacts/components/saved-widget-frame"
 import { HomeWidgetMenu } from "@/features/home/components/home-widget-menu"
 import type { HomeWidget } from "@/features/home/types"
 import type { WidgetLayoutChange } from "@/features/home/widget-layout"
@@ -112,12 +111,12 @@ export function HomeWidgetCard({
         className={cn("flex min-h-0 flex-1 flex-col", draggingId !== null && "pointer-events-none")}
       >
         {isNear ? (
-          <WidgetFrame
+          <SavedWidgetFrame
+            artifactId={artifactId}
             fill
-            key={widget.current_version_id}
-            size={widget.size}
+            settings={widget}
             title={widget.title}
-            viewUrlQuery={artifactViewUrlQueryOptions(artifactId, widget.current_version_id)}
+            versionId={widget.current_version_id}
           />
         ) : null}
       </div>

@@ -13,6 +13,7 @@ from services.artifacts.html_checks import (
     is_contained_css,
     is_contained_reference,
 )
+from services.artifacts.widgets.schemas import WidgetSettings
 
 WIDGET_TITLE_MAX_LENGTH = 60
 _MAX_REPORTED_PROBLEMS = 8
@@ -27,6 +28,8 @@ _REFUSED_TAGS = {
     "meta": "is a document tag",
     "object": "embeds outside content",
 }
+# Finds the keys a script writes out. One it works out as it runs isn't checked.
+_ON_DATA_KEY = re.compile(r"""\bapp\.onData\(\s*(["'])(.*?)\1""")
 _LINK_TAGS = frozenset({"a", "area"})
 # The app opens only these pages from a widget. Matches WIDGET_LINK_SECTIONS in the web app.
 WIDGET_LINK_SECTIONS = (
@@ -52,9 +55,19 @@ def _is_widget_link(value: str) -> bool:
 
 
 class _WidgetParser(StyleReadingParser):
-    def __init__(self) -> None:
+    def __init__(self, widget: WidgetSettings) -> None:
         super().__init__()
         self.problems: list[str] = []
+        self._slot_keys = {slot.key for slot in widget.slots}
+        self._prompt_keys = {prompt.key for prompt in widget.prompts}
+
+    def check_slot_keys(self, content: str) -> None:
+        for match in _ON_DATA_KEY.finditer(content):
+            if match[2] not in self._slot_keys:
+                self._report(
+                    f"reads {match[2][:40]!r} with app.onData, which isn't in slots",
+                    line=content.count("\n", 0, match.start()) + 1,
+                )
 
     def _report(self, problem: str, *, line: int | None = None) -> None:
         self.problems.append(f"line {line or self.getpos()[0]} {problem}")
@@ -92,6 +105,8 @@ class _WidgetParser(StyleReadingParser):
             self._report(f"has <{tag}>, which {_REFUSED_TAGS[tag]}. Remove it")
         for name, value in attrs:
             value = (value or "").strip()
+            if name == "data-ask" and value not in self._prompt_keys:
+                self._report(f"has data-ask={value[:40]!r}, which isn't in prompts")
             if not value:
                 continue
             if name in URL_ATTRIBUTES:
@@ -110,7 +125,7 @@ class _WidgetParser(StyleReadingParser):
         super().handle_startendtag(tag, attrs)
 
 
-def validate_widget_content(*, title: str, content: str) -> bytes:
+def validate_widget_content(*, title: str, content: str, widget: WidgetSettings) -> bytes:
     """Returns the fragment's bytes, or raises an error that names each construct to fix."""
     if not 1 <= len(title.strip()) <= WIDGET_TITLE_MAX_LENGTH:
         raise AppValidationError(
@@ -125,9 +140,10 @@ def validate_widget_content(*, title: str, content: str) -> bytes:
             f"{settings.WIDGET_MAX_CONTENT_BYTES:,}. Show less, or summarise the data first.",
             field="content",
         )
-    parser = _WidgetParser()
+    parser = _WidgetParser(widget)
     parser.feed(content)
     parser.close()
+    parser.check_slot_keys(content)
     if parser.problems:
         shown = parser.problems[:_MAX_REPORTED_PROBLEMS]
         more = len(parser.problems) - len(shown)

@@ -56,6 +56,7 @@ DIRECT_TABLES = (
     "active_context_selections",
     "audit_events",
     "ai_usage_events",
+    "live_data_snapshots",
 )
 DUAL_OWNER_TABLES = (
     "external_credentials",
@@ -77,6 +78,8 @@ PERSONAL_TABLES = {
     "conversation_pins": "user_id",
     "kb_synced_containers": "created_by_user_id",
     "kb_integration_source_exclusions": "user_id",
+    # Its rows without a person belong to the workspace, so it is a direct table too.
+    "live_data_snapshots": "user_id",
 }
 WORKSPACE_VISIBLE_TABLES = (*DIRECT_TABLES, *DUAL_OWNER_TABLES, *INDIRECT_TABLES)
 RLS_TABLES = (*WORKSPACE_VISIBLE_TABLES, *PERSONAL_TABLES)

@@ -14,6 +14,7 @@ type Kit = {
   locale: string
   timeZone: string
   ready: (callback: () => void) => void
+  onData: (key: string, render: (data: unknown, about: unknown) => void) => void
   onContext: (callback: () => void) => void
   text: (target: unknown, value: unknown) => Element
   list: (target: unknown, items: unknown[]) => Element
@@ -115,12 +116,62 @@ describe("widget kit start", () => {
     expect(later.body.querySelector(".pw-error")).toBeNull()
   })
 
+  it("sends a prompt button's key, not the link it is made from", () => {
+    const { app, body, connect } = loadKit()
+    const button = app.el("a", { href: "/schedules", "data-ask": "review" }, "Review")
+    body.append(button)
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    expect(connect().postMessage.mock.calls).toEqual([[{ type: "prompt.open", key: "review" }]])
+  })
+
   it("sends a link clicked before the port arrives", () => {
     const { app, body, connect } = loadKit()
     const link = app.el("a", { href: "/schedules" }, "Open")
     body.append(link)
     link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
     expect(connect().postMessage).toHaveBeenCalledWith({ type: "open_link", href: "/schedules" })
+  })
+})
+
+describe("widget kit data", () => {
+  function ask(render: (data: unknown, about: unknown) => void) {
+    const { app, body, connect, parse } = loadKit()
+    // Nested, because a widget puts everything inside app.ready.
+    app.ready(() => {
+      app.onData("orders", render)
+    })
+    parse()
+    const port = connect()
+    port.onmessage?.({ data: CONTEXT })
+    const answer = (result: object) =>
+      port.onmessage?.({ data: { type: "data.result", id: "1", ...result } })
+    return { answer, cover: () => body.querySelector(".pw-state")?.classList[1], port }
+  }
+
+  it("covers the widget until its data is drawn", () => {
+    const render = vi.fn()
+    const { answer, cover, port } = ask(render)
+    expect(port.postMessage).toHaveBeenCalledWith({ type: "data.get", id: "1", key: "orders" })
+    expect(cover()).toBe("loading")
+    answer({ status: "ok", data: { open: 4 }, saved_at: "2026-03-02T09:00:00Z" })
+    expect(render.mock.calls).toEqual([[{ open: 4 }, { savedAt: "2026-03-02T09:00:00Z" }]])
+    expect(cover()).toBeUndefined()
+  })
+
+  it("says so when there is no data, when it fails, and when it can't be drawn", () => {
+    const render = vi.fn(() => {
+      throw new Error("broken")
+    })
+    const empty = ask(render)
+    empty.answer({ status: "ok", data: null, saved_at: null })
+    expect(empty.cover()).toBe("empty")
+    expect(render).not.toHaveBeenCalled()
+    const failed = ask(render)
+    failed.answer({ status: "error" })
+    expect(failed.cover()).toBe("failed")
+    const broken = ask(render)
+    broken.answer({ status: "ok", data: {}, saved_at: null })
+    expect(broken.cover()).toBe("failed")
   })
 })
 
@@ -240,8 +291,21 @@ describe("the widget guide", () => {
       body.innerHTML = markup
       run(script)
       parse()
-      connect().onmessage?.({ data: { ...CONTEXT, locale: "en-GB", timeZone: "Europe/London" } })
-      expect(body.querySelector(".pw-error")).toBeNull()
+      const port = connect()
+      port.onmessage?.({ data: { ...CONTEXT, locale: "en-GB", timeZone: "Europe/London" } })
+      // An example that reads a slot has the data it expects in the JSON block after it.
+      if (script.includes("app.onData(")) {
+        port.onmessage?.({
+          data: {
+            type: "data.result",
+            id: "1",
+            status: "ok",
+            data: JSON.parse(/```json\n([\s\S]*?)```/.exec(SKILL)?.[1] ?? "null") as unknown,
+            saved_at: "2026-03-02T09:00:00Z",
+          },
+        })
+      }
+      expect(body.querySelector(".pw-error, .pw-state")).toBeNull()
       const empty = [...body.querySelectorAll("[id]")].filter((node) => !node.textContent)
       expect(empty.map((node) => node.id)).toEqual([])
     }

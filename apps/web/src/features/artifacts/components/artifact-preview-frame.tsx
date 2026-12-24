@@ -3,12 +3,12 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { SignedHtmlFrame } from "@/components/html/signed-html-frame"
-import { WidgetFrame } from "@/components/html/widget-frame"
 import { MarkdownContent } from "@/components/markdown/markdown-content"
 import { MermaidDiagram } from "@/components/mermaid/mermaid-diagram"
 import { HtmlContentFrame } from "@/components/tool-ui/html-content-frame"
 import { artifactViewUrlQueryOptions } from "@/features/artifacts/api/create-view-url"
 import { artifactQueryOptions } from "@/features/artifacts/api/get-artifact"
+import { SavedWidgetFrame } from "@/features/artifacts/components/saved-widget-frame"
 import type { ArtifactContent, ArtifactType } from "@/features/artifacts/types"
 import { parseCsv } from "@/lib/csv"
 
@@ -101,11 +101,11 @@ function WidgetPreview({
   return (
     <div className="bg-muted/30 flex min-h-43 justify-center overflow-hidden rounded-lg border p-4">
       {isPending ? null : (
-        <WidgetFrame
-          key={versionId}
-          size={version?.live_settings?.size ?? "small"}
+        <SavedWidgetFrame
+          artifactId={artifactId}
+          settings={version?.live_settings ?? { size: "small", slots: [], prompts: [] }}
           title={title}
-          viewUrlQuery={artifactViewUrlQueryOptions(artifactId, versionId)}
+          versionId={versionId}
         />
       )}
     </div>

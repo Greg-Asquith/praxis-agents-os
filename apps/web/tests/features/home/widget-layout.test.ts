@@ -14,6 +14,8 @@ const items = ["a", "b", "c"].map((id): HomeWidget => ({
   can_edit: true,
   conversation_id: null,
   current_version_id: `${id}-v1`,
+  prompts: [],
+  slots: [],
   size: "small",
   title: id,
 }))

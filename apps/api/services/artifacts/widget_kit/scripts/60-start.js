@@ -4,7 +4,8 @@ let parsed = false
 
 function start() {
   if (started || !parsed || !contextReceived) return
-  readyCallbacks.forEach(runCallback)
+  // Also runs a callback that another one adds, which forEach would skip.
+  for (const callback of readyCallbacks) runCallback(callback)
   started = true
   if (failed) {
     document.body.replaceChildren(

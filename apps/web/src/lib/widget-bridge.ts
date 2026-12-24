@@ -2,7 +2,7 @@
 
 import type { AppFont } from "@/lib/app-fonts"
 import { isRecord } from "@/lib/guards"
-import type { WidgetSize } from "@/lib/widgets"
+import type { WidgetData, WidgetSize } from "@/lib/widgets"
 
 // The two window messages. Everything else goes over the port. The names match the API's
 // widget kit, which stored widgets run under, so changing one changes both.
@@ -20,8 +20,16 @@ type WidgetContext = {
 export type WidgetAppMessage =
   | ({ type: "init" | "context" } & WidgetContext)
   | ({ type: "font"; data: ArrayBuffer } & Omit<AppFont, "url">)
+  | ({ type: "data.result"; id: string } & WidgetDataAnswer)
 
-type WidgetPortMessage = { type: "open_link"; href: string }
+export type WidgetDataAnswer = ({ status: "ok" } & WidgetData) | { status: "error" }
+
+type WidgetPortMessage =
+  | { type: "open_link"; href: string }
+  | { type: "prompt.open"; key: string }
+  | { type: "data.get"; id: string; key: string }
+  // Holds the ID of a message the app can't read, so the widget can be told instead of waiting.
+  | { type: "unreadable"; id: string }
 
 // Every variable in the :root block of index.css. A test keeps the two the same.
 export const TOKEN_NAMES = [
@@ -89,10 +97,22 @@ export function isWidgetReady(event: MessageEvent, frame: Window | null) {
 
 // A message the app accepts from a widget's port, or null for anything else.
 export function readWidgetPortMessage(data: unknown): WidgetPortMessage | null {
-  if (isRecord(data) && data["type"] === "open_link" && typeof data["href"] === "string") {
-    return { type: "open_link", href: data["href"] }
+  if (!isRecord(data)) {
+    return null
   }
-  return null
+  const { href, id, key, type } = data
+  if (type === "open_link" && typeof href === "string") {
+    return { type, href }
+  }
+  if (type === "prompt.open" && typeof key === "string") {
+    return { type, key }
+  }
+  if (typeof id !== "string") {
+    return null
+  }
+  return type === "data.get" && typeof key === "string"
+    ? { type, id, key }
+    : { type: "unreadable", id }
 }
 
 // How the app looks now, for a frame that can't read the app's styles.

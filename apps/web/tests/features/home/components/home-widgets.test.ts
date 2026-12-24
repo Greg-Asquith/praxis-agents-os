@@ -31,6 +31,8 @@ function layoutResponse() {
       conversation_id: null,
       current_version_id: `${entry.artifact_id}-v1`,
       title: entry.artifact_id,
+      slots: [],
+      prompts: [],
     })),
     max_items: 12,
   })

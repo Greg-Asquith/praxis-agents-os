@@ -77,6 +77,7 @@ type ConversationComposerProps =
       modelCatalog: ModelCatalogResponse
       initialAttachment?: MessageAttachment
       initialAgentId?: string
+      initialPrompt?: string
       conversationId?: never
       disabledReason?: string | null
       showDisclaimer?: boolean
@@ -133,7 +134,8 @@ export function ConversationComposer(props: ConversationComposerProps) {
     workspace.id,
     defaultContextQuery.data
   )
-  const [prompt, setPrompt] = useState("")
+  const initialPrompt = props.mode === "create" ? (props.initialPrompt ?? "") : ""
+  const [prompt, setPrompt] = useState(initialPrompt)
   const [attachments, setAttachments] = useState<ComposerAttachment[]>(() =>
     props.mode === "create" && props.initialAttachment
       ? [composerAttachmentFromUploaded(props.initialAttachment.fileId, props.initialAttachment)]
@@ -441,6 +443,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
               ? "Start with a focused prompt for the selected agent."
               : "Send a follow-up prompt.")
           }
+          ref={initialPrompt ? focusAtEnd : null}
           rows={2}
           value={prompt}
         />
@@ -773,6 +776,12 @@ function ComposerAgentSelect({
       </SelectContent>
     </Select>
   )
+}
+
+// Puts the cursor after text that was typed in for the person, ready to finish or send.
+function focusAtEnd(textarea: HTMLTextAreaElement | null) {
+  textarea?.focus()
+  textarea?.setSelectionRange(textarea.value.length, textarea.value.length)
 }
 
 function isFileDrag(event: DragEvent<HTMLElement>) {

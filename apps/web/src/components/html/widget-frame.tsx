@@ -3,12 +3,15 @@
 import { useRef } from "react"
 import { useQuery, type QueryKey, type UseQueryOptions } from "@tanstack/react-query"
 
+import { useFrameClick } from "@/components/html/use-frame-click"
+import { useWidgetData, type ReadWidgetData } from "@/components/html/use-widget-data"
 import { useWidgetLinks } from "@/components/html/use-widget-links"
 import { useWidgetPort } from "@/components/html/use-widget-port"
+import { useWidgetPrompts } from "@/components/html/use-widget-prompts"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import type { SignedViewUrl } from "@/lib/signed-view-url"
 import { cn } from "@/lib/utils"
-import { WIDGET_FRAME_BOX_CLASS, type WidgetSize } from "@/lib/widgets"
+import { WIDGET_FRAME_BOX_CLASS, type WidgetSettings } from "@/lib/widgets"
 
 // Matches the API's widget CSP: no popups, downloads, modals, or same-origin access. Never add one.
 const WIDGET_FRAME_SANDBOX = "allow-scripts"
@@ -16,13 +19,15 @@ const WIDGET_FRAME_SANDBOX = "allow-scripts"
 // Frames a signed widget and gives it the one way it has to reach the app.
 export function WidgetFrame<TKey extends QueryKey>({
   fill = false,
-  size,
+  readData,
+  settings,
   title,
   viewUrlQuery,
 }: {
   // True inside a card that has its own border and title. False gives the widget a box of its size.
   fill?: boolean
-  size: WidgetSize
+  readData: ReadWidgetData
+  settings: WidgetSettings
   title: string
   viewUrlQuery: UseQueryOptions<SignedViewUrl, Error, SignedViewUrl, TKey>
 }) {
@@ -30,7 +35,10 @@ export function WidgetFrame<TKey extends QueryKey>({
   // The kit leaves little room at the top, so the frame's own padding evens it out.
   const boxClass = fill
     ? "min-h-0 w-full flex-1"
-    : cn("box-content max-w-full shrink-0 rounded-lg border pt-2.5", WIDGET_FRAME_BOX_CLASS[size])
+    : cn(
+        "box-content max-w-full shrink-0 rounded-lg border pt-2.5",
+        WIDGET_FRAME_BOX_CLASS[settings.size]
+      )
   if (isError) {
     return (
       <div
@@ -51,7 +59,8 @@ export function WidgetFrame<TKey extends QueryKey>({
     <WidgetDocument
       className={cn("bg-card", boxClass)}
       key={data.url}
-      size={size}
+      readData={readData}
+      settings={settings}
       title={title}
       url={data.url}
     />
@@ -60,18 +69,32 @@ export function WidgetFrame<TKey extends QueryKey>({
 
 function WidgetDocument({
   className,
-  size,
+  readData,
+  settings,
   title,
   url,
 }: {
   className: string
-  size: WidgetSize
+  readData: ReadWidgetData
+  settings: WidgetSettings
   title: string
   url: string
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null)
-  const { closeExternalLink, externalUrl, openLink } = useWidgetLinks(frameRef)
-  useWidgetPort({ frameRef, onOpenLink: openLink, size })
+  const frameClick = useFrameClick(frameRef)
+  const { closeExternalLink, externalUrl, openLink } = useWidgetLinks(frameClick)
+  const openPrompt = useWidgetPrompts({
+    prompts: settings.prompts,
+    takeFrameClick: frameClick.takeFrameClick,
+  })
+  const getData = useWidgetData({ readData, slots: settings.slots })
+  useWidgetPort({
+    frameRef,
+    getData,
+    onOpenLink: openLink,
+    onOpenPrompt: openPrompt,
+    size: settings.size,
+  })
   return (
     <>
       <iframe

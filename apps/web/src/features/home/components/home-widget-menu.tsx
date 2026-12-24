@@ -75,10 +75,18 @@ export function HomeWidgetMenu({
           Move Later
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        {widget.can_edit && conversationId ? (
+        {widget.can_edit ? (
           <DropdownMenuItem
             onClick={() => {
-              void navigate({ params: { conversationId }, to: "/conversations/$conversationId" })
+              if (conversationId) {
+                void navigate({ params: { conversationId }, to: "/conversations/$conversationId" })
+                return
+              }
+              // Someone else's conversation made it, so this starts one that names the widget.
+              void navigate({
+                search: { prompt: `Change the Home widget "${widget.title}" so that ` },
+                to: "/conversations/new",
+              })
             }}
           >
             Edit With Agent

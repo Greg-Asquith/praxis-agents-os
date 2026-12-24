@@ -13,7 +13,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { WidgetFrame } from "@/components/html/widget-frame"
-import type { WidgetSize } from "@/lib/widgets"
+import type { WidgetData, WidgetSize } from "@/lib/widgets"
 
 const viewUrlQuery = queryOptions({
   queryKey: ["widget-view-url"] as readonly unknown[],
@@ -21,6 +21,9 @@ const viewUrlQuery = queryOptions({
   staleTime: Infinity,
 })
 const activation = { isActive: false }
+const readData = vi.fn<(key: string) => Promise<WidgetData>>()
+const SLOTS = [{ key: "orders", description: "Open orders" }]
+const PROMPTS = [{ key: "review", text: "Review the open orders", agent_id: "agent-1" }]
 let root: Root
 let client: QueryClient
 let now: number
@@ -36,6 +39,7 @@ beforeEach(() => {
   Object.defineProperty(navigator, "userActivation", { configurable: true, value: activation })
   activation.isActive = false
   client = new QueryClient()
+  readData.mockReset()
 })
 
 afterEach(() => {
@@ -67,7 +71,12 @@ async function mount() {
           router,
           children: createElement(QueryClientProvider, {
             client,
-            children: createElement(WidgetFrame, { size, title: "Launch", viewUrlQuery }),
+            children: createElement(WidgetFrame, {
+              readData,
+              settings: { size, slots: SLOTS, prompts: PROMPTS },
+              title: "Launch",
+              viewUrlQuery,
+            }),
           }),
         })
       )
@@ -200,5 +209,63 @@ describe("WidgetFrame links", () => {
     frame.focus()
     await send(externalLink)
     expect(document.querySelector('[role="dialog"][data-open]')).toBeNull()
+  })
+})
+
+describe("WidgetFrame data", () => {
+  async function ask(...messages: unknown[]) {
+    const { host } = await mount()
+    const { received, send } = currentFrame(host).connect()
+    for (const message of messages) await send(message)
+    return received.filter(({ type }) => type === "data.result")
+  }
+
+  it("reads a declared slot once for a burst of requests, and nothing else", async () => {
+    const saved = { data: { open: 4 }, saved_at: "2026-03-02T09:00:00Z" }
+    readData.mockResolvedValue(saved)
+    const answers = await ask(
+      { type: "data.get", id: "1", key: "orders" },
+      { type: "data.get", id: "2", key: "orders" },
+      { type: "data.get", id: "3", key: "salaries" }
+    )
+    expect(answers).toEqual([
+      { type: "data.result", id: "1", status: "ok", ...saved },
+      { type: "data.result", id: "2", status: "ok", ...saved },
+      { type: "data.result", id: "3", status: "error" },
+    ])
+    expect(readData.mock.calls).toEqual([["orders"]])
+  })
+
+  it("answers a failed read and a request it can't understand, so neither waits", async () => {
+    readData.mockRejectedValue(new Error("offline"))
+    const answers = await ask(
+      { type: "data.get", id: "1", key: "orders" },
+      { type: "data.get", id: "2", key: 7 }
+    )
+    expect(answers.map(({ id, status }) => [id, status])).toEqual([
+      ["1", "error"],
+      ["2", "error"],
+    ])
+  })
+})
+
+describe("WidgetFrame prompts", () => {
+  it("opens a conversation with a declared prompt, once for each click", async () => {
+    const { host, router } = await mount()
+    const navigate = vi.spyOn(router, "navigate").mockResolvedValue()
+    const { connect, frame } = currentFrame(host)
+    const { send } = connect()
+    frame.focus()
+    await send({ type: "prompt.open", key: "review" })
+    activation.isActive = true
+    await send({ type: "prompt.open", key: "undeclared" })
+    expect(navigate).not.toHaveBeenCalled()
+
+    await send({ type: "prompt.open", key: "review" })
+    await send({ type: "prompt.open", key: "review" })
+    expect(navigate).toHaveBeenCalledExactlyOnceWith({
+      search: { prompt: "Review the open orders", agent: "agent-1" },
+      to: "/conversations/new",
+    })
   })
 })

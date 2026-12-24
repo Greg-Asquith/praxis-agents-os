@@ -2,9 +2,9 @@
 
 """Home widget runtime tools."""
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import ModelRetry, RunContext
 
 from core.exceptions.general import AppValidationError, NotFoundError
@@ -21,8 +21,21 @@ from services.agents.runtime.tools.contract import (
 )
 from services.agents.runtime.tools.registry import runtime_tool
 from services.artifacts import create_artifact
-from services.artifacts.schemas import WidgetToolResult
-from services.artifacts.widgets.schemas import WidgetSettings, WidgetSize
+from services.artifacts.schemas import WidgetDataToolResult, WidgetToolResult
+from services.artifacts.widgets.schemas import (
+    MAX_WIDGET_PROMPTS,
+    MAX_WIDGET_SLOTS,
+    WIDGET_KEY_PATTERN,
+    WIDGET_PROMPT_MAX_LENGTH,
+    WidgetPrompt,
+    WidgetSettings,
+    WidgetSize,
+    WidgetSlot,
+)
+from services.artifacts.widgets.set_widget_data import (
+    MAX_SLOT_DATA_BYTES,
+    set_widget_data as set_widget_data_service,
+)
 from services.artifacts.widgets.update_widget import update_widget as update_widget_service
 from services.artifacts.widgets.validate_widget_content import WIDGET_TITLE_MAX_LENGTH
 
@@ -38,24 +51,51 @@ _SIZE_DESCRIPTION = (
     "small: one value and its context. wide: a value with a trend, or a short row of values. "
     "large: a value with a chart and a list, or a table. Pick the smallest size the content fills."
 )
+_SLOTS_DESCRIPTION = (
+    "Named places for data you save later with set_widget_data, such as from a schedule. The "
+    "widget reads one with app.onData(key, render)."
+)
+_PROMPTS_DESCRIPTION = (
+    "Messages for buttons marked data-ask with the prompt's key. A click opens a new conversation "
+    "with you and the text typed in. The person decides whether to send it."
+)
+_REPLACES_DESCRIPTION = " The list replaces the current one, and [] removes them all."
 _SIZE_FIELD = ToolFieldPresentation(
     key="size", label="Size", editable=True, options=("small", "wide", "large")
 )
 
 
-def _result(artifact: Artifact, revision: ArtifactRevision) -> dict[str, object]:
+class WidgetPromptInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(pattern=WIDGET_KEY_PATTERN)
+    text: str = Field(min_length=1, max_length=WIDGET_PROMPT_MAX_LENGTH)
+
+
+def _result(artifact: Artifact, revision: ArtifactRevision) -> WidgetToolResult:
+    widget = WidgetSettings.model_validate(revision.live_settings)
     return WidgetToolResult(
         artifact_id=str(artifact.id),
         version_id=str(revision.id),
         title=artifact.title,
-        size=WidgetSettings.model_validate(revision.live_settings).size,
+        size=widget.size,
+        slots=widget.slots,
+        prompts=widget.prompts,
         reference=ArtifactReference(
             entity_id=artifact.id,
             label=artifact.title,
             description="Home widget",
             scope_label="Workspace",
         ),
-    ).model_dump(mode="json")
+    )
+
+
+def _prompts(ctx: RunContext[RuntimeDeps], prompts: list[WidgetPromptInput]) -> list[WidgetPrompt]:
+    """A button opens a conversation with the agent that wrote it."""
+    return [
+        WidgetPrompt(key=prompt.key, text=prompt.text, agent_id=ctx.deps.agent.id)
+        for prompt in prompts
+    ]
 
 
 @runtime_tool(
@@ -101,6 +141,14 @@ async def create_widget(
     title: Annotated[str, Field(description=_TITLE_DESCRIPTION)],
     size: Annotated[WidgetSize, Field(description=_SIZE_DESCRIPTION)],
     content: Annotated[str, Field(description=_CONTENT_DESCRIPTION)],
+    slots: Annotated[
+        list[WidgetSlot] | None,
+        Field(description=_SLOTS_DESCRIPTION, max_length=MAX_WIDGET_SLOTS),
+    ] = None,
+    prompts: Annotated[
+        list[WidgetPromptInput] | None,
+        Field(description=_PROMPTS_DESCRIPTION, max_length=MAX_WIDGET_PROMPTS),
+    ] = None,
 ) -> dict[str, object]:
     try:
         artifact, revision = await create_artifact(
@@ -112,11 +160,13 @@ async def create_widget(
             agent=ctx.deps.agent,
             conversation=ctx.deps.conversation,
             run=ctx.deps.run,
-            widget=WidgetSettings(size=size),
+            widget=WidgetSettings(
+                size=size, slots=slots or [], prompts=_prompts(ctx, prompts or [])
+            ),
         )
     except AppValidationError as exc:
         raise ModelRetry(exc.message) from exc
-    return _result(artifact, revision)
+    return _result(artifact, revision).model_dump(mode="json")
 
 
 @runtime_tool(
@@ -126,7 +176,7 @@ async def create_widget(
     code_eligible=False,
     description=(
         "Save a new version of an existing Home widget. Give only what changes: content, title, "
-        "or size. Everyone who has it on Home sees the new version the next time Home loads. "
+        "size, slots, or prompts. To change only the data in a slot, use set_widget_data. Everyone who has it on Home sees the new version the next time Home loads. "
         "Find a widget with list_artifacts, and read it with read_artifact before you change its "
         "content. " + _LOAD_GUIDE
     ),
@@ -179,6 +229,17 @@ async def update_widget(
         ),
     ] = None,
     content: Annotated[str | None, Field(description=_CONTENT_DESCRIPTION)] = None,
+    slots: Annotated[
+        list[WidgetSlot] | None,
+        Field(description=_SLOTS_DESCRIPTION + _REPLACES_DESCRIPTION, max_length=MAX_WIDGET_SLOTS),
+    ] = None,
+    prompts: Annotated[
+        list[WidgetPromptInput] | None,
+        Field(
+            description=_PROMPTS_DESCRIPTION + _REPLACES_DESCRIPTION,
+            max_length=MAX_WIDGET_PROMPTS,
+        ),
+    ] = None,
 ) -> dict[str, object]:
     try:
         artifact, revision = await update_widget_service(
@@ -188,6 +249,8 @@ async def update_widget(
             title=title,
             size=size,
             content=content,
+            slots=slots,
+            prompts=_prompts(ctx, prompts) if prompts is not None else None,
             agent=ctx.deps.agent,
             conversation=ctx.deps.conversation,
             run=ctx.deps.run,
@@ -196,4 +259,77 @@ async def update_widget(
         raise ModelRetry("Unknown widget id") from exc
     except AppValidationError as exc:
         raise ModelRetry(exc.message) from exc
-    return _result(artifact, revision)
+    return _result(artifact, revision).model_dump(mode="json")
+
+
+@runtime_tool(
+    name="set_widget_data",
+    provider="core",
+    label="Update widget data",
+    code_eligible=True,
+    description=(
+        "Save new data to one of a Home widget's slots. Everyone who has the widget sees it the "
+        "next time it loads, and the widget keeps its version. Use this to keep a widget current, "
+        "such as from a schedule. Everyone in the workspace can read what you save. Find the "
+        "widget with list_artifacts, and its slots and the shape its script expects with "
+        "read_artifact."
+    ),
+    effect=TOOL_EFFECT_WRITE,
+    effect_scope=TOOL_EFFECT_SCOPE_INTERNAL,
+    egress=TOOL_EGRESS_NONE,
+    default_policy=TOOL_POLICY_AUTO,
+    supports_auto=True,
+    takes_ctx=True,
+    timeout=30,
+    output_model=WidgetDataToolResult,
+    configurable=False,
+    auto_mount=True,
+    presentation=ToolPresentation(
+        icon="layout-grid",
+        running_label="Updating widget data",
+        completed_label="Widget data updated",
+        failed_label="Couldn't update the widget's data",
+        approval_title="Update widget data?",
+        approval_prompt="Review this data before the widget shows it.",
+        approve_label="Update Data",
+        arg_fields=(
+            ToolFieldPresentation(
+                key="artifact_id", label="Widget", format="entity", entity_kind="artifact"
+            ),
+            ToolFieldPresentation(key="key", label="Slot", secondary=True),
+            ToolFieldPresentation(key="data", label="Data", format="structured", secondary=True),
+        ),
+    ),
+)
+async def set_widget_data(
+    ctx: RunContext[RuntimeDeps],
+    artifact_id: Annotated[
+        ArtifactReference,
+        Field(description="The widget's reference from create_widget or list_artifacts."),
+    ],
+    key: Annotated[str, Field(description="The slot's key.")],
+    data: Annotated[
+        dict[str, Any] | list[Any],
+        Field(
+            description="Replaces everything in the slot. A JSON object or list, up to "
+            f"{MAX_SLOT_DATA_BYTES // 1024} KB."
+        ),
+    ],
+) -> dict[str, object]:
+    try:
+        artifact, revision, saved_at = await set_widget_data_service(
+            ctx.deps.db,
+            workspace=ctx.deps.workspace,
+            artifact_id=artifact_id.entity_id,
+            key=key,
+            data=data,
+            agent=ctx.deps.agent,
+            run=ctx.deps.run,
+        )
+    except NotFoundError as exc:
+        raise ModelRetry("Unknown widget id") from exc
+    except AppValidationError as exc:
+        raise ModelRetry(exc.message) from exc
+    return WidgetDataToolResult(
+        **dict(_result(artifact, revision)), key=key, saved_at=saved_at
+    ).model_dump(mode="json")

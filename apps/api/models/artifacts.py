@@ -231,6 +231,54 @@ class ArtifactShare(Base, UUIDMixin, TimestampMixin):
     )
 
 
+class LiveDataSnapshot(Base, UUIDMixin):
+    """The latest data saved for one key of a widget."""
+
+    __tablename__ = "live_data_snapshots"
+
+    workspace_id = Column(
+        UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    artifact_id = Column(
+        UUID(as_uuid=True), ForeignKey("artifacts.id", ondelete="CASCADE"), nullable=False
+    )
+    source_key = Column(String(32), nullable=False)
+    option = Column(String(32), nullable=False, default="", server_default=text("''"))
+    # These three are NULL for a slot, which holds what an agent wrote for the whole workspace.
+    connection_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("integration_connections.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    source_hash = Column(String(64), nullable=True)
+    payload = Column(JSONB, nullable=False)
+    saved_at = Column(DateTime(timezone=True), nullable=False)
+    written_by_agent_id = Column(
+        UUID(as_uuid=True), ForeignKey("agents.id", ondelete="SET NULL"), nullable=True
+    )
+    written_by_run_id = Column(
+        UUID(as_uuid=True), ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "artifact_id",
+            "source_key",
+            "option",
+            "connection_id",
+            "user_id",
+            name="uq_live_data_snapshots_source",
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index("ix_live_data_snapshots_workspace_id", "workspace_id"),
+        Index("ix_live_data_snapshots_connection_id", "connection_id"),
+        Index("ix_live_data_snapshots_user_id", "user_id"),
+        Index("ix_live_data_snapshots_written_by_agent_id", "written_by_agent_id"),
+        Index("ix_live_data_snapshots_written_by_run_id", "written_by_run_id"),
+    )
+
+
 @event.listens_for(ArtifactRevision, "before_update")
 def _reject_artifact_revision_mutation(_mapper, _connection, target: ArtifactRevision) -> None:
     """Allows publication without rewriting persisted artifact content."""

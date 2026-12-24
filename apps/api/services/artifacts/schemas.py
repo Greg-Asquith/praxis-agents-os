@@ -9,7 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from services.agents.runtime.entity_references.domain import ArtifactReference
 from services.agents.runtime.untrusted import UntrustedNode
-from services.artifacts.widgets.schemas import WidgetSettings, WidgetSize
+from services.artifacts.widgets.schemas import (
+    WidgetPrompt,
+    WidgetSettings,
+    WidgetSize,
+    WidgetSlot,
+)
 from utils.content import ContentScope
 
 
@@ -26,7 +31,14 @@ class WidgetToolResult(BaseModel):
     version_id: str
     title: str
     size: WidgetSize
+    slots: list[WidgetSlot]
+    prompts: list[WidgetPrompt]
     reference: ArtifactReference
+
+
+class WidgetDataToolResult(WidgetToolResult):
+    key: str
+    saved_at: datetime
 
 
 class ArtifactToolSummary(BaseModel):
@@ -60,7 +72,7 @@ class ArtifactReadToolResult(BaseModel):
     truncated: bool
     size_bytes: int
     content_type: str
-    widget_size: WidgetSize | None = None
+    widget: WidgetSettings | None = None
     note: str | None = None
 
 

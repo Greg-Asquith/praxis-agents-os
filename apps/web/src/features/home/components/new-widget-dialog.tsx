@@ -32,7 +32,15 @@ export function NewWidgetDialog({
         </DialogHeader>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button nativeButton={false} render={<Link to="/conversations/new" />}>
+          <Button
+            nativeButton={false}
+            render={
+              <Link
+                search={{ prompt: "Build a widget for my Home that shows " }}
+                to="/conversations/new"
+              />
+            }
+          >
             Start A Conversation
           </Button>
         </DialogFooter>

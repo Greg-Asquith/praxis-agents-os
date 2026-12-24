@@ -2,13 +2,12 @@
 
 import { LayoutGridIcon } from "lucide-react"
 
-import { WidgetFrame } from "@/components/html/widget-frame"
 import { DeclinedResult } from "@/components/tool-ui/declined-result"
 import { FanOutSkeleton } from "@/components/tool-ui/fan-out-shell"
 import { ToolResultCard } from "@/components/tool-ui/result-card"
 import { ToolHeading } from "@/components/tool-ui/tool-heading"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { artifactViewUrlQueryOptions } from "@/features/artifacts/api/create-view-url"
+import { SavedWidgetFrame } from "@/features/artifacts/components/saved-widget-frame"
 import { ActivityStatusBadge } from "@/features/conversations/components/tool-rows/tool-activity-status"
 import type { ToolActivity } from "@/features/conversations/message-parts"
 import {
@@ -17,6 +16,8 @@ import {
 } from "@/features/conversations/native-tools/artifact-tools"
 import {
   CREATE_WIDGET_TOOL_NAME,
+  SET_WIDGET_DATA_TOOL_NAME,
+  UPDATE_WIDGET_TOOL_NAME,
   widgetToolResult,
   type WidgetToolResult,
 } from "@/features/conversations/native-tools/widget-tools"
@@ -28,12 +29,21 @@ const CREATE_COPY = {
   heading: "Create Widget",
   pastTense: "Created",
   runningLabel: "Building widget…",
+  waitingLabel: "Waiting to save widget…",
 }
 
 const UPDATE_COPY = {
   heading: "Update Widget",
   pastTense: "Updated",
   runningLabel: "Updating widget…",
+  waitingLabel: "Waiting to save widget…",
+}
+
+const DATA_COPY = {
+  heading: "Update Widget Data",
+  pastTense: "Updated data for",
+  runningLabel: "Updating widget data…",
+  waitingLabel: "Waiting to save widget data…",
 }
 
 export function WidgetToolRow({
@@ -43,8 +53,12 @@ export function WidgetToolRow({
   activity: ToolActivity
   defaultOpen: boolean
 }) {
-  const isCreate = activity.name === CREATE_WIDGET_TOOL_NAME
-  const copy = isCreate ? CREATE_COPY : UPDATE_COPY
+  const copy =
+    activity.name === CREATE_WIDGET_TOOL_NAME
+      ? CREATE_COPY
+      : activity.name === SET_WIDGET_DATA_TOOL_NAME
+        ? DATA_COPY
+        : UPDATE_COPY
   const heading = <ToolHeading icon={LayoutGridIcon}>{copy.heading}</ToolHeading>
   const isRunning = activity.status === "running"
   const isDenied = activity.status === "denied"
@@ -54,7 +68,7 @@ export function WidgetToolRow({
     return (
       <FanOutSkeleton
         heading={heading}
-        label={isRunning ? copy.runningLabel : "Waiting to save widget…"}
+        label={isRunning ? copy.runningLabel : copy.waitingLabel}
         running={isRunning}
         {...(summary ? { summary } : {})}
       />
@@ -63,18 +77,21 @@ export function WidgetToolRow({
 
   const result = activity.status === "completed" ? widgetToolResult(activity.result) : null
   if (result) {
+    const slot = result.slots.find((item) => item.key === result.key)
     return (
       <ToolResultCard
         ariaLabel={`${copy.pastTense} widget ${result.title}`}
         defaultOpen={defaultOpen}
         details={[
           { label: "Widget", value: result.title },
-          { label: "Size", value: WIDGET_SIZE_LABELS[result.size] },
+          slot
+            ? { label: "Data", value: slot.description }
+            : { label: "Size", value: WIDGET_SIZE_LABELS[result.size] },
         ]}
         heading={heading}
         trailing={<ActivityStatusBadge status={activity.status} />}
       >
-        <SavedWidget isCreate={isCreate} result={result} />
+        <SavedWidget offersSize={activity.name === UPDATE_WIDGET_TOOL_NAME} result={result} />
       </ToolResultCard>
     )
   }
@@ -107,8 +124,8 @@ export function WidgetToolRow({
 }
 
 // The card mounts this only while it is open, so a long conversation doesn't run every widget in it.
-function SavedWidget({ isCreate, result }: { isCreate: boolean; result: WidgetToolResult }) {
-  const { artifact_id: artifactId, size, title, version_id: versionId } = result
+function SavedWidget({ offersSize, result }: { offersSize: boolean; result: WidgetToolResult }) {
+  const { artifact_id: artifactId, title, version_id: versionId } = result
   return (
     <div className="grid min-w-0 gap-3">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
@@ -119,15 +136,16 @@ function SavedWidget({ isCreate, result }: { isCreate: boolean; result: WidgetTo
           {title}
         </a>
         <div className="flex flex-wrap items-start gap-2">
-          {isCreate ? null : <WidgetHomeSizeButton artifactId={artifactId} size={size} />}
+          {offersSize ? <WidgetHomeSizeButton artifactId={artifactId} size={result.size} /> : null}
           <WidgetHomeButton artifactId={artifactId} />
         </div>
       </div>
       <div className="bg-muted/30 flex justify-center overflow-hidden rounded-lg border p-4">
-        <WidgetFrame
-          size={size}
+        <SavedWidgetFrame
+          artifactId={artifactId}
+          settings={result}
           title={title}
-          viewUrlQuery={artifactViewUrlQueryOptions(artifactId, versionId)}
+          versionId={versionId}
         />
       </div>
     </div>

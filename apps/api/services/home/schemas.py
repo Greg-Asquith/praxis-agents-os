@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from services.artifacts.widgets.schemas import WidgetSize
+from services.artifacts.widgets.schemas import WidgetPrompt, WidgetSize, WidgetSlot
 
 MAX_HOME_WIDGETS = 12
 
@@ -40,6 +40,8 @@ class HomeWidgetRead(BaseModel):
     # Set only for the reader's own conversation, because nobody else can continue it.
     conversation_id: UUID | None
     can_edit: bool
+    slots: list[WidgetSlot]
+    prompts: list[WidgetPrompt]
 
 
 class HomeWidgetsRead(BaseModel):

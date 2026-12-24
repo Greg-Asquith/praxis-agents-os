@@ -19,6 +19,7 @@ import {
   ConversationStartingNotice,
   NoActiveAgentsAlert,
 } from "@/features/conversations/components/conversation/conversation-starting-notice"
+import type { NewConversationSearch } from "@/features/conversations/new-conversation-search"
 import { useConversationWorkspace } from "@/features/conversations/conversation-workspace-context"
 import { useModelCatalogQuery } from "@/features/models/api/list-model-catalog"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
@@ -28,7 +29,7 @@ const MAX_AGENT_ICONS = 5
 export function NewConversationRoute() {
   const { workspace } = useActiveWorkspace()
   const search = useRouterState({
-    select: (state): { agent?: string; file?: string } => state.location.search,
+    select: (state): NewConversationSearch => state.location.search,
   })
   const { data: agentsData } = useAgentsQuery({ includeInactive: false, limit: 100 })
   const { data: modelCatalog } = useModelCatalogQuery()
@@ -91,9 +92,11 @@ export function NewConversationRoute() {
               </p>
             )}
             <NewConversationComposer
-              key={search.file ?? "new"}
+              // A different link is a different draft.
+              key={JSON.stringify([search.file, search.agent, search.prompt])}
               fileId={search.file}
               initialAgentId={search.agent}
+              initialPrompt={search.prompt}
               agents={agentsData.agents}
               modelCatalog={modelCatalog}
             />
@@ -107,11 +110,13 @@ export function NewConversationRoute() {
 function NewConversationComposer({
   fileId,
   initialAgentId,
+  initialPrompt,
   agents,
   modelCatalog,
 }: {
   fileId: string | undefined
   initialAgentId: string | undefined
+  initialPrompt: string | undefined
   agents: Agent[]
   modelCatalog: ModelCatalogResponse
 }) {
@@ -151,6 +156,7 @@ function NewConversationComposer({
       mode="create"
       agents={agents}
       {...(initialAgentId ? { initialAgentId } : {})}
+      {...(initialPrompt ? { initialPrompt } : {})}
       {...(initialFile ? { initialAttachment: attachmentFromWorkspaceFile(initialFile) } : {})}
       modelCatalog={modelCatalog}
     />

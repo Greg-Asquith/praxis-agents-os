@@ -49,7 +49,7 @@ async def update_artifact(
     )
     resolved_title = title if title is not None else artifact.title
     if widget is not None:
-        data = validate_widget_content(title=resolved_title, content=content)
+        data = validate_widget_content(title=resolved_title, content=content, widget=widget)
     else:
         data = validate_artifact_content(
             artifact_type=artifact.artifact_type,
@@ -85,7 +85,7 @@ async def update_artifact(
         size_bytes=len(data),
         content_hash=artifact_content_hash(data),
         object_key=object_key,
-        live_settings=widget.model_dump(mode="json") if widget is not None else None,
+        live_settings=widget.stored() if widget is not None else None,
         **actor_columns,
     )
     db.add(revision)

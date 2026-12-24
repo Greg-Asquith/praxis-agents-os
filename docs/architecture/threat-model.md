@@ -636,7 +636,8 @@ input and the classes code blocks and task lists keep.
 
 A widget is a page an agent wrote, so its script is untrusted: injected text
 can shape what the agent writes. `create_widget` and `update_widget` save one
-without approval, as internal writes with no egress. The controls are:
+without approval, as internal writes with no egress, and so does
+`set_widget_data` for the data in it. The controls are:
 
 - **Sandbox.** The API serves a widget under `default-src 'none'`,
   `connect-src 'none'`, and `sandbox allow-scripts`, and the frame repeats the
@@ -648,13 +649,20 @@ without approval, as internal writes with no egress. The controls are:
   view URL opened in its own tab doesn't have it, so the app offers no
   **Open** for widgets.
 - **One port.** The app gives a message port to the first page in each frame,
-  after checking the sender's window. It accepts one message on it,
-  `open_link`.
+  after checking the sender's window. It accepts three messages on it:
+  `open_link`, `prompt.open`, and `data.get`.
+- **Data.** A widget can ask only for a slot its own version declares. It
+  gets what an agent saved there, which any member of the workspace can read.
+  The app makes the request, so the widget never holds a session, and
+  row-level security keeps other workspaces out.
 - **Links.** The app follows a link only when the frame holds the focus and
   the browser reports a recent click, once for each click. In-app links go to
-  a fixed list of pages with no query string, so a link can't fill in a
-  composer or a form. Any other address must be `https:`, and the person sees
+  a fixed list of pages with no query string. Any other address must be `https:`, and the person sees
   the whole address before it opens.
+- **Prompts.** A prompt follows the same click rule. A widget sends only a
+  key, and the app types in the text saved with that version, so a script
+  can't put data into it. Anyone can write a link that fills in the composer.
+  The app never sends that text, whatever the link says.
 
 These risks remain:
 
@@ -662,11 +670,12 @@ These risks remain:
   Safari, a script could start a WebRTC connection, and a `preconnect` hint
   reached another host. In Chromium, a blocked navigation still opened a
   connection, with no request seen. Firefox wasn't checked. The app sends a
-  widget only a theme, its public font files, a size, a locale, and a time
-  zone. But an agent can write figures it has read into the widget, and
+  widget only a theme, its public font files, a size, a locale, a time zone,
+  and what an agent saved in its slots. But an agent can write figures it has
+  read into the widget or a slot, and
   injected text could make it add a script that sends them out when someone
   opens the widget. No approval stands in the way. Settle this before a
-  widget receives account data from the app.
+  widget receives data the app reads from a connected account.
 - A script can take the focus after a click elsewhere in the app and then
   open one listed app page, or show the link dialog.
 - A widget can draw text that looks like part of the app. The frame is a

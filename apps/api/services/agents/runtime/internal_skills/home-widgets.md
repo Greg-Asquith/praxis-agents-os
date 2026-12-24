@@ -1,7 +1,7 @@
 ---
 name: home-widgets
 human_name: Home Widgets
-description: Use before you call create_widget or update_widget, whenever someone asks for a widget, a tile, or something small to keep on their Home page, such as a countdown, a status, a short list, or a few figures. Covers choosing the size, filling it well, the design kit every widget is built from, what the sandbox blocks, and complete examples.
+description: Use before you call create_widget, update_widget, or set_widget_data, whenever someone asks for a widget, a tile, or something small to keep on their Home page, such as a countdown, a status, a short list, or a few figures. Covers choosing the size, filling it well, the design kit every widget is built from, what the sandbox blocks, keeping figures up to date from a schedule, buttons that start a conversation, and complete examples.
 ---
 
 # Home Widgets
@@ -28,24 +28,64 @@ an account of how it was made.
 
 To change a widget, call `update_widget` on it with only what changes. Don't
 create a second one. Find an existing widget with `list_artifacts`. Before you
-change its content, read it with `read_artifact`, which also gives its
-`widget_size`. Everyone who has it on Home sees the new version. A new size
+change its content, read it with `read_artifact`, whose `widget` field gives its
+size, slots, and prompts. Everyone who has it on Home sees the new version. A new size
 is the size it is built for. Someone who already has it on Home keeps the size
 they chose, and can click the button on the card to use the new one.
 
-## Values stay as you wrote them
+## Values that stay, and values that change
 
-A widget can't fetch anything. It shows the values you put in its script until
-someone updates it. Two things follow:
+A widget can't fetch anything. Choose where its values live:
 
-- Dates the widget works out, such as a countdown, stay right every day. Put
-  the target date in the script, not the number of days left.
-- Figures go out of date. Show the period they cover or when you gathered
-  them in a `pw-caption`. If the person wants them kept current, say that a
-  schedule can run an agent that updates the widget. Don't call a widget live.
+- **In the script**, for values that don't change. Dates the widget works out,
+  such as a countdown, stay right every day. Put the target date in the script,
+  not the number of days left.
+- **In a slot**, for figures that someone wants kept current (see Slots). You
+  save new data without touching the widget's design.
+
+Figures go out of date either way. Show the period they cover or when they were
+saved in a `pw-caption`. Don't call a widget live.
 
 Everyone in the workspace can open a widget. Leave out anything only one person
 should see, such as the contents of their mailbox.
+
+## Slots
+
+A slot is a named place for data you save. The widget draws whatever the slot
+holds when it loads, so one `set_widget_data` call updates it for everyone.
+
+1. Declare the slot in `create_widget` or `update_widget`: a `key` in lowercase
+   letters, digits, and underscores, and a `description` that a person can read,
+   such as "Last week's sessions". A widget has up to 4.
+2. Read it in the script with `app.onData("key", function (data, about) {...})`,
+   inside `app.ready`. `about.savedAt` is when the data was saved.
+3. Call `set_widget_data` straight away with the first values. Until then the
+   widget says there is no data yet.
+
+Each call replaces everything in the slot, so send the whole set of values, up
+to 64 KB. Keep the same shape every time: the script expects it. Save plain
+values, such as `0.084` and `"2026-03-02"`, and let `app.format` write them.
+The kit shows its own message while data loads, when there is none, and when it
+fails, so don't build those.
+
+A slot changes only when an agent saves to it. If the person wants it kept
+current, say that a schedule can do it. You can't create one: they click
+**New Schedule** under **Schedules** and choose you as the agent. Offer to
+write the instructions to paste in. Those must name the widget and the slot,
+say where the figures come from, and give the exact shape to save.
+
+## Prompts
+
+A prompt is a button that starts a conversation with you, such as **Explain
+This Week**. Declare it with a `key` and the `text`, then put `data-ask` on a
+button: `<button class="pw-button" data-ask="explain">Explain This Week</button>`.
+A click opens a new conversation with the text typed in, and the person decides
+whether to send it.
+
+- Write the text as the person would say it, with everything a new conversation
+  needs, such as the widget's title. It can't see this one.
+- The text is fixed. It can't include a value from the data.
+- Use one only when there is an obvious next question. Most widgets need none.
 
 ## Sizes
 
@@ -82,7 +122,7 @@ Hide the extra parts with `pw-hide-small`, `pw-hide-wide`, `pw-hide-large`, and
 
 ## Rules
 
-1. **One job per widget**, with at most 2 links. If the person wants more,
+1. **One job per widget**, with at most 2 links and buttons together. If the person wants more,
    offer a second widget.
 2. **Write a fragment.** Markup, one `<style>` if you need it, and one
    `<script>`. No `<html>`, `<head>`, `<body>`, or doctype. The app draws the
@@ -95,7 +135,7 @@ Hide the extra parts with `pw-hide-small`, `pw-hide-wide`, `pw-hide-large`, and
    no `fetch`. The sandbox blocks them and the tool refuses them. Pictures are
    inline SVG or a `data:` image.
 5. **Nothing to operate.** No menus, tabs, popovers, tooltips, or form fields.
-   Links are the only thing a person can click. Text that might be long gets
+   Links and prompt buttons are the only things a person can click. Text that might be long gets
    one line; the kit's text classes cut it with an ellipsis.
 6. **Links.** Use `<a>`. A link to a page in the app is its path, such as
    `/artifacts/ARTIFACT_ID` or `/schedules`, with no query string. An outside
@@ -143,7 +183,7 @@ Text sizes in your own CSS use `rem`, between `0.75rem` and `1.75rem`.
 | `pw-dot` | A status dot. Add `success`, `warning`, `destructive`, or `c1` to `c5` for chart colours |
 | `pw-chart` | The element a chart draws in |
 | `pw-legend` | A column of dot-and-label rows beside a chart |
-| `pw-link`, `pw-button` | A text link, and a link that looks like a button (add `primary`) |
+| `pw-link`, `pw-button` | A text link, and a button for a link or a prompt (add `primary`) |
 | `pw-truncate` | One line with an ellipsis |
 | `pw-empty` | A centred message when there is nothing to show |
 
@@ -152,6 +192,7 @@ Text sizes in your own CSS use `rem`, between `0.75rem` and `1.75rem`.
 | Helper | What it does |
 | --- | --- |
 | `app.ready(fn)` | Runs `fn` once the widget can draw |
+| `app.onData(key, fn)` | Runs `fn(data, about)` with what a slot holds |
 | `app.onContext(fn)` | Runs `fn` when the size, theme, or locale changes. Needed only for something you draw differently at each size |
 | `app.size` | `small`, `wide`, or `large` |
 | `app.text(el, value)` | Writes a value as text. `el` is an element or a selector |
@@ -251,6 +292,36 @@ the change hides too.
     })
   })
 </script>
+```
+
+## Example: a small widget with a slot and a prompt
+
+Created with `slots` of `[{"key": "orders", "description": "Open orders"}]` and
+`prompts` of `[{"key": "late", "text": "Which open orders are late, and why?"}]`.
+
+```html
+<div class="pw-stack">
+  <span class="pw-label">Open orders</span>
+  <span class="pw-value" id="open"></span>
+  <div class="pw-row between">
+    <span class="pw-caption" id="saved"></span>
+    <button class="pw-button" data-ask="late">Ask About Late Orders</button>
+  </div>
+</div>
+<script>
+  app.ready(function () {
+    app.onData("orders", function (data, about) {
+      app.text("#open", app.format.number(data.open))
+      app.text("#saved", app.format.date(about.savedAt))
+    })
+  })
+</script>
+```
+
+Then `set_widget_data` saves this to `orders`, now and on each scheduled run:
+
+```json
+{ "open": 42 }
 ```
 
 ## When a widget is the wrong answer
