@@ -146,7 +146,8 @@ Hide the extra parts with `pw-hide-small`, `pw-hide-wide`, `pw-hide-large`, and
    show direction or status by colour alone: `pw-delta` adds an arrow, and a
    `pw-dot` sits beside a word.
 9. **Data is text.** Put values on the page with `app.text`, `app.list`, and
-   `app.el`. Never build markup from data with `innerHTML`.
+   `app.el`. The sandbox blocks `innerHTML` and anything else that turns text
+   into markup, and the tool refuses it.
 
 ## The kit
 

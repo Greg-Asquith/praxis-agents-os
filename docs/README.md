@@ -53,3 +53,4 @@ as available product behaviour:
 - [Microsoft Entra app registration](guides/microsoft-entra-app-registration.md)
 - [Inbound integration events](architecture/integration-events.md)
 - [Internal applications](architecture/internal-applications.md)
+- [Account reads without a run](architecture/account-reads-without-a-run.md)

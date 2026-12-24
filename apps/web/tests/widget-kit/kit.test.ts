@@ -48,7 +48,8 @@ function loadKit() {
   if (!child) throw new Error("The test frame has no window")
   child.document.body.dataset["size"] = "small"
   // Its own console keeps the output clean.
-  Object.assign(child, { console: { error: () => undefined } })
+  // jsdom has no peer connection, so the test gives it one to remove.
+  Object.assign(child, { console: { error: () => undefined }, RTCPeerConnection: vi.fn() })
   child.eval(KIT)
   child.app.locale = "en-GB"
   child.app.timeZone = "Europe/London"
@@ -130,6 +131,32 @@ describe("widget kit start", () => {
     body.append(link)
     link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
     expect(connect().postMessage).toHaveBeenCalledWith({ type: "open_link", href: "/schedules" })
+  })
+})
+
+describe("widget kit sandbox", () => {
+  it.each([
+    ["a frame", `document.createElement("IFRAME")`],
+    ["a namespaced link", `document.createElementNS("http://www.w3.org/1999/xhtml", "x:link")`],
+    [
+      "a new document whose root is a link",
+      `document.implementation.createDocument("http://www.w3.org/1999/xhtml", "link")`,
+    ],
+    [
+      "a name that changes when it is read again",
+      `document.createElement({ reads: 0, toString() { return this.reads++ ? "p" : "link" } })`,
+    ],
+  ])("refuses %s", (_name, script) => {
+    const { run } = loadKit()
+    expect(() => {
+      run(script)
+    }).toThrow()
+  })
+
+  it("leaves no peer connection or element class to build one from", () => {
+    const { run } = loadKit()
+    run(`if ([typeof RTCPeerConnection, typeof customElements, typeof HTMLIFrameElement,
+      typeof HTMLLinkElement].some((type) => type !== "undefined")) throw new Error("left open")`)
   })
 })
 

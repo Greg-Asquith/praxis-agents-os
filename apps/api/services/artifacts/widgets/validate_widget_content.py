@@ -28,6 +28,12 @@ _REFUSED_TAGS = {
     "meta": "is a document tag",
     "object": "embeds outside content",
 }
+# Read from the raw text, because a browser can find a tag where Python's parser sees a comment.
+_REFUSED_TAG = re.compile(rf"<({'|'.join(_REFUSED_TAGS)})[\t\n\f\r />]", re.I)
+# The served policy stops a script from turning text into markup.
+_MARKUP_FROM_TEXT = re.compile(
+    r"\b(innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|DOMParser|document\.write)"
+)
 # Finds the keys a script writes out. One it works out as it runs isn't checked.
 _ON_DATA_KEY = re.compile(r"""\bapp\.onData\(\s*(["'])(.*?)\1""")
 _LINK_TAGS = frozenset({"a", "area"})
@@ -61,12 +67,23 @@ class _WidgetParser(StyleReadingParser):
         self._slot_keys = {slot.key for slot in widget.slots}
         self._prompt_keys = {prompt.key for prompt in widget.prompts}
 
-    def check_slot_keys(self, content: str) -> None:
+    def check_text(self, content: str) -> None:
+        def line(match: re.Match[str]) -> int:
+            return content.count("\n", 0, match.start()) + 1
+
+        for match in _REFUSED_TAG.finditer(content):
+            tag = match[1].lower()
+            self._report(f"has <{tag}>, which {_REFUSED_TAGS[tag]}. Remove it", line=line(match))
+        for match in _MARKUP_FROM_TEXT.finditer(content):
+            self._report(
+                f"uses {match[1]}, which the sandbox blocks. Use app.text, app.list, or app.el",
+                line=line(match),
+            )
         for match in _ON_DATA_KEY.finditer(content):
             if match[2] not in self._slot_keys:
                 self._report(
                     f"reads {match[2][:40]!r} with app.onData, which isn't in slots",
-                    line=content.count("\n", 0, match.start()) + 1,
+                    line=line(match),
                 )
 
     def _report(self, problem: str, *, line: int | None = None) -> None:
@@ -101,8 +118,6 @@ class _WidgetParser(StyleReadingParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in _DOCUMENT_TAGS:
             self._report(f"has <{tag}>. Write a fragment, not a full page")
-        elif tag in _REFUSED_TAGS:
-            self._report(f"has <{tag}>, which {_REFUSED_TAGS[tag]}. Remove it")
         for name, value in attrs:
             value = (value or "").strip()
             if name == "data-ask" and value not in self._prompt_keys:
@@ -143,7 +158,7 @@ def validate_widget_content(*, title: str, content: str, widget: WidgetSettings)
     parser = _WidgetParser(widget)
     parser.feed(content)
     parser.close()
-    parser.check_slot_keys(content)
+    parser.check_text(content)
     if parser.problems:
         shown = parser.problems[:_MAX_REPORTED_PROBLEMS]
         more = len(parser.problems) - len(shown)

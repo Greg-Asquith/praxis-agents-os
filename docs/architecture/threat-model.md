@@ -643,6 +643,14 @@ without approval, as internal writes with no egress, and so does
   `connect-src 'none'`, and `sandbox allow-scripts`, and the frame repeats the
   `sandbox`. The page has an opaque origin, so it can't read the app's
   cookies, storage, or DOM, open a window, or download a file.
+- **No connections.** The API sends `Connection-Allowlist: ()`, which refuses
+  every connection the page starts. That includes WebRTC, `preconnect`,
+  `dns-prefetch`, and moving itself to another address. Chromium enforces it.
+- **No markup from text.** Trusted Types with no policy allowed stops a script
+  from turning a string into markup or a nested document. The kit removes
+  `RTCPeerConnection` and refuses to create a `<link>` or frame before a widget
+  script runs, and the content check refuses those tags wherever they appear.
+  These cover browsers without `Connection-Allowlist`.
 - **Navigation.** The app's `frame-src` allows only the signed view paths, in
   production and in development, so a framed widget can't move itself to
   another site or API route. The limit belongs to the app's page. A signed
@@ -666,16 +674,13 @@ without approval, as internal writes with no egress, and so does
 
 These risks remain:
 
-- **Ways out that the policy doesn't close.** In a check with Chromium and
-  Safari, a script could start a WebRTC connection, and a `preconnect` hint
-  reached another host. In Chromium, a blocked navigation still opened a
-  connection, with no request seen. Firefox wasn't checked. The app sends a
-  widget only a theme, its public font files, a size, a locale, a time zone,
-  and what an agent saved in its slots. But an agent can write figures it has
-  read into the widget or a slot, and
-  injected text could make it add a script that sends them out when someone
-  opens the widget. No approval stands in the way. Settle this before a
-  widget receives data the app reads from a connected account.
+- **Browsers without `Connection-Allowlist`.** Safari and Firefox don't have
+  it, and neither do Chromium versions before 152. There, the block is a list of
+  known routes, so it can miss one, and it needs Trusted Types. The new block
+  hasn't been checked in either browser. An older Chromium still looks up and
+  connects to a host that a widget tries to move itself to, so a script could
+  put a value in the host name. An agent can write figures it has read into a
+  widget or a slot with no approval, so this applies to those figures too.
 - A script can take the focus after a click elsewhere in the app and then
   open one listed app page, or show the link dialog.
 - A widget can draw text that looks like part of the app. The frame is a

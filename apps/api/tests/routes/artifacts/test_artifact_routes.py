@@ -550,6 +550,8 @@ async def test_widget_is_served_in_its_kit_and_only_inside_the_app(
     assert csp.endswith("sandbox allow-scripts")
     assert "default-src 'none'" in csp
     assert "connect-src 'none'" in csp
+    assert "require-trusted-types-for 'script'; trusted-types 'none'" in csp
+    assert served.headers["connection-allowlist"] == "()"
     # The kit runs before the widget's own script, which is served as it was written.
     assert served.text.index("window.app = app") < served.text.index(fragment)
     assert '<body data-size="large">' in served.text

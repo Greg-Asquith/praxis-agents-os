@@ -53,6 +53,11 @@ HTML_SANDBOX_TOKENS = (
 
 # A widget only runs scripts: it can't open a window, download, or show a modal dialog.
 WIDGET_SANDBOX_TOKENS = "allow-scripts"
+# Script can't turn a string into markup, so it can't build a frame or link that way.
+_WIDGET_TRUSTED_TYPES = "require-trusted-types-for 'script'; trusted-types 'none'"
+# An empty list refuses every connection the page starts, which includes WebRTC, preconnect,
+# and moving itself to another address. Only Chromium reads it; the kit covers other browsers.
+_NO_CONNECTIONS = "()"
 
 
 def build_html_csp(
@@ -88,17 +93,20 @@ def serving_headers(
     if artifact_type == "html":
         csp = build_html_csp(connect_src="'none'", frame_ancestors=frame_ancestors)
     elif artifact_type == "widget":
-        csp = build_html_csp(
+        csp = f"{_WIDGET_TRUSTED_TYPES}; " + build_html_csp(
             connect_src="'none'", frame_ancestors=frame_ancestors, sandbox=WIDGET_SANDBOX_TOKENS
         )
     elif rendered:
         csp = build_document_csp(frame_ancestors=frame_ancestors)
     else:
         csp = build_plain_csp(frame_ancestors=frame_ancestors)
-    return {
+    headers = {
         "Content-Type": content_type,
         "Content-Security-Policy": csp,
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
         "Cache-Control": "no-store",
     }
+    if artifact_type == "widget":
+        headers["Connection-Allowlist"] = _NO_CONNECTIONS
+    return headers

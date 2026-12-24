@@ -44,6 +44,9 @@ def test_accepts_a_fragment_that_loads_nothing_from_outside() -> None:
         ('<a href="/settings/members">Members</a>', "links to"),
         ('<script>\napp.onData("sales", () => {})</script>', "line 2 reads 'sales'"),
         ('<button data-ask="sales">Ask</button>', "data-ask='sales'"),
+        # A browser ends the comment at its first ">", so this link would load.
+        ('<!-->\n<LINK rel="preconnect" href="https://example.com">-->', "line 2 has <link>"),
+        ('<script>document.body.innerHTML = "<b>Hi</b>"</script>', "uses innerHTML"),
     ],
     ids=[
         "outside-reference",
@@ -51,6 +54,8 @@ def test_accepts_a_fragment_that_loads_nothing_from_outside() -> None:
         "app-page-not-allowed",
         "undeclared-slot",
         "undeclared-prompt",
+        "tag-in-a-comment",
+        "markup-from-text",
     ],
 )
 def test_refuses_what_the_frame_would_block_and_names_it(content: str, named: str) -> None:

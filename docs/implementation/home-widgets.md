@@ -8,7 +8,8 @@ frame, at one of three fixed sizes, with a design kit the server adds.
 
 **Status:** implemented for values written into the widget, data an agent
 saves to it later, and buttons that start a conversation. Live data from a
-connected account is pending.
+connected account is pending; see
+[account reads without a run](../architecture/account-reads-without-a-run.md).
 
 ## Where the code is
 
@@ -45,7 +46,10 @@ connected account is pending.
 `validate_widget_content` refuses anything the frame would block, and names
 each problem with its line so the writer can fix it:
 
-- document tags, frames, `<base>`, `<link>`, `<meta>`, and embeds
+- document tags, frames, `<base>`, `<link>`, `<meta>`, and embeds, even inside
+  a comment or a script's text
+- `innerHTML` and other calls that turn text into markup, which the sandbox
+  blocks
 - any address that loads something from outside, in markup or CSS; `data:`
   images and fonts are fine
 - a link that isn't an `https:` address, a `#` link, or one of the app pages
@@ -177,8 +181,20 @@ message in its place. A later error leaves what is on screen.
 
 The API serves a widget with `connect-src 'none'` and `sandbox
 allow-scripts`. The frame has the same `sandbox` attribute. The page has an
-opaque origin and can't open a window, download a file, or show a dialog. See
-the [threat model](../architecture/threat-model.md#widgets).
+opaque origin and can't open a window, download a file, or show a dialog.
+
+Two more parts of the response stop a script from sending data out:
+
+- `Connection-Allowlist: ()` refuses every connection the page starts. Only
+  Chromium reads it.
+- Trusted Types with no policy allowed makes `innerHTML`, `srcdoc`, and similar
+  calls throw. The kit's first script, `05-sandbox.js`, closes what that leaves
+  in Safari and Firefox: it removes `RTCPeerConnection`, and makes
+  `createElement` and its variants refuse a `<link>` or a frame.
+
+If you add a kit script, keep `05-sandbox.js` first. Build elements with
+`app.el`, because the kit is under the same rules. See the
+[threat model](../architecture/threat-model.md#widgets).
 
 1. The kit posts `app-frame-ready` to its parent as it loads.
 2. The app checks that the message came from that frame's own window, and
