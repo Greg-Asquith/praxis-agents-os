@@ -14,6 +14,7 @@ type Kit = {
   locale: string
   timeZone: string
   ready: (callback: () => void) => void
+  switch: (target: unknown, keys: string | string[]) => Element
   onData: (key: string, render: (data: unknown, about: unknown) => void) => void
   onContext: (callback: () => void) => void
   text: (target: unknown, value: unknown) => Element
@@ -202,6 +203,163 @@ describe("widget kit data", () => {
   })
 })
 
+describe("widget kit sources", () => {
+  const options = [
+    { value: "week", label: "Week" },
+    { value: "month", label: "Month" },
+  ]
+  function visits() {
+    const { app, body, connect, parse } = loadKit()
+    body.innerHTML = '<div id="period"></div>'
+    const drawn: unknown[] = []
+    app.onData("visits", (data) => {
+      drawn.push(data)
+      app.switch("#period", "visits")
+    })
+    parse()
+    const port = connect()
+    port.onmessage?.({ data: CONTEXT })
+    const answer = (value: string, data: unknown, extra: object = {}) =>
+      port.onmessage?.({
+        data: {
+          type: "data.result",
+          id: "1",
+          status: "ok",
+          data,
+          saved_at: "2026-03-02T09:00:00Z",
+          choice: { label: "Period", options, value },
+          ...extra,
+        },
+      })
+    const fail = (extra: object) =>
+      port.onmessage?.({ data: { type: "data.result", id: "1", status: "error", ...extra } })
+    const buttons = () => [...body.querySelectorAll<HTMLButtonElement>("#period button")]
+    return {
+      answer,
+      buttons,
+      cover: () => body.querySelector(".pw-state")?.textContent,
+      drawn,
+      fail,
+      port,
+      pressed: () =>
+        buttons().find((button) => button.getAttribute("aria-pressed") === "true")?.textContent,
+    }
+  }
+
+  it("draws again on a refresh, and keeps what it shows when one fails", () => {
+    const { answer, cover, drawn, fail } = visits()
+    answer("week", 1)
+    answer("week", 2)
+    fail({ message: "The account is busy." })
+    expect([drawn, cover()]).toEqual([[1, 2], undefined])
+    // The person can't read it any more.
+    fail({ message: "You have no access.", refused: true })
+    expect(cover()).toBe("You have no access.")
+  })
+
+  it("switches to the choice clicked last, and back when it can't be read", () => {
+    const { answer, buttons, drawn, fail, port, pressed } = visits()
+    answer("week", "week")
+    buttons()[1]?.click()
+    expect(port.postMessage).toHaveBeenLastCalledWith({
+      type: "data.get",
+      id: "1",
+      key: "visits",
+      option: "month",
+    })
+    expect(pressed()).toBe("Month")
+    // A refresh that began before the click must not take the choice back.
+    answer("week", "late")
+    answer("month", "month", { option: "month" })
+    expect([drawn, pressed()]).toEqual([["week", "month"], "Month"])
+    buttons()[0]?.click()
+    fail({ option: "week", message: "The account is busy." })
+    expect(pressed()).toBe("Month")
+  })
+})
+
+describe("widget kit linked sources", () => {
+  function linked() {
+    const { app, body, connect, parse } = loadKit()
+    body.innerHTML = '<div id="period"></div>'
+    const drawn: string[] = []
+    app.ready(() => {
+      app.switch("#period", ["daily", "totals"])
+      for (const key of ["daily", "totals"]) {
+        app.onData(key, (data) => drawn.push(`${key} ${String(data)}`))
+      }
+    })
+    parse()
+    const port = connect()
+    port.onmessage?.({ data: CONTEXT })
+    const answer = (id: string, value: string, extra: object = {}) =>
+      port.onmessage?.({
+        data: {
+          type: "data.result",
+          id,
+          status: "ok",
+          data: value,
+          saved_at: null,
+          choice: {
+            label: "Period",
+            options: ["week", "month"].map((option) => ({ value: option, label: option })),
+            value,
+          },
+          ...extra,
+        },
+      })
+    const click = (value: string) => {
+      const buttons = [...body.querySelectorAll<HTMLButtonElement>("#period button")]
+      buttons.find((button) => button.textContent === value)?.click()
+    }
+    const asked = () => {
+      const messages = port.postMessage.mock.calls.map(
+        ([message]) => message as { key: string; option?: string }
+      )
+      port.postMessage.mockClear()
+      return messages.map(({ key, option }) => `${key} ${option ?? ""}`.trim())
+    }
+    const pressed = () => body.querySelector('[aria-pressed="true"]')?.textContent
+    return { answer, asked, click, drawn, pressed }
+  }
+
+  it("draws a new choice only when every source has it", () => {
+    const { answer, asked, click, drawn, pressed } = linked()
+    answer("1", "week")
+    answer("2", "week")
+    drawn.length = 0
+    asked()
+    click("month")
+    expect(asked()).toEqual(["daily month", "totals month"])
+    answer("1", "month", { option: "month" })
+    expect(drawn).toEqual([])
+    answer("2", "month", { option: "month" })
+    expect([drawn, pressed()]).toEqual([["daily month", "totals month"], "month"])
+  })
+
+  it("keeps every source on the old choice when one can't be read", () => {
+    const { answer, asked, click, drawn, pressed } = linked()
+    answer("1", "week")
+    answer("2", "week")
+    drawn.length = 0
+    click("month")
+    asked()
+    answer("1", "month", { option: "month" })
+    answer("2", "month", { option: "month", status: "error" })
+    expect([drawn, pressed()]).toEqual([[], "week"])
+    // The app had taken the first source's new choice, so it is told to go back.
+    expect(asked()).toEqual(["daily week"])
+  })
+
+  it("moves a source that starts on another choice to match the first", () => {
+    const { answer, asked } = linked()
+    asked()
+    answer("1", "month")
+    answer("2", "week")
+    expect(asked()).toEqual(["daily month", "totals month"])
+  })
+})
+
 describe("widget kit formats", () => {
   it("formats amounts, and never guesses a currency or a value", () => {
     const { app } = loadKit()
@@ -311,29 +469,38 @@ describe("the widget guide", () => {
   })
 
   it("has examples that draw", () => {
-    const examples = [...SKILL.matchAll(/```html\n([\s\S]*?)<script>([\s\S]*?)<\/script>/g)]
+    // An example that draws data has what it expects in the JSON block after it.
+    const examples = [
+      ...SKILL.matchAll(
+        /```html\n([\s\S]*?)<script>([\s\S]*?)<\/script>\n```(?:(?!```)[\s\S])*(?:```json\n([\s\S]*?)```)?/g
+      ),
+    ]
     expect(examples.length).toBeGreaterThan(0)
-    for (const [, markup = "", script = ""] of examples) {
+    for (const [, markup = "", script = "", json = "null"] of examples) {
       const { body, connect, parse, run } = loadKit()
       body.innerHTML = markup
       run(script)
       parse()
       const port = connect()
       port.onmessage?.({ data: { ...CONTEXT, locale: "en-GB", timeZone: "Europe/London" } })
-      // An example that reads a slot has the data it expects in the JSON block after it.
-      if (script.includes("app.onData(")) {
+      const requests = script.match(/app\.onData\(/g) ?? []
+      requests.forEach((_, index) => {
         port.onmessage?.({
           data: {
             type: "data.result",
-            id: "1",
+            id: String(index + 1),
             status: "ok",
-            data: JSON.parse(/```json\n([\s\S]*?)```/.exec(SKILL)?.[1] ?? "null") as unknown,
+            data: JSON.parse(json) as unknown,
+            choice: { label: null, options: [{ value: "week", label: "Week" }], value: "week" },
             saved_at: "2026-03-02T09:00:00Z",
           },
         })
-      }
+      })
       expect(body.querySelector(".pw-error, .pw-state")).toBeNull()
-      const empty = [...body.querySelectorAll("[id]")].filter((node) => !node.textContent)
+      // A message for when there is no data stays blank, and the kit hides it.
+      const empty = [...body.querySelectorAll("[id]:not(.pw-empty)")].filter(
+        (node) => !node.textContent
+      )
       expect(empty.map((node) => node.id)).toEqual([])
     }
   })

@@ -7,6 +7,7 @@ import {
   type WidgetSettings,
   type WidgetSize,
   type WidgetSlot,
+  type WidgetSource,
 } from "@/lib/widgets"
 
 export const CREATE_WIDGET_TOOL_NAME = "create_widget"
@@ -39,6 +40,7 @@ export function widgetToolResult(value: unknown): WidgetToolResult | null {
     title: value["title"],
     size: value["size"],
     slots: Array.isArray(value["slots"]) ? value["slots"].filter(isSlot) : [],
+    sources: Array.isArray(value["sources"]) ? value["sources"].filter(isSource) : [],
     prompts: Array.isArray(value["prompts"]) ? value["prompts"].filter(isPrompt) : [],
     key: typeof value["key"] === "string" ? value["key"] : null,
   }
@@ -56,5 +58,29 @@ function isPrompt(value: unknown): value is WidgetPrompt {
     typeof value["key"] === "string" &&
     typeof value["text"] === "string" &&
     (value["agent_id"] === null || typeof value["agent_id"] === "string")
+  )
+}
+
+function isSource(value: unknown): value is WidgetSource {
+  return (
+    isRecord(value) &&
+    typeof value["key"] === "string" &&
+    typeof value["label"] === "string" &&
+    typeof value["provider_key"] === "string" &&
+    typeof value["account_label"] === "string" &&
+    typeof value["refresh_minutes"] === "number" &&
+    (value["switch_label"] === null || typeof value["switch_label"] === "string") &&
+    isLabelledList(value["details"]) &&
+    isLabelledList(value["options"])
+  )
+}
+
+function isLabelledList(value: unknown) {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        isRecord(item) && typeof item["label"] === "string" && typeof item["value"] === "string"
+    )
   )
 }

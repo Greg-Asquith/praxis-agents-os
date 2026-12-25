@@ -47,7 +47,9 @@ def write_home_layout(membership: WorkspaceMembership, entries: list[HomeWidgetE
         raise AppValidationError(
             f"Home holds up to {MAX_HOME_WIDGETS} widgets. Remove one first.", field="items"
         )
-    membership.home_widgets = [entry.model_dump(mode="json") for entry in entries]
+    membership.home_widgets = [
+        entry.model_dump(mode="json", exclude_defaults=True) for entry in entries
+    ]
 
 
 async def get_visible_widgets(

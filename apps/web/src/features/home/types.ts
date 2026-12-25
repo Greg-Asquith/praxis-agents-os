@@ -8,6 +8,10 @@ export type HomeWidget = WidgetSettings & {
   current_version_id: string
   // The person's own conversation that made the widget, or null when it was someone else's.
   conversation_id: string | null
+  // The person's own rate for every source, or null for the rate each was built with.
+  refresh_minutes: number | null
+  // The choice the person last made on each source's switch.
+  options: Record<string, string>
   can_edit: boolean
 }
 

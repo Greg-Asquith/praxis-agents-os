@@ -16,7 +16,8 @@ import { HomeWidgets } from "@/features/home/components/home-widgets"
 import type { HomeWidget } from "@/features/home/types"
 import { getJsonRequestBody, jsonResponse, stubFetch } from "../../../support/fetch-stub"
 
-type Entry = Pick<HomeWidget, "artifact_id" | "size">
+type Entry = Pick<HomeWidget, "artifact_id" | "size"> &
+  Partial<Pick<HomeWidget, "options" | "refresh_minutes">>
 
 let root: Root
 let saved: Entry[]
@@ -26,12 +27,15 @@ let saves: { body: Entry[]; answer: (response?: Response) => Promise<void> }[]
 function layoutResponse() {
   return jsonResponse({
     items: saved.map((entry) => ({
+      options: {},
+      refresh_minutes: null,
       ...entry,
       can_edit: true,
       conversation_id: null,
       current_version_id: `${entry.artifact_id}-v1`,
       title: entry.artifact_id,
       slots: [],
+      sources: [],
       prompts: [],
     })),
     max_items: 12,
@@ -172,6 +176,8 @@ describe("HomeWidgets", () => {
   })
 
   it("saves changes one at a time, each on top of the last saved layout", async () => {
+    const kept = { options: { visits: "month" }, refresh_minutes: 60 }
+    saved = saved.map((entry) => (entry.artifact_id === "b" ? { ...entry, ...kept } : entry))
     await mount()
     await drag("a", "c")
     await drag("c", "b")
@@ -181,6 +187,8 @@ describe("HomeWidgets", () => {
     // Another tab's widget comes back with the first answer.
     const first = saves[0]
     if (!first) throw new Error("Nothing was saved")
+    // The API replaces the whole list, so a rate or choice left out here would be lost.
+    expect(first.body[0]).toMatchObject({ artifact_id: "b", ...kept })
     saved = [...first.body, { artifact_id: "d", size: "small" }]
     await first.answer(layoutResponse())
     expect(saves[1]?.body.map((entry) => entry.artifact_id)).toEqual(["c", "b", "a", "d"])

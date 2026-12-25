@@ -659,10 +659,19 @@ without approval, as internal writes with no egress, and so does
 - **One port.** The app gives a message port to the first page in each frame,
   after checking the sender's window. It accepts three messages on it:
   `open_link`, `prompt.open`, and `data.get`.
-- **Data.** A widget can ask only for a slot its own version declares. It
+- **Saved data.** A widget can ask only for a slot its own version declares. It
   gets what an agent saved there, which any member of the workspace can read.
   The app makes the request, so the widget never holds a session, and
   row-level security keeps other workspaces out.
+- **Account data.** A widget can also ask for a source its current version
+  declares, and pick from that source's fixed choices. It can't name a tool, an
+  argument, or an account. Each read runs as the person looking, with their own
+  access, after the checks in
+  [account reads without a run](account-reads-without-a-run.md#checks-on-every-read).
+  Another agent's instructions can't widen it: the tool must be cleared for
+  this, still on the agent, and automatic. Each provider call has an audit event
+  and counts towards a daily limit. The app gives the data only to a browser
+  with Trusted Types.
 - **Links.** The app follows a link only when the frame holds the focus and
   the browser reports a recent click, once for each click. In-app links go to
   a fixed list of pages with no query string. Any other address must be `https:`, and the person sees
@@ -680,7 +689,12 @@ These risks remain:
   hasn't been checked in either browser. An older Chromium still looks up and
   connects to a host that a widget tries to move itself to, so a script could
   put a value in the host name. An agent can write figures it has read into a
-  widget or a slot with no approval, so this applies to those figures too.
+  widget or a slot with no approval, so this applies to those figures too. A
+  widget with a source gets fresh account data each time Home is open.
+- **No approval for a widget's reads.** The person sees what a widget reads
+  beside **Add To Home**, and in its menu on Home. When an agent changes what it
+  reads, everyone who has it on Home gets the new reads, within their own access,
+  without being asked again.
 - A script can take the focus after a click elsewhere in the app and then
   open one listed app page, or show the link dialog.
 - A widget can draw text that looks like part of the app. The frame is a

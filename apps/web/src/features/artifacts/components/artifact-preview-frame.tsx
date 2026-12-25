@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { SignedHtmlFrame } from "@/components/html/signed-html-frame"
+import { WidgetSourceList } from "@/components/html/widget-source-list"
 import { MarkdownContent } from "@/components/markdown/markdown-content"
 import { MermaidDiagram } from "@/components/mermaid/mermaid-diagram"
 import { HtmlContentFrame } from "@/components/tool-ui/html-content-frame"
@@ -11,6 +12,9 @@ import { artifactQueryOptions } from "@/features/artifacts/api/get-artifact"
 import { SavedWidgetFrame } from "@/features/artifacts/components/saved-widget-frame"
 import type { ArtifactContent, ArtifactType } from "@/features/artifacts/types"
 import { parseCsv } from "@/lib/csv"
+import type { WidgetSettings } from "@/lib/widgets"
+
+const NO_WIDGET_SETTINGS: WidgetSettings = { size: "small", slots: [], sources: [], prompts: [] }
 
 export function ArtifactPreviewFrame({
   artifactId,
@@ -98,16 +102,20 @@ function WidgetPreview({
 }) {
   const { data: artifact, isPending } = useQuery(artifactQueryOptions(artifactId))
   const version = artifact?.versions.find((item) => item.id === versionId)
+  const settings = version?.live_settings ?? NO_WIDGET_SETTINGS
   return (
-    <div className="bg-muted/30 flex min-h-43 justify-center overflow-hidden rounded-lg border p-4">
-      {isPending ? null : (
-        <SavedWidgetFrame
-          artifactId={artifactId}
-          settings={version?.live_settings ?? { size: "small", slots: [], prompts: [] }}
-          title={title}
-          versionId={versionId}
-        />
-      )}
+    <div className="grid min-w-0 gap-4">
+      <div className="bg-muted/30 flex min-h-43 justify-center overflow-hidden rounded-lg border p-4">
+        {isPending ? null : (
+          <SavedWidgetFrame
+            artifactId={artifactId}
+            settings={settings}
+            title={title}
+            versionId={versionId}
+          />
+        )}
+      </div>
+      <WidgetSourceList sources={settings.sources} />
     </div>
   )
 }

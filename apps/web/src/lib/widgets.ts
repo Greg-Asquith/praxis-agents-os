@@ -10,15 +10,102 @@ export const WIDGET_SIZE_LABELS = {
 } satisfies Record<WidgetSize, string>
 
 // Saved with each version, so an old version shows at its own size.
-export type WidgetSettings = { size: WidgetSize; slots: WidgetSlot[]; prompts: WidgetPrompt[] }
+export type WidgetSettings = {
+  size: WidgetSize
+  slots: WidgetSlot[]
+  sources: WidgetSource[]
+  prompts: WidgetPrompt[]
+}
 
 // A named place for data an agent saves.
 export type WidgetSlot = { key: string; description: string }
 
+// One fixed read of a connected account, described for the person it reads for.
+export type WidgetSource = {
+  key: string
+  label: string
+  provider_key: string
+  account_label: string
+  details: { label: string; value: string }[]
+  refresh_minutes: number
+  switch_label: string | null
+  options: { value: string; label: string }[]
+}
+
 // A fixed message a button types into a new conversation.
 export type WidgetPrompt = { key: string; text: string; agent_id: string | null }
 
-export type WidgetData = { data: unknown; saved_at: string | null }
+export type WidgetData = {
+  data: unknown
+  saved_at: string | null
+  // Why there is no data, or why this is an older answer.
+  problem: string | null
+  option: string | null
+  refresh_minutes: number | null
+}
+
+export type WidgetDataRequest = {
+  key: string
+  option?: string
+  // Reads the account again, however recent the saved answer is.
+  refresh?: boolean
+}
+
+// How the last read of a source went, for the app to show beside the widget's title.
+export type WidgetReadStatus = {
+  key: string
+  // The choice the person made in the widget, when this read answered one.
+  chosen: string | null
+  // When this page got the answer.
+  receivedAt: number
+  savedAt: string | null
+  problem: string | null
+}
+
+// Each new count reads the widget's data again.
+export type WidgetRefresh = { count: number; force: boolean }
+
+const PROBLEM_TEXT: Record<string, string> = {
+  not_on_home: "Add this widget to Home to see its data.",
+  old_version: "A newer version of this widget has replaced this one.",
+  tool_off: "The agent that built this widget can't read this data any more.",
+  no_access: "You don't have access to the account this widget reads.",
+  not_connected: "Reconnect the account this widget reads.",
+  daily_limit: "Your widgets have reached their limit for today.",
+  invalid_request: "This read doesn't work any more. Ask an agent to fix the widget.",
+  too_large: "There is too much data to show. Ask an agent to have the widget read less.",
+  rate_limited: "The account is busy. Try again in a few minutes.",
+}
+
+// Reads that a check stopped. Any other problem may clear by itself.
+const REFUSALS = new Set(["not_on_home", "old_version", "tool_off", "no_access", "not_connected"])
+
+export function isRefusedRead(problem: string) {
+  return REFUSALS.has(problem)
+}
+
+export function widgetProblemText(problem: string) {
+  return PROBLEM_TEXT[problem] ?? "The account didn't answer. Try again in a few minutes."
+}
+
+const REFRESH_RATE_LABELS = new Map([
+  [15, "Every 15 Minutes"],
+  [60, "Every Hour"],
+  [240, "Every 4 Hours"],
+  [1_440, "Once a Day"],
+  [10_080, "Once a Week"],
+])
+export const REFRESH_RATES = [...REFRESH_RATE_LABELS.keys()]
+
+export function refreshRateLabel(minutes: number) {
+  const label = REFRESH_RATE_LABELS.get(minutes)
+  if (label) {
+    return label
+  }
+  return minutes % 60 === 0
+    ? `Every ${String(minutes / 60)} Hours`
+    : `Every ${String(minutes)} Minutes`
+}
 
 // Fixed boxes, because a widget lays itself out for one of these sizes and never scrolls.
 export const WIDGET_FRAME_BOX_CLASS = {

@@ -86,6 +86,12 @@ def serialize_untrusted_content(value: Any) -> Any:
     return transformed
 
 
+def unwrap_untrusted_content(value: Any) -> Any:
+    """Recursively replace nodes with their bare text, for a reader that isn't a model."""
+    transformed, _changed = _transform(value, replacement=lambda node: node.content)
+    return transformed
+
+
 def render_untrusted_frames(messages: list[ModelMessage]) -> list[ModelMessage]:
     """Render structured nodes only in the history sent to a model."""
     transformed_messages: list[ModelMessage] = []

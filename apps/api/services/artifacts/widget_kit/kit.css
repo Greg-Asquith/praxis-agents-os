@@ -117,6 +117,22 @@
 .pw-button:hover { background: var(--muted); text-decoration: none; }
 .pw-button.primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
 
+.pw-switch { display: flex; flex: none; gap: 0.75rem; }
+.pw-switch button {
+  padding: 0.125rem 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pw-switch button:hover { color: var(--foreground); }
+.pw-switch button[aria-pressed="true"] { color: var(--foreground); font-weight: 500; text-decoration: underline; text-underline-offset: 0.25em; }
+.pw-switch button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.pw-switch[aria-busy="true"] { opacity: 0.6; }
+
 /* States */
 .pw-skeleton { border-radius: calc(var(--radius) * 0.6); background: var(--muted); color: transparent; animation: pw-pulse 1.6s ease-in-out infinite; }
 .pw-empty, .pw-error {

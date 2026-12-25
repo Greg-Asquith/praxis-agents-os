@@ -36,6 +36,8 @@ _MARKUP_FROM_TEXT = re.compile(
 )
 # Finds the keys a script writes out. One it works out as it runs isn't checked.
 _ON_DATA_KEY = re.compile(r"""\bapp\.onData\(\s*(["'])(.*?)\1""")
+_SWITCH_KEYS = re.compile(r"""\bapp\.switch\([^,()]+,\s*(\[[^\]]*\]|"[^"]*"|'[^']*')""")
+_QUOTED = re.compile(r"""(["'])(.*?)\1""")
 _LINK_TAGS = frozenset({"a", "area"})
 # The app opens only these pages from a widget. Matches WIDGET_LINK_SECTIONS in the web app.
 WIDGET_LINK_SECTIONS = (
@@ -64,7 +66,8 @@ class _WidgetParser(StyleReadingParser):
     def __init__(self, widget: WidgetSettings) -> None:
         super().__init__()
         self.problems: list[str] = []
-        self._slot_keys = {slot.key for slot in widget.slots}
+        self._data_keys = {item.key for item in (*widget.slots, *widget.sources)}
+        self._switches = {s.key: s.option_values() for s in widget.sources if s.switch}
         self._prompt_keys = {prompt.key for prompt in widget.prompts}
 
     def check_text(self, content: str) -> None:
@@ -80,9 +83,23 @@ class _WidgetParser(StyleReadingParser):
                 line=line(match),
             )
         for match in _ON_DATA_KEY.finditer(content):
-            if match[2] not in self._slot_keys:
+            if match[2] not in self._data_keys:
                 self._report(
-                    f"reads {match[2][:40]!r} with app.onData, which isn't in slots",
+                    f"reads {match[2][:40]!r} with app.onData, which isn't in slots or sources",
+                    line=line(match),
+                )
+        for match in _SWITCH_KEYS.finditer(content):
+            keys = [quoted[2] for quoted in _QUOTED.finditer(match[1])]
+            unknown = [key for key in keys if key not in self._switches]
+            for key in unknown:
+                self._report(
+                    f"draws a switch for {key[:40]!r}, which isn't a source with a switch",
+                    line=line(match),
+                )
+            if not unknown and len({tuple(self._switches[key]) for key in keys}) > 1:
+                self._report(
+                    f"switches {', '.join(keys)} together. Give them the same option values, in "
+                    "the same order, and the same default",
                     line=line(match),
                 )
 

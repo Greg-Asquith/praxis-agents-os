@@ -17,6 +17,7 @@ from models.workspace import WorkspaceMembership
 from services.artifacts.domain import CREATABLE_ARTIFACT_TYPES
 from services.artifacts.schemas import ArtifactRead, ArtifactSummaryRead, ArtifactVersionRead
 from services.artifacts.visibility import visible_artifact_filter
+from services.artifacts.widgets.describe_widget import describe_widget
 from services.artifacts.widgets.schemas import read_widget_settings
 from services.storage.domain import StorageBucket, StorageObjectRef, make_storage_object_ref
 from services.workspaces.utils import EDITOR_ROLES
@@ -272,7 +273,11 @@ def artifact_to_read(
                     and revision.restored_from_revision_id not in visible_revision_ids
                     else revision.restored_from_revision_id
                 ),
-                live_settings=read_widget_settings(revision),
+                live_settings=(
+                    describe_widget(widget)
+                    if (widget := read_widget_settings(revision)) is not None
+                    else None
+                ),
             )
             for revision in revisions
         ],

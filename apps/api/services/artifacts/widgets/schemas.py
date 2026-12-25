@@ -2,6 +2,7 @@
 
 """Settings stored with each widget revision."""
 
+import json
 import logging
 from datetime import datetime
 from typing import Any, Literal
@@ -11,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from core.exceptions.general import AppValidationError
 from models.artifacts import ArtifactRevision
+from services.integrations.account_reads.domain import AccountReadFailure, AccountReadRefusal
+from utils.digests import sha256_text
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +22,85 @@ WIDGET_KEY_PATTERN = r"^[a-z][a-z0-9_]{0,31}$"
 WIDGET_PROMPT_MAX_LENGTH = 500
 MAX_WIDGET_SLOTS = 4
 MAX_WIDGET_PROMPTS = 3
+MAX_WIDGET_SOURCES = 6
+MAX_SWITCH_OPTIONS = 5
+MIN_REFRESH_MINUTES = 15
+MAX_REFRESH_MINUTES = 10_080
+DEFAULT_REFRESH_MINUTES = 1_440
+
+
+class WidgetAccount(BaseModel):
+    """The one connected account a source reads."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    integration_resource_id: UUID
+    provider_key: str
+    display_name: str
+
+
+class WidgetSwitchOption(BaseModel):
+    """One named choice. Its args replace top-level arguments of the source."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    value: str = Field(pattern=WIDGET_KEY_PATTERN)
+    label: str = Field(min_length=1, max_length=40)
+    args: dict[str, Any]
+
+
+class WidgetSwitch(BaseModel):
+    """The one thing a person can change about a source, from a fixed list."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    label: str = Field(min_length=1, max_length=40)
+    default: str
+    options: list[WidgetSwitchOption] = Field(min_length=2, max_length=MAX_SWITCH_OPTIONS)
+
+    @model_validator(mode="after")
+    def _default_is_an_option(self) -> "WidgetSwitch":
+        values = [option.value for option in self.options]
+        if len(set(values)) != len(values):
+            raise ValueError("Give each option of a switch its own value")
+        if self.default not in values:
+            raise ValueError("default must be the value of one of the options")
+        return self
+
+
+class WidgetSource(BaseModel):
+    """One fixed read of a connected account. The script can ask for it, and change nothing."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    key: str = Field(pattern=WIDGET_KEY_PATTERN)
+    tool_name: str
+    args: dict[str, Any]
+    account: WidgetAccount
+    # Kept with the source, so a restore or another agent's edit doesn't change whose tools count.
+    agent_id: UUID
+    refresh_minutes: int = Field(
+        default=DEFAULT_REFRESH_MINUTES, ge=MIN_REFRESH_MINUTES, le=MAX_REFRESH_MINUTES
+    )
+    switch: WidgetSwitch | None = None
+
+    def option_values(self) -> list[str]:
+        """Returns the choices with the default first, or one empty value with no switch."""
+        if self.switch is None:
+            return [""]
+        others = [item.value for item in self.switch.options if item.value != self.switch.default]
+        return [self.switch.default, *others]
+
+    def args_for(self, option: str) -> dict[str, Any]:
+        """Returns the arguments a value from `option_values` reads with."""
+        if self.switch is None:
+            return self.args
+        return {**self.args, **next(x.args for x in self.switch.options if x.value == option)}
+
+    def answer_hash(self, option: str) -> str:
+        """Names what one choice reads, so an answer saved for something else is never shown."""
+        reads = [self.tool_name, self.args_for(option), str(self.account.integration_resource_id)]
+        return sha256_text(json.dumps(reads, sort_keys=True, separators=(",", ":")))
 
 
 class WidgetSlot(BaseModel):
@@ -45,11 +127,15 @@ class WidgetSettings(BaseModel):
 
     size: WidgetSize
     slots: list[WidgetSlot] = Field(default_factory=list, max_length=MAX_WIDGET_SLOTS)
+    sources: list[WidgetSource] = Field(default_factory=list, max_length=MAX_WIDGET_SOURCES)
     prompts: list[WidgetPrompt] = Field(default_factory=list, max_length=MAX_WIDGET_PROMPTS)
 
     @model_validator(mode="after")
     def _keys_are_distinct(self) -> "WidgetSettings":
-        for name, items in (("slot", self.slots), ("prompt", self.prompts)):
+        for name, items in (
+            ("slot and source", [*self.slots, *self.sources]),
+            ("prompt", self.prompts),
+        ):
             if len({item.key for item in items}) != len(items):
                 # Not a ValueError, so the agent reads this message and nothing around it.
                 raise AppValidationError(f"Give each {name} its own key.")
@@ -64,12 +150,79 @@ class WidgetDataRequest(BaseModel):
 
     version_id: UUID
     key: str
+    # One of the source's own choices. Left out, the person's last choice is used.
+    option: str | None = None
+    # Reads the account again, unless the saved answer is under a minute old.
+    refresh: bool = False
+
+
+WidgetDataProblem = Literal["not_on_home", "old_version"] | AccountReadRefusal | AccountReadFailure
 
 
 class WidgetDataRead(BaseModel):
-    # Both are null until an agent saves something.
-    data: Any | None
-    saved_at: datetime | None
+    # Both are null when there is nothing to show.
+    data: Any | None = None
+    saved_at: datetime | None = None
+    # Why there is no data, or why `data` is an older answer.
+    problem: WidgetDataProblem | None = None
+    # Null for a slot, which has no choices and changes only when an agent saves to it.
+    option: str | None = None
+    refresh_minutes: int | None = None
+
+
+class WidgetDetail(BaseModel):
+    label: str
+    value: str
+
+
+class WidgetOptionRead(BaseModel):
+    value: str
+    label: str
+
+
+class WidgetSourceRead(BaseModel):
+    """What one source reads, in words for the person deciding whether to add the widget."""
+
+    key: str
+    label: str
+    provider_key: str
+    account_label: str
+    details: list[WidgetDetail]
+    refresh_minutes: int
+    switch_label: str | None = None
+    options: list[WidgetOptionRead] = Field(default_factory=list)
+
+
+class WidgetRead(BaseModel):
+    """A widget's settings as the app gets them, without any tool arguments."""
+
+    size: WidgetSize
+    slots: list[WidgetSlot]
+    sources: list[WidgetSourceRead]
+    prompts: list[WidgetPrompt]
+
+
+class WidgetSourceDefinition(BaseModel):
+    key: str
+    tool_name: str
+    args: dict[str, Any]
+    account: str
+    refresh_minutes: int
+    switch: WidgetSwitch | None
+
+
+class WidgetPromptDefinition(BaseModel):
+    key: str
+    text: str
+
+
+class WidgetDefinition(BaseModel):
+    """A widget's settings as an agent declares them, so it can change one and send the rest back."""
+
+    size: WidgetSize
+    slots: list[WidgetSlot]
+    sources: list[WidgetSourceDefinition]
+    prompts: list[WidgetPromptDefinition]
 
 
 def read_widget_settings(revision: ArtifactRevision) -> WidgetSettings | None:

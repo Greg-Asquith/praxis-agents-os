@@ -18,7 +18,11 @@ minor release. Patch releases contain backward-compatible fixes only.
   and the widget on Home updates. An agent can also save new figures to a
   widget, such as from a schedule, without rebuilding it. A widget can have a
   button that opens a new conversation with a message typed in for you to send.
-  Widgets don't read live data from connected accounts yet.
+  A widget can also read a connected account while Home is open, such as Google
+  Analytics or a mailbox, with a switch between periods. It uses each person's
+  own access, shows when it last updated, and lists what it reads beside **Add
+  To Home**. `WIDGET_DATA_MAX_BYTES` and `WIDGET_DATA_DAILY_READ_LIMIT` set the
+  limits.
 - Reading a large spreadsheet or querying a long report no longer slows the
   chat for everyone else. An isolated compute service (`apps/compute`) runs
   document and dataset work when `COMPUTE_URL` is set, each call in a fresh

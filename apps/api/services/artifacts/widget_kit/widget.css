@@ -40,6 +40,14 @@ a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border
   min-height: 0;
 }
 
+/* Beside a chart, a row of values keeps its own height and the chart gets the rest. */
+:where(body, .pw-stack):has(> .pw-chart, > .pw-row > :is(.pw-chart, .pw-list)) > :where(.pw-grid) { flex: none; }
+/* However full the widget is, its chart can be read. */
+:where(body[data-size="large"]) .pw-chart { min-height: 4rem; }
+/* A chart with nothing drawn, and a message with no words, take no room. */
+.pw-chart:not(:has(rect, path, circle)), .pw-empty:empty, .pw-error:empty { display: none; }
+.pw-stack > :is(.pw-empty, .pw-error) { flex: 1 1 auto; height: auto; }
+
 /* Closer rows, so a heading, three rows, and a caption fit the two short sizes. */
 body:not([data-size="large"]) .pw-table :is(th, td) { padding-top: 0.2rem; padding-bottom: 0.2rem; }
 

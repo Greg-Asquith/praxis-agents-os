@@ -94,6 +94,10 @@ The following contracts apply in this area:
     that adds `allow-same-origin`, loosens `connect-src`, or serves an artifact
     without the serving headers becomes a same-origin compromise. The exact
     CSP assertions in the artifact route tests guard this.
+- Call a connected account without an agent run only through
+  `services/integrations/account_reads/`, and only to read. The
+  [design note](../architecture/account-reads-without-a-run.md) lists the checks,
+  limits, and audit event each read needs.
 - Preserve auditability for sensitive operations. Workspace, security,
   approval, credential, notification, and schedule flows should leave enough
   context to debug later.

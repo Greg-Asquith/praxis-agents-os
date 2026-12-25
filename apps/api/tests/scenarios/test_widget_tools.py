@@ -2,17 +2,30 @@
 
 """Widget tools check content before saving and run without approval."""
 
+from uuid import uuid4
+
 import pytest
 from sqlalchemy import select
 
 from core.database import maintenance_async_db_session
 from core.settings import settings
 from models.artifacts import Artifact, ArtifactRevision, LiveDataSnapshot
+from models.conversation import Conversation
+from models.user import User
 from models.workspace import Workspace
+from services.agents.runtime.tools.widget_sources import WidgetSourceInput
 from services.artifacts import create_artifact
 from services.artifacts.utils import artifact_revision_ref
-from services.artifacts.widgets.schemas import WidgetPrompt, WidgetSettings, WidgetSlot
+from services.artifacts.widgets.schemas import (
+    WidgetAccount,
+    WidgetPrompt,
+    WidgetSettings,
+    WidgetSlot,
+    WidgetSource,
+)
 from services.storage.factory import get_storage_provider
+from tests.factories import build_active_context_selection
+from tests.support.account_reads import READ_TOOL, add_account, install_fake_provider
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -220,3 +233,114 @@ async def test_a_prompt_names_its_agent_and_an_empty_list_removes_a_slot(db_sess
         "size": "small",
         "prompts": [{**prompt, "agent_id": str(context.agent_id)}],
     }
+
+
+def _visits(**overrides) -> dict:
+    return {"key": "visits", "tool_name": READ_TOOL, "args": {"period": "week"}, **overrides}
+
+
+async def test_a_source_is_read_once_before_a_widget_is_saved_with_it(
+    db_session_factory, monkeypatch
+):
+    provider = install_fake_provider(monkeypatch)
+    # Every session here shares one connection, which can't run two reads side by side.
+    monkeypatch.setattr("services.agents.runtime.tools.widget_sources._CHECKS_AT_ONCE", 1)
+    context = await build_scenario_agent(db_session_factory, tool_names=[READ_TOOL])
+    async with maintenance_async_db_session() as db:
+        user = await db.get(User, context.user_id)
+        workspace = await db.get(Workspace, context.workspace_id)
+        _, resource = await add_account(db, user=user, workspace=workspace)
+        db.add(
+            build_active_context_selection(
+                workspace=workspace,
+                conversation=await db.get(Conversation, context.conversation_id),
+                resource=resource,
+            )
+        )
+        await db.commit()
+    switch = {
+        "label": "Period",
+        "default": "week",
+        "options": [
+            {"value": "week", "label": "Week", "args": {}},
+            {"value": "month", "label": "Month", "args": {"period": "month"}},
+        ],
+    }
+    widget = {
+        "title": "Visits",
+        "size": "small",
+        "content": "<p id='v'></p><script>app.onData('visits', () => {})</script>",
+    }
+    seen = []
+    model = scripted_model(
+        seen_requests=seen,
+        turns=[
+            # A tool that isn't cleared for this, an argument it doesn't take, then a good one.
+            _call("create_widget", sources=[_visits(tool_name="set_widget_data")], **widget),
+            _call("create_widget", sources=[_visits(args={"month": 3})], **widget),
+            _call("create_widget", sources=[_visits(switch=switch)], **widget),
+            "The widget is ready.",
+        ],
+    )
+
+    result = await run_scenario(db_session_factory, context, model=model)
+
+    assert result.run.status == "completed"
+    assert READ_TOOL in str(seen[1][0][-1].parts)
+    assert "period" in str(seen[2][0][-1].parts)
+    assert sorted(item["period"] for item in provider.requests) == ["month", "week"]
+    async with maintenance_async_db_session() as db:
+        [artifact] = (
+            await db.scalars(select(Artifact).where(Artifact.workspace_id == context.workspace_id))
+        ).all()
+        revision = await db.get(ArtifactRevision, artifact.current_version_id)
+        # Only a person who may read the account gets an answer, so none is saved here.
+        assert (await db.scalars(select(LiveDataSnapshot))).all() == []
+    [source] = revision.live_settings["sources"]
+    assert source["agent_id"] == str(context.agent_id)
+    assert source["account"]["integration_resource_id"] == str(resource.id)
+    # What the provider returned is marked as untrusted when the model reads it.
+    assert "UNTRUSTED_CONTENT" in str(seen[3][0][-1].parts)
+
+
+async def test_an_agent_reads_a_widgets_settings_in_the_form_it_saves_them(db_session_factory):
+    context = await build_scenario_agent(db_session_factory, tool_names=[])
+    declared = _visits(
+        account="Example site",
+        refresh_minutes=60,
+        switch={
+            "label": "Period",
+            "default": "week",
+            "options": [
+                {"value": "week", "label": "Week", "args": {}},
+                {"value": "month", "label": "Month", "args": {"period": "month"}},
+            ],
+        },
+    )
+    account = WidgetAccount(
+        integration_resource_id=uuid4(), provider_key="test_provider", display_name="Example site"
+    )
+    source = WidgetSource(**{**declared, "account": account, "agent_id": context.agent_id})
+    async with maintenance_async_db_session() as db:
+        artifact, _ = await create_artifact(
+            db,
+            workspace=await db.get(Workspace, context.workspace_id),
+            title="Visits",
+            artifact_type="widget",
+            content="<p>Visits</p>",
+            actor_user_id=context.user_id,
+            widget=WidgetSettings(size="small", sources=[source]),
+        )
+        await db.commit()
+    seen = []
+    model = scripted_model(
+        seen_requests=seen,
+        turns=[_call("read_artifact", artifact_id=_reference(artifact)), "It shows visits."],
+    )
+
+    await run_scenario(db_session_factory, context, model=model)
+
+    [returned] = seen[1][0][-1].parts
+    [read] = returned.content["widget"]["sources"]
+    assert read == declared
+    WidgetSourceInput.model_validate(read)

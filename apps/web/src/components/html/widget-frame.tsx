@@ -11,22 +11,33 @@ import { useWidgetPrompts } from "@/components/html/use-widget-prompts"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import type { SignedViewUrl } from "@/lib/signed-view-url"
 import { cn } from "@/lib/utils"
-import { WIDGET_FRAME_BOX_CLASS, type WidgetSettings } from "@/lib/widgets"
+import {
+  WIDGET_FRAME_BOX_CLASS,
+  type WidgetReadStatus,
+  type WidgetRefresh,
+  type WidgetSettings,
+} from "@/lib/widgets"
 
 // Matches the API's widget CSP: no popups, downloads, modals, or same-origin access. Never add one.
 const WIDGET_FRAME_SANDBOX = "allow-scripts"
+const NO_REFRESH: WidgetRefresh = { count: 0, force: false }
 
 // Frames a signed widget and gives it the one way it has to reach the app.
 export function WidgetFrame<TKey extends QueryKey>({
   fill = false,
+  onRead,
   readData,
+  refresh = NO_REFRESH,
   settings,
   title,
   viewUrlQuery,
 }: {
   // True inside a card that has its own border and title. False gives the widget a box of its size.
   fill?: boolean
+  // Runs after each read of a source.
+  onRead?: ((status: WidgetReadStatus) => void) | undefined
   readData: ReadWidgetData
+  refresh?: WidgetRefresh | undefined
   settings: WidgetSettings
   title: string
   viewUrlQuery: UseQueryOptions<SignedViewUrl, Error, SignedViewUrl, TKey>
@@ -59,7 +70,9 @@ export function WidgetFrame<TKey extends QueryKey>({
     <WidgetDocument
       className={cn("bg-card", boxClass)}
       key={data.url}
+      onRead={onRead}
       readData={readData}
+      refresh={refresh}
       settings={settings}
       title={title}
       url={data.url}
@@ -69,13 +82,17 @@ export function WidgetFrame<TKey extends QueryKey>({
 
 function WidgetDocument({
   className,
+  onRead,
   readData,
+  refresh,
   settings,
   title,
   url,
 }: {
   className: string
+  onRead: ((status: WidgetReadStatus) => void) | undefined
   readData: ReadWidgetData
+  refresh: WidgetRefresh
   settings: WidgetSettings
   title: string
   url: string
@@ -87,12 +104,13 @@ function WidgetDocument({
     prompts: settings.prompts,
     takeFrameClick: frameClick.takeFrameClick,
   })
-  const getData = useWidgetData({ readData, slots: settings.slots })
+  const getData = useWidgetData({ onRead, readData, refreshCount: refresh.count, settings })
   useWidgetPort({
     frameRef,
     getData,
     onOpenLink: openLink,
     onOpenPrompt: openPrompt,
+    refresh,
     size: settings.size,
   })
   return (

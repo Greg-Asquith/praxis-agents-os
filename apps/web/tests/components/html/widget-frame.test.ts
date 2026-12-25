@@ -13,7 +13,14 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { WidgetFrame } from "@/components/html/widget-frame"
-import type { WidgetData, WidgetSize } from "@/lib/widgets"
+import type {
+  WidgetData,
+  WidgetDataRequest,
+  WidgetReadStatus,
+  WidgetRefresh,
+  WidgetSize,
+  WidgetSource,
+} from "@/lib/widgets"
 
 const viewUrlQuery = queryOptions({
   queryKey: ["widget-view-url"] as readonly unknown[],
@@ -21,9 +28,26 @@ const viewUrlQuery = queryOptions({
   staleTime: Infinity,
 })
 const activation = { isActive: false }
-const readData = vi.fn<(key: string) => Promise<WidgetData>>()
+const readData = vi.fn<(request: WidgetDataRequest) => Promise<WidgetData>>()
+const onRead = vi.fn<(status: WidgetReadStatus) => void>()
 const SLOTS = [{ key: "orders", description: "Open orders" }]
 const PROMPTS = [{ key: "review", text: "Review the open orders", agent_id: "agent-1" }]
+const SOURCES: WidgetSource[] = [
+  {
+    key: "visits",
+    label: "Visits Report",
+    provider_key: "test_provider",
+    account_label: "Example site",
+    details: [],
+    refresh_minutes: 60,
+    switch_label: "Period",
+    options: [
+      { value: "week", label: "Week" },
+      { value: "month", label: "Month" },
+    ],
+  },
+]
+const NO_DATA = { data: null, saved_at: null, problem: null, option: null, refresh_minutes: null }
 let root: Root
 let client: QueryClient
 let now: number
@@ -40,6 +64,7 @@ beforeEach(() => {
   activation.isActive = false
   client = new QueryClient()
   readData.mockReset()
+  onRead.mockReset()
 })
 
 afterEach(() => {
@@ -49,6 +74,7 @@ afterEach(() => {
   document.body.innerHTML = ""
   document.documentElement.className = ""
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 function setUrl(url: string) {
@@ -64,7 +90,7 @@ async function mount() {
   const host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
-  const render = async (size: WidgetSize) => {
+  const render = async (size: WidgetSize, refresh?: WidgetRefresh) => {
     await act(async () => {
       root.render(
         createElement(RouterContextProvider, {
@@ -72,8 +98,10 @@ async function mount() {
           children: createElement(QueryClientProvider, {
             client,
             children: createElement(WidgetFrame, {
+              onRead,
               readData,
-              settings: { size, slots: SLOTS, prompts: PROMPTS },
+              refresh,
+              settings: { size, slots: SLOTS, sources: SOURCES, prompts: PROMPTS },
               title: "Launch",
               viewUrlQuery,
             }),
@@ -222,7 +250,7 @@ describe("WidgetFrame data", () => {
 
   it("reads a declared slot once for a burst of requests, and nothing else", async () => {
     const saved = { data: { open: 4 }, saved_at: "2026-03-02T09:00:00Z" }
-    readData.mockResolvedValue(saved)
+    readData.mockResolvedValue({ ...NO_DATA, ...saved })
     const answers = await ask(
       { type: "data.get", id: "1", key: "orders" },
       { type: "data.get", id: "2", key: "orders" },
@@ -233,7 +261,7 @@ describe("WidgetFrame data", () => {
       { type: "data.result", id: "2", status: "ok", ...saved },
       { type: "data.result", id: "3", status: "error" },
     ])
-    expect(readData.mock.calls).toEqual([["orders"]])
+    expect(readData.mock.calls).toEqual([[{ key: "orders" }]])
   })
 
   it("answers a failed read and a request it can't understand, so neither waits", async () => {
@@ -246,6 +274,76 @@ describe("WidgetFrame data", () => {
       ["1", "error"],
       ["2", "error"],
     ])
+  })
+})
+
+describe("WidgetFrame sources", () => {
+  const week = {
+    ...NO_DATA,
+    data: { visits: 10 },
+    saved_at: "2026-03-02T09:00:00Z",
+    option: "week",
+  }
+
+  async function connect() {
+    const { host, render } = await mount()
+    const { received, send } = currentFrame(host).connect()
+    const results = () => received.filter(({ type }) => type === "data.result")
+    return { render, results, send }
+  }
+
+  it("gives account data only to a browser that enforces Trusted Types", async () => {
+    readData.mockResolvedValue(week)
+    const { results, send } = await connect()
+    await send({ type: "data.get", id: "1", key: "visits" })
+    expect(results()[0]).toMatchObject({ status: "error" })
+    expect(results()[0]).not.toHaveProperty("data")
+    expect(readData).not.toHaveBeenCalled()
+  })
+
+  it("reads again on a refresh, for the choice on show and not one that failed", async () => {
+    vi.stubGlobal("trustedTypes", {})
+    readData.mockResolvedValueOnce(week)
+    const { render, results, send } = await connect()
+    await send({ type: "data.get", id: "1", key: "visits" })
+    readData.mockResolvedValueOnce({ ...NO_DATA, problem: "rate_limited" })
+    await send({ type: "data.get", id: "1", key: "visits", option: "month" })
+    await send({ type: "data.get", id: "1", key: "visits", option: "salaries" })
+    readData.mockResolvedValueOnce({ ...week, problem: "rate_limited" })
+    await render("small", { count: 1, force: true })
+    await send()
+
+    expect(readData.mock.calls.map(([{ option, refresh }]) => [option, refresh])).toEqual([
+      [undefined, undefined],
+      ["month", undefined],
+      [undefined, true],
+    ])
+    expect(results().map(({ status, data }) => [status, data])).toEqual([
+      ["ok", week.data],
+      ["error", undefined],
+      ["error", undefined],
+      // An older answer still draws. The app shows that it is out of date.
+      ["ok", week.data],
+    ])
+    // Only a choice that loaded is remembered.
+    expect(onRead.mock.calls.map(([{ chosen, problem }]) => [chosen, problem])).toEqual([
+      [null, null],
+      [null, "rate_limited"],
+      [null, "rate_limited"],
+    ])
+  })
+
+  it("remembers a choice the person comes back to before its answer is read again", async () => {
+    vi.stubGlobal("trustedTypes", {})
+    readData.mockImplementation(({ option }) =>
+      Promise.resolve({ ...week, option: option ?? "week" })
+    )
+    const { send } = await connect()
+    for (const option of ["week", "month", "week"]) {
+      await send({ type: "data.get", id: "1", key: "visits", option })
+    }
+    expect(readData).toHaveBeenCalledTimes(2)
+    expect(onRead.mock.calls.at(-1)?.[0].chosen).toBe("week")
   })
 })
 

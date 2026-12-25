@@ -2,7 +2,7 @@
 
 import type { AppFont } from "@/lib/app-fonts"
 import { isRecord } from "@/lib/guards"
-import type { WidgetData, WidgetSize } from "@/lib/widgets"
+import type { WidgetSize, WidgetSource } from "@/lib/widgets"
 
 // The two window messages. Everything else goes over the port. The names match the API's
 // widget kit, which stored widgets run under, so changing one changes both.
@@ -22,12 +22,19 @@ export type WidgetAppMessage =
   | ({ type: "font"; data: ArrayBuffer } & Omit<AppFont, "url">)
   | ({ type: "data.result"; id: string } & WidgetDataAnswer)
 
-export type WidgetDataAnswer = ({ status: "ok" } & WidgetData) | { status: "error" }
+// option repeats the choice that was asked for, so the widget can drop an answer it no longer needs.
+export type WidgetDataAnswer = { option?: string } & (
+  | { status: "ok"; data: unknown; saved_at: string | null; choice?: WidgetChoice }
+  // refused clears what the widget already shows, because the person can't read it any more.
+  | { status: "error"; message?: string; refused?: boolean }
+)
+
+type WidgetChoice = { label: string | null; options: WidgetSource["options"]; value: string }
 
 type WidgetPortMessage =
   | { type: "open_link"; href: string }
   | { type: "prompt.open"; key: string }
-  | { type: "data.get"; id: string; key: string }
+  | { type: "data.get"; id: string; key: string; option?: string }
   // Holds the ID of a message the app can't read, so the widget can be told instead of waiting.
   | { type: "unreadable"; id: string }
 
@@ -100,7 +107,7 @@ export function readWidgetPortMessage(data: unknown): WidgetPortMessage | null {
   if (!isRecord(data)) {
     return null
   }
-  const { href, id, key, type } = data
+  const { href, id, key, option, type } = data
   if (type === "open_link" && typeof href === "string") {
     return { type, href }
   }
@@ -111,7 +118,7 @@ export function readWidgetPortMessage(data: unknown): WidgetPortMessage | null {
     return null
   }
   return type === "data.get" && typeof key === "string"
-    ? { type, id, key }
+    ? { type, id, key, ...(typeof option === "string" ? { option } : {}) }
     : { type: "unreadable", id }
 }
 

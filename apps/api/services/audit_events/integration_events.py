@@ -12,6 +12,7 @@ from core.database import get_async_db_session_factory, set_session_tenant_conte
 from models.agent import Agent
 from models.agent_run import AgentRun
 from models.audit_event import AuditEvent
+from models.user import User
 from services.audit_events.enums import (
     AuditAction,
     AuditActorType,
@@ -97,18 +98,83 @@ async def record_integration_operation_audit_event(
             db.add(event)
             await db.flush()
             return event.id
-        session_factory = get_async_db_session_factory()
-        async with session_factory() as audit_db:
-            await set_session_tenant_context(
-                audit_db, workspace_id=workspace_id, user_id=run.user_id
-            )
-            audit_db.add(event)
-            await audit_db.flush()
-            event_id = event.id
-            await audit_db.commit()
-            return event_id
+        return await _commit_event(event, workspace_id=workspace_id, user_id=run.user_id)
     except Exception:
         logger.warning("Failed to record integration operation audit event", exc_info=True)
         if raise_on_error or db is not None:
             raise
         return None
+
+
+async def record_account_read_audit_event(
+    *,
+    workspace_id: UUID,
+    user: User,
+    agent_id: UUID,
+    artifact_id: UUID | None,
+    version_id: UUID | None,
+    source_key: str,
+    tool_name: str,
+    provider_key: str,
+    connection_id: UUID,
+    integration_resource_id: UUID,
+    external_id: str,
+    operation: str,
+    status: AuditStatus,
+    error_code: str | None,
+    latency_ms: int | None = None,
+    http_requests: int | None = None,
+    http_attempts: int | None = None,
+) -> UUID | None:
+    """Records one read that a widget made for a person, with no agent run."""
+    details = {
+        "agent_id": str(agent_id),
+        "artifact_id": str(artifact_id) if artifact_id else None,
+        "version_id": str(version_id) if version_id else None,
+        "source_key": source_key,
+        "connection_id": str(connection_id),
+        "integration_resource_id": str(integration_resource_id),
+        "external_id": external_id,
+        "provider_operation": operation,
+        "error_code": error_code,
+        "latency_ms": latency_ms,
+        "http_requests": http_requests,
+        "http_attempts": http_attempts,
+    }
+    event = AuditEvent(
+        workspace_id=workspace_id,
+        action=AuditAction.READ,
+        resource_type=AuditResourceType.INTEGRATION_RESOURCE,
+        resource_id=str(integration_resource_id),
+        status=status,
+        summary=(
+            f"A widget ran {operation} on {provider_key} resource {external_id} "
+            f"for {user.email}: {status}"
+        ),
+        tool_name=tool_name,
+        tool_provider=provider_key,
+        actor_type=AuditActorType.USER,
+        actor_id=str(user.id),
+        actor_display=user.email,
+        requested_by_user_id=user.id,
+        details=json_safe_details(
+            {key: value for key, value in details.items() if value is not None}
+        ),
+    )
+    try:
+        return await _commit_event(event, workspace_id=workspace_id, user_id=user.id)
+    except Exception:
+        logger.warning("Failed to record account read audit event", exc_info=True)
+        return None
+
+
+async def _commit_event(event: AuditEvent, *, workspace_id: UUID, user_id: UUID | None) -> UUID:
+    """Saves the event in a transaction of its own, so nothing else can roll it back."""
+    session_factory = get_async_db_session_factory()
+    async with session_factory() as audit_db:
+        await set_session_tenant_context(audit_db, workspace_id=workspace_id, user_id=user_id)
+        audit_db.add(event)
+        await audit_db.flush()
+        event_id = event.id
+        await audit_db.commit()
+        return event_id

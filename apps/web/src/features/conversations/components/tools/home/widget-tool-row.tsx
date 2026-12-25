@@ -2,6 +2,7 @@
 
 import { LayoutGridIcon } from "lucide-react"
 
+import { WidgetSourceList } from "@/components/html/widget-source-list"
 import { DeclinedResult } from "@/components/tool-ui/declined-result"
 import { FanOutSkeleton } from "@/components/tool-ui/fan-out-shell"
 import { ToolResultCard } from "@/components/tool-ui/result-card"
@@ -148,6 +149,7 @@ function SavedWidget({ offersSize, result }: { offersSize: boolean; result: Widg
           versionId={versionId}
         />
       </div>
+      <WidgetSourceList sources={result.sources} />
     </div>
   )
 }

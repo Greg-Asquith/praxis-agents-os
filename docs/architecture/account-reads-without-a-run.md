@@ -1,8 +1,8 @@
 # Account reads without a run
 
-- **Status:** Pending. No code calls a connected account without an agent run.
-  Everything below is a design requirement for Home widgets that show live
-  account data.
+- **Status:** Implemented for Home widgets, in
+  `apps/api/services/integrations/account_reads/`. It hasn't been tried with a
+  real account yet. See "How the code differs" for what changed in the build.
 - **Rule:** Code that adds or changes such a read cites the section it
   implements. Record any deviation in this note in the same pull request.
 
@@ -139,6 +139,22 @@ read can shape it. The frame must therefore have no way to send data out. The
 The app gives account data only to a widget in a browser that supports Trusted
 Types, because the block in browsers without `Connection-Allowlist` depends on
 it. In any other browser, the widget says that the browser is too old.
+
+## How the code differs
+
+- **A restored version.** Each source keeps the ID of the agent that declared it.
+  The code doesn't trace a restored version back to the original. This also
+  covers one agent editing the content of a widget another agent's source feeds.
+- **The check when a widget is saved** runs inside an agent's tool call. The
+  read has its own session with no open transaction, but the run's session stays
+  open around it, as it does for every tool. Check 3 doesn't apply, because the
+  widget doesn't exist yet or is being changed. The answers aren't saved.
+- **No open transaction.** The read's session commits after each statement. A
+  tool looks up its credential between provider requests, so there is no single
+  point at which to end the transaction.
+- **One call at a time** holds within one API process.
+- **The audit event** also leaves out the provider's reference and the operation
+  detail that a run's event has, because they can repeat an argument.
 
 ## Out of scope
 

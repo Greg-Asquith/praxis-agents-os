@@ -143,7 +143,7 @@ async def test_durable_audit_requires_pending_evidence() -> None:
 
     with pytest.raises(ValueError, match="require pending operation detail"):
         await run_audited_integration_operation(
-            SimpleNamespace(tool_name="google_ads_update_negative_keywords"),  # type: ignore[arg-type]
+            SimpleNamespace(tool_name="google_ads_update_negative_keywords", deps=None),  # type: ignore[arg-type]
             _writable_google_ads_entry(),
             tool_name="google_ads_update_negative_keywords",
             operation="update_negative_keywords",

@@ -128,6 +128,7 @@ DEFINITION = RuntimeToolDefinition(
     timeout=60,
     output_model=EventsOutput,
     integration_binding=ICLOUD_CALENDAR_BINDING,
+    readable_without_run=True,
     presentation=ToolPresentation(
         icon="icloud_calendar",
         running_label="Listing iCloud events",

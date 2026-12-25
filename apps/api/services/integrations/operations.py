@@ -33,9 +33,11 @@ from services.audit_events import (
     IntegrationOperationDetail,
     PendingIntegrationOperationDetail,
     TerminalIntegrationOperationDetail,
+    record_account_read_audit_event,
     record_integration_operation_audit_event,
     validate_checkpoint_bounds,
 )
+from services.integrations.account_reads.domain import AccountReadDeps
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.http import TransportAttemptCounter, track_transport_attempts
 from services.integrations.utils import (
@@ -81,7 +83,7 @@ _checkpoint_scope: ContextVar[_CheckpointScope | None] = ContextVar(
 
 
 async def run_audited_integration_operation[T](
-    ctx: RunContext[RuntimeDeps],
+    ctx: RunContext[RuntimeDeps | AccountReadDeps],
     entry: ResolvedContextEntry,
     *,
     tool_name: str,
@@ -382,6 +384,8 @@ def _resolve_dispatched_integration_definition(
         raise RuntimeError(f"Unknown integration runtime tool: {tool_name or '<missing>'}")
     if definition.integration_binding is None:
         raise RuntimeError("Dispatched runtime tool is not bound to an integration resource")
+    if isinstance(ctx.deps, AccountReadDeps) and not definition.readable_without_run:
+        raise RuntimeError(f"{tool_name} can't use a connected account without a run")
     return definition
 
 
@@ -424,6 +428,28 @@ async def _record_operation(
     db: AsyncSession | None = None,
 ) -> UUID | None:
     observed_transport = transport is not None and transport.requests > 0
+    if isinstance(ctx.deps, AccountReadDeps):
+        reader = ctx.deps.reader
+        # The outcome's reference and detail are left out: they can repeat an argument's value.
+        return await record_account_read_audit_event(
+            workspace_id=reader.workspace.id,
+            user=reader.user,
+            agent_id=reader.agent_id,
+            artifact_id=reader.artifact_id,
+            version_id=reader.version_id,
+            source_key=reader.source_key,
+            tool_name=tool_name,
+            provider_key=entry.provider_key,
+            connection_id=entry.connection_id,
+            integration_resource_id=entry.integration_resource_id,
+            external_id=entry.external_id,
+            operation=operation,
+            status=status,
+            error_code=error_code,
+            latency_ms=latency_ms,
+            http_requests=transport.requests if observed_transport else None,
+            http_attempts=transport.attempts if observed_transport else None,
+        )
     return await record_integration_operation_audit_event(
         workspace_id=ctx.deps.workspace.id,
         agent=ctx.deps.agent,

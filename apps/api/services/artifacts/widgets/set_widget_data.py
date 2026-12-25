@@ -2,8 +2,6 @@
 
 """Saves the data an agent worked out to one of a widget's slots."""
 
-import json
-import math
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -18,21 +16,9 @@ from models.artifacts import Artifact, ArtifactRevision, LiveDataSnapshot
 from models.workspace import Workspace
 from services.artifacts.utils import get_artifact_revision, get_artifact_row
 from services.artifacts.widgets.schemas import read_widget_settings
+from services.artifacts.widgets.utils import clean_widget_data, widget_data_bytes
 
 MAX_SLOT_DATA_BYTES = 65_536
-
-
-def _clean(value: Any) -> Any:
-    """Drops what a JSONB column refuses: NUL, half a surrogate pair, and NaN."""
-    if isinstance(value, str):
-        return value.replace("\x00", "").encode("utf-8", "replace").decode()
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    if isinstance(value, dict):
-        return {_clean(str(key)): _clean(item) for key, item in value.items()}
-    if isinstance(value, list | tuple):
-        return [_clean(item) for item in value]
-    return value
 
 
 async def set_widget_data(
@@ -66,8 +52,8 @@ async def set_widget_data(
             ),
             field="key",
         )
-    payload = _clean(data)
-    if len(json.dumps(payload, ensure_ascii=False).encode()) > MAX_SLOT_DATA_BYTES:
+    payload = clean_widget_data(data)
+    if widget_data_bytes(payload) > MAX_SLOT_DATA_BYTES:
         raise AppValidationError(
             f"The data is over the limit of {MAX_SLOT_DATA_BYTES:,} bytes. "
             "Save only what the widget shows.",

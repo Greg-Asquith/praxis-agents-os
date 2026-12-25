@@ -11,6 +11,7 @@ from pydantic_ai import ModelRetry, RunContext
 from core.exceptions.auth import AuthorizationError
 from core.exceptions.general import AppValidationError, ConflictError, NotFoundError
 from core.settings import settings
+from models.artifacts import ArtifactRevision
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import ArtifactReference
 from services.agents.runtime.tools.contract import (
@@ -44,6 +45,8 @@ from services.artifacts.schemas import (
     ArtifactToolSummary,
 )
 from services.artifacts.utils import get_artifact_row
+from services.artifacts.widgets.describe_widget import define_widget
+from services.artifacts.widgets.schemas import read_widget_settings
 from utils.content import ContentScope
 
 
@@ -188,6 +191,8 @@ async def read_artifact(
     revision = next(
         revision for revision in artifact.versions if revision.id == artifact.current_version_id
     )
+    stored = await ctx.deps.db.get(ArtifactRevision, revision.id)
+    widget = read_widget_settings(stored) if stored is not None else None
     content = version.content
     truncated = content is not None and len(content) > settings.ARTIFACT_READ_TOOL_MAX_CHARS
     if truncated:
@@ -218,7 +223,7 @@ async def read_artifact(
         truncated=truncated,
         size_bytes=version.size_bytes,
         content_type=version.content_type,
-        widget=revision.live_settings,
+        widget=define_widget(widget) if widget is not None else None,
         note=(
             "Binary artifacts are viewable only in the Artifacts UI."
             if artifact.artifact_type == "image-ref"

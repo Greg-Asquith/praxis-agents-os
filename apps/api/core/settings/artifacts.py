@@ -20,6 +20,17 @@ class ArtifactSettingsMixin:
         le=10_485_760,
     )
     WIDGET_MAX_CONTENT_BYTES: int = Field(default=262_144, ge=1024, le=1_048_576)
+    WIDGET_DATA_MAX_BYTES: int = Field(
+        default=262_144,
+        ge=1024,
+        le=4_194_304,
+        description="Largest answer from a connected account that a widget can show.",
+    )
+    WIDGET_DATA_DAILY_READ_LIMIT: int = Field(
+        default=500,
+        ge=1,
+        description="Reads of connected accounts for widgets, for each person in a workspace.",
+    )
     ARTIFACT_READ_TOOL_MAX_CHARS: int = Field(
         default=50_000,
         ge=1_000,

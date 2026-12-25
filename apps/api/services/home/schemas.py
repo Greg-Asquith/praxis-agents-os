@@ -2,13 +2,25 @@
 
 """Home widget layout schemas."""
 
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from services.artifacts.widgets.schemas import WidgetPrompt, WidgetSize, WidgetSlot
+from services.artifacts.widgets.schemas import (
+    MAX_REFRESH_MINUTES,
+    MAX_WIDGET_SOURCES,
+    MIN_REFRESH_MINUTES,
+    WIDGET_KEY_PATTERN,
+    WidgetPrompt,
+    WidgetSize,
+    WidgetSlot,
+    WidgetSourceRead,
+)
 
 MAX_HOME_WIDGETS = 12
+
+type _WidgetKey = Annotated[str, Field(pattern=WIDGET_KEY_PATTERN)]
 
 
 class HomeWidgetEntry(BaseModel):
@@ -18,6 +30,14 @@ class HomeWidgetEntry(BaseModel):
 
     artifact_id: UUID
     size: WidgetSize
+    # The person's own rate for every source. Left out, each source keeps the rate it was saved with.
+    refresh_minutes: int | None = Field(
+        default=None, ge=MIN_REFRESH_MINUTES, le=MAX_REFRESH_MINUTES
+    )
+    # The choice the person last made on each source's switch.
+    options: dict[_WidgetKey, _WidgetKey] = Field(
+        default_factory=dict, max_length=MAX_WIDGET_SOURCES
+    )
 
 
 class HomeWidgetsUpdateRequest(BaseModel):
@@ -37,10 +57,13 @@ class HomeWidgetRead(BaseModel):
     title: str
     current_version_id: UUID
     size: WidgetSize
+    refresh_minutes: int | None
+    options: dict[str, str]
     # Set only for the reader's own conversation, because nobody else can continue it.
     conversation_id: UUID | None
     can_edit: bool
     slots: list[WidgetSlot]
+    sources: list[WidgetSourceRead]
     prompts: list[WidgetPrompt]
 
 

@@ -185,6 +185,6 @@ describe("widget tool row", () => {
     )
     port?.postMessage({ type: "data.get", id: "1", key: "orders" })
     await settle()
-    expect(dataReads).toEqual([{ key: "orders", version_id: "v2" }])
+    expect(dataReads).toEqual([{ key: "orders", refresh: false, version_id: "v2" }])
   })
 })

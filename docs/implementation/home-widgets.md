@@ -7,9 +7,9 @@ is an Artifact of type `widget`: a fragment of HTML that runs in a sandboxed
 frame, at one of three fixed sizes, with a design kit the server adds.
 
 **Status:** implemented for values written into the widget, data an agent
-saves to it later, and buttons that start a conversation. Live data from a
-connected account is pending; see
-[account reads without a run](../architecture/account-reads-without-a-run.md).
+saves to it later, data read from a connected account while Home is open, and
+buttons that start a conversation. It hasn't been tried with a real account or
+looked at in a browser yet.
 
 ## Where the code is
 
@@ -18,12 +18,14 @@ connected account is pending; see
 | Settings, content checks, and the served page | `apps/api/services/artifacts/widgets/` |
 | The kit's styles and scripts | `apps/api/services/artifacts/widget_kit/` |
 | The served policy | `apps/api/services/artifacts/domain.py` |
+| Reads of a connected account | `apps/api/services/integrations/account_reads/` |
 | The frame and its port | `apps/web/src/components/html/widget-frame.tsx`, `use-widget-port.ts` |
 | Links, prompts, and data in a frame | `use-widget-links.ts`, `use-widget-prompts.ts`, `use-widget-data.ts`, and `use-frame-click.ts` beside them |
 | A saved version with its data | `apps/web/src/features/artifacts/components/saved-widget-frame.tsx` |
+| What a widget reads, in words | `describe_widget.py` in the API, `widget-source-list.tsx` beside the frame |
 | Each person's layout | `apps/api/services/home/`, `apps/api/routes/home/` |
 | The Home section | `apps/web/src/features/home/` |
-| The tools | `apps/api/services/agents/runtime/tools/widgets.py` |
+| The tools | `apps/api/services/agents/runtime/tools/widgets.py`, `widget_sources.py` |
 | The guide agents read first | `apps/api/services/agents/runtime/internal_skills/home-widgets.md` |
 | The tool card | `apps/web/src/features/conversations/components/tools/home/` |
 | Messages, link rules, and sizes | `apps/web/src/lib/widget-bridge.ts`, `widget-links.ts`, `widgets.ts` |
@@ -31,8 +33,8 @@ connected account is pending; see
 ## The type
 
 - `artifact_revisions.live_settings` holds a widget's settings: its `size`
-  (`small`, `wide`, or `large`), its [slots](#slots), and its
-  [prompts](#prompts). It is null for every other type.
+  (`small`, `wide`, or `large`), its [slots](#slots), its
+  [sources](#sources), and its [prompts](#prompts). It is null for every other type.
   Each version keeps its own, so an old version shows at its own size and a
   restore brings its settings back.
 - Only the widget tools save one, through `create_artifact(widget=...)` and
@@ -54,8 +56,10 @@ each problem with its line so the writer can fix it:
   images and fonts are fine
 - a link that isn't an `https:` address, a `#` link, or one of the app pages
   in `WIDGET_LINK_SECTIONS`
-- an `app.onData("key")` or a `data-ask` that names a slot or prompt the
-  widget doesn't declare; a key the script works out as it runs isn't checked
+- an `app.onData("key")` or a `data-ask` that names something the
+  widget doesn't declare, an `app.switch` for a source with no switch, or one
+  `app.switch` for sources whose choices differ; a key the script works out as
+  it runs isn't checked
 - content over `WIDGET_MAX_CONTENT_BYTES` (256 KB), or a title over 60
   characters
 
@@ -67,11 +71,17 @@ checks are the boundary.
 
 | Tool | What it does |
 | --- | --- |
-| `create_widget` | Saves a new widget from a title, a size, a fragment, and any slots and prompts |
-| `update_widget` | Saves a new version. It takes only what changes and keeps the rest. An empty list removes the slots or prompts |
+| `create_widget` | Saves a new widget from a title, a size, a fragment, and any slots, sources, and prompts |
+| `update_widget` | Saves a new version. It takes only what changes and keeps the rest. An empty list removes the slots, sources, or prompts |
 | `set_widget_data` | Replaces the data in one slot. The widget keeps its version |
 
-- All three are automatic internal writes with no egress, and every agent has them.
+- All three are automatic internal writes, and every agent has them. They
+  declare no egress, although a check of a source reads the account. Each check
+  has its own audit event.
+- Before a widget with sources is saved, every choice of every source is read
+  once, up to 4 at a time. If one fails, nothing is saved and the model gets the
+  reason. The result has the start of each answer in `samples`, marked as
+  untrusted.
 - A failed content check goes back to the model as a retry that names each
   problem, so nothing is saved until the fragment passes.
 - `update_widget` reads the current settings after it locks the widget, so a
@@ -97,7 +107,7 @@ widget with the latest data, which can be newer than that call.
 ## Slots
 
 A slot is a named place for data an agent saves. It reads nothing from
-outside. A widget declares up to 4, each with a `key` and a `description`.
+outside, and its key differs from every source's. A widget declares up to 4, each with a `key` and a `description`.
 
 `live_data_snapshots` holds one row for each slot that has data: the latest
 value, when it was saved, and the agent and run that saved it. There is no
@@ -108,15 +118,67 @@ history.
   characters are removed and NaN becomes null.
 - `POST /home/widgets/{artifact_id}/data` takes a `version_id` and a `key`,
   and returns `data` and `saved_at`. Both are null before the first write. Any
-  member can read a slot that version declares.
+  member can read a slot that version declares. [Sources](#sources) use the
+  same route.
 - The table's row-level security policy allows a row of the current workspace
   with no `user_id`, or with the current person's. A slot's row has no person,
   so the whole workspace can read it.
 - A job runs every `JOBS_SWEEP_INTERVAL_SECONDS` and deletes the rows of
-  deleted widgets and of slots the current version no longer declares.
+  deleted widgets, and of slots, sources, and choices the current version no
+  longer declares.
 
 To keep a slot current, a person creates a schedule whose instructions tell the
 agent to call `set_widget_data`. Home shows the new data the next time it loads.
+
+## Sources
+
+A source is one read of a connected account: a tool, its arguments, one account,
+and a refresh rate. A widget declares up to 6. The script can ask for a source by
+its key and can change nothing about it. The rules are in
+[account reads without a run](../architecture/account-reads-without-a-run.md).
+
+- **Which tools.** One whose definition sets `readable_without_run`. The flag
+  states that someone checked the tool works with `AccountReadDeps`, which has no
+  run, agent, or conversation. Registration refuses it on a tool that makes a
+  change, needs approval, or has no connected account. To add one, read its code
+  for uses of the run and check that it can take a relative period.
+- **Switch.** A source can offer 2 to 5 named choices. Each replaces top-level
+  arguments. The account and the tool can't change.
+- **The agent.** Each source keeps the agent that declared it, so a restore, or
+  another agent's change to the content, doesn't change whose tools count.
+- **Settings.** `WIDGET_DATA_MAX_BYTES` (256 KB) limits one answer.
+  `WIDGET_DATA_DAILY_READ_LIMIT` (500) limits each person's reads in a workspace.
+
+These tools have the flag: the Google Analytics reports, the Google Ads report,
+Meta Ads delivery, Gmail, Outlook, and iCloud message searches, iCloud calendar
+events, Google Sheets ranges, Notion data sources, and Airtable records. Tools
+that take only fixed dates don't, such as the Search Console report and the
+Outlook calendar, because their answer would never move on. For those, a schedule
+can fill a slot.
+
+The data route takes two more fields for a source: `option`, one of its choices,
+and `refresh`, which reads again unless the saved answer is under a minute old. With no
+`option`, it uses the person's last choice, then the default. The answer has
+`option`, `refresh_minutes`, and `problem`. A `problem` with `data` means the
+data is an older answer. A `problem` without it says why there is none.
+
+| `problem` | Cause |
+| --- | --- |
+| `not_on_home` | The widget isn't on the person's Home, and they don't own the run that saved it |
+| `old_version` | The request names a version that isn't the current one |
+| `tool_off` | The agent is inactive or lost the tool, or the tool is off or needs approval |
+| `no_access`, `not_connected` | The person can't use the account, or it needs reconnecting |
+| `daily_limit`, `rate_limited` | The person's own limit, or the provider's |
+| `timed_out`, `too_large`, `invalid_request`, `provider_error` | The read failed |
+
+`get_source_data` returns a saved answer that is recent enough, and joins a read
+already under way for the same one. That works in one API process. With more
+than one, each process could make the read once.
+
+On Home, the title bar shows when the data was last updated, or **Out of Date**
+with the reason. The menu has **Refresh**, **Refresh Rate**, and **What It
+Reads**. `useWidgetRefresh` reads again when the data reaches the rate, only
+while the page is in view, and waits 15 minutes after a failure.
 
 ## Prompts
 
@@ -158,11 +220,16 @@ remove one:
 - **`app.ready(draw)`** runs once the page is parsed and the app has sent
   its context. The page stays hidden until then. `app.onContext(redraw)`
   runs on each later change of theme, size, or locale.
-- **`app.onData(key, render)`** asks for a slot's data and calls
-  `render(data, { savedAt })`. A cover hides the widget while it loads, when
+- **`app.onData(key, render)`** asks for the data of a slot or source and calls
+  `render(data, { savedAt })`, again on each refresh. When a refresh fails, what
+  is drawn stays, unless the person can no longer read the account. A cover hides the widget while it loads, when
   every slot is empty, and when a read or a `render` fails. A request that
   gets no answer in 35 seconds counts as failed, and a later answer still
   draws. `render` doesn't run for an empty slot.
+- **`app.switch(target, keys)`** draws a source's choices as a row of text
+  buttons. If a choice can't be read, it goes back to the last one that was.
+  Given a list of keys, those sources switch together. Nothing is drawn until
+  all of them have the new choice, and if one fails, all stay on the old one.
 - **`app.text`, `app.list`, `app.el`** write values as text, never as markup.
 - **`app.format`** and **`app.daysUntil`** use the person's locale and time
   zone. A value that isn't a number shows as "–".
@@ -172,6 +239,8 @@ remove one:
 A widget fills its box. Charts, lists, tables, and grids take the spare
 height, and a widget with none of them spreads its parts from top to bottom,
 with a larger `pw-value` at the `large` size.
+Beside a chart, a grid keeps its own height. A chart with no items and a
+`pw-empty` with no text take no room.
 A widget's own class rules override these.
 
 If a widget throws an error before its first draw, the kit shows a short
@@ -209,10 +278,11 @@ If you add a kit script, keep `05-sandbox.js` first. Build elements with
 | `font` | App | One font file, with its family, weight, style, and character range |
 | `open_link` | Widget | The address of a link the person clicked |
 | `prompt.open` | Widget | The key of a prompt the person clicked |
-| `data.get` | Widget | A request's `id` and a slot's key |
-| `data.result` | App | The request's `id` and `status`, with `data` and `saved_at` when it worked |
+| `data.get` | Widget | A request's `id`, a slot's or source's key, and a choice if the person picked one |
+| `data.result` | App | The request's `id` and `status`. With `data`, `saved_at`, and the source's choices when it worked, or a `message` when it didn't. A refresh sends another with the same `id` |
 
-The app answers `data.get` only for a declared slot. It gives the same answer
+The app answers `data.get` only for a declared key and choice. It gives a source's
+data only in a browser with Trusted Types. It gives the same answer
 for 5 seconds, so a script in a loop can't flood the API. A message it can't
 read gets an error if it has an `id`.
 
@@ -227,7 +297,8 @@ links in other widgets would stop working.
 
 A widget belongs to its workspace, and any member can add it. The layout is
 each person's own. `workspace_memberships.home_widgets` holds up to 12 entries
-of `artifact_id` and `size`, in display order. It is null until the person
+of `artifact_id` and `size`, in display order, with the person's own
+`refresh_minutes` and last choice for each source (`options`) when they set them. It is null until the person
 first adds a widget. A layout change is a display choice, so it writes no
 audit event.
 
@@ -235,10 +306,10 @@ audit event.
 | --- | --- |
 | `GET /home/widgets` | Lists the caller's widgets |
 | `POST /home/widgets` | Adds one at the end, at the size it was built for; one already there stays as it is |
-| `PUT /home/widgets` | Replaces the whole list: order, sizes, and removals |
+| `PUT /home/widgets` | Replaces the whole list: order, sizes, refresh rates, choices, and removals |
 | `DELETE /home/widgets/mine` | Clears the caller's own layout |
 
-The data route is under [Slots](#slots).
+The data route is under [Slots](#slots) and [Sources](#sources).
 
 - Every role can use the routes, and each acts only on the caller's own
   membership. A write locks that row first, so two at once can't drop a widget.

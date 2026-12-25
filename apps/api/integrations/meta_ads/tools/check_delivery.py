@@ -103,6 +103,7 @@ DEFINITION = RuntimeToolDefinition(
     max_public_result_chars=settings.AGENT_STRUCTURED_RESULT_MAX_CHARS,
     preview_list_path="results.*.data.objects",
     integration_binding=META_ADS_BINDING,
+    readable_without_run=True,
     availability_check=meta_ads_available,
     presentation=ToolPresentation(
         icon="meta_ads",

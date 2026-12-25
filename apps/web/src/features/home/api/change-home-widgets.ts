@@ -28,7 +28,14 @@ export function useChangeHomeWidgetsMutation() {
         return
       }
       const response = await apiRequest<HomeWidgetsResponse>("/home/widgets", {
-        body: { items: items.map(({ artifact_id, size }) => ({ artifact_id, size })) },
+        body: {
+          items: items.map(({ artifact_id, options, refresh_minutes, size }) => ({
+            artifact_id,
+            options,
+            refresh_minutes,
+            size,
+          })),
+        },
         method: "PUT",
       })
       await storeHomeWidgets(queryClient, queryKey, response)

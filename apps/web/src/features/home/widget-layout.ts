@@ -7,6 +7,8 @@ import type { WidgetSize } from "@/lib/widgets"
 export type WidgetLayoutChange =
   | { type: "place"; artifactId: string; index: number }
   | { type: "resize"; artifactId: string; size: WidgetSize }
+  | { type: "set_rate"; artifactId: string; minutes: number | null }
+  | { type: "choose"; artifactId: string; key: string; option: string }
   | { type: "remove"; artifactId: string }
 
 // The next layout, or the same array when the change does nothing.
@@ -24,6 +26,19 @@ export function changeWidgetLayout(items: HomeWidget[], change: WidgetLayoutChan
     return current.size === change.size
       ? items
       : items.with(index, { ...current, size: change.size })
+  }
+  if (change.type === "set_rate") {
+    return current.refresh_minutes === change.minutes
+      ? items
+      : items.with(index, { ...current, refresh_minutes: change.minutes })
+  }
+  if (change.type === "choose") {
+    return current.options[change.key] === change.option
+      ? items
+      : items.with(index, {
+          ...current,
+          options: { ...current.options, [change.key]: change.option },
+        })
   }
   const target = Math.min(Math.max(change.index, 0), others.length)
   return target === index ? items : others.toSpliced(target, 0, current)

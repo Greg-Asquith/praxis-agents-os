@@ -11,7 +11,10 @@ import {
   type WidgetAppMessage,
   type WidgetDataAnswer,
 } from "@/lib/widget-bridge"
-import type { WidgetSize } from "@/lib/widgets"
+import type { WidgetDataRequest, WidgetRefresh, WidgetSize } from "@/lib/widgets"
+
+// A widget asks once for each key it draws, so more than this is a script gone wrong.
+const MAX_REQUESTS = 50
 
 // Hands one message port to the widget in a frame, and keeps it told of the theme and size.
 export function useWidgetPort({
@@ -19,15 +22,19 @@ export function useWidgetPort({
   getData,
   onOpenLink,
   onOpenPrompt,
+  refresh,
   size,
 }: {
   frameRef: RefObject<HTMLIFrameElement | null>
-  getData: (key: string) => Promise<WidgetDataAnswer>
+  getData: (request: WidgetDataRequest) => Promise<WidgetDataAnswer>
   onOpenLink: (href: string) => void
   onOpenPrompt: (key: string) => void
+  refresh: WidgetRefresh
   size: WidgetSize
 }) {
   const portRef = useRef<MessagePort | null>(null)
+  // What the widget has asked for, by its ID for each request, so a refresh can answer it again.
+  const requestsRef = useRef(new Map<string, WidgetDataRequest>())
   const send = useEffectEvent((type: "init" | "context") => {
     portRef.current?.postMessage({ type, ...readWidgetContext(size) } satisfies WidgetAppMessage)
   })
@@ -51,12 +58,27 @@ export function useWidgetPort({
       })
     }
   })
-  const receive = useEffectEvent((data: unknown) => {
-    const port = portRef.current
-    const message = readWidgetPortMessage(data)
-    const answer = (id: string, result: WidgetDataAnswer) => {
-      port?.postMessage({ type: "data.result", id, ...result } satisfies WidgetAppMessage)
+  const answerRequest = useEffectEvent(async (id: string, request: WidgetDataRequest) => {
+    const result = await getData(request)
+    const requests = requestsRef.current
+    const { key, option } = request
+    // A choice that failed isn't on show, so a refresh keeps asking for the one that is.
+    if (!requests.has(id) ? requests.size < MAX_REQUESTS : result.status === "ok") {
+      requests.set(id, { key, ...(option === undefined ? {} : { option }) })
     }
+    portRef.current?.postMessage({
+      type: "data.result",
+      id,
+      ...result,
+    } satisfies WidgetAppMessage)
+  })
+  const readAgain = useEffectEvent(() => {
+    for (const [id, request] of requestsRef.current) {
+      void answerRequest(id, { ...request, refresh: refresh.force })
+    }
+  })
+  const receive = useEffectEvent((data: unknown) => {
+    const message = readWidgetPortMessage(data)
     switch (message?.type) {
       case "open_link":
         onOpenLink(message.href)
@@ -65,12 +87,14 @@ export function useWidgetPort({
         onOpenPrompt(message.key)
         break
       case "data.get":
-        void getData(message.key).then((result) => {
-          answer(message.id, result)
-        })
+        void answerRequest(message.id, message)
         break
       case "unreadable":
-        answer(message.id, { status: "error" })
+        portRef.current?.postMessage({
+          type: "data.result",
+          id: message.id,
+          status: "error",
+        } satisfies WidgetAppMessage)
         break
       case undefined:
         break
@@ -104,6 +128,12 @@ export function useWidgetPort({
       portRef.current = null
     }
   }, [frameRef])
+
+  useEffect(() => {
+    if (refresh.count > 0) {
+      readAgain()
+    }
+  }, [refresh.count])
 
   useEffect(() => {
     send("context")

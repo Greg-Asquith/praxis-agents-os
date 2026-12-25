@@ -2,15 +2,27 @@
 
 """Checks on a widget's stored fragment."""
 
+import json
 import re
+from uuid import uuid4
 
 import pytest
 
 from core.exceptions.general import AppValidationError
 from core.settings import settings
+from integrations.google_analytics.tools.run_report import DEFINITION as GOOGLE_ANALYTICS_REPORT
 from services.agents.runtime.skills import load_internal_skills
+from services.agents.runtime.tools.widget_sources import WidgetSourceInput
 from services.artifacts.widgets import validate_widget_content
-from services.artifacts.widgets.schemas import WidgetPrompt, WidgetSettings, WidgetSlot
+from services.artifacts.widgets.schemas import (
+    WidgetAccount,
+    WidgetPrompt,
+    WidgetSettings,
+    WidgetSlot,
+    WidgetSource,
+    WidgetSwitch,
+    WidgetSwitchOption,
+)
 
 _WIDGET = WidgetSettings(
     size="small",
@@ -43,6 +55,7 @@ def test_accepts_a_fragment_that_loads_nothing_from_outside() -> None:
         ("<html><p>Hi</p></html>", "<html>"),
         ('<a href="/settings/members">Members</a>', "links to"),
         ('<script>\napp.onData("sales", () => {})</script>', "line 2 reads 'sales'"),
+        ("<script>app.switch('#period', 'orders')</script>", "a switch for 'orders'"),
         ('<button data-ask="sales">Ask</button>', "data-ask='sales'"),
         # A browser ends the comment at its first ">", so this link would load.
         ('<!-->\n<LINK rel="preconnect" href="https://example.com">-->', "line 2 has <link>"),
@@ -53,6 +66,7 @@ def test_accepts_a_fragment_that_loads_nothing_from_outside() -> None:
         "document-tag",
         "app-page-not-allowed",
         "undeclared-slot",
+        "undeclared-switch",
         "undeclared-prompt",
         "tag-in-a-comment",
         "markup-from-text",
@@ -60,6 +74,31 @@ def test_accepts_a_fragment_that_loads_nothing_from_outside() -> None:
 )
 def test_refuses_what_the_frame_would_block_and_names_it(content: str, named: str) -> None:
     assert named in _problem(content)
+
+
+def test_sources_that_switch_together_need_the_same_choices() -> None:
+    def source(key: str, *values: str) -> WidgetSource:
+        options = [WidgetSwitchOption(value=value, label=value, args={}) for value in values]
+        return WidgetSource(
+            key=key,
+            tool_name="test_report",
+            args={},
+            account=WidgetAccount(
+                integration_resource_id=uuid4(), provider_key="example", display_name="Example"
+            ),
+            agent_id=uuid4(),
+            switch=WidgetSwitch(label="Period", default="week", options=options),
+        )
+
+    content = "<script>app.switch('#period', ['daily', \"totals\"])</script>"
+
+    def check(totals: WidgetSource) -> None:
+        widget = WidgetSettings(size="large", sources=[source("daily", "week", "month"), totals])
+        validate_widget_content(title="Traffic", content=content, widget=widget)
+
+    check(source("totals", "week", "month"))
+    with pytest.raises(AppValidationError, match="daily, totals together"):
+        check(source("totals", "week", "quarter"))
 
 
 def test_refuses_a_fragment_over_the_size_limit(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -71,11 +110,19 @@ def test_refuses_a_fragment_over_the_size_limit(monkeypatch: pytest.MonkeyPatch)
 def test_the_examples_agents_copy_pass_the_checks() -> None:
     [skill] = [skill for skill in load_internal_skills() if skill.name == "home-widgets"]
     examples = re.findall(r"```html\n(.*?)```", skill.instructions, re.DOTALL)
+    declared = [
+        _source(WidgetSourceInput.model_validate(item))
+        for block in re.findall(r"```json\n(\[.*?)```", skill.instructions, re.DOTALL)
+        for item in json.loads(block)
+    ]
     assert examples
+    assert declared
     for example in examples:
+        keys = set(re.findall(r'app\.onData\("(\w+)"', example))
+        sources = [source for source in declared if source.key in keys]
         slots = [
             WidgetSlot(key=key, description="Example")
-            for key in re.findall(r'app\.onData\("(\w+)"', example)
+            for key in keys - {source.key for source in sources}
         ]
         prompts = [
             WidgetPrompt(key=key, text="Example")
@@ -84,5 +131,21 @@ def test_the_examples_agents_copy_pass_the_checks() -> None:
         validate_widget_content(
             title="Example",
             content=example,
-            widget=WidgetSettings(size="large", slots=slots, prompts=prompts),
+            widget=WidgetSettings(size="large", slots=slots, sources=sources, prompts=prompts),
         )
+
+
+def _source(item: WidgetSourceInput) -> WidgetSource:
+    """Checks every choice against the tool's own arguments, as a read does."""
+    source = WidgetSource(
+        **item.model_dump(exclude={"account"}),
+        account=WidgetAccount(
+            integration_resource_id=uuid4(), provider_key="example", display_name="Example"
+        ),
+        agent_id=uuid4(),
+    )
+    schema = GOOGLE_ANALYTICS_REPORT.to_pydantic_tool().function_schema
+    assert item.tool_name == GOOGLE_ANALYTICS_REPORT.name
+    for option in source.option_values():
+        schema.validator.validate_python(source.args_for(option))
+    return source

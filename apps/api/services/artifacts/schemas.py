@@ -10,10 +10,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from services.agents.runtime.entity_references.domain import ArtifactReference
 from services.agents.runtime.untrusted import UntrustedNode
 from services.artifacts.widgets.schemas import (
+    WidgetDefinition,
     WidgetPrompt,
-    WidgetSettings,
+    WidgetRead,
     WidgetSize,
     WidgetSlot,
+    WidgetSourceRead,
 )
 from utils.content import ContentScope
 
@@ -32,7 +34,10 @@ class WidgetToolResult(BaseModel):
     title: str
     size: WidgetSize
     slots: list[WidgetSlot]
+    sources: list[WidgetSourceRead]
     prompts: list[WidgetPrompt]
+    # The start of what each new source returned when it was checked, by key.
+    samples: dict[str, UntrustedNode] = Field(default_factory=dict)
     reference: ArtifactReference
 
 
@@ -72,7 +77,7 @@ class ArtifactReadToolResult(BaseModel):
     truncated: bool
     size_bytes: int
     content_type: str
-    widget: WidgetSettings | None = None
+    widget: WidgetDefinition | None = None
     note: str | None = None
 
 
@@ -87,7 +92,7 @@ class ArtifactVersionRead(BaseModel):
     revision_kind: str
     restored_from_revision_id: UUID | None
     # Null for every type except a widget.
-    live_settings: WidgetSettings | None = None
+    live_settings: WidgetRead | None = None
 
 
 class ArtifactBaseRead(BaseModel):

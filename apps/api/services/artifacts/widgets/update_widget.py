@@ -20,6 +20,7 @@ from services.artifacts.widgets.schemas import (
     WidgetSettings,
     WidgetSize,
     WidgetSlot,
+    WidgetSource,
     read_widget_settings,
 )
 
@@ -33,20 +34,20 @@ async def update_widget(
     title: str | None = None,
     size: WidgetSize | None = None,
     slots: list[WidgetSlot] | None = None,
+    sources: list[WidgetSource] | None = None,
     prompts: list[WidgetPrompt] | None = None,
     agent: Agent | None = None,
     conversation: Conversation | None = None,
     run: AgentRun | None = None,
     actor_user_id: UUID | None = None,
 ) -> tuple[Artifact, ArtifactRevision]:
-    """Gives the widget a new version. An empty list removes its slots or prompts."""
-    changes = {
-        name: value
-        for name, value in (("size", size), ("slots", slots), ("prompts", prompts))
-        if value is not None
-    }
+    """Gives the widget a new version. An empty list removes its slots, sources, or prompts."""
+    given = {"size": size, "slots": slots, "sources": sources, "prompts": prompts}
+    changes = {name: value for name, value in given.items() if value is not None}
     if content is None and title is None and not changes:
-        raise AppValidationError("Give the content, title, size, slots, or prompts to change")
+        raise AppValidationError(
+            "Give the content, title, size, slots, sources, or prompts to change"
+        )
     # The lock covers the read and the save, so two edits at once can't undo each other's settings.
     artifact = await get_artifact_row(
         db,

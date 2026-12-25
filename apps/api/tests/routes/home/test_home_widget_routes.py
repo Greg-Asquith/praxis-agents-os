@@ -127,9 +127,12 @@ async def test_a_layout_is_personal_and_hides_a_teammates_conversation(
             "title": "Launch",
             "current_version_id": str(widget.current_version_id),
             "size": "wide",
+            "refresh_minutes": None,
+            "options": {},
             "conversation_id": None,
             "can_edit": False,
             "slots": [],
+            "sources": [],
             "prompts": [],
         }
     ]
@@ -187,6 +190,7 @@ async def test_any_member_reads_a_declared_slot_and_no_other_workspace_can(
     saved = (await read("orders", headers)).json()
     assert saved["data"] == {"open": 4}
     assert datetime.fromisoformat(saved["saved_at"]) == saved_at
-    assert (await read("stock", headers)).json() == {"data": None, "saved_at": None}
+    empty = (await read("stock", headers)).json()
+    assert (empty["data"], empty["saved_at"], empty["problem"]) == (None, None, None)
     assert (await read("removed", headers)).status_code == 404
     assert (await read("orders", other_headers)).status_code == 404

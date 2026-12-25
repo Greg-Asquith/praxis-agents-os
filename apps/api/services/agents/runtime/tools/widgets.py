@@ -20,11 +20,20 @@ from services.agents.runtime.tools.contract import (
     ToolPresentation,
 )
 from services.agents.runtime.tools.registry import runtime_tool
+from services.agents.runtime.tools.widget_sources import (
+    CHECK_TIMEOUT_SECONDS,
+    WidgetSourceInput,
+    authorize_widget_sources,
+    read_widget_sources,
+)
+from services.agents.runtime.untrusted import UntrustedNode
 from services.artifacts import create_artifact
 from services.artifacts.schemas import WidgetDataToolResult, WidgetToolResult
+from services.artifacts.widgets.describe_widget import describe_widget
 from services.artifacts.widgets.schemas import (
     MAX_WIDGET_PROMPTS,
     MAX_WIDGET_SLOTS,
+    MAX_WIDGET_SOURCES,
     WIDGET_KEY_PATTERN,
     WIDGET_PROMPT_MAX_LENGTH,
     WidgetPrompt,
@@ -37,7 +46,10 @@ from services.artifacts.widgets.set_widget_data import (
     set_widget_data as set_widget_data_service,
 )
 from services.artifacts.widgets.update_widget import update_widget as update_widget_service
-from services.artifacts.widgets.validate_widget_content import WIDGET_TITLE_MAX_LENGTH
+from services.artifacts.widgets.validate_widget_content import (
+    WIDGET_TITLE_MAX_LENGTH,
+    validate_widget_content,
+)
 
 _LOAD_GUIDE = "First call load_capability with internal-home-widgets."
 _TITLE_DESCRIPTION = (
@@ -54,6 +66,12 @@ _SIZE_DESCRIPTION = (
 _SLOTS_DESCRIPTION = (
     "Named places for data you save later with set_widget_data, such as from a schedule. The "
     "widget reads one with app.onData(key, render)."
+)
+_SOURCES_DESCRIPTION = (
+    "Reads of connected accounts that keep the widget's figures current by themselves. Each is one "
+    "of your read tools with fixed arguments. Every choice is read once before the widget is saved, "
+    "and samples in the result shows the data's shape. The widget reads one with "
+    "app.onData(key, render)."
 )
 _PROMPTS_DESCRIPTION = (
     "Messages for buttons marked data-ask with the prompt's key. A click opens a new conversation "
@@ -72,15 +90,22 @@ class WidgetPromptInput(BaseModel):
     text: str = Field(min_length=1, max_length=WIDGET_PROMPT_MAX_LENGTH)
 
 
-def _result(artifact: Artifact, revision: ArtifactRevision) -> WidgetToolResult:
-    widget = WidgetSettings.model_validate(revision.live_settings)
+def _result(
+    artifact: Artifact,
+    revision: ArtifactRevision,
+    *,
+    samples: dict[str, UntrustedNode] | None = None,
+) -> WidgetToolResult:
+    widget = describe_widget(WidgetSettings.model_validate(revision.live_settings))
     return WidgetToolResult(
         artifact_id=str(artifact.id),
         version_id=str(revision.id),
         title=artifact.title,
         size=widget.size,
         slots=widget.slots,
+        sources=widget.sources,
         prompts=widget.prompts,
+        samples=samples or {},
         reference=ArtifactReference(
             entity_id=artifact.id,
             label=artifact.title,
@@ -115,7 +140,7 @@ def _prompts(ctx: RunContext[RuntimeDeps], prompts: list[WidgetPromptInput]) -> 
     default_policy=TOOL_POLICY_AUTO,
     supports_auto=True,
     takes_ctx=True,
-    timeout=30,
+    timeout=CHECK_TIMEOUT_SECONDS + 30,
     output_model=WidgetToolResult,
     configurable=False,
     auto_mount=True,
@@ -145,12 +170,26 @@ async def create_widget(
         list[WidgetSlot] | None,
         Field(description=_SLOTS_DESCRIPTION, max_length=MAX_WIDGET_SLOTS),
     ] = None,
+    sources: Annotated[
+        list[WidgetSourceInput] | None,
+        Field(description=_SOURCES_DESCRIPTION, max_length=MAX_WIDGET_SOURCES),
+    ] = None,
     prompts: Annotated[
         list[WidgetPromptInput] | None,
         Field(description=_PROMPTS_DESCRIPTION, max_length=MAX_WIDGET_PROMPTS),
     ] = None,
 ) -> dict[str, object]:
     try:
+        allowed = await authorize_widget_sources(ctx, sources or [], artifact_id=None)
+        widget = WidgetSettings(
+            size=size,
+            slots=slots or [],
+            sources=[source for source, _read in allowed],
+            prompts=_prompts(ctx, prompts or []),
+        )
+        # Before the reads, so a mistake in the markup doesn't spend them.
+        validate_widget_content(title=title, content=content, widget=widget)
+        samples = await read_widget_sources(allowed)
         artifact, revision = await create_artifact(
             ctx.deps.db,
             workspace=ctx.deps.workspace,
@@ -160,13 +199,11 @@ async def create_widget(
             agent=ctx.deps.agent,
             conversation=ctx.deps.conversation,
             run=ctx.deps.run,
-            widget=WidgetSettings(
-                size=size, slots=slots or [], prompts=_prompts(ctx, prompts or [])
-            ),
+            widget=widget,
         )
     except AppValidationError as exc:
         raise ModelRetry(exc.message) from exc
-    return _result(artifact, revision).model_dump(mode="json")
+    return _result(artifact, revision, samples=samples).model_dump(mode="json")
 
 
 @runtime_tool(
@@ -176,7 +213,8 @@ async def create_widget(
     code_eligible=False,
     description=(
         "Save a new version of an existing Home widget. Give only what changes: content, title, "
-        "size, slots, or prompts. To change only the data in a slot, use set_widget_data. Everyone who has it on Home sees the new version the next time Home loads. "
+        "size, slots, sources, or prompts. To change only the data in a slot, use set_widget_data. "
+        "Everyone who has it on Home sees the new version the next time Home loads. "
         "Find a widget with list_artifacts, and read it with read_artifact before you change its "
         "content. " + _LOAD_GUIDE
     ),
@@ -186,7 +224,7 @@ async def create_widget(
     default_policy=TOOL_POLICY_AUTO,
     supports_auto=True,
     takes_ctx=True,
-    timeout=30,
+    timeout=CHECK_TIMEOUT_SECONDS + 30,
     output_model=WidgetToolResult,
     configurable=False,
     auto_mount=True,
@@ -233,6 +271,13 @@ async def update_widget(
         list[WidgetSlot] | None,
         Field(description=_SLOTS_DESCRIPTION + _REPLACES_DESCRIPTION, max_length=MAX_WIDGET_SLOTS),
     ] = None,
+    sources: Annotated[
+        list[WidgetSourceInput] | None,
+        Field(
+            description=_SOURCES_DESCRIPTION + _REPLACES_DESCRIPTION,
+            max_length=MAX_WIDGET_SOURCES,
+        ),
+    ] = None,
     prompts: Annotated[
         list[WidgetPromptInput] | None,
         Field(
@@ -242,6 +287,10 @@ async def update_widget(
     ] = None,
 ) -> dict[str, object]:
     try:
+        allowed = await authorize_widget_sources(
+            ctx, sources or [], artifact_id=artifact_id.entity_id
+        )
+        samples = await read_widget_sources(allowed)
         artifact, revision = await update_widget_service(
             ctx.deps.db,
             workspace=ctx.deps.workspace,
@@ -250,6 +299,7 @@ async def update_widget(
             size=size,
             content=content,
             slots=slots,
+            sources=[source for source, _read in allowed] if sources is not None else None,
             prompts=_prompts(ctx, prompts) if prompts is not None else None,
             agent=ctx.deps.agent,
             conversation=ctx.deps.conversation,
@@ -259,7 +309,7 @@ async def update_widget(
         raise ModelRetry("Unknown widget id") from exc
     except AppValidationError as exc:
         raise ModelRetry(exc.message) from exc
-    return _result(artifact, revision).model_dump(mode="json")
+    return _result(artifact, revision, samples=samples).model_dump(mode="json")
 
 
 @runtime_tool(

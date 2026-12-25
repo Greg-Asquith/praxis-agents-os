@@ -3,39 +3,113 @@
 import { useRef } from "react"
 
 import type { WidgetDataAnswer } from "@/lib/widget-bridge"
-import type { WidgetData, WidgetSlot } from "@/lib/widgets"
+import {
+  isRefusedRead,
+  widgetProblemText,
+  type WidgetData,
+  type WidgetDataRequest,
+  type WidgetReadStatus,
+  type WidgetSettings,
+  type WidgetSource,
+} from "@/lib/widgets"
 
 // A widget that asks again and again gets the same answer for this long.
 const ANSWER_LIFETIME_MS = 5_000
 
-export type ReadWidgetData = (key: string) => Promise<WidgetData>
+export type ReadWidgetData = (request: WidgetDataRequest) => Promise<WidgetData>
 
-// Answers a widget's requests for the data saved under the keys its version declares.
+// A slot has no status, because nothing outside is read for it.
+type SourceAnswer = { answer: WidgetDataAnswer; status?: WidgetReadStatus }
+
+// Answers a widget's requests for the slots and sources its version declares.
 export function useWidgetData({
+  onRead,
   readData,
-  slots,
+  refreshCount,
+  settings,
 }: {
+  onRead: ((status: WidgetReadStatus) => void) | undefined
   readData: ReadWidgetData
-  slots: WidgetSlot[]
+  refreshCount: number
+  settings: WidgetSettings
 }) {
-  const answersRef = useRef(
-    new Map<string, { askedAt: number; answer: Promise<WidgetDataAnswer> }>()
-  )
+  const answersRef = useRef(new Map<string, { askedAt: number; answer: Promise<SourceAnswer> }>())
 
-  return function getData(key: string): Promise<WidgetDataAnswer> {
-    if (!slots.some((slot) => slot.key === key)) {
-      return Promise.resolve({ status: "error" })
+  async function readSource(
+    source: WidgetSource,
+    request: WidgetDataRequest
+  ): Promise<SourceAnswer> {
+    const option = request.option === undefined ? {} : { option: request.option }
+    // Without Trusted Types, the block that stops a widget sending data out is weaker.
+    if (!("trustedTypes" in window)) {
+      const message = "Update your browser to see this widget's data."
+      return { answer: { ...option, status: "error", message } }
+    }
+    const result = await readData(request).catch((): WidgetData => ({
+      data: null,
+      saved_at: null,
+      problem: "failed",
+      option: null,
+      refresh_minutes: null,
+    }))
+    const status = {
+      key: source.key,
+      chosen: result.data === null ? null : (request.option ?? null),
+      receivedAt: Date.now(),
+      savedAt: result.saved_at,
+      problem: result.problem,
+    }
+    if (result.data === null && result.problem) {
+      return {
+        answer: {
+          ...option,
+          status: "error",
+          message: widgetProblemText(result.problem),
+          refused: isRefusedRead(result.problem),
+        },
+        status,
+      }
+    }
+    const choice =
+      result.option === null
+        ? {}
+        : {
+            choice: { label: source.switch_label, options: source.options, value: result.option },
+          }
+    return {
+      answer: { ...option, status: "ok", data: result.data, saved_at: result.saved_at, ...choice },
+      status,
+    }
+  }
+
+  return async function getData(request: WidgetDataRequest): Promise<WidgetDataAnswer> {
+    const { key, option } = request
+    const source = settings.sources.find((item) => item.key === key)
+    if (!source && !settings.slots.some((slot) => slot.key === key)) {
+      return { status: "error" }
+    }
+    if (option !== undefined && !source?.options.some((item) => item.value === option)) {
+      return { status: "error", option }
     }
     const now = performance.now()
-    const last = answersRef.current.get(key)
-    if (last && now - last.askedAt < ANSWER_LIFETIME_MS) {
-      return last.answer
+    // The count makes a refresh read again, once for each key however often the widget draws it.
+    const answerKey = JSON.stringify([key, option, refreshCount])
+    let last = answersRef.current.get(answerKey)
+    if (!last || now - last.askedAt >= ANSWER_LIFETIME_MS) {
+      const answer = source
+        ? readSource(source, request)
+        : readData({ key }).then(
+            ({ data, saved_at }): SourceAnswer => ({ answer: { status: "ok", data, saved_at } }),
+            (): SourceAnswer => ({ answer: { status: "error" } })
+          )
+      last = { askedAt: now, answer }
+      answersRef.current.set(answerKey, last)
     }
-    const answer = readData(key).then(
-      ({ data, saved_at }): WidgetDataAnswer => ({ status: "ok", data, saved_at }),
-      (): WidgetDataAnswer => ({ status: "error" })
-    )
-    answersRef.current.set(key, { askedAt: now, answer })
+    const { answer, status } = await last.answer
+    // Reported for a repeated answer too, so a person who switches back has that choice kept.
+    if (status) {
+      onRead?.(status)
+    }
     return answer
   }
 }

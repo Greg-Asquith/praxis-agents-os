@@ -3,18 +3,22 @@
 import { WidgetFrame } from "@/components/html/widget-frame"
 import { artifactViewUrlQueryOptions } from "@/features/artifacts/api/create-view-url"
 import { readWidgetData } from "@/features/artifacts/api/read-widget-data"
-import type { WidgetSettings } from "@/lib/widgets"
+import type { WidgetReadStatus, WidgetRefresh, WidgetSettings } from "@/lib/widgets"
 
-// Shows one saved version of a widget, with the latest data in its slots.
+// Shows one saved version of a widget, with its latest data.
 export function SavedWidgetFrame({
   artifactId,
   fill = false,
+  onRead,
+  refresh,
   settings,
   title,
   versionId,
 }: {
   artifactId: string
   fill?: boolean
+  onRead?: (status: WidgetReadStatus) => void
+  refresh?: WidgetRefresh
   settings: WidgetSettings
   title: string
   versionId: string
@@ -23,7 +27,9 @@ export function SavedWidgetFrame({
     <WidgetFrame
       fill={fill}
       key={versionId}
-      readData={(key) => readWidgetData({ artifactId, key, versionId })}
+      onRead={onRead}
+      readData={(request) => readWidgetData({ ...request, artifactId, versionId })}
+      refresh={refresh}
       settings={settings}
       title={title}
       viewUrlQuery={artifactViewUrlQueryOptions(artifactId, versionId)}

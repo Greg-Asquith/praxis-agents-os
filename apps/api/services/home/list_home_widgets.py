@@ -9,6 +9,7 @@ from models.conversation import Conversation
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
 from services.artifacts.utils import can_edit_artifact
+from services.artifacts.widgets.describe_widget import describe_widget
 from services.home.schemas import HomeWidgetRead, HomeWidgetsRead
 from services.home.utils import get_visible_widgets, read_home_layout
 
@@ -48,20 +49,26 @@ async def list_home_widgets(
         if entry.artifact_id not in widgets:
             continue
         artifact, settings = widgets[entry.artifact_id]
+        described = describe_widget(settings)
+        switched = [source.key for source in settings.sources if source.switch]
         items.append(
             HomeWidgetRead(
                 artifact_id=artifact.id,
                 title=artifact.title,
                 current_version_id=artifact.current_version_id,
                 size=entry.size,
+                refresh_minutes=entry.refresh_minutes,
+                # Leaves out choices for sources a newer version no longer has.
+                options={key: entry.options[key] for key in switched if key in entry.options},
                 conversation_id=(
                     artifact.conversation_id
                     if artifact.conversation_id in own_conversation_ids
                     else None
                 ),
                 can_edit=can_edit_artifact(artifact, actor=actor, membership=membership),
-                slots=settings.slots,
-                prompts=settings.prompts,
+                slots=described.slots,
+                sources=described.sources,
+                prompts=described.prompts,
             )
         )
     return HomeWidgetsRead(items=items)

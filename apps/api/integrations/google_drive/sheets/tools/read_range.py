@@ -99,6 +99,7 @@ DEFINITION = RuntimeToolDefinition(
     max_public_result_chars=settings.AGENT_STRUCTURED_RESULT_MAX_CHARS,
     preview_list_path="results.*.data.rows",
     integration_binding=DRIVE_BINDING,
+    readable_without_run=True,
     availability_check=google_drive_available,
     presentation=ToolPresentation(
         icon="google_sheets",
