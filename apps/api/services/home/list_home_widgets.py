@@ -11,7 +11,11 @@ from models.workspace import Workspace, WorkspaceMembership
 from services.artifacts.utils import can_edit_artifact
 from services.artifacts.widgets.describe_widget import describe_widget
 from services.home.schemas import HomeWidgetRead, HomeWidgetsRead
-from services.home.utils import get_visible_widgets, read_home_layout
+from services.home.utils import (
+    follows_workspace_default,
+    get_visible_widgets,
+    read_home_layout,
+)
 
 
 async def list_home_widgets(
@@ -21,7 +25,7 @@ async def list_home_widgets(
     workspace: Workspace,
     membership: WorkspaceMembership,
 ) -> HomeWidgetsRead:
-    entries = read_home_layout(membership)
+    entries = read_home_layout(membership, workspace)
     widgets = await get_visible_widgets(
         db, workspace_id=workspace.id, artifact_ids=[entry.artifact_id for entry in entries]
     )
@@ -71,4 +75,8 @@ async def list_home_widgets(
                 prompts=described.prompts,
             )
         )
-    return HomeWidgetsRead(items=items)
+    return HomeWidgetsRead(
+        items=items,
+        source="workspace" if follows_workspace_default(membership) else "member",
+        has_workspace_default=bool(workspace.default_home_widgets),
+    )

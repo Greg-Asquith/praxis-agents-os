@@ -27,6 +27,7 @@ async def list_artifacts(
     sort_by: Annotated[str, Query(max_length=32)] = "updated_at",
     sort_direction: Annotated[str, Query(max_length=4)] = "desc",
     scope: Annotated[ContentScope | None, Query()] = None,
+    artifact_type: Annotated[str | None, Query(max_length=32)] = None,
 ) -> ArtifactListResponse:
     workspace, membership = workspace_context
     return await list_artifacts_service(
@@ -41,4 +42,5 @@ async def list_artifacts(
         sort_by=sort_by,
         sort_direction=sort_direction,
         scope=scope,
+        artifact_type=artifact_type,
     )

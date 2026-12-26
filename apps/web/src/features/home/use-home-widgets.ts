@@ -9,6 +9,8 @@ export function useHomeWidgets() {
   const { data, isError, refetch } = useHomeWidgetsQuery()
   const pending = usePendingHomeWidgetChanges()
   return {
+    followsDefault: data?.source === "workspace",
+    hasDefault: data?.has_workspace_default ?? false,
     isError: isError && data === undefined,
     items: data ? pending.reduce(changeWidgetLayout, data.items) : undefined,
     maxItems: data?.max_items ?? 0,

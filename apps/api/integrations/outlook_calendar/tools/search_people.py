@@ -63,7 +63,7 @@ DEFINITION = RuntimeToolDefinition(
         "to 25 people with email addresses, job titles, and departments."
     ),
     provider="outlook_calendar",
-    label="Search Outlook people",
+    label="Search Outlook People",
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
@@ -75,9 +75,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_calendar_available,
     presentation=ToolPresentation(
         icon="outlook_calendar",
-        running_label="Searching people",
-        completed_label="Search Outlook people",
-        failed_label="Could not search people",
+        running_label="Searching People",
+        completed_label="Search Outlook People",
+        failed_label="Could Not Search People",
         arg_fields=(
             ToolFieldPresentation(key="query", label="Name", format="text", editable=True),
             ToolFieldPresentation(

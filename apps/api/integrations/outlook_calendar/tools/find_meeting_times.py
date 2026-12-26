@@ -97,7 +97,7 @@ DEFINITION = RuntimeToolDefinition(
         "there are no suggestions, empty_suggestions_reason says why."
     ),
     provider="outlook_calendar",
-    label="Find Outlook meeting times",
+    label="Find Outlook Meeting Times",
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
@@ -109,9 +109,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_calendar_available,
     presentation=ToolPresentation(
         icon="outlook_calendar",
-        running_label="Finding meeting times",
-        completed_label="Find Outlook meeting times",
-        failed_label="Could not find meeting times",
+        running_label="Finding Meeting Times",
+        completed_label="Find Outlook Meeting Times",
+        failed_label="Could Not Find Meeting Times",
         arg_fields=(
             ToolFieldPresentation(key="attendees", label="Attendees", format="list", editable=True),
             ToolFieldPresentation(key="start", label="From", format="datetime", editable=True),

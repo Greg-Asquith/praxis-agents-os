@@ -69,7 +69,7 @@ DEFINITION = RuntimeToolDefinition(
         "mailbox, including email addresses, job titles, and departments."
     ),
     provider="outlook_mail",
-    label="Search Outlook people",
+    label="Search Outlook People",
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
@@ -81,9 +81,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_mail_available,
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Searching Outlook people",
-        completed_label="Search Outlook people",
-        failed_label="Could not search outlook people",
+        running_label="Searching Outlook People",
+        completed_label="Search Outlook People",
+        failed_label="Could Not Search Outlook People",
         arg_fields=(
             ToolFieldPresentation(key="query", label="Name", format="text", editable=True),
             ToolFieldPresentation(

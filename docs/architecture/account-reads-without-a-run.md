@@ -1,8 +1,7 @@
 # Account reads without a run
 
 - **Status:** Implemented for Home widgets, in
-  `apps/api/services/integrations/account_reads/`. It hasn't been tried with a
-  real account yet. See "How the code differs" for what changed in the build.
+  `apps/api/services/integrations/account_reads/`. See "How the code differs" for what changed in the build.
 - **Rule:** Code that adds or changes such a read cites the section it
   implements. Record any deviation in this note in the same pull request.
 
@@ -59,7 +58,8 @@ These run in order, and the first failure ends the read:
 1. The person is an active member of the workspace. Every role can read.
 2. The widget is visible in that workspace, the version is the current one, and
    that version declares the key and the choice.
-3. The widget is on the person's Home.
+3. The widget is on the person's Home, which is the workspace default until they
+   change it.
 4. The agent that saved the source is active and still has the tool. For a
    restored version, this is the agent that saved the original.
 5. The workspace allows the tool, and the tool's policy for that agent is
@@ -81,6 +81,16 @@ access, and shows its result only to them.
   who has it on Home, within each person's own access. The list changes with it.
 - In a conversation, the card of the call that saved the widget shows it with
   data to the person who owns that run.
+
+An owner or admin can set the widgets that members start with. For a member who
+hasn't changed their Home, that choice stands in for adding the widget. This is
+an exception to the consent above, and these rules limit it:
+
+- Each read still runs as the member, with their own access and daily limit, and
+  only they see the result. The admin who set the default lends no access.
+- The menu of each widget lists what it reads, and the member can remove it.
+- Each change to the default writes a workspace audit event with the widgets
+  before and after.
 
 This holds for reads only. An action from a page needs approval each time.
 

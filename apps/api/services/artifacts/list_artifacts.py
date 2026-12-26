@@ -11,6 +11,7 @@ from core.exceptions.general import AppValidationError
 from models.artifacts import Artifact, ArtifactRevision
 from models.user import User
 from models.workspace import WorkspaceMembership
+from services.artifacts.domain import ARTIFACT_TYPES
 from services.artifacts.schemas import ArtifactListResponse
 from services.artifacts.utils import artifact_to_summary
 from services.artifacts.visibility import visible_artifact_filter, visible_artifact_revision_filter
@@ -31,10 +32,15 @@ async def list_artifacts(
     actor: User | None = None,
     membership: WorkspaceMembership | None = None,
     scope: ContentScope | None = None,
+    artifact_type: str | None = None,
 ) -> ArtifactListResponse:
     filters = [visible_artifact_filter(workspace_id)]
     if scope is not None:
         filters.append(Artifact.scope == scope)
+    if artifact_type is not None:
+        if artifact_type not in ARTIFACT_TYPES:
+            raise AppValidationError("Unknown artifact type", field="artifact_type")
+        filters.append(Artifact.artifact_type == artifact_type)
     if conversation_id is not None:
         filters.append(Artifact.conversation_id == conversation_id)
     if search:

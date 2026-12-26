@@ -24,7 +24,7 @@ async def add_home_widget(
 ) -> HomeWidgetsRead:
     """Adds the widget at the size it was built for. One already on Home stays as it is."""
     membership = await lock_own_membership(db, actor=actor, workspace=workspace)
-    stored = read_home_layout(membership)
+    stored = read_home_layout(membership, workspace)
     widgets = await get_visible_widgets(
         db,
         workspace_id=workspace.id,

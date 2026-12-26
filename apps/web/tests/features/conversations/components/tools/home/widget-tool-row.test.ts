@@ -58,6 +58,8 @@ beforeEach(() => {
         prompts: [],
       })),
       max_items: 12,
+      source: "member",
+      has_workspace_default: false,
     })
   })
 })

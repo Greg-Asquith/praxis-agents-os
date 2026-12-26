@@ -23,6 +23,10 @@ export function useChangeHomeWidgetsMutation() {
     mutationFn: async (change: WidgetLayoutChange) => {
       const queryKey = homeWidgetQueryKeys.list()
       const saved = queryClient.getQueryData<HomeWidgetsResponse>(queryKey)
+      // Using a switch isn't arranging Home, so it doesn't take a person off the default.
+      if (change.type === "choose" && saved?.source === "workspace") {
+        return
+      }
       const items = saved ? changeWidgetLayout(saved.items, change) : undefined
       if (!items || items === saved?.items) {
         return

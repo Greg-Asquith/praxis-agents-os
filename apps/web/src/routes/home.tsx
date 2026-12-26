@@ -26,6 +26,7 @@ import {
 } from "@/features/models/api/list-model-catalog"
 import { schedulesQueryOptions } from "@/features/schedules/api/list-schedules"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
+import { canManageWorkspace } from "@/features/workspaces/permissions"
 
 export function HomeRoute() {
   const { workspace } = useActiveWorkspace()
@@ -69,7 +70,9 @@ export function HomeRoute() {
 
       <div className="divide-border flex min-w-0 flex-col divide-y *:py-7 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
         <AttentionQueue conversations={conversations} />
-        <HomeWidgets />
+        <HomeWidgets
+          canSetDefault={!workspace.is_personal && canManageWorkspace(workspace.current_user_role)}
+        />
         <RecentConversations conversations={conversations} />
       </div>
     </div>

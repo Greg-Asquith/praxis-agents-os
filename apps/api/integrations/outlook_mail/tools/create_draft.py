@@ -146,7 +146,7 @@ DEFINITION = RuntimeToolDefinition(
         "outlook_mail_send_draft."
     ),
     provider="outlook_mail",
-    label="Save Outlook draft",
+    label="Save Outlook Draft",
     code_eligible=True,
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -162,9 +162,9 @@ DEFINITION = RuntimeToolDefinition(
     approval_display_args=partial(mutation_display_args, DraftInput),
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Saving Outlook draft",
-        completed_label="Saved Outlook draft",
-        failed_label="Could not save Outlook draft",
+        running_label="Saving Outlook Draft",
+        completed_label="Saved Outlook Draft",
+        failed_label="Could Not Save Outlook Draft",
         approval_title="Save Outlook draft",
         approve_label="Approve & Save",
         approval_prompt="The agent wants to save a draft in Outlook. Nothing is sent. A reply draft includes the quoted conversation.",

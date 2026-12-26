@@ -98,7 +98,7 @@ DEFINITION = RuntimeToolDefinition(
         "to the mailbox time zone. Returns up to 100 events per calendar."
     ),
     provider="outlook_calendar",
-    label="List Outlook events",
+    label="List Outlook Events",
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
@@ -110,9 +110,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_calendar_available,
     presentation=ToolPresentation(
         icon="outlook_calendar",
-        running_label="Listing Outlook events",
-        completed_label="List Outlook events",
-        failed_label="Could not list Outlook events",
+        running_label="Listing Outlook Events",
+        completed_label="List Outlook Events",
+        failed_label="Could Not List Outlook Events",
         arg_fields=(
             ToolFieldPresentation(key="start", label="From", format="datetime", editable=True),
             ToolFieldPresentation(key="end", label="To", format="datetime", editable=True),

@@ -1,6 +1,6 @@
 # apps/api/routes/home/reset_widgets.py
 
-"""Clear the caller's own Home layout."""
+"""Return the caller's Home to the workspace default."""
 
 from fastapi import APIRouter
 

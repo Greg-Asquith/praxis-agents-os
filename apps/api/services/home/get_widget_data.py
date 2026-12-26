@@ -96,7 +96,12 @@ async def _source_data(
     if revision.id != artifact.current_version_id:
         return WidgetDataRead(problem="old_version")
     entry = next(
-        (item for item in read_home_layout(membership) if item.artifact_id == artifact.id), None
+        (
+            item
+            for item in read_home_layout(membership, workspace)
+            if item.artifact_id == artifact.id
+        ),
+        None,
     )
     if entry is None and not await _saved_in_own_run(
         db, actor=actor, artifact=artifact, revision=revision

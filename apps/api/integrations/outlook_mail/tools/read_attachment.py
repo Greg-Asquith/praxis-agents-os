@@ -87,7 +87,7 @@ DEFINITION = RuntimeToolDefinition(
         "truncated is true. Images, embedded messages, and linked attachments are unsupported."
     ),
     provider="outlook_mail",
-    label="Read attachment in Outlook",
+    label="Read Attachment in Outlook",
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
@@ -99,9 +99,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_mail_available,
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Reading Outlook attachment",
-        completed_label="Read attachment in Outlook",
-        failed_label="Could not read Outlook attachment",
+        running_label="Reading Outlook Attachment",
+        completed_label="Read Attachment in Outlook",
+        failed_label="Could Not Read Outlook Attachment",
         arg_fields=(
             ToolFieldPresentation(
                 key="attachment",

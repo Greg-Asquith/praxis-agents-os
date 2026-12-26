@@ -694,7 +694,9 @@ These risks remain:
 - **No approval for a widget's reads.** The person sees what a widget reads
   beside **Add To Home**, and in its menu on Home. When an agent changes what it
   reads, everyone who has it on Home gets the new reads, within their own access,
-  without being asked again.
+  without being asked again. Members who follow the workspace default get the
+  widgets an owner or admin chose, and their reads, without adding them. Changing
+  the default is limited to those roles and audited.
 - A script can take the focus after a click elsewhere in the app and then
   open one listed app page, or show the link dialog.
 - A widget can draw text that looks like part of the app. The frame is a

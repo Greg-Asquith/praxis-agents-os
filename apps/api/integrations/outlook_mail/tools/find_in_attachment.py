@@ -99,9 +99,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_mail_available,
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Finding text in Outlook attachment",
-        completed_label="Found text in Outlook attachment",
-        failed_label="Could not find text in Outlook attachment",
+        running_label="Finding Text in Outlook Attachment",
+        completed_label="Found Text in Outlook Attachment",
+        failed_label="Could Not Find Text in Outlook Attachment",
         arg_fields=(
             ToolFieldPresentation(
                 key="attachment",

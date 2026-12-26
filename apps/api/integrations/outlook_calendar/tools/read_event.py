@@ -93,7 +93,7 @@ DEFINITION = RuntimeToolDefinition(
         "attendees with their responses, and the recurrence, with up to 20,000 body characters."
     ),
     provider="outlook_calendar",
-    label="Read Outlook event",
+    label="Read Outlook Event",
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
@@ -105,9 +105,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_calendar_available,
     presentation=ToolPresentation(
         icon="outlook_calendar",
-        running_label="Reading Outlook event",
-        completed_label="Read Outlook event",
-        failed_label="Could not read Outlook event",
+        running_label="Reading Outlook Event",
+        completed_label="Read Outlook Event",
+        failed_label="Could Not Read Outlook Event",
         arg_fields=(
             ToolFieldPresentation(
                 key="event", label="Event", format="entity", entity_kind="outlook_event"

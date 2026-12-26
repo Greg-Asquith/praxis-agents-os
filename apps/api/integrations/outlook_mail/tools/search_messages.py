@@ -77,7 +77,7 @@ DEFINITION = RuntimeToolDefinition(
         "filter. Returns up to 25 messages per mailbox. Defaults to the inbox."
     ),
     provider="outlook_mail",
-    label="Search Outlook messages",
+    label="Search Outlook Messages",
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
@@ -90,9 +90,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_mail_available,
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Searching Outlook messages",
-        completed_label="Search Outlook messages",
-        failed_label="Could not search outlook messages",
+        running_label="Searching Outlook Messages",
+        completed_label="Search Outlook Messages",
+        failed_label="Could Not Search Outlook Messages",
         arg_fields=(
             ToolFieldPresentation(
                 key="query", label="Query", format="text", editable=True, secondary=True

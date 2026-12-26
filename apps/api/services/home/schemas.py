@@ -2,7 +2,7 @@
 
 """Home widget layout schemas."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -24,7 +24,7 @@ type _WidgetKey = Annotated[str, Field(pattern=WIDGET_KEY_PATTERN)]
 
 
 class HomeWidgetEntry(BaseModel):
-    """One place in a layout, as a person sends it and as their membership stores it."""
+    """One place in a layout, as a person sends it and as a member or workspace stores it."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -70,3 +70,6 @@ class HomeWidgetRead(BaseModel):
 class HomeWidgetsRead(BaseModel):
     items: list[HomeWidgetRead]
     max_items: int = MAX_HOME_WIDGETS
+    # "workspace" while the reader follows the workspace default, "member" once they change it.
+    source: Literal["workspace", "member"]
+    has_workspace_default: bool

@@ -1,54 +1,124 @@
 // apps/web/src/components/html/widget-source-list.tsx
 
+import { useId, useState, type ReactNode } from "react"
+
+import { Button } from "@/components/ui/button"
+import { ProviderMark } from "@/features/integrations/components/provider-mark"
+import { pluralize } from "@/lib/format"
 import { refreshRateLabel, type WidgetSource } from "@/lib/widgets"
 
-// What a widget reads, for the person to check before they add it to Home and after.
+// What a widget reads, one line per account, for the person to check before they add it to Home
+// and after. Each read and its settings are under Show Details.
 export function WidgetSourceList({
+  action,
   refreshMinutes = null,
   sources,
 }: {
+  // Sits beside the summary, so a long list never pushes it out of view.
+  action?: ReactNode
   // The person's own rate, in place of each source's.
   refreshMinutes?: number | null
   sources: WidgetSource[]
 }) {
+  const [showsDetails, setShowsDetails] = useState(false)
+  const listId = useId()
   if (sources.length === 0) {
     return null
   }
+  const accounts = new Map<string, WidgetSource[]>()
+  for (const source of sources) {
+    const key = `${source.provider_key}:${source.account_id ?? source.account_label}`
+    accounts.set(key, [...(accounts.get(key) ?? []), source])
+  }
+  const rates = new Set(sources.map((source) => refreshMinutes ?? source.refresh_minutes))
+  const fastest = refreshRateLabel(Math.min(...rates)).toLowerCase()
   return (
     <section className="grid min-w-0 gap-2 text-sm">
-      <div>
-        <h3 className="font-medium">What This Widget Reads</h3>
-        <p className="text-muted-foreground text-xs">
-          It uses your own access, only while Home is open, and changes nothing.
-        </p>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-64">
+          <h3 className="font-medium">
+            Reads {accounts.size} {pluralize(accounts.size, "account")}{" "}
+            {rates.size > 1 ? `as often as ${fastest}` : fastest}
+          </h3>
+          <p className="text-muted-foreground text-xs">
+            It uses your own access, only while Home is open, and changes nothing.
+          </p>
+        </div>
+        {action}
       </div>
-      <ul className="divide-y rounded-lg border">
-        {sources.map((source) => (
-          <li className="grid min-w-0 gap-1.5 px-3 py-2.5" key={source.key}>
-            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
-              <p className="min-w-0 break-words">
-                <span className="font-medium">{source.label}</span>{" "}
-                <span className="text-muted-foreground">from {source.account_label}</span>
-              </p>
-              <p className="text-muted-foreground shrink-0 text-xs">
-                {refreshRateLabel(refreshMinutes ?? source.refresh_minutes)}
-              </p>
-            </div>
-            {source.details.length > 0 ? (
-              <dl className="grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
-                {source.details.map(({ label, value }) => (
-                  <div className="contents" key={label}>
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="max-h-24 min-w-0 overflow-y-auto break-words whitespace-pre-wrap">
-                      {value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-          </li>
+      <ul className="divide-y border-y" id={listId}>
+        {[...accounts].map(([key, reads]) => (
+          <WidgetAccountRow
+            key={key}
+            reads={reads}
+            showsDetails={showsDetails}
+            showsRates={rates.size > 1}
+          />
         ))}
       </ul>
+      <Button
+        aria-controls={listId}
+        aria-expanded={showsDetails}
+        className="justify-self-start px-0"
+        onClick={() => {
+          setShowsDetails(!showsDetails)
+        }}
+        size="sm"
+        type="button"
+        variant="link"
+      >
+        {showsDetails ? "Hide Details" : "Show Details"}
+      </Button>
     </section>
+  )
+}
+
+function WidgetAccountRow({
+  reads,
+  showsDetails,
+  showsRates,
+}: {
+  reads: WidgetSource[]
+  showsDetails: boolean
+  showsRates: boolean
+}) {
+  const [first] = reads
+  if (!first) {
+    return null
+  }
+  return (
+    <li className="grid min-w-0 gap-1.5 py-2">
+      <div className="flex min-w-0 items-start gap-2.5">
+        <ProviderMark className="mt-0.5 shrink-0" providerKey={first.provider_key} />
+        <p className="min-w-0 break-words">
+          {first.provider_label ? (
+            <span className="font-medium">{first.provider_label} </span>
+          ) : null}
+          <span className="text-muted-foreground">{first.account_label}</span>
+        </p>
+      </div>
+      {showsDetails ? (
+        <ul className="grid min-w-0 gap-1.5 pl-6.5 text-xs">
+          {reads.map((source) => (
+            <li className="flex min-w-0 flex-wrap gap-x-4 gap-y-1" key={source.key}>
+              <span className="font-medium">{source.label}</span>
+              {source.details.map(({ label, value }) => (
+                <span className="flex max-w-full min-w-0 gap-1.5" key={label}>
+                  <span className="text-muted-foreground shrink-0">{label}</span>
+                  <span className="max-h-24 min-w-0 overflow-y-auto break-words whitespace-pre-wrap">
+                    {value}
+                  </span>
+                </span>
+              ))}
+              {showsRates ? (
+                <span className="text-muted-foreground">
+                  {refreshRateLabel(source.refresh_minutes)}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </li>
   )
 }

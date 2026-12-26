@@ -186,6 +186,9 @@ class WidgetSourceRead(BaseModel):
     key: str
     label: str
     provider_key: str
+    provider_label: str
+    # Tells two accounts with the same name apart.
+    account_id: str
     account_label: str
     details: list[WidgetDetail]
     refresh_minutes: int

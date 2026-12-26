@@ -130,6 +130,10 @@ async def test_platform_artifact_lists_and_pickers_filter_before_limits(db_sessi
         db_session, workspace_id=workspace.id, limit=1, offset=0, scope="workspace"
     )
     assert [row.id for row in local.items] == [rows.local[0].id]
+    widgets = await list_artifacts(
+        db_session, workspace_id=workspace.id, limit=1, offset=0, artifact_type="widget"
+    )
+    assert (widgets.items, widgets.total) == ([], 0)
     context = SimpleNamespace(db=db_session, workspace=workspace)
     first = await _search_artifacts(context, "", {}, 1, None)
     second = await _search_artifacts(context, "", {}, 1, first.next_cursor)

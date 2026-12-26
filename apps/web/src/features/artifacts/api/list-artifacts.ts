@@ -7,6 +7,7 @@ import type {
   ArtifactScope,
   ArtifactSortDirection,
   ArtifactSortField,
+  ArtifactType,
 } from "@/features/artifacts/types"
 import { apiRequest } from "@/lib/api/client"
 import { createWorkspaceScopedQueryKeys } from "@/lib/workspace"
@@ -21,6 +22,7 @@ export const artifactQueryKeys = {
 }
 
 export type ListArtifactsParams = {
+  artifactType?: ArtifactType
   limit?: number
   offset?: number
   scope?: ArtifactScope
@@ -30,6 +32,7 @@ export type ListArtifactsParams = {
 }
 
 async function listArtifacts({
+  artifactType,
   limit = 50,
   offset = 0,
   scope,
@@ -39,6 +42,7 @@ async function listArtifacts({
 }: ListArtifactsParams = {}) {
   return apiRequest<ArtifactListResponse>("/artifacts/", {
     query: {
+      artifact_type: artifactType,
       limit,
       offset,
       scope,

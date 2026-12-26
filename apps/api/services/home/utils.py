@@ -31,15 +31,27 @@ async def lock_own_membership(
     return membership
 
 
-def read_home_layout(membership: WorkspaceMembership) -> list[HomeWidgetEntry]:
-    """Returns the saved layout in order, leaving out any entry that can't be read."""
+def read_home_layout(
+    membership: WorkspaceMembership, workspace: Workspace
+) -> list[HomeWidgetEntry]:
+    """Returns the member's own layout, or the workspace default until they first change theirs.
+
+    Entries stay in order. Any that can't be read is left out.
+    """
+    source = workspace if follows_workspace_default(membership) else membership
+    stored = workspace.default_home_widgets if source is workspace else membership.home_widgets
     entries: list[HomeWidgetEntry] = []
-    for raw in membership.home_widgets or []:
+    for raw in stored or []:
         try:
             entries.append(HomeWidgetEntry.model_validate(raw))
         except ValidationError:
-            logger.warning("Unreadable Home widget entry on membership %s", membership.id)
+            logger.warning("Unreadable Home widget entry on %s %s", source.__tablename__, source.id)
     return entries
+
+
+def follows_workspace_default(membership: WorkspaceMembership) -> bool:
+    """An empty list is a member's own choice to have no widgets, so only null follows."""
+    return membership.home_widgets is None
 
 
 def write_home_layout(membership: WorkspaceMembership, entries: list[HomeWidgetEntry]) -> None:

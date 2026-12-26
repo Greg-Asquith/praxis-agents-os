@@ -287,6 +287,25 @@ async def test_a_person_with_no_access_never_reads_through_the_owners_connection
     assert provider.requests == []
 
 
+async def test_a_member_on_the_workspace_default_reads_with_their_own_access(
+    db_session: AsyncSession, db_async_client: AsyncClient, provider: FakeProvider
+) -> None:
+    shared = await _build_home(db_session)
+    private = await _build_home(db_session, shared=False)
+    for home in (shared, private):
+        home.workspace.default_home_widgets = [
+            {"artifact_id": str(home.widget.id), "size": "wide", "refresh_minutes": 15}
+        ]
+    viewer, _, headers = await shared.member(on_home=False)
+    _, _, private_headers = await private.member(on_home=False)
+
+    read = (await _read(db_async_client, shared, headers)).json()
+    assert (read["problem"], read["refresh_minutes"]) == (None, 15)
+    refused = (await _read(db_async_client, private, private_headers)).json()
+    assert (refused["data"], refused["problem"]) == (None, "no_access")
+    assert [item["person"] for item in provider.requests] == [viewer.id]
+
+
 async def test_only_the_run_owner_sees_data_before_the_widget_is_on_home(
     db_session: AsyncSession, db_async_client: AsyncClient, provider: FakeProvider
 ) -> None:

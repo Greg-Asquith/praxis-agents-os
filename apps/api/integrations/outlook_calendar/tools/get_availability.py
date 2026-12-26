@@ -96,7 +96,7 @@ DEFINITION = RuntimeToolDefinition(
         "3 out of office, 4 working elsewhere."
     ),
     provider="outlook_calendar",
-    label="Check Outlook availability",
+    label="Check Outlook Availability",
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
@@ -108,9 +108,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_calendar_available,
     presentation=ToolPresentation(
         icon="outlook_calendar",
-        running_label="Checking availability",
-        completed_label="Check Outlook availability",
-        failed_label="Could not check availability",
+        running_label="Checking Availability",
+        completed_label="Check Outlook Availability",
+        failed_label="Could Not Check Availability",
         arg_fields=(
             ToolFieldPresentation(key="addresses", label="People", format="list", editable=True),
             ToolFieldPresentation(key="start", label="From", format="datetime", editable=True),

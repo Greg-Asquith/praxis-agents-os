@@ -21,6 +21,7 @@ type Entry = Pick<HomeWidget, "artifact_id" | "size"> &
 
 let root: Root
 let saved: Entry[]
+let source: "workspace" | "member"
 // Each save waits here until the test answers it.
 let saves: { body: Entry[]; answer: (response?: Response) => Promise<void> }[]
 
@@ -39,6 +40,8 @@ function layoutResponse() {
       prompts: [],
     })),
     max_items: 12,
+    source,
+    has_workspace_default: source === "workspace",
   })
 }
 
@@ -65,6 +68,7 @@ beforeEach(() => {
   )
   saved = ["a", "b", "c"].map((id) => ({ artifact_id: id, size: "small" }))
   saves = []
+  source = "member"
   stubFetch((input, init) => {
     const path = new URL(input instanceof Request ? input.url : input).pathname
     if (path.endsWith("/view-url")) {
@@ -117,7 +121,7 @@ async function mount() {
         router,
         children: createElement(QueryClientProvider, {
           client: new QueryClient(),
-          children: createElement(HomeWidgets),
+          children: createElement(HomeWidgets, { canSetDefault: false }),
         }),
       })
     )

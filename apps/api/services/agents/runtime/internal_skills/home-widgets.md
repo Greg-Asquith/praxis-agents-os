@@ -9,8 +9,7 @@ description: Use before you call create_widget, update_widget, or set_widget_dat
 A widget is a small view the person keeps on their Home page and reads at a
 glance: days until a launch, last week's figures, a short list of what's due.
 You write a small piece of HTML. The app adds its design kit, draws the card
-and the title around it, and shows it at a fixed size. A good widget looks as
-if it shipped with the product.
+and the title around it, and shows it at a fixed size.
 
 The person you work with usually isn't technical. They want the widget, not
 an account of how it was made.
@@ -18,13 +17,13 @@ an account of how it was made.
 ## Steps
 
 1. Work out the one thing the widget shows. Ask only when the request doesn't
-   say what to show. Otherwise build it.
+   say what to show.
 2. Gather the values with your other tools first. Never invent a figure.
 3. Pick the size from the content (see Sizes).
 4. Write the fragment with the kit and call `create_widget`. If the tool names
    problems, fix exactly those and call it again.
 5. Say what you made in one sentence, and that **Add To Home** on the card
-   puts it on their Home. Don't describe the markup.
+   puts it on their Home.
 
 To change a widget, call `update_widget` on it with only what changes. Don't
 create a second one. Find an existing widget with `list_artifacts`. Before you
@@ -123,7 +122,7 @@ whether to send it.
 ## Sizes
 
 The app shows a widget in one of three fixed boxes that never scroll. Pick
-the smallest size the content fills. A half-empty large widget looks broken.
+the smallest size the content fills.
 
 | Size | Room for content | What fills it |
 | --- | --- | --- |
@@ -156,8 +155,7 @@ The person can change the size later. Hide the extra parts with `pw-hide-small`,
 
 ## Rules
 
-1. **One job per widget**, with at most 2 links and buttons together. If the person wants more,
-   offer a second widget.
+1. **One job per widget**, with at most 2 links and buttons together.
 2. **Write a fragment.** Markup, one `<style>` if you need it, and one
    `<script>`. No `<html>`, `<head>`, `<body>`, or doctype. The app draws the
    title above the widget, so don't repeat it inside.
@@ -182,6 +180,8 @@ The person can change the size later. Hide the extra parts with `pw-hide-small`,
 9. **Data is text.** Put values on the page with `app.text`, `app.list`, and
    `app.el`. The sandbox blocks `innerHTML` and anything else that turns text
    into markup, and the tool refuses it.
+10. **End every statement with a semicolon.** Without one, a next line that
+    starts with `[` or `(` joins it, and the widget fails.
 
 ## The kit
 
@@ -262,15 +262,15 @@ or a full timestamp with an offset for a moment.
 </div>
 <script>
   app.ready(function () {
-    var launch = "2026-03-14"
-    var days = app.daysUntil(launch)
+    var launch = "2026-03-14";
+    var days = app.daysUntil(launch);
     app.text("#days",
       days > 1 ? app.format.number(days) + " days"
       : days === 1 ? "Tomorrow"
       : days === 0 ? "Today"
-      : "Launched")
-    app.text("#date", app.format.date(launch, "long"))
-  })
+      : "Launched");
+    app.text("#date", app.format.date(launch, "long"));
+  });
 </script>
 ```
 
@@ -304,25 +304,25 @@ hides, and at `small` the change hides too.
       { label: "Wed", value: 1718 }, { label: "Thu", value: 1804 },
       { label: "Fri", value: 1905 }, { label: "Sat", value: 1121 },
       { label: "Sun", value: 1240 }
-    ]
+    ];
     var sources = [
       { name: "Organic search", sessions: 5120 },
       { name: "Paid search", sessions: 2980 },
       { name: "Direct", sessions: 1830 },
       { name: "Email", sessions: 990 }
-    ]
-    var total = days.reduce(function (sum, day) { return sum + day.value }, 0)
-    app.text("#total", app.format.number(total))
-    app.text("#change", app.format.percent(0.084))
-    app.text("#period", app.format.date("2026-03-02") + " to " + app.format.date("2026-03-08"))
-    app.chart.bars("#days", days, { label: "Sessions each day, highest on Friday" })
+    ];
+    var total = days.reduce(function (sum, day) { return sum + day.value }, 0);
+    app.text("#total", app.format.number(total));
+    app.text("#change", app.format.percent(0.084));
+    app.text("#period", app.format.date("2026-03-02") + " to " + app.format.date("2026-03-08"));
+    app.chart.bars("#days", days, { label: "Sessions each day, highest on Friday" });
     app.list("#sources", sources, function (source) {
       return app.el("li", { class: "pw-list-item" }, [
         app.el("span", {}, source.name),
         app.el("span", {}, app.format.number(source.sessions))
-      ])
-    })
-  })
+      ]);
+    });
+  });
 </script>
 ```
 
@@ -343,10 +343,10 @@ Created with `slots` of `[{"key": "orders", "description": "Open orders"}]` and
 <script>
   app.ready(function () {
     app.onData("orders", function (data, about) {
-      app.text("#open", app.format.number(data.open))
-      app.text("#saved", app.format.date(about.savedAt))
-    })
-  })
+      app.text("#open", app.format.number(data.open));
+      app.text("#saved", app.format.date(about.savedAt));
+    });
+  });
 </script>
 ```
 
@@ -411,24 +411,24 @@ Users come from a second source with no date, so nobody is counted twice. At
 </div>
 <script>
   app.ready(function () {
-    app.switch("#period", ["daily", "totals"])
+    app.switch("#period", ["daily", "totals"]);
     app.onData("totals", function (data) {
-      var row = data.rows[0] || { sessions: 0, totalUsers: 0 }
-      app.text("#sessions", app.format.number(row.sessions))
-      app.text("#users", app.format.number(row.totalUsers))
-    })
+      var row = data.rows[0] || { sessions: 0, totalUsers: 0 };
+      app.text("#sessions", app.format.number(row.sessions));
+      app.text("#users", app.format.number(row.totalUsers));
+    });
     app.onData("daily", function (data) {
       var days = data.rows.map(function (row) {
-        var day = row.date.replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3")
-        return { label: app.format.date(day, "short"), value: row.sessions, day: day }
-      })
+        var day = row.date.replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3");
+        return { label: app.format.date(day, "short"), value: row.sessions, day: day };
+      });
       app.text("#dates", days.length
         ? app.format.date(days[0].day) + " to " + app.format.date(days[days.length - 1].day)
-        : "")
-      app.chart.bars("#days", days, { label: "Sessions each day in the period" })
-      app.text("#empty", days.length ? "" : "No visits in this period")
-    })
-  })
+        : "");
+      app.chart.bars("#days", days, { label: "Sessions each day in the period" });
+      app.text("#empty", days.length ? "" : "No visits in this period");
+    });
+  });
 </script>
 ```
 

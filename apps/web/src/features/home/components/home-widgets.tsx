@@ -8,32 +8,40 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useChangeHomeWidgetsMutation } from "@/features/home/api/change-home-widgets"
 import { HomeSection } from "@/features/home/components/home-section"
 import { HomeWidgetCard } from "@/features/home/components/home-widget-card"
+import { HomeWidgetsMenu } from "@/features/home/components/home-widgets-menu"
 import { NewWidgetDialog } from "@/features/home/components/new-widget-dialog"
 import type { HomeWidget } from "@/features/home/types"
 import { useHomeWidgets } from "@/features/home/use-home-widgets"
 import { keepDocumentOrder, type WidgetLayoutChange } from "@/features/home/widget-layout"
 import { getErrorMessage } from "@/lib/api/errors"
 
-export function HomeWidgets() {
-  const { isError, items, refetch } = useHomeWidgets()
+export function HomeWidgets({ canSetDefault }: { canSetDefault: boolean }) {
+  const { followsDefault, isError, items, refetch } = useHomeWidgets()
   const changeMutation = useChangeHomeWidgetsMutation()
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   return (
     <HomeSection
       action={
-        <Button
-          onClick={() => {
-            setIsDialogOpen(true)
-          }}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <PlusIcon data-icon="inline-start" />
-          New Widget
-        </Button>
+        <div className="flex items-center gap-1">
+          <Button
+            onClick={() => {
+              setIsDialogOpen(true)
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            <PlusIcon data-icon="inline-start" />
+            New Widget
+          </Button>
+          <HomeWidgetsMenu canSetDefault={canSetDefault} />
+        </div>
       }
-      description="Small views your agents build for you"
+      description={
+        followsDefault && items?.length
+          ? "Chosen for this workspace. Change them and your Home becomes your own."
+          : "Small views your agents build for you"
+      }
       title="Widgets"
     >
       {changeMutation.error ? (
@@ -44,7 +52,8 @@ export function HomeWidgets() {
       {items?.length ? <WidgetGrid items={items} onChange={changeMutation.mutate} /> : null}
       {items?.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No widgets yet. Ask an agent to build one, such as a countdown to a launch.
+          No widgets yet. Click New Widget to ask an agent for one, or to add one from this
+          workspace.
         </p>
       ) : null}
       {!items && !isError ? (

@@ -25,6 +25,9 @@ export type WidgetSource = {
   key: string
   label: string
   provider_key: string
+  // Tool results saved before these were added don't have them.
+  provider_label?: string
+  account_id?: string
   account_label: string
   details: { label: string; value: string }[]
   refresh_minutes: number

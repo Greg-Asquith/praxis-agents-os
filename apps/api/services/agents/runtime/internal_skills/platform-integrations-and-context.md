@@ -171,10 +171,16 @@ change one, open it, click **Edit Artifact**, and **Save New Version**.
 Earlier versions are kept to compare and **Restore**. You can't delete one.
 
 A widget is a small view for **Home**, such as weekly sessions. Ask an agent
-for one, then click **Add To Home** on its card.
+for one, then click **Add To Home** on its card. To add one the workspace
+already has, go to **Home**, click **New Widget**, and open it under **From
+This Workspace**.
 
-Owners and admins can click **Create Share Link** to share the current
-version outside the workspace. Choose an expiry (1, 7, or 30 days), and click
+Owners and admins can open the menu beside **New Widget** and click **Set As
+Everyone's Default**. People who haven't changed their own Home then see those
+widgets. Anyone with their own can click **Reset To Workspace Default**.
+
+For any artifact but a widget, owners and admins can click **Create Share
+Link** to share the current version outside the workspace. Choose an expiry (1, 7, or 30 days), and click
 **Revoke Link** to end it early. The platform administrator must turn
 sharing on first.
 

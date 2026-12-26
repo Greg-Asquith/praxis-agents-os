@@ -18,4 +18,7 @@ export type HomeWidget = WidgetSettings & {
 export type HomeWidgetsResponse = {
   items: HomeWidget[]
   max_items: number
+  // "workspace" while the person follows the workspace default, "member" once they change it.
+  source: "workspace" | "member"
+  has_workspace_default: boolean
 }

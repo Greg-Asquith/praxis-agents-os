@@ -104,7 +104,7 @@ DEFINITION = RuntimeToolDefinition(
         "mailbox."
     ),
     provider="outlook_mail",
-    label="Move Outlook message",
+    label="Move Outlook Message",
     code_eligible=True,
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -120,9 +120,9 @@ DEFINITION = RuntimeToolDefinition(
     approval_display_args=partial(mutation_display_args, MoveInput),
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Moving Outlook message",
-        completed_label="Moved Outlook message",
-        failed_label="Could not move Outlook message",
+        running_label="Moving Outlook Message",
+        completed_label="Moved Outlook Message",
+        failed_label="Could Not Move Outlook Message",
         approval_title="Move Outlook message",
         approve_label="Approve & Move",
         approval_prompt="The agent wants to move this message to the selected folder.",

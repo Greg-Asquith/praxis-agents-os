@@ -92,7 +92,7 @@ DEFINITION = RuntimeToolDefinition(
         "recipients, and attachment details, with up to 50,000 body characters."
     ),
     provider="outlook_mail",
-    label="Read message in Outlook",
+    label="Read Message in Outlook",
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
@@ -104,9 +104,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_mail_available,
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Reading Outlook message",
-        completed_label="Read message in Outlook",
-        failed_label="Could not read Outlook message",
+        running_label="Reading Outlook Message",
+        completed_label="Read Message in Outlook",
+        failed_label="Could Not Read Outlook Message",
         arg_fields=(
             ToolFieldPresentation(
                 key="message", label="Message", format="entity", entity_kind="outlook_message"

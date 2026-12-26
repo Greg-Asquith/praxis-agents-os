@@ -141,7 +141,7 @@ DEFINITION = RuntimeToolDefinition(
         "mailbox. Drafts with attachments must be sent in Outlook."
     ),
     provider="outlook_mail",
-    label="Send Outlook draft",
+    label="Send Outlook Draft",
     code_eligible=True,
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -157,9 +157,9 @@ DEFINITION = RuntimeToolDefinition(
     approval_display_args=draft_display_args,
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Sending Outlook draft",
-        completed_label="Outlook draft sent",
-        failed_label="Could not send Outlook draft",
+        running_label="Sending Outlook Draft",
+        completed_label="Outlook Draft Sent",
+        failed_label="Could Not Send Outlook Draft",
         approval_title="Send Outlook draft",
         approval_prompt="Send the draft as it is saved in Outlook.",
         arg_fields=(

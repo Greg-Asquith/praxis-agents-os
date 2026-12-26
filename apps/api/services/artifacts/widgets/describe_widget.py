@@ -16,6 +16,7 @@ from services.artifacts.widgets.schemas import (
     WidgetSourceDefinition,
     WidgetSourceRead,
 )
+from services.integrations.manifest import provider_label
 
 _PERIOD_KEYS = frozenset({"start", "end", "start_date", "end_date"})
 _DAYS_AGO = re.compile(r"(\d+)daysAgo")
@@ -76,6 +77,8 @@ def _describe_source(source: WidgetSource) -> WidgetSourceRead:
         key=source.key,
         label=definition.label if definition is not None else _title(source.tool_name),
         provider_key=source.account.provider_key,
+        provider_label=provider_label(source.account.provider_key),
+        account_id=str(source.account.integration_resource_id),
         account_label=source.account.display_name,
         details=details,
         refresh_minutes=source.refresh_minutes,

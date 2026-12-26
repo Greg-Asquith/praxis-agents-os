@@ -8,8 +8,8 @@ frame, at one of three fixed sizes, with a design kit the server adds.
 
 **Status:** implemented for values written into the widget, data an agent
 saves to it later, data read from a connected account while Home is open, and
-buttons that start a conversation. It hasn't been tried with a real account or
-looked at in a browser yet.
+buttons that start a conversation. Reads of real Google Analytics and mail
+accounts have worked. The section and its dialogs still need a check in a browser.
 
 ## Where the code is
 
@@ -296,10 +296,11 @@ links in other widgets would stop working.
 ## Home layout
 
 A widget belongs to its workspace, and any member can add it. The layout is
-each person's own. `workspace_memberships.home_widgets` holds up to 12 entries
+each person's own, or the [workspace default](#workspace-default) until they
+change it. `workspace_memberships.home_widgets` holds up to 12 entries
 of `artifact_id` and `size`, in display order, with the person's own
 `refresh_minutes` and last choice for each source (`options`) when they set them. It is null until the person
-first adds a widget. A layout change is a display choice, so it writes no
+first changes their Home. A layout change is a display choice, so it writes no
 audit event.
 
 | Route | What it does |
@@ -307,12 +308,13 @@ audit event.
 | `GET /home/widgets` | Lists the caller's widgets |
 | `POST /home/widgets` | Adds one at the end, at the size it was built for; one already there stays as it is |
 | `PUT /home/widgets` | Replaces the whole list: order, sizes, refresh rates, choices, and removals |
-| `DELETE /home/widgets/mine` | Clears the caller's own layout |
+| `DELETE /home/widgets/mine` | Returns the caller to the workspace default |
+| `PUT /home/widgets/default` | Saves the caller's layout as the workspace default; owners and admins only |
 
 The data route is under [Slots](#slots) and [Sources](#sources).
 
-- Every role can use the routes, and each acts only on the caller's own
-  membership. A write locks that row first, so two at once can't drop a widget.
+- Every role can use the routes except the default one, and each acts only on
+  the caller's own membership. A write locks that row first, so two at once can't drop a widget.
 - A read leaves out a widget that is deleted, is in another workspace, or has
   settings that can't be read. `PUT` refuses a list that names one.
 - `conversation_id` is set only when the conversation that made the widget is
@@ -329,10 +331,47 @@ On the web side:
   `order` property shows the person's order. `reading-flow` makes the keyboard
   follow that order in browsers that support it.
 - **Frames ignore the pointer during a drag.** Otherwise a frame takes the
-  drag events and a drop on it is lost. **Move Earlier** and **Move Later** do
+  drag events and a drop on it is lost. **Move Up** and **Move Down** do
   the same job without a mouse.
 - A widget loads once its card is within one screen of view.
 
 A widget's page under **Artifacts** has **Add To Home** and **Remove From
 Home**. The **Widgets** section on Home shows for everyone. With no widgets, it
 says how to get one.
+
+**New Widget** opens a dialog that starts a conversation with an agent, or lists
+the workspace's widgets under **From This Workspace**. The list comes from
+`GET /artifacts/?artifact_type=widget`, 20 at a time with a search. A row loads
+its widget only while it is open, and one row is open at a time. **Add To Home**
+appears beside the list of what the widget reads, because adding it is the
+consent to those reads. A widget that reads an account has no preview here, since
+its data shows only on Home.
+
+`WidgetSourceList` says how often the widget reads and shows one line for each
+account. **Show Details** lists each read by its tool's name, with every setting.
+The same list shows on the tool card, on the widget's page under **Artifacts**, and
+in **What It Reads** on Home. Accounts are grouped by ID, so two with the same
+name count as two.
+
+### Workspace default
+
+`workspaces.default_home_widgets` holds the widgets that members start with, in
+the same form as a member's own list. It is null when there is no default.
+
+- A member whose own list is null follows the default, and sees each change to
+  it. Their first change copies the default into their own list, which then
+  wins. An empty list is a choice to have no widgets, so it doesn't follow.
+- A choice on a widget's switch isn't a change to Home. The app doesn't save it
+  for a person on the default, so the next visit starts on the widget's own
+  default choice.
+- **Set As Everyone's Default** saves the layout of the owner or admin who
+  clicks it: widgets, order, sizes, and refresh rates, without their switch
+  choices. With no widgets on their Home, it removes the default. A personal
+  workspace has no default.
+- A follower's widgets read accounts with the follower's own access, as any
+  widget does. The change writes a workspace audit event with the widgets before
+  and after, because it decides what other people's Homes read.
+- `GET /home/widgets` returns `source` (`workspace` or `member`) and
+  `has_workspace_default`, which decide what the section's menu offers.
+  **Reset To Workspace Default** asks first, because it discards the person's
+  own layout.

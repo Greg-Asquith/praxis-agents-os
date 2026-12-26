@@ -3,16 +3,10 @@
 import { Link } from "@tanstack/react-router"
 
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { WorkspaceWidgets } from "@/features/home/components/workspace-widgets"
 
+// The two ways to get a widget: ask an agent for one, or add one the workspace already has.
 export function NewWidgetDialog({
   onOpenChange,
   open,
@@ -22,16 +16,17 @@ export function NewWidgetDialog({
 }) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent>
+      <DialogContent className="max-h-[85vh] grid-rows-[auto_auto_minmax(0,1fr)] sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>New Widget</DialogTitle>
-          <DialogDescription>
-            Tell an agent what you want to see on Home, such as a countdown to a launch. Ask for
-            changes until it looks right, then add it.
-          </DialogDescription>
         </DialogHeader>
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+        <section className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <h3 className="font-medium">Build With An Agent</h3>
+            <p className="text-muted-foreground">
+              Say what you want to see, such as a countdown to a launch.
+            </p>
+          </div>
           <Button
             nativeButton={false}
             render={
@@ -40,10 +35,12 @@ export function NewWidgetDialog({
                 to="/conversations/new"
               />
             }
+            variant="outline"
           >
             Start A Conversation
           </Button>
-        </DialogFooter>
+        </section>
+        <WorkspaceWidgets />
       </DialogContent>
     </Dialog>
   )

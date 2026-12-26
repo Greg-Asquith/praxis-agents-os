@@ -62,6 +62,8 @@ class Workspace(BaseModel):
     default_model = Column(String(100), nullable=True)
     # Saved pre-selection for new conversations; resolved per person, never a grant.
     default_active_context = Column(JSONB, nullable=True)
+    # Home widgets for members who haven't arranged their own; NULL when there is no default.
+    default_home_widgets = Column(JSONB, nullable=True)
     status = Column(String, default="active", nullable=False, server_default=text("'active'"))
 
     memberships = relationship(
@@ -117,7 +119,7 @@ class WorkspaceMembership(BaseModel):
     )
     # Replaces the workspace default for this member; NULL follows the workspace default.
     default_active_context = Column(JSONB, nullable=True)
-    # Home widgets in display order, each an artifact ID and a size; NULL until first arranged.
+    # This member's Home widgets in display order; NULL follows the workspace default.
     home_widgets = Column(JSONB, nullable=True)
 
     workspace = relationship("Workspace", back_populates="memberships")

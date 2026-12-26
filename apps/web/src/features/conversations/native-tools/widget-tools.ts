@@ -68,6 +68,8 @@ function isSource(value: unknown): value is WidgetSource {
     typeof value["label"] === "string" &&
     typeof value["provider_key"] === "string" &&
     typeof value["account_label"] === "string" &&
+    (value["provider_label"] === undefined || typeof value["provider_label"] === "string") &&
+    (value["account_id"] === undefined || typeof value["account_id"] === "string") &&
     typeof value["refresh_minutes"] === "number" &&
     (value["switch_label"] === null || typeof value["switch_label"] === "string") &&
     isLabelledList(value["details"]) &&

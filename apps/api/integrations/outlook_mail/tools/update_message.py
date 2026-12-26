@@ -107,7 +107,7 @@ DEFINITION = RuntimeToolDefinition(
         "that status unchanged. Select exactly one Outlook mailbox."
     ),
     provider="outlook_mail",
-    label="Update Outlook message",
+    label="Update Outlook Message",
     code_eligible=True,
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -123,9 +123,9 @@ DEFINITION = RuntimeToolDefinition(
     approval_display_args=partial(mutation_display_args, UpdateInput),
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Updating Outlook message",
-        completed_label="Updated Outlook message",
-        failed_label="Could not update Outlook message",
+        running_label="Updating Outlook Message",
+        completed_label="Updated Outlook Message",
+        failed_label="Could Not Update Outlook Message",
         approval_title="Update Outlook message",
         approve_label="Approve & Update",
         approval_prompt="The agent wants to change the read or flag state of this message.",

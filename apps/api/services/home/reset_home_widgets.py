@@ -1,6 +1,6 @@
 # apps/api/services/home/reset_home_widgets.py
 
-"""Clears the caller's own Home layout."""
+"""Returns the caller's Home to the workspace default."""
 
 from sqlalchemy.ext.asyncio import AsyncSession
 

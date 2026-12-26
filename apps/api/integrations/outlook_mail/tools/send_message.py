@@ -126,7 +126,7 @@ DEFINITION = RuntimeToolDefinition(
         "an existing draft, use outlook_mail_send_draft."
     ),
     provider="outlook_mail",
-    label="Send Outlook email",
+    label="Send Outlook Email",
     code_eligible=True,
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -142,9 +142,9 @@ DEFINITION = RuntimeToolDefinition(
     approval_display_args=partial(recipient_display_args, SendMessageInput),
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Sending Outlook email",
-        completed_label="Sent Outlook email",
-        failed_label="Could not send Outlook email",
+        running_label="Sending Outlook Email",
+        completed_label="Sent Outlook Email",
+        failed_label="Could Not Send Outlook Email",
         approval_title="Send Outlook email",
         approve_label="Approve & Send",
         approval_prompt="The agent wants to send this email from the selected mailbox.",

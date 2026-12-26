@@ -121,7 +121,7 @@ DEFINITION = RuntimeToolDefinition(
         "attachments must be sent in Outlook."
     ),
     provider="outlook_mail",
-    label="Forward Outlook email",
+    label="Forward Outlook Email",
     code_eligible=True,
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -137,9 +137,9 @@ DEFINITION = RuntimeToolDefinition(
     approval_display_args=partial(recipient_display_args, ForwardInput),
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Forwarding Outlook email",
-        completed_label="Forwarded Outlook email",
-        failed_label="Could not forward Outlook email",
+        running_label="Forwarding Outlook Email",
+        completed_label="Forwarded Outlook Email",
+        failed_label="Could Not Forward Outlook Email",
         approval_title="Forward Outlook email",
         approve_label="Approve & Forward",
         approval_prompt="Your message is sent above the quoted conversation.",

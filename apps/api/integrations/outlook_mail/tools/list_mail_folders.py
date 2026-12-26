@@ -92,7 +92,7 @@ DEFINITION = RuntimeToolDefinition(
         "and unread counts."
     ),
     provider="outlook_mail",
-    label="List Outlook folders",
+    label="List Outlook Folders",
     code_eligible=True,
     effect=TOOL_EFFECT_READ,
     egress=TOOL_EGRESS_PROVIDER_QUERY,
@@ -104,9 +104,9 @@ DEFINITION = RuntimeToolDefinition(
     availability_check=outlook_mail_available,
     presentation=ToolPresentation(
         icon="outlook_mail",
-        running_label="Listing Outlook folders",
-        completed_label="Listed Outlook folders",
-        failed_label="Could not list Outlook folders",
+        running_label="Listing Outlook Folders",
+        completed_label="Listed Outlook Folders",
+        failed_label="Could Not List Outlook Folders",
         result_fields=RESULTS_FIELD,
     ),
 )
