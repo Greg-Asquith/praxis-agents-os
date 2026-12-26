@@ -244,7 +244,7 @@ class LiveDataSnapshot(Base, UUIDMixin):
     )
     source_key = Column(String(32), nullable=False)
     option = Column(String(32), nullable=False, default="", server_default=text("''"))
-    # These three are NULL for a slot, which holds what an agent wrote for the whole workspace.
+    # A slot has no connection. Only an answer read through a person's own connection has a user.
     connection_id = Column(
         UUID(as_uuid=True),
         ForeignKey("integration_connections.id", ondelete="CASCADE"),

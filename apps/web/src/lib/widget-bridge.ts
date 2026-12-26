@@ -93,13 +93,8 @@ export const TOKEN_NAMES = [
 ]
 
 // True only for the ready message from this frame's own window.
-export function isWidgetReady(event: MessageEvent, frame: Window | null) {
-  return (
-    frame !== null &&
-    event.source === frame &&
-    isRecord(event.data) &&
-    event.data["type"] === WIDGET_READY_TYPE
-  )
+export function isWidgetReady(event: MessageEvent, frame: Window) {
+  return event.source === frame && isRecord(event.data) && event.data["type"] === WIDGET_READY_TYPE
 }
 
 // A message the app accepts from a widget's port, or null for anything else.

@@ -81,11 +81,13 @@ const PROBLEM_TEXT: Record<string, string> = {
 }
 
 // Reads that a check stopped. Any other problem may clear by itself.
-const REFUSALS = new Set(["not_on_home", "old_version", "tool_off", "no_access", "not_connected"])
-
-export function isRefusedRead(problem: string) {
-  return REFUSALS.has(problem)
-}
+export const REFUSED_PROBLEMS = new Set([
+  "not_on_home",
+  "old_version",
+  "tool_off",
+  "no_access",
+  "not_connected",
+])
 
 export function widgetProblemText(problem: string) {
   return PROBLEM_TEXT[problem] ?? "The account didn't answer. Try again in a few minutes."

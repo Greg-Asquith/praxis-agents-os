@@ -1,7 +1,7 @@
 // apps/web/src/features/home/components/home-widget-read-status.tsx
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { formatDateTime, formatTime } from "@/lib/format"
+import { formatCompactDate, formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { widgetProblemText, type WidgetReadStatus } from "@/lib/widgets"
 
@@ -22,21 +22,11 @@ export function HomeWidgetReadStatus({ reads }: { reads: WidgetReadStatus[] }) {
           problem ? "text-warning-text" : "text-muted-foreground"
         )}
       >
-        {problem ? "Out of Date" : timeOrDate(savedAt)}
+        {problem ? "Out of Date" : formatCompactDate(savedAt)}
       </TooltipTrigger>
       <TooltipContent>
         {problem ? `${widgetProblemText(problem)} ` : ""}Updated {formatDateTime(savedAt)}.
       </TooltipContent>
     </Tooltip>
-  )
-}
-
-// The time for today, and the date for any other day.
-function timeOrDate(value: string) {
-  if (new Date(value).toDateString() === new Date().toDateString()) {
-    return formatTime(value)
-  }
-  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(
-    new Date(value)
   )
 }

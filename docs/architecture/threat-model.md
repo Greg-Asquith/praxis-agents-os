@@ -698,7 +698,8 @@ These risks remain:
   widgets an owner or admin chose, and their reads, without adding them. Changing
   the default is limited to those roles and audited.
 - A script can take the focus after a click elsewhere in the app and then
-  open one listed app page, or show the link dialog.
+  open one listed app page, show the link dialog, or open a new conversation
+  with one of the widget's own prompts typed in and not sent.
 - A widget can draw text that looks like part of the app. The frame is a
   fixed box, and approvals, sign-in, and permissions never appear in one.
 

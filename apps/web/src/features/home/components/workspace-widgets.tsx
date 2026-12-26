@@ -156,15 +156,20 @@ function WorkspaceWidgetRow({
 
 // Adding a widget is the person's consent to what it reads, so the button waits for that list.
 function WorkspaceWidgetDetails({ artifactId }: { artifactId: string }) {
-  const { data: artifact, isError } = useQuery(artifactQueryOptions(artifactId))
-  if (isError && !artifact) {
+  // Read again each time, so the list is never an older version's.
+  const {
+    data: artifact,
+    isError,
+    isFetchedAfterMount,
+  } = useQuery({ ...artifactQueryOptions(artifactId), staleTime: 0 })
+  if (isError) {
     return (
       <p className="text-muted-foreground" role="alert">
         This widget couldn&apos;t load. Close it and open it again.
       </p>
     )
   }
-  if (!artifact) {
+  if (!artifact || !isFetchedAfterMount) {
     return <Skeleton aria-label="Loading widget" className="h-43 rounded-lg" role="status" />
   }
   const versionId = artifact.current_version_id

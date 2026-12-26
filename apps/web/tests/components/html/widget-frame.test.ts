@@ -305,7 +305,8 @@ describe("WidgetFrame sources", () => {
     vi.stubGlobal("trustedTypes", {})
     readData.mockResolvedValueOnce(week)
     const { render, results, send } = await connect()
-    await send({ type: "data.get", id: "1", key: "visits" })
+    // Only the person's own Refresh reads the account early, whatever the widget sends.
+    await send({ type: "data.get", id: "1", key: "visits", refresh: true })
     readData.mockResolvedValueOnce({ ...NO_DATA, problem: "rate_limited" })
     await send({ type: "data.get", id: "1", key: "visits", option: "month" })
     await send({ type: "data.get", id: "1", key: "visits", option: "salaries" })

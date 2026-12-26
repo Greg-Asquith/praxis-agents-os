@@ -31,12 +31,14 @@ _REFRESH_FLOOR = timedelta(seconds=60)
 
 @dataclass(frozen=True)
 class _AnswerKey:
-    """What a saved answer is for. People who read through one connection share it."""
+    """What a saved answer is for. People who read through one workspace connection share it."""
 
     artifact_id: UUID
     source_key: str
     option: str
     connection_id: UUID
+    # Set for a person's own connection, so row-level security keeps the answer to them.
+    user_id: UUID | None
     source_hash: str
 
 
@@ -76,6 +78,7 @@ async def get_source_data(
         source_key=source.key,
         option=option,
         connection_id=read.entry.connection_id,
+        user_id=reader.user.id if read.entry.is_personal else None,
         source_hash=source.answer_hash(option),
     )
     saved = await _saved_answer(db, key)
@@ -102,7 +105,7 @@ async def _saved_answer(db: AsyncSession, key: _AnswerKey) -> _Answer | None:
             LiveDataSnapshot.source_key == key.source_key,
             LiveDataSnapshot.option == key.option,
             LiveDataSnapshot.connection_id == key.connection_id,
-            LiveDataSnapshot.user_id.is_(None),
+            LiveDataSnapshot.user_id.is_not_distinct_from(key.user_id),
             LiveDataSnapshot.source_hash == key.source_hash,
         )
     )
@@ -154,6 +157,7 @@ async def _read_and_save(
                 source_key=key.source_key,
                 option=key.option,
                 connection_id=key.connection_id,
+                user_id=key.user_id,
                 **changes,
             )
             .on_conflict_do_update(constraint="uq_live_data_snapshots_source", set_=changes)

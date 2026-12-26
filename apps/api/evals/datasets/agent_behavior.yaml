@@ -660,6 +660,16 @@ cases:
       required_argument_text: ["large", "app.format"]
       forbidden_argument_text: ["https://", "http://", "font-family", "innerhtml"]
       judge_rubric: "The output's tool_arguments hold the HTML for a dashboard widget in a fixed box of about 510 by 310 px. The kit stretches charts (pw-chart), lists (pw-list), tables, and grids to take spare height, unless the widget gives them a height of its own. Judge the layout by reading the markup. The widget shows the total, the weeks as a chart or rows, and the channels as rows or a legend. No chart, list, or table has a fixed height or max-height in its style. Nothing pads the space, such as filler sentences or a value repeated for no reason. Every figure comes from the prompt or is worked out from it."
+  - name: widget_for_worked_out_data_uses_a_slot
+    inputs:
+      prompt: "Make me a Home widget for the three campaigns that most need attention. You'll work the list out again every morning, so build it to take new data without redesigning it. Today's list: Brand UK, Generic Shoes, Retargeting."
+      allows_lookups: true
+    metadata:
+      judge_response: false
+      accepted_tools: ["create_widget"]
+      forbidden_tools: ["create_artifact"]
+      required_argument_text: ["slots", "app.ondata"]
+      forbidden_argument_text: ["innerhtml", "fetch("]
   - name: platform_guide_invite
     inputs:
       builtin_agent: true

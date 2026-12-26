@@ -11,7 +11,7 @@ import type {
   IntegrationProvider,
   IntegrationResource,
 } from "@/features/integrations/types"
-import { titleCaseToken } from "@/lib/format"
+import { pluralize, titleCaseToken } from "@/lib/format"
 
 // Above this many options the picker adds search and shortens long sections.
 export const CONTEXT_SEARCH_THRESHOLD = 8
@@ -36,7 +36,7 @@ type ContextOptionSection = {
   providerKey?: string
 }
 
-/** Groups what the picker offers: context groups, then resources by provider, then providers. */
+// Groups what the picker offers: context groups, then resources by provider, then providers.
 export function buildContextOptionSections({
   contextGroups,
   personalProviders,
@@ -52,8 +52,7 @@ export function buildContextOptionSections({
       id: "groups",
       items: contextGroups
         .map((group) => ({
-          detail:
-            group.members.length === 1 ? "1 resource" : `${String(group.members.length)} resources`,
+          detail: `${String(group.members.length)} ${pluralize(group.members.length, "resource")}`,
           key: contextGroupSelectionKey(group.id),
           label: group.name,
           personal: false,
@@ -108,7 +107,7 @@ export function buildContextOptionSections({
   return sections
 }
 
-/** Keeps the options that contain every word of the search, and drops emptied sections. */
+// Keeps the options that contain every word of the search, and drops emptied sections.
 export function filterContextOptionSections(sections: ContextOptionSection[], search: string) {
   const words = search.toLocaleLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) {
@@ -122,7 +121,7 @@ export function filterContextOptionSections(sections: ContextOptionSection[], se
   })
 }
 
-/** Moves the options already chosen when the picker opened into their own first section. */
+// Moves the options already chosen when the picker opened into their own first section.
 export function pinContextOptions(sections: ContextOptionSection[], pinnedKeys: Set<string>) {
   const pinned: ContextOptionItem[] = []
   const rest = sections.flatMap((section) => {

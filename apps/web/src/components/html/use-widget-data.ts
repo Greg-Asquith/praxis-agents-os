@@ -4,7 +4,7 @@ import { useRef } from "react"
 
 import type { WidgetDataAnswer } from "@/lib/widget-bridge"
 import {
-  isRefusedRead,
+  REFUSED_PROBLEMS,
   widgetProblemText,
   type WidgetData,
   type WidgetDataRequest,
@@ -34,6 +34,7 @@ export function useWidgetData({
   settings: WidgetSettings
 }) {
   const answersRef = useRef(new Map<string, { askedAt: number; answer: Promise<SourceAnswer> }>())
+  const answeredCountRef = useRef(refreshCount)
 
   async function readSource(
     source: WidgetSource,
@@ -65,7 +66,7 @@ export function useWidgetData({
           ...option,
           status: "error",
           message: widgetProblemText(result.problem),
-          refused: isRefusedRead(result.problem),
+          refused: REFUSED_PROBLEMS.has(result.problem),
         },
         status,
       }
@@ -92,8 +93,12 @@ export function useWidgetData({
       return { status: "error", option }
     }
     const now = performance.now()
-    // The count makes a refresh read again, once for each key however often the widget draws it.
-    const answerKey = JSON.stringify([key, option, refreshCount])
+    // A refresh reads again, once for each key however often the widget draws it.
+    if (answeredCountRef.current !== refreshCount) {
+      answeredCountRef.current = refreshCount
+      answersRef.current.clear()
+    }
+    const answerKey = JSON.stringify([key, option])
     let last = answersRef.current.get(answerKey)
     if (!last || now - last.askedAt >= ANSWER_LIFETIME_MS) {
       const answer = source

@@ -31,7 +31,7 @@ beforeEach(() => {
   stubFetch((input, init) => {
     const path = new URL(input instanceof Request ? input.url : input).pathname
     if (path.endsWith("/data")) {
-      dataReads.push(getJsonRequestBody(init ?? {}))
+      dataReads.push({ path, ...(getJsonRequestBody(init ?? {}) as object) })
       return jsonResponse({ data: { open: 4 }, saved_at: "2026-03-02T09:00:00Z" })
     }
     if (path.endsWith("/view-url")) {
@@ -187,6 +187,12 @@ describe("widget tool row", () => {
     )
     port?.postMessage({ type: "data.get", id: "1", key: "orders" })
     await settle()
-    expect(dataReads).toEqual([{ key: "orders", refresh: false, version_id: "v2" }])
+    expect(dataReads).toEqual([
+      expect.objectContaining({ key: "orders", refresh: false, version_id: "v2" }),
+    ])
+    expect(dataReads[0]).toHaveProperty(
+      "path",
+      expect.stringContaining("/home/widgets/launch/data")
+    )
   })
 })

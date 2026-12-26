@@ -1,6 +1,6 @@
 // apps/web/src/features/home/use-widget-refresh.ts
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import type { HomeWidget } from "@/features/home/types"
 import type { WidgetReadStatus, WidgetRefresh } from "@/lib/widgets"
@@ -27,13 +27,16 @@ export function useWidgetRefresh(widget: HomeWidget) {
     return read ? [{ read, minutes: widget.refresh_minutes ?? source.refresh_minutes }] : []
   })
   const dueAt = Math.min(...declared.map(({ minutes, read }) => nextReadAt(read, minutes)))
+  // The due time moves only when an answer arrives, so each one starts a single refresh.
+  const refreshedForRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!Number.isFinite(dueAt)) {
       return
     }
     function readIfDue() {
-      if (!document.hidden && Date.now() >= dueAt) {
+      if (!document.hidden && Date.now() >= dueAt && refreshedForRef.current !== dueAt) {
+        refreshedForRef.current = dueAt
         setRefresh(({ count }) => ({ count: count + 1, force: false }))
       }
     }

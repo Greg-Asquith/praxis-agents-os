@@ -287,6 +287,30 @@ async def test_a_person_with_no_access_never_reads_through_the_owners_connection
     assert provider.requests == []
 
 
+async def test_an_answer_from_a_persons_own_connection_is_saved_as_theirs(
+    db_session: AsyncSession, db_async_client: AsyncClient, provider: FakeProvider
+) -> None:
+    home = await _build_home(db_session, shared=False)
+    membership = await db_session.scalar(
+        select(WorkspaceMembership).where(WorkspaceMembership.user_id == home.owner.id)
+    )
+    membership.home_widgets = [{"artifact_id": str(home.widget.id), "size": "wide"}]
+    session = await session_manager.create_session(db_session, str(home.owner.id))
+    await db_session.commit()
+    headers = {**bearer_headers(session["session_token"]), "X-Workspace": home.workspace.slug}
+
+    first = (await _read(db_async_client, home, headers)).json()
+    again = (await _read(db_async_client, home, headers)).json()
+
+    assert (first["data"], again) == ({"visits": 10, "page": "<b>Home</b>"}, first)
+    assert len(provider.requests) == 1
+    # Row-level security shows a row with a person on it to that person only.
+    owners = await db_session.scalars(
+        select(LiveDataSnapshot.user_id).where(LiveDataSnapshot.artifact_id == home.widget.id)
+    )
+    assert owners.all() == [home.owner.id]
+
+
 async def test_a_member_on_the_workspace_default_reads_with_their_own_access(
     db_session: AsyncSession, db_async_client: AsyncClient, provider: FakeProvider
 ) -> None:

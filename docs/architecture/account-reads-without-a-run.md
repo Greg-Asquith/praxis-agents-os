@@ -98,7 +98,9 @@ This holds for reads only. An action from a page needs approval each time.
 
 An answer is saved for a widget, source, choice, and connection. Two people who
 read through the same connection share it, because each has passed the checks
-above. Two connections to the same account never share one.
+above. Two connections to the same account never share one. An answer read
+through a person's own connection is saved with that person on it, and
+row-level security shows it to nobody else.
 
 While a saved answer is recent enough, it is returned with no call to the
 provider. If a read fails, the last answer is returned and marked out of date.

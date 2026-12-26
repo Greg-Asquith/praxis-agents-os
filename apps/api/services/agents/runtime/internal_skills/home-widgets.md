@@ -136,7 +136,8 @@ A chart counts as one data point, and so does each row of a list.
   with one caption, or a list of 3 rows with nothing else. Anything more is
   cut off at the bottom. Use `large`, or show fewer rows.
 - **Say each thing once.** Show the period the figures cover in a `pw-caption`,
-  unless the title or a label gives it.
+  unless the title or a label gives it. Otherwise leave the caption out: never
+  describe the widget or repeat the change in one.
 - **When the content doesn't fill the size, use a smaller size.** Never pad
   with text, repeated values, or decoration.
 - **Leave room for the chart.** Above a chart in a `large` widget, use at most
@@ -286,10 +287,7 @@ hides, and at `small` the change hides too.
       <span class="pw-label">Sessions</span>
       <span class="pw-value" id="total"></span>
     </div>
-    <div class="pw-stack pw-hide-small">
-      <span class="pw-delta up good" id="change"></span>
-      <span class="pw-caption">on the week before</span>
-    </div>
+    <span class="pw-delta up good pw-hide-small" id="change"></span>
   </div>
   <div class="pw-row pw-only-large">
     <div class="pw-chart pw-fill" id="days"></div>
@@ -313,7 +311,7 @@ hides, and at `small` the change hides too.
     ];
     var total = days.reduce(function (sum, day) { return sum + day.value }, 0);
     app.text("#total", app.format.number(total));
-    app.text("#change", app.format.percent(0.084));
+    app.text("#change", app.format.percent(0.084) + " on the week before");
     app.text("#period", app.format.date("2026-03-02") + " to " + app.format.date("2026-03-08"));
     app.chart.bars("#days", days, { label: "Sessions each day, highest on Friday" });
     app.list("#sources", sources, function (source) {

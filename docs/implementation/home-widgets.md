@@ -122,7 +122,8 @@ history.
   same route.
 - The table's row-level security policy allows a row of the current workspace
   with no `user_id`, or with the current person's. A slot's row has no person,
-  so the whole workspace can read it.
+  so the whole workspace can read it. A source's saved answer has a person only
+  when it was read through that person's own connection.
 - A job runs every `JOBS_SWEEP_INTERVAL_SECONDS` and deletes the rows of
   deleted widgets, and of slots, sources, and choices the current version no
   longer declares.
@@ -344,8 +345,9 @@ the workspace's widgets under **From This Workspace**. The list comes from
 `GET /artifacts/?artifact_type=widget`, 20 at a time with a search. A row loads
 its widget only while it is open, and one row is open at a time. **Add To Home**
 appears beside the list of what the widget reads, because adding it is the
-consent to those reads. A widget that reads an account has no preview here, since
-its data shows only on Home.
+consent to those reads. The row reads the widget again each time it opens and
+waits for the answer, so the list is never an older version's. A widget that
+reads an account has no preview here, since its data shows only on Home.
 
 `WidgetSourceList` says how often the widget reads and shows one line for each
 account. **Show Details** lists each read by its tool's name, with every setting.

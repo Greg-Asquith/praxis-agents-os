@@ -80,7 +80,7 @@ below, which the repository depends on directly:
 
 | Area | Components | Where the version lives |
 | --- | --- | --- |
-| API runtime | Python 3.12, FastAPI, Starlette, Uvicorn, Pydantic, Pydantic AI, SQLAlchemy, Alembic, asyncpg, pgvector, cryptography, PyJWT, pwdlib/argon2, pyotp, httpx2, Pillow, defusedxml, openpyxl, python-docx, python-pptx, sqlglot, fastmcp, `mcp`, Logfire | `apps/api/pyproject.toml`, `apps/api/uv.lock` |
+| API runtime | Python 3.12, FastAPI, Starlette, Uvicorn, Pydantic, Pydantic AI, SQLAlchemy, Alembic, asyncpg, pgvector, cryptography, PyJWT, pwdlib/argon2, pyotp, httpx2, Pillow, defusedxml, openpyxl, python-docx, python-pptx, sqlglot, `mcp`, Logfire | `apps/api/pyproject.toml`, `apps/api/uv.lock` |
 | Web | React, TanStack Router and Query, marked, react-markdown, rehype-raw, rehype-sanitize, Mermaid, DOMPurify, KaTeX, Vite, undici | `apps/web/package.json`, `apps/web/pnpm-lock.yaml` |
 | Sandboxing and untrusted content | pydantic-monty (Code Mode), DuckDB (datasets), nh3, beautifulsoup4, markdownify, firecrawl-anydoc | `apps/api/uv.lock` |
 | Media renderer | ffmpeg and its codec libraries | `apps/media-renderer/Dockerfile` |

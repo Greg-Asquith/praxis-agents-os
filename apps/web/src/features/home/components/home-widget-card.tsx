@@ -132,7 +132,8 @@ export function HomeWidgetCard({
               if (read.problem === "old_version") {
                 void queryClient.invalidateQueries({ queryKey: homeWidgetQueryKeys.list() })
               }
-              if (read.chosen !== null) {
+              // A refresh repeats the choice already saved, which is no change to the layout.
+              if (read.chosen !== null && read.chosen !== widget.options[read.key]) {
                 onChange({ type: "choose", artifactId, key: read.key, option: read.chosen })
               }
             }}
