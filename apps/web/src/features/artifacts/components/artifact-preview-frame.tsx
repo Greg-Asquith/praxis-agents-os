@@ -5,32 +5,39 @@ import { MarkdownContent } from "@/components/markdown/markdown-content"
 import { MermaidDiagram } from "@/components/mermaid/mermaid-diagram"
 import { HtmlContentFrame } from "@/components/tool-ui/html-content-frame"
 import { artifactViewUrlQueryOptions } from "@/features/artifacts/api/create-view-url"
+import { CsvTable } from "@/features/artifacts/components/csv-table"
 import { WidgetPreview } from "@/features/artifacts/components/widget-preview"
 import type { ArtifactContent, ArtifactType } from "@/features/artifacts/types"
-import { parseCsv } from "@/lib/csv"
+import { cn } from "@/lib/utils"
 
 export function ArtifactPreviewFrame({
   artifactId,
   artifactType,
+  className,
   content,
+  fill = false,
   management = false,
   title,
   versionId,
 }: {
   artifactId: string
   artifactType: ArtifactType
+  className?: string
   content: ArtifactContent
+  // If true, takes the height its flex column parent has left. If false, keeps a card-sized height.
+  fill?: boolean
   management?: boolean
   title: string
   versionId: string
 }) {
+  const box = cn("rounded-lg border", fill ? "min-h-0 flex-1" : "max-h-128", className)
   // Artifact content is rendered through typed, sandboxed paths. Never add raw HTML injection here.
   if (artifactType === "html" && content.content !== null) {
     // Drafts under review have no signed view, so they show without scripts.
     if (management) {
       return (
         <HtmlContentFrame
-          className="rounded-lg border"
+          className={cn("rounded-lg border", className)}
           html={content.content}
           maxHeight={512}
           title={title}
@@ -39,7 +46,7 @@ export function ArtifactPreviewFrame({
     }
     return (
       <SignedHtmlFrame
-        className="h-80 w-full"
+        className={cn("w-full", fill ? "min-h-0 flex-1" : "h-80", className)}
         key={versionId}
         title={title}
         viewUrlQuery={artifactViewUrlQueryOptions(artifactId, versionId)}
@@ -51,10 +58,13 @@ export function ArtifactPreviewFrame({
   }
   if (artifactType === "image-ref" && content.download_url) {
     return (
-      <div className="bg-muted/30 flex min-h-64 items-center justify-center rounded-lg border p-3">
+      <div className={cn("bg-muted/30 flex min-h-64 items-center justify-center p-3", box)}>
         <img
           alt={title}
-          className="max-h-128 max-w-full rounded-md object-contain"
+          className={cn(
+            "max-w-full rounded-md object-contain",
+            fill ? "max-h-full min-h-0" : "max-h-128"
+          )}
           src={content.download_url}
         />
       </div>
@@ -62,74 +72,24 @@ export function ArtifactPreviewFrame({
   }
   if (artifactType === "markdown" && content.content !== null) {
     return (
-      <div className="max-h-128 overflow-auto rounded-lg border p-4">
-        <MarkdownContent content={content.content} />
+      <div className={cn("overflow-auto p-4", box)}>
+        <MarkdownContent className={cn(fill && "mx-auto max-w-3xl")} content={content.content} />
       </div>
     )
   }
   if (artifactType === "csv" && content.content !== null) {
-    return <CsvPreview content={content.content} />
+    return <CsvTable className={box} content={content.content} />
   }
   if (artifactType === "mermaid" && content.content !== null) {
     return (
-      <div className="bg-background max-h-128 overflow-auto rounded-lg border p-4">
+      <div className={cn("bg-background overflow-auto p-4", box)}>
         <MermaidDiagram source={content.content} title={title} />
       </div>
     )
   }
   return (
-    <pre className="bg-muted/30 max-h-128 overflow-auto rounded-lg border p-4 font-mono text-xs whitespace-pre-wrap">
+    <pre className={cn("bg-muted/30 overflow-auto p-4 font-mono text-xs whitespace-pre-wrap", box)}>
       {content.content ?? "Preview unavailable"}
     </pre>
   )
-}
-
-function CsvPreview({ content }: { content: string }) {
-  const rows = withStableIds(parseCsv(content, 101))
-  const headings = rows[0]?.values ?? []
-  const body = rows.slice(1)
-  return (
-    <div className="max-h-128 overflow-auto rounded-lg border">
-      <table className="w-full min-w-max text-sm">
-        <thead className="bg-muted/70 sticky top-0">
-          <tr>
-            {headings.map((heading) => (
-              <th className="border-b px-3 py-2 text-left font-medium" key={heading.id}>
-                {heading.value}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {body.map((row) => (
-            <tr className="even:bg-muted/30 border-b last:border-b-0" key={row.id}>
-              {row.values.map((cell) => (
-                <td className="px-3 py-2 align-top" key={cell.id}>
-                  {cell.value}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-function withStableIds(rows: string[][]) {
-  const rowOccurrences = new Map<string, number>()
-  return rows.map((row) => {
-    const rowKey = row.join("\u0000")
-    const rowOccurrence = rowOccurrences.get(rowKey) ?? 0
-    rowOccurrences.set(rowKey, rowOccurrence + 1)
-    const cellOccurrences = new Map<string, number>()
-    return {
-      id: `${rowKey}:${String(rowOccurrence)}`,
-      values: row.map((value) => {
-        const occurrence = cellOccurrences.get(value) ?? 0
-        cellOccurrences.set(value, occurrence + 1)
-        return { id: `${value}:${String(occurrence)}`, value }
-      }),
-    }
-  })
 }

@@ -20,6 +20,9 @@ import { NotificationBell } from "@/features/notifications/components/notificati
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
 import { cn } from "@/lib/utils"
 
+// An artifact at full size reaches the edges of the main area.
+const FULL_SIZE_ARTIFACT_PATH = /^\/artifacts\/[^/]+\/view\/?$/
+
 export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const location = useRouterState({
@@ -117,7 +120,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             key={workspace.slug}
             className={cn(
               "relative min-h-0 min-w-0 flex-1",
-              pathname.startsWith("/conversations/") || pathname.startsWith("/shared-chats/")
+              pathname.startsWith("/conversations/") ||
+                pathname.startsWith("/shared-chats/") ||
+                FULL_SIZE_ARTIFACT_PATH.test(pathname)
                 ? "overflow-hidden"
                 : "overflow-y-auto px-6 py-5 md:px-8 md:py-6"
             )}

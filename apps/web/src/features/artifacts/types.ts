@@ -6,7 +6,7 @@ export type ArtifactType = "html" | "markdown" | "mermaid" | "csv" | "image-ref"
 export type ArtifactScope = "workspace" | "platform"
 export type ArtifactScopeFilter = "all" | ArtifactScope
 export type ArtifactSortDirection = "asc" | "desc"
-export type ArtifactSortField = "artifact_type" | "title" | "updated_at" | "version_count"
+export type ArtifactSortField = "title" | "updated_at"
 
 export type ArtifactViewGrant = {
   url: string

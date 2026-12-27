@@ -15,7 +15,11 @@ import {
 import { customAppRoutes, customPublicRoutes } from "@/custom"
 import { agentQueryOptions } from "@/features/agents/api/get-agent"
 import { agentsQueryOptions } from "@/features/agents/api/list-agents"
-import { validateArtifactDetailSearch, validateArtifactsSearch } from "@/features/artifacts/search"
+import {
+  validateArtifactDetailSearch,
+  validateArtifactsSearch,
+  validateArtifactViewSearch,
+} from "@/features/artifacts/search"
 import { getOptionalCurrentUser } from "@/features/auth/api/get-current-user"
 import { isOauthLinkState, validateOAuthCallbackSearch } from "@/features/auth/oauth-callback"
 import { OAUTH_LOGIN_CALLBACK_PATH } from "@/features/auth/oauth-login-constants"
@@ -361,6 +365,16 @@ const artifactDetailRoute = createRoute({
   ),
 })
 
+const artifactViewRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/artifacts/$artifactId/view",
+  validateSearch: validateArtifactViewSearch,
+  component: lazyRouteComponent(
+    () => import("@/features/artifacts/routes/artifact-view-route"),
+    "ArtifactViewRoute"
+  ),
+})
+
 const knowledgeRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/knowledge",
@@ -542,6 +556,7 @@ const routeTree = rootRoute.addChildren([
     filesRoute,
     artifactsRoute,
     artifactDetailRoute,
+    artifactViewRoute,
     schedulesRoute,
     integrationsRoute,
     integrationContextGroupsRoute,

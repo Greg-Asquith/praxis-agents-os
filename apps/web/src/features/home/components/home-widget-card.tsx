@@ -1,6 +1,6 @@
 // apps/web/src/features/home/components/home-widget-card.tsx
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { SavedWidgetFrame } from "@/features/artifacts/components/saved-widget-frame"
@@ -9,6 +9,7 @@ import { HomeWidgetReadStatus } from "@/features/home/components/home-widget-rea
 import { HomeWidgetMenu } from "@/features/home/components/home-widget-menu"
 import type { HomeWidget } from "@/features/home/types"
 import { useWidgetRefresh } from "@/features/home/use-widget-refresh"
+import { useNearViewport } from "@/hooks/use-near-viewport"
 import type { WidgetLayoutChange } from "@/features/home/widget-layout"
 import { cn } from "@/lib/utils"
 import type { WidgetSize } from "@/lib/widgets"
@@ -34,34 +35,13 @@ export function HomeWidgetCard({
   onDragChange: (artifactId: string | null) => void
   widget: HomeWidget
 }) {
-  const cardRef = useRef<HTMLLIElement>(null)
-  const [isNear, setIsNear] = useState(false)
+  // A widget loads once it is within a screen of view.
+  const { isNear, ref: cardRef } = useNearViewport<HTMLLIElement>()
   const [isDropTarget, setIsDropTarget] = useState(false)
   const queryClient = useQueryClient()
   const { reads, refresh, refreshNow, takeRead } = useWidgetRefresh(widget)
   const artifactId = widget.artifact_id
   const canDropHere = draggingId !== null && draggingId !== artifactId
-
-  // A widget loads once it is within a screen of view.
-  useEffect(() => {
-    const card = cardRef.current
-    if (!card || isNear) {
-      return
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setIsNear(true)
-        }
-      },
-      // The app scrolls inside main, and a margin applies only to the root that scrolls.
-      { root: card.closest("main"), rootMargin: "100% 0px" }
-    )
-    observer.observe(card)
-    return () => {
-      observer.disconnect()
-    }
-  }, [isNear])
 
   return (
     // The app draws the title and border, so a widget can't pass itself off as part of the app.

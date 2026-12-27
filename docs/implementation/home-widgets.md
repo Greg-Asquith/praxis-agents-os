@@ -40,8 +40,11 @@ accounts have worked. The section and its dialogs still need a check in a browse
 - Only the widget tools save one, through `create_artifact(widget=...)` and
   `update_widget`. The general create and edit paths refuse the type, and so do
   share links and publication to every workspace.
-- The Artifacts page shows a widget at its size. It hides **Edit**,
-  **Publish to platform**, share links, and **Open** for one.
+- The Artifacts detail page shows a widget at its size. It hides **Edit**,
+  **Publish to platform**, **Share**, **Full Size**, and **Open In New Tab**
+  for one.
+- A gallery card on the Artifacts page doesn't frame the widget, so a card
+  reads no data. It shows the widget's shape and the accounts it reads.
 
 ## Content checks
 

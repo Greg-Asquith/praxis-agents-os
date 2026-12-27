@@ -43,6 +43,7 @@ export function CopyArtifactButton({
         onClick={() => {
           void handleCopy()
         }}
+        size="sm"
         type="button"
         variant="outline"
       >

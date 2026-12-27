@@ -3,12 +3,25 @@
 import type { ArtifactSummary, ArtifactType } from "@/features/artifacts/types"
 import { ApiError, getErrorMessage } from "@/lib/api/errors"
 
+// Plain words for each kind; the stored type values keep their technical names.
+const ARTIFACT_TYPE_LABELS = {
+  html: "Page",
+  markdown: "Document",
+  mermaid: "Diagram",
+  csv: "Table",
+  "image-ref": "Image",
+  widget: "Widget",
+} satisfies Record<ArtifactType, string>
+
+export const ARTIFACT_TYPES = new Set(Object.keys(ARTIFACT_TYPE_LABELS) as ArtifactType[])
+
 export function artifactTypeLabel(type: ArtifactType) {
-  if (type === "html") return "HTML"
-  if (type === "csv") return "CSV"
-  if (type === "image-ref") return "Image"
-  if (type === "widget") return "Widget"
-  return type === "mermaid" ? "Mermaid" : "Markdown"
+  return ARTIFACT_TYPE_LABELS[type]
+}
+
+// A widget has a fixed size, so it has no full-size view.
+export function hasFullSizeView(type: ArtifactType) {
+  return type !== "widget"
 }
 
 // Platform saves carry the reviewed version; the API answers a stale review with a conflict.

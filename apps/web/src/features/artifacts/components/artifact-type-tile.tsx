@@ -21,24 +21,28 @@ const TYPE_ICONS = {
   widget: LayoutGridIcon,
 } satisfies Record<ArtifactType, typeof FileCode2Icon>
 
+export function ArtifactTypeIcon({ className, type }: { className?: string; type: ArtifactType }) {
+  const Icon = TYPE_ICONS[type]
+  return <Icon aria-hidden="true" className={className} />
+}
+
 export function ArtifactTypeTile({
   size = "md",
   type,
 }: {
-  size?: "sm" | "md" | "lg"
+  size?: "sm" | "md"
   type: ArtifactType
 }) {
-  const Icon = TYPE_ICONS[type]
   return (
     <span
       aria-hidden="true"
       className={cn(
         "bg-muted/60 text-muted-foreground flex shrink-0 items-center justify-center rounded-md border",
-        { sm: "size-9", md: "size-10", lg: "size-14 rounded-lg" }[size]
+        size === "sm" ? "size-9" : "size-10"
       )}
       data-artifact-type={type}
     >
-      <Icon className={size === "lg" ? "size-6" : "size-5"} />
+      <ArtifactTypeIcon className="size-5" type={type} />
     </span>
   )
 }

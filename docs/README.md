@@ -54,3 +54,4 @@ as available product behaviour:
 - [Inbound integration events](architecture/integration-events.md)
 - [Internal applications](architecture/internal-applications.md)
 - [Account reads without a run](architecture/account-reads-without-a-run.md)
+- [Artifacts that use tools](architecture/artifacts-that-use-tools.md) (pending)

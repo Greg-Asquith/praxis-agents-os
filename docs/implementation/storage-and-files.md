@@ -698,23 +698,63 @@ while the parent remains published. Withdrawal and deletion block fresh reads.
 
 ## Artifacts web UI
 
-The Artifacts page has **All**, workspace, and **Shared** filters. Search,
-sorting, and pagination live in the URL and apply on the server. Rows show a
-type tile, a **Shared** badge for platform content, and **Open** for published
-versions, and open the detail page. In the **Shared** tab, super admins see the
-management list instead, including **Withdrawn** and **Unpublished** rows that
-other members cannot read. That list has a fixed order and no search.
+The Artifacts page is a gallery of cards. Each card shows a preview of the
+current version, the title, the kind, when it changed, and a **Shared** badge
+for platform content, and opens the detail page. Search, the **All**,
+workspace, and **Shared** filter, the **Kind** filter, the **Sort** menu, and
+pagination live in the URL and apply on the server.
 
-Detail pages show type, scope, and publication badges, a version selector, the
-sandboxed preview, **Open**, and the diff against the current version. A notice
-states that a shared Artifact is available in every workspace. Read-only members
-and members without edit authority see no write controls. Workspace owners,
-admins, and members see **Edit** and **Restore** on published shared Artifacts.
-The edit dialog and the restore confirmation state that the saved version
-becomes visible to every workspace immediately. A stale-version conflict keeps
-the typed text in the editor and offers **Reload** to review the latest version
-before saving again. Markdown Artifacts edit as a document in the shared
-Markdown editor; other types edit as source text. Editors also see
+The page names each kind in plain words. The stored `artifact_type` values keep
+their names:
+
+| `artifact_type` | Kind |
+| --- | --- |
+| `html` | Page |
+| `markdown` | Document |
+| `mermaid` | Diagram |
+| `csv` | Table |
+| `image-ref` | Image |
+| `widget` | Widget |
+
+A card loads its preview once it is within a screen of view. A Page card
+frames the signed view URL with an empty `sandbox` attribute, so no script runs
+and the frame takes no click. A card still loads the document's own markup, so
+the open routes of a plain HTML Artifact in the
+[threat model](../architecture/threat-model.md) apply to a card as they do to
+the detail page. A Widget card frames nothing: a widget draws itself from data
+it reads only on Home, so the card shows the widget's shape and the accounts it
+reads. The other kinds draw the saved content with the app's own renderers, and
+a Document card draws only the start of a long document.
+
+In the **Shared** filter, super admins see the management list instead: a
+table that includes **Withdrawn** and **Unpublished** rows that other members
+cannot read. That list has a fixed order and no search, kind filter, or sort.
+
+The detail page puts the Artifact first. One header row holds the link back to
+the list, the title, the version menu, and the actions. The preview takes the
+rest of the page height. One line under it names the kind, the agent that made
+the Artifact with a link to its conversation, the last change, and the version
+count. A shared Artifact has one line under the header with its badges and who
+can change it. When you select an earlier version, **Restore** joins the
+header and the diff against the current version follows the preview.
+
+**Full Size** opens `/artifacts/{id}/view`, which shows the selected version
+alone in the app's main area under a slim title bar. A widget has a fixed size,
+so it has no full-size view and that address returns to the detail page. A
+management draft has none either. **Open In New Tab**, in the header's menu,
+opens the signed view for a workspace Artifact or a published shared one.
+
+**Share** opens a dialog that creates a link to the current version and lists
+the Artifact's links, where you can revoke one. Workspace editors see it on
+workspace Artifacts other than widgets.
+
+Read-only members and members without edit authority see no write controls.
+Workspace owners, admins, and members see **Edit** and **Restore** on published
+shared Artifacts. The edit dialog and the restore confirmation state that the
+saved version becomes visible to every workspace immediately. A stale-version
+conflict keeps the typed text in the editor and offers **Reload** to review the
+latest version before saving again. Markdown Artifacts edit as a document in
+the shared Markdown editor; other types edit as source text. Editors also see
 **Make a workspace copy**, which copies the displayed version and opens the
 local copy in the editor. The copy request retains its request ID across
 retries.

@@ -1,7 +1,7 @@
 // apps/web/src/features/artifacts/components/artifact-share-dialog.tsx
 
 import { appConfig } from "@/config/app"
-import { useState } from "react"
+import { Suspense, useState } from "react"
 import { CheckIcon, CopyIcon, LinkIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useCreateArtifactShareMutation } from "@/features/artifacts/api/create-artifact-share"
+import { ArtifactSharesList } from "@/features/artifacts/components/artifact-shares-list"
 import { useClipboardCopy } from "@/hooks/use-clipboard-copy"
 import { getErrorMessage } from "@/lib/api/errors"
 
@@ -61,11 +62,11 @@ export function ArtifactShareDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button size="sm" />}>
+      <DialogTrigger render={<Button size="sm" variant="outline" />}>
         <LinkIcon data-icon="inline-start" />
         Share
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Share Artifact</DialogTitle>
           <DialogDescription>
@@ -119,6 +120,12 @@ export function ArtifactShareDialog({
             </Select>
           </div>
         )}
+        <section className="grid gap-2 border-t pt-4">
+          <h3 className="text-sm font-medium">Share Links</h3>
+          <Suspense fallback={<div className="bg-muted/30 h-14 animate-pulse rounded-lg" />}>
+            <ArtifactSharesList artifactId={artifactId} />
+          </Suspense>
+        </section>
         {error ? <p className="text-destructive text-sm">{error}</p> : null}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>

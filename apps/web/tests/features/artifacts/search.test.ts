@@ -9,18 +9,27 @@ describe("validateArtifactsSearch", () => {
     expect(
       validateArtifactsSearch({
         direction: "asc",
+        kind: "markdown",
         page: "3",
         q: "  launch  ",
         scope: "platform",
         sort: "title",
       })
-    ).toEqual({ direction: "asc", page: 3, q: "launch", scope: "platform", sort: "title" })
+    ).toEqual({
+      direction: "asc",
+      kind: "markdown",
+      page: 3,
+      q: "launch",
+      scope: "platform",
+      sort: "title",
+    })
   })
 
   it("drops defaults, unknown values, and the first page", () => {
     expect(
       validateArtifactsSearch({
         direction: "sideways",
+        kind: "spreadsheet",
         page: 1,
         q: "",
         scope: "all",

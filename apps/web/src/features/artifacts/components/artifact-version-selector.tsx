@@ -30,7 +30,7 @@ export function ArtifactVersionSelector({
         }
       }}
     >
-      <SelectTrigger aria-label="Artifact version">
+      <SelectTrigger aria-label="Artifact version" size="sm">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

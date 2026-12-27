@@ -96,7 +96,7 @@ export function ArtifactEditDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="outline" />}>
+      <DialogTrigger render={<Button size="sm" variant="outline" />}>
         <PencilIcon data-icon="inline-start" />
         Edit
       </DialogTrigger>

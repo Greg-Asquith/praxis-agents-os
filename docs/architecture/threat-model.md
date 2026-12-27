@@ -789,6 +789,24 @@ which has no `window.opener` access to the app; a `blob:` tab it opens keeps an
 opaque origin. Markdown and CSV Artifacts open as server-rendered pages,
 cleaned with `nh3`, under a bare `sandbox` with no script source.
 
+A plain HTML Artifact or HTML File can still start some connections. A check in
+headless Chrome 159 found that the document can move its own frame with a
+`<meta>` refresh, a link, or `location`. It can also open a connection with a
+`preconnect` link or a nested frame, look up a host name with `dns-prefetch`,
+and send a WebRTC packet. Inside the app, `frame-src` reduces a move to a
+connection with no request. A script can therefore put a value into a host
+name, or into an address when the document is open in its own tab. The
+document holds only what its author wrote into it: it has no session and no
+account data. These responses don't send `Connection-Allowlist`, because their
+links open other sites. The policy refuses fetches, images, styles, scripts,
+forms, and `<base>`. Safari and Firefox weren't checked.
+
+The Artifacts gallery frames each Page card with an empty `sandbox` attribute,
+so a card runs no script. A Widget card frames nothing and reads no data. The
+routes that need only markup (a `<meta>` refresh, a `preconnect` or `dns-prefetch`
+link, and a nested frame) still apply to a Page card, and a card loads when the
+list shows it, before anyone opens the Artifact.
+
 Workspace editors can publish a version of an already published Artifact.
 Live user, workspace, membership, and parent locks protect this deliberate
 exception to super-admin lifecycle authority. Expected-version checks reject

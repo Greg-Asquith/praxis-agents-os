@@ -1,15 +1,19 @@
 // apps/web/src/features/artifacts/components/artifact-detail.tsx
 
-import { Suspense, useState } from "react"
-import { useSuspenseQueries } from "@tanstack/react-query"
-import { ArrowLeftIcon, ExternalLinkIcon, GlobeIcon } from "lucide-react"
+import { useState } from "react"
+import { useQuery, useSuspenseQueries } from "@tanstack/react-query"
+import { ArrowLeftIcon, EllipsisIcon, ExternalLinkIcon, Maximize2Icon } from "lucide-react"
 import { Link } from "@tanstack/react-router"
 
-import { PageHeader } from "@/components/shell/page-header"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { RevisionDiff } from "@/components/ui/revision-diff"
+import { agentsQueryOptions } from "@/features/agents/api/list-agents"
 import { createArtifactViewUrl } from "@/features/artifacts/api/create-view-url"
 import { artifactQueryOptions } from "@/features/artifacts/api/get-artifact"
 import { artifactVersionContentQueryOptions } from "@/features/artifacts/api/get-artifact-version-content"
@@ -20,13 +24,11 @@ import { ArtifactEditDialog } from "@/features/artifacts/components/artifact-edi
 import { ArtifactPreviewFrame } from "@/features/artifacts/components/artifact-preview-frame"
 import { ArtifactRestoreButton } from "@/features/artifacts/components/artifact-restore-button"
 import { ArtifactShareDialog } from "@/features/artifacts/components/artifact-share-dialog"
-import { ArtifactSharesList } from "@/features/artifacts/components/artifact-shares-list"
-import { ArtifactTypeTile } from "@/features/artifacts/components/artifact-type-tile"
 import { ArtifactVersionSelector } from "@/features/artifacts/components/artifact-version-selector"
 import { CopyArtifactButton } from "@/features/artifacts/components/copy-artifact-button"
 import { PlatformArtifactActions } from "@/features/artifacts/components/platform-artifact-actions"
 import { PublishArtifactDialog } from "@/features/artifacts/components/publish-artifact-dialog"
-import { artifactTypeLabel, publicationLabel } from "@/features/artifacts/format"
+import { artifactTypeLabel, hasFullSizeView, publicationLabel } from "@/features/artifacts/format"
 import type { Artifact, PlatformArtifact } from "@/features/artifacts/types"
 import { WidgetHomeButton } from "@/features/home/components/widget-home-button"
 import { useActiveWorkspace } from "@/features/workspaces/components/use-active-workspace"
@@ -54,7 +56,6 @@ export function ArtifactDetail({
   const [{ data: artifact }] = useSuspenseQueries({ queries: [detailOptions(artifactId)] })
   const [selectedVersionId, setSelectedVersionId] = useState(artifact.current_version_id)
   const [error, setError] = useState<string | null>(null)
-  const [opening, setOpening] = useState(false)
   // A refetch can drop a version from view, so fall back before requesting its content.
   const selectedVersion =
     artifact.versions.find((version) => version.id === selectedVersionId) ?? artifact.versions[0]
@@ -78,11 +79,13 @@ export function ArtifactDetail({
   const canCopy =
     isPlatform && artifact.is_published && canEditWorkspace(workspace.current_user_role)
   const canManageShares = !isPlatform && !isWidget && canEditWorkspace(workspace.current_user_role)
+  // Drafts under review have no signed view to frame or open.
+  const hasSignedView = !isWidget && (!isPlatform || artifact.is_published)
+  const canShowFullSize = !management && hasFullSizeView(artifact.artifact_type)
   const versionCount = artifact.versions.length
 
-  async function handleOpen() {
+  async function openInNewTab() {
     setError(null)
-    setOpening(true)
     try {
       await openSignedResource(async () => {
         const grant = await createArtifactViewUrl(artifact.id, activeVersionId)
@@ -90,134 +93,158 @@ export function ArtifactDetail({
       })
     } catch (openError) {
       setError(getErrorMessage(openError))
-    } finally {
-      setOpening(false)
     }
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <Link
-          className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 text-sm transition-colors"
-          search={isPlatform ? { scope: "platform" } : {}}
-          to="/artifacts"
-        >
-          <ArrowLeftIcon className="size-3.5" />
-          All artifacts
-        </Link>
-        <PageHeader
-          actions={
-            <div className="flex flex-wrap items-start gap-2 md:justify-end">
-              {isWidget && !management ? <WidgetHomeButton artifactId={artifact.id} /> : null}
-              {canCopy ? (
-                <CopyArtifactButton
-                  artifact={artifact}
-                  key={`copy:${activeVersionId}`}
-                  versionId={activeVersionId}
-                />
-              ) : null}
-              {editableContent !== null ? (
-                <ArtifactEditDialog
-                  artifact={artifact}
-                  content={editableContent}
-                  defaultOpen={openEditor}
-                  onSaved={(saved) => {
-                    setSelectedVersionId(saved.current_version_id)
-                  }}
-                />
-              ) : null}
-              {!isPlatform &&
-              !isWidget &&
-              isSuperAdmin &&
-              selectedVersion &&
-              selectedContent.content !== null ? (
-                <PublishArtifactDialog
-                  artifact={artifact}
-                  content={selectedContent}
-                  version={selectedVersion}
-                />
-              ) : null}
-              {isPlatform && artifact.can_manage_platform ? (
-                <PlatformArtifactActions
-                  artifact={artifact}
-                  currentVersionNumber={currentVersion?.revision_number ?? versionCount}
-                />
-              ) : null}
-            </div>
-          }
-          description={
-            <span className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline">{artifactTypeLabel(artifact.artifact_type)}</Badge>
-              <ArtifactBadges artifact={artifact} />
-              <span>
-                Updated {formatDateTime(artifact.updated_at)} · {String(versionCount)}{" "}
-                {pluralize(versionCount, "version")}
-              </span>
-            </span>
-          }
-          icon={<ArtifactTypeTile size="lg" type={artifact.artifact_type} />}
-          title={<span className="wrap-break-word">{artifact.title}</span>}
-        />
-      </div>
-      {isPlatform ? (
-        <PlatformNotice artifact={artifact} canCopy={canCopy} workspaceName={workspace.name} />
-      ) : null}
-      {error ? <p className="text-destructive text-sm">{error}</p> : null}
-      <section className="grid gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <ArtifactVersionSelector
-              currentVersionId={artifact.current_version_id}
-              onValueChange={setSelectedVersionId}
-              value={activeVersionId}
-              versions={artifact.versions}
-            />
-            {selectedVersion ? (
-              <span className="text-muted-foreground text-xs">
-                {formatDateTime(selectedVersion.created_at)}
-              </span>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-2">
-            {artifact.can_edit && selectedVersion && !isCurrent ? (
-              <ArtifactRestoreButton
-                artifact={artifact}
-                onError={setError}
-                onRestored={(restored) => {
-                  setSelectedVersionId(restored.current_version_id)
-                }}
-                version={selectedVersion}
-              />
-            ) : null}
-            {!isWidget && (!isPlatform || artifact.is_published) ? (
-              <Button
-                aria-label={`Open artifact ${artifact.title}`}
-                disabled={opening}
-                onClick={() => {
-                  void handleOpen()
-                }}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <ExternalLinkIcon data-icon="inline-start" />
-                {opening ? "Opening…" : "Open"}
-              </Button>
-            ) : null}
-          </div>
+    <div className="flex h-full flex-col gap-3">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
+          <Link
+            aria-label="All Artifacts"
+            className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
+            search={isPlatform ? { scope: "platform" } : {}}
+            to="/artifacts"
+          >
+            <ArrowLeftIcon />
+          </Link>
+          <h1
+            className="font-heading min-w-0 truncate text-xl font-semibold tracking-tight"
+            title={artifact.title}
+          >
+            {artifact.title}
+          </h1>
         </div>
+        <div className="flex flex-wrap items-start gap-2">
+          <ArtifactVersionSelector
+            currentVersionId={artifact.current_version_id}
+            onValueChange={setSelectedVersionId}
+            value={activeVersionId}
+            versions={artifact.versions}
+          />
+          {artifact.can_edit && selectedVersion && !isCurrent ? (
+            <ArtifactRestoreButton
+              artifact={artifact}
+              onError={setError}
+              onRestored={(restored) => {
+                setSelectedVersionId(restored.current_version_id)
+              }}
+              version={selectedVersion}
+            />
+          ) : null}
+          {isWidget && !management ? <WidgetHomeButton artifactId={artifact.id} /> : null}
+          {canManageShares ? (
+            <ArtifactShareDialog
+              artifactId={artifact.id}
+              currentVersionNumber={currentVersion?.revision_number ?? versionCount}
+            />
+          ) : null}
+          {editableContent !== null ? (
+            <ArtifactEditDialog
+              artifact={artifact}
+              content={editableContent}
+              defaultOpen={openEditor}
+              onSaved={(saved) => {
+                setSelectedVersionId(saved.current_version_id)
+              }}
+            />
+          ) : null}
+          {canCopy ? (
+            <CopyArtifactButton
+              artifact={artifact}
+              key={`copy:${activeVersionId}`}
+              versionId={activeVersionId}
+            />
+          ) : null}
+          {!isPlatform &&
+          !isWidget &&
+          isSuperAdmin &&
+          selectedVersion &&
+          selectedContent.content !== null ? (
+            <PublishArtifactDialog
+              artifact={artifact}
+              content={selectedContent}
+              version={selectedVersion}
+            />
+          ) : null}
+          {isPlatform && artifact.can_manage_platform ? (
+            <PlatformArtifactActions
+              artifact={artifact}
+              currentVersionNumber={currentVersion?.revision_number ?? versionCount}
+            />
+          ) : null}
+          {canShowFullSize ? (
+            <Link
+              className={buttonVariants({ size: "sm", variant: "outline" })}
+              params={{ artifactId: artifact.id }}
+              search={isCurrent ? {} : { version: activeVersionId }}
+              to="/artifacts/$artifactId/view"
+            >
+              <Maximize2Icon data-icon="inline-start" />
+              Full Size
+            </Link>
+          ) : null}
+          {hasSignedView ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button aria-label="More actions" size="icon-sm" type="button" variant="ghost">
+                    <EllipsisIcon />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() => {
+                    void openInNewTab()
+                  }}
+                >
+                  <ExternalLinkIcon />
+                  Open In New Tab
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
+      </header>
+      {isPlatform ? (
+        <p className="text-muted-foreground flex shrink-0 flex-wrap items-center gap-2 text-sm">
+          <ArtifactBadges artifact={artifact} />
+          {platformNotice(artifact, canCopy, workspace.name)}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="text-destructive shrink-0 text-sm" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex min-h-96 flex-1 flex-col">
         <ArtifactPreviewFrame
           artifactId={artifact.id}
           artifactType={artifact.artifact_type}
           content={selectedContent}
+          fill
           management={management}
           title={`${artifact.title} preview`}
           versionId={activeVersionId}
         />
-      </section>
+      </div>
+      <p className="text-muted-foreground flex shrink-0 flex-wrap items-center gap-x-1.5 text-xs">
+        <span>{artifactTypeLabel(artifact.artifact_type)}</span>
+        <ArtifactOrigin artifact={artifact} />
+        <span aria-hidden="true">·</span>
+        <span>
+          {isCurrent || !selectedVersion
+            ? `Updated ${formatDateTime(artifact.updated_at)}`
+            : `Version ${String(selectedVersion.revision_number)} from ${formatDateTime(selectedVersion.created_at)}`}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>
+          {String(versionCount)} {pluralize(versionCount, "version")}
+        </span>
+      </p>
       {!isCurrent && selectedContent.content !== null && currentContent.content !== null ? (
-        <section className="grid gap-3">
+        <section className="grid shrink-0 gap-3 pb-6">
           <h2 className="font-heading text-lg font-medium">Changes From Current</h2>
           <RevisionDiff
             leftContent={currentContent.content}
@@ -227,71 +254,57 @@ export function ArtifactDetail({
           />
         </section>
       ) : null}
-      {canManageShares ? (
-        <section className="grid gap-3 border-t pt-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="font-heading text-lg font-medium">Share Links</h2>
-              <p className="text-muted-foreground mt-1 text-sm">
-                Share links publish current version {String(currentVersion?.revision_number ?? "")}{" "}
-                without exposing your workspace.
-              </p>
-              {!isCurrent ? (
-                <p className="text-warning-text mt-1 text-xs">
-                  You are viewing version {String(selectedVersion?.revision_number ?? "")}. A new
-                  link will share the current version.
-                </p>
-              ) : null}
-            </div>
-            <ArtifactShareDialog
-              artifactId={artifact.id}
-              currentVersionNumber={currentVersion?.revision_number ?? versionCount}
-            />
-          </div>
-          <Suspense fallback={<div className="bg-muted/30 h-20 animate-pulse rounded-lg" />}>
-            <ArtifactSharesList artifactId={artifact.id} />
-          </Suspense>
-        </section>
-      ) : null}
     </div>
   )
 }
 
-function PlatformNotice({
-  artifact,
-  canCopy,
-  workspaceName,
-}: {
-  artifact: Artifact | PlatformArtifact
-  canCopy: boolean
+// Names the agent that made a workspace artifact, with a link to the conversation it came from.
+function ArtifactOrigin({ artifact }: { artifact: Artifact | PlatformArtifact }) {
+  const { data: agents } = useQuery({
+    ...agentsQueryOptions({ includeInactive: true, limit: 100 }),
+    enabled: artifact.agent_id !== null,
+  })
+  if (artifact.scope === "platform" || (!artifact.agent_id && !artifact.conversation_id)) {
+    return null
+  }
+  const agentName = agents?.agents.find((agent) => agent.id === artifact.agent_id)?.name
+  return (
+    <>
+      <span aria-hidden="true">·</span>
+      <span>
+        {artifact.agent_id ? `Made by ${agentName ?? "an agent"}` : "Made"}
+        {artifact.conversation_id ? (
+          <>
+            {" in "}
+            <Link
+              className="text-link underline-offset-4 hover:underline"
+              params={{ conversationId: artifact.conversation_id }}
+              to="/conversations/$conversationId"
+            >
+              this conversation
+            </Link>
+          </>
+        ) : null}
+      </span>
+    </>
+  )
+}
+
+function platformNotice(
+  artifact: Artifact | PlatformArtifact,
+  canCopy: boolean,
   workspaceName: string
-}) {
+) {
   const publication = publicationLabel(artifact)
   if (publication) {
-    return (
-      <Alert>
-        <GlobeIcon />
-        <AlertTitle>
-          {publication === "Withdrawn"
-            ? "Withdrawn from every workspace"
-            : "Not yet available in other workspaces"}
-        </AlertTitle>
-        <AlertDescription>
-          Publish it to make the current version available in every workspace on this deployment.
-        </AlertDescription>
-      </Alert>
-    )
+    return publication === "Withdrawn"
+      ? "Withdrawn from every workspace. Publish it to make the current version available again."
+      : "Not yet available in other workspaces. Publish it to make the current version available."
   }
-  return (
-    <Alert>
-      <GlobeIcon />
-      <AlertTitle>Available in every workspace on this deployment</AlertTitle>
-      <AlertDescription>
-        {artifact.can_edit
-          ? "Saving an edit or restoring a version updates it everywhere immediately."
-          : "You can view and open this artifact. Ask a workspace editor to make a workspace copy for changes."}
-        {canCopy ? ` Make a workspace copy for changes that stay in ${workspaceName}.` : null}
-      </AlertDescription>
-    </Alert>
-  )
+  if (!artifact.can_edit) {
+    return "Available in every workspace. Ask a workspace editor to make a workspace copy for changes."
+  }
+  return canCopy
+    ? `Available in every workspace. An edit or restore updates it everywhere. Make a workspace copy for changes that stay in ${workspaceName}.`
+    : "Available in every workspace. An edit or restore updates it everywhere."
 }

@@ -95,6 +95,7 @@ export function PlatformArtifactActions({
           onClick={() => {
             start("withdraw")
           }}
+          size="sm"
           type="button"
           variant="outline"
         >
@@ -107,6 +108,7 @@ export function PlatformArtifactActions({
           onClick={() => {
             start("publish")
           }}
+          size="sm"
           type="button"
         >
           <GlobeIcon data-icon="inline-start" />
@@ -118,6 +120,7 @@ export function PlatformArtifactActions({
         onClick={() => {
           start("delete")
         }}
+        size="sm"
         type="button"
         variant="destructive"
       >

@@ -72,7 +72,7 @@ export function PublishArtifactDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button variant="outline" />}>
+      <DialogTrigger render={<Button size="sm" variant="outline" />}>
         <GlobeIcon data-icon="inline-start" />
         Publish to platform
       </DialogTrigger>
