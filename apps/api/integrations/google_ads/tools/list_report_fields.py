@@ -19,6 +19,10 @@ from services.agents.runtime.tools.contract import (
     ToolFieldPresentation,
     ToolPresentation,
 )
+from services.integrations.context.results import (
+    IntegrationContextResult,
+    serialize_fan_out_results,
+)
 from services.integrations.operations import (
     IntegrationAuditOutcome,
     run_audited_integration_operation,
@@ -34,6 +38,7 @@ from ..operations.list_report_fields import (
 from .schemas import GoogleAdsListReportFieldsOutput
 from .utils import (
     GOOGLE_ADS_BINDING,
+    RESULTS_FIELD,
     active_google_ads_entries,
     google_ads_available,
     google_ads_client,
@@ -90,7 +95,7 @@ async def google_ads_list_report_fields(
         return IntegrationAuditOutcome(result)
 
     try:
-        return await run_audited_integration_operation(
+        data = await run_audited_integration_operation(
             ctx,
             entry,
             tool_name="google_ads_list_report_fields",
@@ -102,6 +107,12 @@ async def google_ads_list_report_fields(
             f"Google Ads has no report resource named {normalized_resource}. Use a GAQL FROM "
             "resource name such as campaign, ad_group, or search_term_view."
         ) from exc
+
+    return {
+        "results": serialize_fan_out_results(
+            [IntegrationContextResult(entry=entry, status="success", data=data)]
+        )
+    }
 
 
 DEFINITION = RuntimeToolDefinition(
@@ -145,10 +156,6 @@ DEFINITION = RuntimeToolDefinition(
             ToolFieldPresentation(key="search", label="Search"),
             ToolFieldPresentation(key="limit", label="Limit", format="number"),
         ),
-        result_fields=(
-            ToolFieldPresentation(key="fields", label="Fields", format="list"),
-            ToolFieldPresentation(key="metrics", label="Metrics", format="list"),
-            ToolFieldPresentation(key="segments", label="Segments", format="list"),
-        ),
+        result_fields=RESULTS_FIELD,
     ),
 )

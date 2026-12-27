@@ -703,6 +703,48 @@ These risks remain:
 - A widget can draw text that looks like part of the app. The frame is a
   fixed box, and approvals, sign-in, and permissions never appear in one.
 
+### Artifacts that use tools
+
+An HTML Artifact can declare the reads, slots, and prompts a widget can. Its
+script is untrusted for the same reason. The controls are the widget's, with
+these differences:
+
+- **Policy by version.** `serve_artifact_version` serves a version with
+  settings under the widget's policy, with `Connection-Allowlist: ()` and
+  Trusted Types, and not the wider Artifact one. What it reads can't leave
+  through a window it opens or a file it downloads. An earlier version with
+  settings gets the same policy, and the app frames it with `allow-scripts`
+  alone.
+- **A checked page.** The stored content is a full page, so its own markup is
+  checked on every save with settings, from a tool and from the edit dialog.
+  It can't contain `<base>`, `<link>`, a frame, `<embed>`, `<object>`, or
+  `http-equiv`, or a call that turns text into markup. The kit is added when
+  the version is served, straight after the doctype, so its sandbox script
+  runs before any script of the page.
+- **Only inside the app.** A version with settings has no share link, can't be
+  published to every workspace, and has no **Open In New Tab**. Opened on its
+  own it gets no port, so no data. A card in the Artifacts list frames it with
+  an empty `sandbox`, so no script runs and nothing is read.
+- **Reads.** Each read runs as the person looking, after the checks in
+  [account reads without a run](account-reads-without-a-run.md). The Artifact
+  must be a workspace Artifact, and the version the current one. One shared
+  with every workspace is not found. A widget read and an Artifact read count
+  against the same daily limit.
+
+These risks remain:
+
+- **No approval for an Artifact's reads.** Opening it is the consent. **What
+  This Uses** lists what it reads. When an agent changes the reads, the next
+  person who opens it gets the new ones, within their own access.
+- **Browsers without `Connection-Allowlist`.** A script can still move its own
+  frame, which gives away a host name. This is the widget's risk, and the same
+  Trusted Types rule applies before any account data is given.
+- **A link saved before a version had settings.** A share link is pinned to
+  the version it was made for, so it keeps serving that plain version.
+- An editor can change an Artifact's markup without changing what it reads. A
+  page fills the frame and scrolls, so it has more room than a widget to draw
+  text that looks like part of the app.
+
 ## 7. Code Mode composition contract
 
 Code mode changes how already-authorized tools compose; it does not create a

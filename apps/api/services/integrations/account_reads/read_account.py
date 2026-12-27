@@ -97,8 +97,12 @@ async def read_account(read: AuthorizedAccountRead, *, args: Mapping[str, Any]) 
 
 
 def _account_data(tool_name: str, result: Any) -> Any:
-    """Unwraps the one account's data from the envelope that integration tools return."""
+    """Returns the one account's data, taken out of the list most integration tools return."""
     value = result.return_value if isinstance(result, ToolReturn) else result
+    if len(value["results"]) != 1:
+        raise AccountReadFailedError(
+            "invalid_request", "A source reads one item from one account. Name one item."
+        )
     [answer] = value["results"]
     if answer["status"] == "success":
         # No model reads this, and a widget writes every value as text.

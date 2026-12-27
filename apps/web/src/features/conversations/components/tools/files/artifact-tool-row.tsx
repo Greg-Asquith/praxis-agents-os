@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { WidgetSourceList } from "@/components/html/widget-source-list"
 import { ToolHeading } from "@/components/tool-ui/tool-heading"
 import { FanOutSkeleton } from "@/components/tool-ui/fan-out-shell"
 import { DeclinedResult } from "@/components/tool-ui/declined-result"
@@ -289,7 +290,13 @@ function CompletedArtifactRow({
               {artifactTypeLabel(result.artifact_type)} artifact
             </span>
           </span>
-          <Badge variant="secondary">{artifactTypeLabel(result.artifact_type)}</Badge>
+          {result.is_live ? (
+            <Badge title="Shows live data from connected accounts" variant="success">
+              Live
+            </Badge>
+          ) : (
+            <Badge variant="secondary">{artifactTypeLabel(result.artifact_type)}</Badge>
+          )}
           <Button
             render={
               <a
@@ -302,19 +309,21 @@ function CompletedArtifactRow({
           >
             Manage
           </Button>
-          <Button
-            aria-label={`Open artifact ${result.title}`}
-            disabled={opening}
-            onClick={() => {
-              void handleOpen()
-            }}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <ExternalLinkIcon data-icon="inline-start" />
-            {opening ? "Opening…" : "Open"}
-          </Button>
+          {result.is_live ? null : (
+            <Button
+              aria-label={`Open artifact ${result.title}`}
+              disabled={opening}
+              onClick={() => {
+                void handleOpen()
+              }}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <ExternalLinkIcon data-icon="inline-start" />
+              {opening ? "Opening…" : "Open"}
+            </Button>
+          )}
         </div>
         <InlineArtifactPreview
           artifactId={result.artifact_id}
@@ -369,6 +378,13 @@ function InlineArtifactPreview({
         content={contentQuery.data}
         title={`${title} preview`}
         versionId={versionId}
+      />
+      <WidgetSourceList
+        openIn="this Artifact"
+        sources={
+          artifactQuery.data.versions.find((version) => version.id === versionId)?.live_settings
+            ?.sources ?? []
+        }
       />
     </div>
   )

@@ -1,6 +1,6 @@
 # apps/api/services/agents/runtime/tools/widget_sources.py
 
-"""Checks the account reads a widget declares, and makes each one once before it is saved."""
+"""Checks the account reads a widget or an Artifact declares, and makes each one once before it is saved."""
 
 import asyncio
 import json
@@ -14,7 +14,6 @@ from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import RuntimeToolDefinition
 from services.agents.runtime.tools.registry import (
     get_runtime_tool_definition,
-    resolve_selected_tool_names,
 )
 from services.agents.runtime.untrusted import UntrustedNode
 from services.artifacts.widgets.read_source import read_source
@@ -42,7 +41,7 @@ CHECK_TIMEOUT_SECONDS = 90
 _CHECKS_AT_ONCE = 4
 _SAMPLE_CHARS = 1_500
 _REFUSALS = {
-    "tool_off": "{tool} isn't a tool you can use without approval, so a widget can't read it",
+    "tool_off": "{tool} isn't a tool you can use without approval, so it can't be a source",
     "no_access": "{account} isn't available to this person",
     "not_connected": "{account} needs to be reconnected",
 }
@@ -130,7 +129,9 @@ async def _authorize(
     definition = get_runtime_tool_definition(item.tool_name)
     if definition is None or not definition.readable_without_run:
         raise ModelRetry(
-            f"Source {item.key}: a widget can't read {item.tool_name}. " + _readable_tools(deps)
+            f"Source {item.key}: {item.tool_name} can't be a source. A source is a tool that "
+            "reads a connected account without approval. For anything else, save the values "
+            "to a slot."
         )
     entry = _pick_account(item, definition, deps)
     try:
@@ -163,17 +164,6 @@ async def _authorize(
         switch=item.switch,
     )
     return source, read
-
-
-def _readable_tools(deps: RuntimeDeps) -> str:
-    names = [
-        name
-        for name in resolve_selected_tool_names(deps.agent, deps.workspace_tool_definitions)
-        if (tool := get_runtime_tool_definition(name)) is not None and tool.readable_without_run
-    ]
-    if not names:
-        return "None of your tools can feed a widget. Save the values to a slot instead."
-    return f"It can read: {', '.join(names)}. For anything else, save the values to a slot."
 
 
 def _pick_account(

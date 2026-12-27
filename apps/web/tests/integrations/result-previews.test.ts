@@ -14,17 +14,18 @@ import { cases, entry, envelope, fileId } from "./result-preview-fixtures"
 
 describe("retained report presentation", () => {
   it("renders BigQuery previews inside the query card with complete-result access", () => {
+    const data = {
+      rows: Array.from({ length: 50 }, (_, index) => ({ campaign: `Campaign ${String(index)}` })),
+      total_rows: 1500,
+      total_bytes_processed: 4096,
+      truncated: false,
+      cache_hit: true,
+      row_filters_applied: true,
+    }
     const preview = {
       ...envelope("bigquery", {}),
-      data: {
-        rows: Array.from({ length: 50 }, (_, index) => ({ campaign: `Campaign ${String(index)}` })),
-        total_rows: 1500,
-        total_bytes_processed: 4096,
-        truncated: false,
-        cache_hit: true,
-        row_filters_applied: true,
-      },
-      lists: { rows: { shown: 50, total: 1500 } },
+      data: { results: [entry("bigquery", data)] },
+      lists: { "results.0.data.rows": { shown: 50, total: 1500 } },
     }
     const html = render(bigQueryQueryPresenter, preview)
     expect(html).toContain("Preview: 50 of 1,500 returned rows.")
@@ -32,8 +33,12 @@ describe("retained report presentation", () => {
       /<section[^>]*aria-label="BigQuery query results"[\s\S]*Open complete result[\s\S]*<\/section>/
     )
     const complete = {
-      ...preview.data,
-      rows: Array.from({ length: 1500 }, () => ({ campaign: "Saved result" })),
+      results: [
+        entry("bigquery", {
+          ...data,
+          rows: Array.from({ length: 1500 }, () => ({ campaign: "Saved result" })),
+        }),
+      ],
     }
     const completeHtml = render(bigQueryQueryPresenter, complete, preview)
     expect(completeHtml).toContain("1,500 of 1,500 returned rows.")

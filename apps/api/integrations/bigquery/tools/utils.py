@@ -11,6 +11,7 @@ from pydantic_ai import ModelRetry, RunContext
 
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import IntegrationToolBinding
+from services.integrations.account_reads.domain import AccountReadDeps
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.credentials import (
     GoogleServiceAccountTokenProvider,
@@ -177,8 +178,11 @@ async def run_multi_context_query_with_audit(
 
 
 def query_labels(ctx: RunContext[RuntimeDeps]) -> dict[str, str]:
-    return {
-        "praxis_workspace": _label_value(str(ctx.deps.workspace.id)),
+    labels = {"praxis_workspace": _label_value(str(ctx.deps.workspace.id))}
+    # A read for a Home widget or an Artifact has no run.
+    if isinstance(ctx.deps, AccountReadDeps):
+        return labels | {"praxis_agent": _label_value(str(ctx.deps.reader.agent_id))}
+    return labels | {
         "praxis_agent": _label_value(str(ctx.deps.agent.id)),
         "praxis_run": _label_value(str(ctx.deps.run.id)),
     }

@@ -1,7 +1,9 @@
 # Artifacts that use tools
 
-- **Status:** Pending. The design is agreed and none of it is built. Each
-  section names the part that implements it; that part updates this status.
+- **Status:** "Serving" and "Reads" are implemented; see
+  [Artifacts that show live data](../implementation/artifacts.md). Every other
+  section is pending. Each section names the part that implements it; that
+  part updates this status.
 - **Rule:** Code that adds or changes one of these abilities cites the section
   it implements. Record any deviation in this note in the same pull request.
 - **Builds on:** [account reads without a run](account-reads-without-a-run.md),
@@ -83,7 +85,8 @@ editing role, and counts against two limits.
 
 ## Serving
 
-Pending, with reads.
+Implemented, in `serve_artifact_version.py`, `render_artifact_page.py`, and
+`validate_artifact_document.py`.
 
 A version with settings is served under the widget's policy, not the wider
 one a plain HTML Artifact gets:
@@ -114,7 +117,8 @@ the app's frame. Opened on its own, it has no port, so it shows no data.
 
 ## Reads
 
-Pending. It uses the read path that widgets use.
+Implemented, in `services/artifacts/get_artifact_data.py`. It uses the read
+path that widgets use.
 
 A read follows [the checks on every read](account-reads-without-a-run.md#checks-on-every-read)
 with one difference. A widget must be on the person's Home. An Artifact must

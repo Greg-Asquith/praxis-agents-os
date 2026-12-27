@@ -93,7 +93,6 @@ DEFINITION = RuntimeToolDefinition(
     timeout=60,
     output_model=AirtableListRecordsOutput,
     integration_binding=AIRTABLE_BINDING,
-    readable_without_run=True,
     presentation=ToolPresentation(
         icon="airtable",
         running_label="Listing Airtable Records",

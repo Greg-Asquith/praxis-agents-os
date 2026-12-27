@@ -15,7 +15,7 @@ type Kit = {
   timeZone: string
   ready: (callback: () => void) => void
   switch: (target: unknown, keys: string | string[]) => Element
-  onData: (key: string, render: (data: unknown, about: unknown) => void) => void
+  onData: (key: string, render: (data: unknown, about: unknown) => void, target?: unknown) => void
   onContext: (callback: () => void) => void
   text: (target: unknown, value: unknown) => Element
   list: (target: unknown, items: unknown[]) => Element
@@ -42,11 +42,17 @@ afterEach(() => {
 })
 
 // Runs the kit in a real child window, so its parent is the app's window.
-function loadKit() {
+function loadKit({ artifact = false } = {}) {
   const frame = document.createElement("iframe")
   document.body.append(frame)
   const child = frame.contentWindow as (Window & { eval: (code: string) => void; app: Kit }) | null
   if (!child) throw new Error("The test frame has no window")
+  if (artifact) {
+    // What the server's script tag tells the kit.
+    Object.defineProperty(child.document, "currentScript", {
+      value: { dataset: { kind: "artifact" } },
+    })
+  }
   child.document.body.dataset["size"] = "small"
   // Its own console keeps the output clean.
   // jsdom has no peer connection, so the test gives it one to remove.
@@ -75,10 +81,8 @@ function loadKit() {
 
 const CONTEXT = { type: "init", theme: "dark", size: "large", tokens: { "--link": "red" } }
 
-const SKILL = readFileSync(
-  path.resolve(API_ARTIFACTS, "../agents/runtime/internal_skills/home-widgets.md"),
-  "utf8"
-)
+const readGuide = (name: string) =>
+  readFileSync(path.resolve(API_ARTIFACTS, `../agents/runtime/internal_skills/${name}.md`), "utf8")
 
 describe("widget kit start", () => {
   it("draws once with the app's context, and takes a port only from the app", () => {
@@ -200,6 +204,28 @@ describe("widget kit data", () => {
     const broken = ask(render)
     broken.answer({ status: "ok", data: {}, saved_at: null })
     expect(broken.cover()).toBe("failed")
+  })
+})
+
+describe("widget kit in an Artifact", () => {
+  it("marks the section a key draws, and leaves the rest of the page alone", () => {
+    const { app, body, connect, parse } = loadKit({ artifact: true })
+    body.innerHTML = '<h1>Report</h1><section id="orders"></section>'
+    app.ready(() => {
+      throw new Error("broken")
+    })
+    app.onData("orders", (data) => app.text("#orders", (data as { open: number }).open), "#orders")
+    parse()
+    const section = body.querySelector("#orders")
+    expect(section?.querySelector(".pw-section-state")?.classList[1]).toBe("loading")
+    const port = connect()
+    port.onmessage?.({ data: { type: "init", theme: "dark", tokens: {} } })
+    port.onmessage?.({ data: { type: "data.result", id: "1", status: "error", message: "No" } })
+    expect(section?.querySelector(".pw-section-state")?.textContent).toBe("No")
+    port.onmessage?.({ data: { type: "data.result", id: "1", status: "ok", data: { open: 4 } } })
+    expect(section?.textContent).toBe("4")
+    expect(section?.classList.contains("pw-covered")).toBe(false)
+    expect(body.querySelector("h1, .pw-error")?.textContent).toBe("Report")
   })
 })
 
@@ -451,10 +477,15 @@ it("takes every colour from the app's stylesheet and keeps none of its own", () 
   expect(kitCss).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\(|^\s*--[\w-]+:/im)
 })
 
-// Agents write widgets from this guide, so a name it has wrong breaks every one they build.
-describe("the widget guide", () => {
+// Agents write from these guides, so a name one has wrong breaks everything they build from it.
+describe.each([
+  { name: "home-widgets", artifact: false },
+  { name: "artifacts", artifact: true },
+])("the $name guide", ({ artifact, name }) => {
+  const SKILL = readGuide(name)
+
   it("names only classes and helpers the kit has", () => {
-    const { app } = loadKit()
+    const { app } = loadKit({ artifact })
     const kitCss = ["kit.css", "widget.css"]
       .map((name) => readFileSync(`${API_ARTIFACTS}/widget_kit/${name}`, "utf8"))
       .join("")
@@ -472,12 +503,12 @@ describe("the widget guide", () => {
     // An example that draws data has what it expects in the JSON block after it.
     const examples = [
       ...SKILL.matchAll(
-        /```html\n([\s\S]*?)<script>([\s\S]*?)<\/script>\n```(?:(?!```)[\s\S])*(?:```json\n([\s\S]*?)```)?/g
+        /```html\n([\s\S]*?)<script>([\s\S]*?)<\/script>\n(?:<\/body>\n<\/html>\n)?```(?:(?!```)[\s\S])*(?:```json\n([\s\S]*?)```)?/g
       ),
     ]
     expect(examples.length).toBeGreaterThan(0)
     for (const [, markup = "", script = "", json = "null"] of examples) {
-      const { body, connect, parse, run } = loadKit()
+      const { body, connect, parse, run } = loadKit({ artifact })
       body.innerHTML = markup
       run(script)
       parse()
@@ -496,7 +527,7 @@ describe("the widget guide", () => {
           },
         })
       })
-      expect(body.querySelector(".pw-error, .pw-state")).toBeNull()
+      expect(body.querySelector(".pw-error, .pw-state, .pw-section-state")).toBeNull()
       // A message for when there is no data stays blank, and the kit hides it.
       const empty = [...body.querySelectorAll("[id]:not(.pw-empty)")].filter(
         (node) => !node.textContent

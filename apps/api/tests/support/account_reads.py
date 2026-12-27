@@ -127,7 +127,6 @@ def install_fake_provider(monkeypatch: pytest.MonkeyPatch) -> FakeProvider:
             supports_auto=True,
             takes_ctx=True,
             integration_binding=_BINDING,
-            readable_without_run=True,
         ),
     )
     return provider

@@ -3,8 +3,8 @@
 import { isOneOf, isRecord } from "@/lib/guards"
 import {
   WIDGET_SIZES,
+  type LiveSettings,
   type WidgetPrompt,
-  type WidgetSettings,
   type WidgetSize,
   type WidgetSlot,
   type WidgetSource,
@@ -16,7 +16,9 @@ export const SET_WIDGET_DATA_TOOL_NAME = "set_widget_data"
 
 const SIZES: ReadonlySet<WidgetSize> = new Set(WIDGET_SIZES)
 
-export type WidgetToolResult = WidgetSettings & {
+export type WidgetToolResult = Omit<LiveSettings, "size"> & {
+  // Null when the tool saved data to a slot of an HTML Artifact, which has no size.
+  size: WidgetSize | null
   artifact_id: string
   version_id: string
   title: string
@@ -30,7 +32,7 @@ export function widgetToolResult(value: unknown): WidgetToolResult | null {
     typeof value["artifact_id"] !== "string" ||
     typeof value["version_id"] !== "string" ||
     typeof value["title"] !== "string" ||
-    !isOneOf(SIZES, value["size"])
+    (value["size"] !== null && !isOneOf(SIZES, value["size"]))
   ) {
     return null
   }

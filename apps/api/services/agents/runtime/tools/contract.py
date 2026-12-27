@@ -284,9 +284,6 @@ class RuntimeToolDefinition:
     auto_mount: bool = False
     always_allowed_when_mounted: bool = False
     integration_binding: IntegrationToolBinding | None = None
-    readable_without_run: bool = False
-    """States that someone checked this read works with `AccountReadDeps`: no run, agent, or
-    conversation. A Home widget can then use it. Never set it from how the tool behaves."""
     availability_check: Callable[[], bool] | None = None
     approval_display_args: (
         Callable[
@@ -319,6 +316,23 @@ class RuntimeToolDefinition:
         repr=False,
         compare=False,
     )
+
+    @property
+    def readable_without_run(self) -> bool:
+        """Whether a Home widget or an Artifact can read with this tool, with no run.
+
+        Every automatic read of a connected account can. Such a tool gets `AccountReadDeps`,
+        so it must not reach for the run, the agent, or the conversation.
+        """
+        binding = self.integration_binding
+        return (
+            self.effect == TOOL_EFFECT_READ
+            and binding is not None
+            and not binding.requires_write
+            and self.supports_auto
+            and self.takes_ctx
+            and self.args_validator is None
+        )
 
     def allowed_policies(self) -> frozenset[ToolPolicy]:
         """Return the policies this tool can run under."""
@@ -493,17 +507,6 @@ def validate_definition(definition: RuntimeToolDefinition) -> None:
             "Internal-only write runtime tools require none egress or a read-only integration query"
         )
     _validate_integration_binding(definition)
-    if definition.readable_without_run and (
-        definition.effect != TOOL_EFFECT_READ
-        or definition.integration_binding is None
-        or not definition.supports_auto
-        or not definition.takes_ctx
-        or definition.args_validator is not None
-    ):
-        raise RuntimeError(
-            "Only an automatic read of a connected account, with no separate argument "
-            "validator, can be readable without a run"
-        )
     _validate_presentation(definition)
 
     allowed_policies = definition.allowed_policies()

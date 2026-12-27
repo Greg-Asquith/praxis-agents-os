@@ -13,6 +13,10 @@ from services.agents.runtime.tools.contract import (
     ToolFieldPresentation,
     ToolPresentation,
 )
+from services.integrations.context.results import (
+    IntegrationContextResult,
+    serialize_fan_out_results,
+)
 from services.integrations.operations import (
     IntegrationAuditOutcome,
     run_audited_integration_operation,
@@ -26,7 +30,7 @@ from .utils import BIGQUERY_BINDING, active_bigquery_entries
 async def bigquery_list_tables(ctx: RunContext[RuntimeDeps]) -> dict[str, Any]:
     """List cached tables for every active BigQuery dataset in one tool call."""
     entries = active_bigquery_entries(ctx)
-    datasets: list[dict[str, Any]] = []
+    results: list[IntegrationContextResult] = []
     for entry in entries:
 
         async def execute(target=entry):
@@ -44,23 +48,20 @@ async def bigquery_list_tables(ctx: RunContext[RuntimeDeps]) -> dict[str, Any]:
             operation="list_cached_tables",
             execute=execute,
         )
-        datasets.append(
+        tables = [
             {
-                "dataset": entry.external_id,
-                "display_name": entry.display_name,
-                "tables": [
-                    {
-                        "table": row.table_external_id,
-                        "table_type": row.table_type,
-                        "description": row.description,
-                        "row_count": row.row_count,
-                        "last_synced_at": row.last_synced_at.isoformat(),
-                    }
-                    for row in rows
-                ],
+                "table": row.table_external_id,
+                "table_type": row.table_type,
+                "description": row.description,
+                "row_count": row.row_count,
+                "last_synced_at": row.last_synced_at.isoformat(),
             }
+            for row in rows
+        ]
+        results.append(
+            IntegrationContextResult(entry=entry, status="success", data={"tables": tables})
         )
-    return {"datasets": datasets}
+    return {"results": serialize_fan_out_results(results)}
 
 
 DEFINITION = RuntimeToolDefinition(
@@ -82,6 +83,6 @@ DEFINITION = RuntimeToolDefinition(
         running_label="Listing BigQuery Tables",
         completed_label="Listed BigQuery Tables",
         failed_label="Couldn't List BigQuery Tables",
-        result_fields=(ToolFieldPresentation(key="datasets", label="Datasets", format="list"),),
+        result_fields=(ToolFieldPresentation(key="results", label="Datasets", format="list"),),
     ),
 )

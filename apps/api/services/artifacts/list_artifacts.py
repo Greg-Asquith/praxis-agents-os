@@ -62,6 +62,13 @@ async def list_artifacts(
         .subquery()
     )
     version_count = func.coalesce(revision_counts.c.version_count, 0)
+    # A card marks an HTML Artifact whose current version has settings.
+    is_live = (
+        select(func.jsonb_typeof(ArtifactRevision.live_settings) == "object")
+        .where(ArtifactRevision.id == Artifact.current_version_id, Artifact.artifact_type == "html")
+        .correlate(Artifact)
+        .scalar_subquery()
+    )
     sort_columns = {
         "artifact_type": Artifact.artifact_type,
         "title": Artifact.title,
@@ -79,7 +86,7 @@ async def list_artifacts(
     id_order = Artifact.id.asc() if sort_direction == "asc" else Artifact.id.desc()
     rows = (
         await db.execute(
-            select(Artifact, version_count)
+            select(Artifact, version_count, is_live)
             .outerjoin(revision_counts, revision_counts.c.artifact_id == Artifact.id)
             .where(*filters)
             .order_by(order, id_order)
@@ -93,11 +100,12 @@ async def list_artifacts(
             artifact_to_summary(
                 artifact,
                 version_count=int(revision_count),
+                is_live=bool(live),
                 actor=actor,
                 membership=membership,
                 published_only=True,
             )
-            for artifact, revision_count in rows
+            for artifact, revision_count, live in rows
         ],
         total=total,
         limit=limit,

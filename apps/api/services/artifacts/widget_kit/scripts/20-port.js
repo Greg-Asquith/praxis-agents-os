@@ -10,7 +10,15 @@ function send(message) {
   else outbox.push(message)
 }
 
+// An Artifact in the app stays hidden until the app's colours arrive, so it never shows without
+// them. The time limit shows it anyway when the app doesn't answer.
+if (ARTIFACT && FRAMED) {
+  document.documentElement.classList.add("pw-wait")
+  setTimeout(() => document.documentElement.classList.remove("pw-wait"), CONTEXT_WAIT_MS)
+}
+
 function applyContext(message) {
+  document.documentElement.classList.remove("pw-wait")
   if (message.theme === "dark" || message.theme === "light") {
     app.theme = message.theme
     document.documentElement.dataset.theme = message.theme
@@ -49,8 +57,8 @@ window.addEventListener("message", (event) => {
   port.onmessage = onPortMessage
   outbox.splice(0).forEach((message) => port.postMessage(message))
 })
-// Sent before any widget script runs, so the app's one port goes to this document.
-if (window.parent !== window) window.parent.postMessage({ type: "app-frame-ready" }, "*")
+// Sent before any other script runs, so the app's one port goes to this document.
+if (FRAMED) window.parent.postMessage({ type: "app-frame-ready" }, "*")
 
 // Every link and prompt goes through the app, which decides whether and how to open it.
 document.addEventListener("click", (event) => {

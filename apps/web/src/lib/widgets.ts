@@ -9,13 +9,20 @@ export const WIDGET_SIZE_LABELS = {
   large: "Large",
 } satisfies Record<WidgetSize, string>
 
-// Saved with each version, so an old version shows at its own size.
-export type WidgetSettings = {
-  size: WidgetSize
+// What a version of a widget or an HTML Artifact declares. Saved with each version.
+export type LiveSettings = {
+  // Only a widget has a size.
+  size?: WidgetSize
   slots: WidgetSlot[]
   sources: WidgetSource[]
   prompts: WidgetPrompt[]
 }
+
+// Saved with each version, so an old version shows at its own size.
+export type WidgetSettings = LiveSettings & { size: WidgetSize }
+
+// What reads the data. The words a person sees follow it.
+export type LiveKind = "widget" | "artifact"
 
 // A named place for data an agent saves.
 export type WidgetSlot = { key: string; description: string }
@@ -68,7 +75,7 @@ export type WidgetReadStatus = {
 // Each new count reads the widget's data again.
 export type WidgetRefresh = { count: number; force: boolean }
 
-const PROBLEM_TEXT: Record<string, string> = {
+const WIDGET_PROBLEM_TEXT: Record<string, string> = {
   not_on_home: "Add this widget to Home to see its data.",
   old_version: "A newer version of this widget has replaced this one.",
   tool_off: "The agent that built this widget can't read this data any more.",
@@ -77,6 +84,17 @@ const PROBLEM_TEXT: Record<string, string> = {
   daily_limit: "Your widgets have reached their limit for today.",
   invalid_request: "This read doesn't work any more. Ask an agent to fix the widget.",
   too_large: "There is too much data to show. Ask an agent to have the widget read less.",
+  rate_limited: "The account is busy. Try again in a few minutes.",
+}
+
+const ARTIFACT_PROBLEM_TEXT: Record<string, string> = {
+  old_version: "This is an earlier version. Open the current one to see its data.",
+  tool_off: "The agent that built this can't read this data any more.",
+  no_access: "You don't have access to the account this reads.",
+  not_connected: "Reconnect the account this reads.",
+  daily_limit: "You've reached today's limit for live data.",
+  invalid_request: "This read doesn't work any more. Ask an agent to fix it.",
+  too_large: "There is too much data to show. Ask an agent to have it read less.",
   rate_limited: "The account is busy. Try again in a few minutes.",
 }
 
@@ -89,8 +107,9 @@ export const REFUSED_PROBLEMS = new Set([
   "not_connected",
 ])
 
-export function widgetProblemText(problem: string) {
-  return PROBLEM_TEXT[problem] ?? "The account didn't answer. Try again in a few minutes."
+export function widgetProblemText(problem: string, kind: LiveKind = "widget") {
+  const text = kind === "artifact" ? ARTIFACT_PROBLEM_TEXT : WIDGET_PROBLEM_TEXT
+  return text[problem] ?? "The account didn't answer. Try again in a few minutes."
 }
 
 const REFRESH_RATE_LABELS = new Map([

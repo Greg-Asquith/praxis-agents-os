@@ -10,7 +10,6 @@ import pytest
 from services.agents.runtime.tools.contract import (
     TOOL_EFFECT_WRITE,
     TOOL_POLICY_APPROVAL,
-    validate_definition,
 )
 from services.agents.runtime.tools.registry import RUNTIME_TOOL_CATALOG
 from services.integrations.account_reads.domain import (
@@ -32,20 +31,24 @@ from tests.support.account_reads import READ_TOOL, add_account, install_fake_pro
         {"integration_binding": None},
     ],
 )
-def test_only_an_automatic_read_of_an_account_can_opt_in(monkeypatch, changes) -> None:
+def test_only_an_automatic_read_of_an_account_is_readable(monkeypatch, changes) -> None:
     install_fake_provider(monkeypatch)
     definition = RUNTIME_TOOL_CATALOG[READ_TOOL]
-    validate_definition(definition)
 
-    with pytest.raises(RuntimeError, match="readable without a run"):
-        validate_definition(replace(definition, **changes))
+    assert definition.readable_without_run
+    assert not replace(definition, **changes).readable_without_run
 
 
-async def test_a_tool_that_did_not_opt_in_stops_before_the_provider(
+async def test_a_tool_that_needs_approval_stops_before_the_provider(
     db_session, monkeypatch
 ) -> None:
     provider = install_fake_provider(monkeypatch)
-    definition = replace(RUNTIME_TOOL_CATALOG[READ_TOOL], readable_without_run=False)
+    definition = replace(
+        RUNTIME_TOOL_CATALOG[READ_TOOL],
+        supports_auto=False,
+        supports_approval=True,
+        default_policy=TOOL_POLICY_APPROVAL,
+    )
     monkeypatch.setitem(RUNTIME_TOOL_CATALOG, READ_TOOL, definition)
     user = build_user(email=f"reader-{uuid4().hex}@example.com")
     workspace = build_workspace(slug=f"reader-{uuid4().hex[:8]}")

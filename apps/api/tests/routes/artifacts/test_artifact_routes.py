@@ -27,7 +27,7 @@ from services.artifacts.domain import (
     build_html_csp,
     build_plain_csp,
 )
-from services.artifacts.widgets.schemas import WidgetSettings
+from services.artifacts.widgets.schemas import ArtifactSettings, WidgetSettings, WidgetSlot
 from services.storage.errors import StorageNotFoundError
 from services.storage.factory import get_storage_provider
 from tests.factories import build_user, build_workspace, build_workspace_membership
@@ -63,6 +63,7 @@ async def _seed(
     content: str = "<h1>Report</h1>",
     role: WorkspaceRole = WorkspaceRole.MEMBER,
     widget: WidgetSettings | None = None,
+    live: ArtifactSettings | None = None,
 ) -> tuple[dict[str, str], Artifact, UUID, str]:
     user = build_user(email=f"artifact-route-{uuid4().hex}@example.com")
     workspace = build_workspace(slug=f"artifact-route-{uuid4().hex[:8]}")
@@ -82,6 +83,7 @@ async def _seed(
         content=content,
         actor_user_id=user.id,
         widget=widget,
+        live=live,
     )
     session = await session_manager.create_session(db, str(user.id))
     await db.commit()
@@ -280,6 +282,53 @@ async def test_share_rejections_are_uniform_and_access_audit_is_throttled(
     ).all()
     assert limiter_rows
     assert all(unknown_token not in row.endpoint for row in limiter_rows)
+
+
+async def test_an_artifact_with_settings_gets_the_widgets_policy_and_keeps_it_through_an_edit(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    local_storage_settings: None,
+) -> None:
+    page = (
+        "\ufeff<!-- Orders -->\n<!DOCTYPE html>\n<html><head><meta charset='utf-8'></head>"
+        "<body><p id='open'></p><script>app.onData('orders', () => {})</script></body></html>"
+    )
+    headers, artifact, version_id, _token = await _seed(
+        db_session,
+        content=page,
+        live=ArtifactSettings(slots=[WidgetSlot(key="orders", description="Open orders")]),
+    )
+    path = f"/api/v1/artifacts/{artifact.id}"
+    view = await db_async_client.get(f"{path}/versions/{version_id}/view-url", headers=headers)
+    served = await db_async_client.get(_relative_url(view.json()["url"]))
+    csp = served.headers["content-security-policy"]
+    assert csp.endswith("sandbox allow-scripts")
+    assert "require-trusted-types-for 'script'; trusted-types 'none'" in csp
+    assert served.headers["connection-allowlist"] == "()"
+    # The kit follows the doctype, so the page keeps standards mode and the kit runs first.
+    doctype_end = served.text.index("<!DOCTYPE html>") + len("<!DOCTYPE html>")
+    assert served.text[doctype_end:].startswith("<style>")
+    assert served.text.index("window.app = app") < served.text.index("app.onData('orders'")
+
+    shared = await db_async_client.post(
+        f"{path}/shares", headers=headers, json={"expires_in_days": 7}
+    )
+    linked = page.replace("<head>", '<head><link rel="preconnect" href="https://example.com">')
+    refused = await db_async_client.patch(path, headers=headers, json={"content": linked})
+    edited = await db_async_client.patch(
+        path, headers=headers, json={"content": page.replace("Orders", "Open orders")}
+    )
+    listed = await db_async_client.get("/api/v1/artifacts/", headers=headers)
+
+    assert (shared.status_code, refused.status_code, edited.status_code) == (400, 400, 200)
+    assert "<link>" in refused.text
+    assert [
+        version["live_settings"]["slots"][0]["key"] for version in edited.json()["versions"]
+    ] == [
+        "orders",
+        "orders",
+    ]
+    assert [item["is_live"] for item in listed.json()["items"]] == [True]
 
 
 async def test_member_can_share_edit_and_restore(

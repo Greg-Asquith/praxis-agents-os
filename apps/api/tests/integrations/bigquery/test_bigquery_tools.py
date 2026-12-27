@@ -22,11 +22,13 @@ from integrations.bigquery.tools.list_tables import bigquery_list_tables
 from integrations.bigquery.tools.run_query import bigquery_run_query
 from integrations.bigquery.tools.schemas import (
     BigQueryListTablesOutput,
+    BigQueryQueryResult,
     BigQueryRunQueryOutput,
     BigQueryTableSchemaOutput,
 )
 from models.integrations import IntegrationConnection, IntegrationResource
 from models.user import User
+from services.integrations.account_reads.domain import AccountReadDeps, AccountReader
 from services.integrations.context.domain import ResolvedActiveContext, ResolvedContextEntry
 from services.integrations.http import IntegrationRequestPolicy
 from services.integrations.table_scopes.domain import TableScopeEnforcementState
@@ -60,13 +62,17 @@ async def test_cache_tools_scope_rows_to_active_resources(
     )
     BigQueryListTablesOutput.model_validate(listed)
     BigQueryTableSchemaOutput.model_validate(schema)
-    assert listed["datasets"][0]["tables"][0]["table"] == "campaign_daily"
-    assert listed["datasets"][0]["tables"][0]["description"] == cached.description
+    [tables] = listed["results"][0]["data"]["tables"]
+    [schema_entry] = schema["results"]
+    assert schema_entry["external_id"] == entry.external_id
+    schema = schema_entry["data"]
+    assert tables["table"] == "campaign_daily"
+    assert tables["description"] == cached.description
     assert schema["table"] == "`analytics.marketing.campaign_daily`"
     assert schema["requires_partition_filter"] is True
     assert schema["fields"][0]["name"] == "report_date"
     assert schema["fields"][0]["description"] == "Reporting date"
-    assert listed["datasets"][0]["tables"][0]["last_synced_at"] == cached.last_synced_at.isoformat()
+    assert tables["last_synced_at"] == cached.last_synced_at.isoformat()
     assert schema["last_synced_at"] == cached.last_synced_at.isoformat()
     json.dumps(listed, allow_nan=False)
     json.dumps(schema, allow_nan=False)
@@ -202,7 +208,7 @@ async def test_query_stamps_labels_location_and_retains_rows() -> None:
     )
 
     result = await _run_operation(client)
-    BigQueryRunQueryOutput.model_validate(result)
+    BigQueryQueryResult.model_validate(result)
 
     assert result["total_rows"] == 2
     assert result["truncated"] is False
@@ -408,7 +414,7 @@ async def test_query_tool_rewrites_with_fresh_rules_and_discloses_filtering(
         "SELECT * FROM `analytics.marketing.campaign_daily`",
     )
 
-    assert result["row_filters_applied"] is True
+    assert result["results"][0]["data"]["row_filters_applied"] is True
     dry_query = client.calls[0]["json"]["configuration"]["query"]
     execution_query = client.calls[1]["json"]
     assert dry_query["query"] == execution_query["query"]
@@ -681,6 +687,43 @@ async def _cached_table_context(db: AsyncSession):
         ),
         cached,
     )
+
+
+async def test_query_tool_runs_for_a_read_with_no_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    reader = AccountReader(
+        user=SimpleNamespace(id=uuid4()),
+        workspace=SimpleNamespace(id=uuid4()),
+        agent_id=uuid4(),
+        source_key="sales",
+    )
+    ctx = SimpleNamespace(
+        deps=AccountReadDeps(
+            db=object(), reader=reader, active_context=ResolvedActiveContext(entries=(_entry(),))
+        ),
+        tool_name="bigquery_run_query",
+        tool_call_id="read-1",
+    )
+    provider_run = AsyncMock(return_value={"rows": []})
+    monkeypatch.setattr(
+        "integrations.bigquery.tools.run_query.bigquery_query_client",
+        AsyncMock(return_value=(object(), "billing-project")),
+    )
+    monkeypatch.setattr("integrations.bigquery.tools.run_query.run_query", provider_run)
+    monkeypatch.setattr(
+        "integrations.bigquery.tools.run_query.load_table_scope_enforcement_state",
+        AsyncMock(
+            return_value=TableScopeEnforcementState(rules=(), permitted_table_ids_by_resource={})
+        ),
+    )
+    monkeypatch.setattr(
+        "services.integrations.operations.record_account_read_audit_event", AsyncMock()
+    )
+
+    await bigquery_run_query(ctx, "SELECT 1")
+
+    sent = provider_run.await_args.kwargs
+    assert sent["request_id"] == "read-1"
+    assert set(sent["labels"]) == {"praxis_workspace", "praxis_agent"}
 
 
 def _entry(

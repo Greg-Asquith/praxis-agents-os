@@ -1,6 +1,6 @@
 // apps/web/src/features/artifacts/components/artifact-detail.tsx
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useQuery, useSuspenseQueries } from "@tanstack/react-query"
 import { ArrowLeftIcon, EllipsisIcon, ExternalLinkIcon, Maximize2Icon } from "lucide-react"
 import { Link } from "@tanstack/react-router"
@@ -12,6 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { WidgetSourceList } from "@/components/html/widget-source-list"
 import { RevisionDiff } from "@/components/ui/revision-diff"
 import { agentsQueryOptions } from "@/features/agents/api/list-agents"
 import { createArtifactViewUrl } from "@/features/artifacts/api/create-view-url"
@@ -56,6 +57,8 @@ export function ArtifactDetail({
   const [{ data: artifact }] = useSuspenseQueries({ queries: [detailOptions(artifactId)] })
   const [selectedVersionId, setSelectedVersionId] = useState(artifact.current_version_id)
   const [error, setError] = useState<string | null>(null)
+  const [showsUses, setShowsUses] = useState(false)
+  const usesId = useId()
   // A refetch can drop a version from view, so fall back before requesting its content.
   const selectedVersion =
     artifact.versions.find((version) => version.id === selectedVersionId) ?? artifact.versions[0]
@@ -78,9 +81,14 @@ export function ArtifactDetail({
   const editableContent = artifact.can_edit && !isWidget ? selectedContent.content : null
   const canCopy =
     isPlatform && artifact.is_published && canEditWorkspace(workspace.current_user_role)
-  const canManageShares = !isPlatform && !isWidget && canEditWorkspace(workspace.current_user_role)
+  // A version that shows live data works only inside the app: no share link, no copy for every
+  // workspace, and no tab of its own.
+  const liveSources =
+    artifact.artifact_type === "html" ? (selectedVersion?.live_settings?.sources ?? null) : null
+  const canManageShares =
+    !isPlatform && !isWidget && !artifact.is_live && canEditWorkspace(workspace.current_user_role)
   // Drafts under review have no signed view to frame or open.
-  const hasSignedView = !isWidget && (!isPlatform || artifact.is_published)
+  const hasSignedView = !isWidget && liveSources === null && (!isPlatform || artifact.is_published)
   const canShowFullSize = !management && hasFullSizeView(artifact.artifact_type)
   const versionCount = artifact.versions.length
 
@@ -114,6 +122,7 @@ export function ArtifactDetail({
           >
             {artifact.title}
           </h1>
+          {isPlatform ? null : <ArtifactBadges artifact={artifact} />}
         </div>
         <div className="flex flex-wrap items-start gap-2">
           <ArtifactVersionSelector
@@ -158,6 +167,7 @@ export function ArtifactDetail({
           ) : null}
           {!isPlatform &&
           !isWidget &&
+          liveSources === null &&
           isSuperAdmin &&
           selectedVersion &&
           selectedContent.content !== null ? (
@@ -242,7 +252,29 @@ export function ArtifactDetail({
         <span>
           {String(versionCount)} {pluralize(versionCount, "version")}
         </span>
+        {liveSources?.length ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <Button
+              aria-controls={usesId}
+              aria-expanded={showsUses}
+              className="h-auto p-0 text-xs"
+              onClick={() => {
+                setShowsUses(!showsUses)
+              }}
+              type="button"
+              variant="link"
+            >
+              What This Uses
+            </Button>
+          </>
+        ) : null}
       </p>
+      {liveSources?.length && showsUses ? (
+        <div className="max-w-2xl shrink-0 pb-2" id={usesId}>
+          <WidgetSourceList openIn="this Artifact" sources={liveSources} />
+        </div>
+      ) : null}
       {!isCurrent && selectedContent.content !== null && currentContent.content !== null ? (
         <section className="grid shrink-0 gap-3 pb-6">
           <h2 className="font-heading text-lg font-medium">Changes From Current</h2>

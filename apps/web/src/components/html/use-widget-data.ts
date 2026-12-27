@@ -8,8 +8,9 @@ import {
   widgetProblemText,
   type WidgetData,
   type WidgetDataRequest,
+  type LiveKind,
+  type LiveSettings,
   type WidgetReadStatus,
-  type WidgetSettings,
   type WidgetSource,
 } from "@/lib/widgets"
 
@@ -21,17 +22,19 @@ export type ReadWidgetData = (request: WidgetDataRequest) => Promise<WidgetData>
 // A slot has no status, because nothing outside is read for it.
 type SourceAnswer = { answer: WidgetDataAnswer; status?: WidgetReadStatus }
 
-// Answers a widget's requests for the slots and sources its version declares.
+// Answers a frame's requests for the slots and sources its version declares.
 export function useWidgetData({
+  kind,
   onRead,
   readData,
   refreshCount,
   settings,
 }: {
+  kind: LiveKind
   onRead: ((status: WidgetReadStatus) => void) | undefined
   readData: ReadWidgetData
   refreshCount: number
-  settings: WidgetSettings
+  settings: LiveSettings
 }) {
   const answersRef = useRef(new Map<string, { askedAt: number; answer: Promise<SourceAnswer> }>())
   const answeredCountRef = useRef(refreshCount)
@@ -41,9 +44,12 @@ export function useWidgetData({
     request: WidgetDataRequest
   ): Promise<SourceAnswer> {
     const option = request.option === undefined ? {} : { option: request.option }
-    // Without Trusted Types, the block that stops a widget sending data out is weaker.
+    // Without Trusted Types, the block that stops the frame sending data out is weaker.
     if (!("trustedTypes" in window)) {
-      const message = "Update your browser to see this widget's data."
+      const message =
+        kind === "artifact"
+          ? "Update your browser to see this data."
+          : "Update your browser to see this widget's data."
       return { answer: { ...option, status: "error", message } }
     }
     const result = await readData(request).catch((): WidgetData => ({
@@ -65,7 +71,7 @@ export function useWidgetData({
         answer: {
           ...option,
           status: "error",
-          message: widgetProblemText(result.problem),
+          message: widgetProblemText(result.problem, kind),
           refused: REFUSED_PROBLEMS.has(result.problem),
         },
         status,

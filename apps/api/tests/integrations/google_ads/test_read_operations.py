@@ -35,8 +35,8 @@ from integrations.google_ads.operations.utils import (
 from integrations.google_ads.tools.run_report import google_ads_run_report
 from integrations.google_ads.tools.schemas.accounts import GoogleAdsAccountData
 from integrations.google_ads.tools.schemas.report_fields import (
-    GoogleAdsGetReportFieldOutput,
-    GoogleAdsListReportFieldsOutput,
+    GoogleAdsReportFieldDetails,
+    GoogleAdsReportFieldList,
 )
 from integrations.google_ads.tools.utils.accounts import account_facts
 from services.integrations.context.domain import ResolvedActiveContext, ResolvedContextEntry
@@ -154,7 +154,7 @@ async def test_get_report_fields_batches_names_and_reports_missing_ones() -> Non
         field_names=[" campaign.status ", "campaign.nope", "campaign.status", "metrics.clicks"],
     )
 
-    assert GoogleAdsGetReportFieldOutput.model_validate(result)
+    assert GoogleAdsReportFieldDetails.model_validate(result)
     assert [field["name"] for field in result["fields"]] == ["campaign.status", "metrics.clicks"]
     assert result["fields"][0]["enum_values"] == ["ENABLED", "PAUSED"]
     assert result["missing"] == ["campaign.nope"]
@@ -384,7 +384,7 @@ async def test_list_report_fields_retains_all_pages_and_compatibility_by_default
         ),
     )
     result = await list_report_fields(client, resource="campaign", search=None)
-    assert GoogleAdsListReportFieldsOutput.model_validate(result)
+    assert GoogleAdsReportFieldList.model_validate(result)
     assert len(result["fields"]) == 2101
     assert len(result["metrics"]) == len(result["segments"]) == 201
     assert len(result["attribute_resources"]) == 101

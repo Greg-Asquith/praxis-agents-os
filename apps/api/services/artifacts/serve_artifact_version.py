@@ -17,6 +17,7 @@ from services.artifacts.render_document import (
 )
 from services.artifacts.utils import artifact_revision_ref, get_artifact_revision
 from services.artifacts.widgets import render_widget_document
+from services.artifacts.widgets.render_artifact_page import render_artifact_page
 from services.artifacts.widgets.schemas import read_widget_settings
 from services.storage.errors import StorageNotFoundError
 from services.storage.factory import get_storage_provider
@@ -56,14 +57,19 @@ async def serve_artifact_version(
             content=content,
         )
         content_type = "text/html; charset=utf-8"
+    # The policy follows the version: one with settings is contained, whatever came after it.
+    reads_data = artifact.artifact_type == "html" and revision.live_settings is not None
     if artifact.artifact_type == "widget" and not download:
         content = render_widget_document(
             title=artifact.title, content=content, settings=read_widget_settings(revision)
         )
+    elif reads_data and not download:
+        content = render_artifact_page(content)
     headers = serving_headers(
         artifact_type=artifact.artifact_type,
         content_type=content_type,
         rendered=rendered,
+        reads_data=reads_data,
     )
     if download:
         disposition = build_content_disposition(f"{artifact.title}{revision.extension}")

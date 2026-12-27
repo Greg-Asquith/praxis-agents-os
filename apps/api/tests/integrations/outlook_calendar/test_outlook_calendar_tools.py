@@ -2,8 +2,10 @@
 
 """Outlook Calendar tool input bounds, zones, and per-connection queries."""
 
+from datetime import datetime, time, timedelta
 from unittest.mock import AsyncMock
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic_ai import ModelRetry
@@ -19,6 +21,7 @@ from integrations.outlook_calendar.tools.list_events import (
     DEFINITION as LIST_EVENTS,
     outlook_calendar_list_events,
 )
+from services.integrations.microsoft_graph.time import calendar_view_bounds
 from tests.integrations.outlook_calendar.support import context, entry, graph_event
 
 
@@ -75,6 +78,21 @@ async def test_omitted_zone_uses_the_mailbox_zone(monkeypatch):
     assert provider.paginate.call_args.kwargs["headers"] == {
         "Prefer": 'outlook.timezone="GMT Standard Time"'
     }
+
+
+async def test_a_list_with_no_window_reads_today(monkeypatch):
+    provider = AsyncMock()
+    provider.paginate.return_value = []
+    _client(monkeypatch, "list_events", provider)
+    await outlook_calendar_list_events(
+        context(entry(), tool_name="outlook_calendar_list_events"), time_zone="Europe/London"
+    )
+    today = datetime.combine(datetime.now(ZoneInfo("Europe/London")).date(), time())
+    assert (
+        provider.paginate.call_args.kwargs["params"]
+        | calendar_view_bounds(today, today + timedelta(days=1))
+        == provider.paginate.call_args.kwargs["params"]
+    )
 
 
 async def test_mailbox_level_query_runs_once_per_connection(monkeypatch):

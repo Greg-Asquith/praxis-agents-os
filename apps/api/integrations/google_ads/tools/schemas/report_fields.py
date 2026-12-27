@@ -7,6 +7,10 @@ from typing import Annotated
 from pydantic import Field
 
 from integrations.google_ads.operations.get_report_field import REPORT_FIELD_BATCH_LIMIT
+from services.integrations.context.results import (
+    IntegrationFanOutEntry,
+    IntegrationFanOutOutput,
+)
 
 from .base import GoogleAdsStrictModel
 
@@ -23,7 +27,7 @@ class GoogleAdsReportFieldSummary(GoogleAdsStrictModel):
     is_repeated: bool
 
 
-class GoogleAdsListReportFieldsOutput(GoogleAdsStrictModel):
+class GoogleAdsReportFieldList(GoogleAdsStrictModel):
     api_version: str
     resource: str
     search_matched: bool
@@ -48,7 +52,23 @@ class GoogleAdsReportFieldDetail(GoogleAdsReportFieldSummary):
     segments: list[str]
 
 
-class GoogleAdsGetReportFieldOutput(GoogleAdsStrictModel):
+class GoogleAdsReportFieldDetails(GoogleAdsStrictModel):
     api_version: str
     fields: Annotated[list[GoogleAdsReportFieldDetail], Field(max_length=REPORT_FIELD_BATCH_LIMIT)]
     missing: Annotated[list[str], Field(max_length=REPORT_FIELD_BATCH_LIMIT)]
+
+
+class GoogleAdsReportFieldListEntry(IntegrationFanOutEntry):
+    data: GoogleAdsReportFieldList | None = None
+
+
+class GoogleAdsListReportFieldsOutput(IntegrationFanOutOutput):
+    results: list[GoogleAdsReportFieldListEntry]
+
+
+class GoogleAdsReportFieldDetailsEntry(IntegrationFanOutEntry):
+    data: GoogleAdsReportFieldDetails | None = None
+
+
+class GoogleAdsGetReportFieldOutput(IntegrationFanOutOutput):
+    results: list[GoogleAdsReportFieldDetailsEntry]

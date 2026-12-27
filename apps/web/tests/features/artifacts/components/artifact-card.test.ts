@@ -34,6 +34,7 @@ const artifact: ArtifactSummary = {
   created_at: "2026-12-01T10:00:00Z",
   updated_at: "2026-12-01T10:00:00Z",
   version_count: 2,
+  is_live: false,
 }
 
 let root: Root | null = null

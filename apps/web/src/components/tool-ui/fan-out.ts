@@ -60,6 +60,12 @@ export function fanOutEntries(value: unknown): FanOutEntry[] | null {
   return entries
 }
 
+// For a tool that always answers with one result, such as a query or a single lookup.
+export function singleFanOutData(value: unknown): unknown {
+  const entries = fanOutEntries(value)
+  return entries?.length === 1 && entries[0]?.status === "success" ? entries[0].data : null
+}
+
 export function parseFanOutData<T>(
   value: unknown,
   parse: (value: unknown) => T | null

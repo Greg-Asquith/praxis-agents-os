@@ -66,6 +66,11 @@ async def create_artifact(
         source_revision = await get_artifact_revision(
             maintenance_db, artifact=source, version_id=payload.version_id
         )
+        if source_revision.live_settings is not None:
+            raise AppValidationError(
+                "This version shows live data from this workspace's accounts, so it can't be "
+                "published to every workspace."
+            )
         await read_content(source, source_revision)
         artifact = await maintenance_db.get(Artifact, destination_id)
         if artifact is None:

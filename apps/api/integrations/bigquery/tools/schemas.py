@@ -6,6 +6,11 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from services.integrations.context.results import (
+    IntegrationFanOutEntry,
+    IntegrationFanOutOutput,
+)
+
 
 class _StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -20,13 +25,15 @@ class BigQueryTableSummary(_StrictModel):
 
 
 class BigQueryDatasetTables(_StrictModel):
-    dataset: str
-    display_name: str
     tables: list[BigQueryTableSummary]
 
 
-class BigQueryListTablesOutput(_StrictModel):
-    datasets: list[BigQueryDatasetTables]
+class BigQueryDatasetTablesEntry(IntegrationFanOutEntry):
+    data: BigQueryDatasetTables | None = None
+
+
+class BigQueryListTablesOutput(IntegrationFanOutOutput):
+    results: list[BigQueryDatasetTablesEntry]
 
 
 class BigQuerySchemaField(_StrictModel):
@@ -42,7 +49,7 @@ class BigQueryPartitioning(_StrictModel):
     require_partition_filter: bool = False
 
 
-class BigQueryTableSchemaOutput(_StrictModel):
+class BigQueryTableSchema(_StrictModel):
     table: str
     table_type: str
     description: str | None = None
@@ -55,10 +62,26 @@ class BigQueryTableSchemaOutput(_StrictModel):
     requires_partition_filter: bool
 
 
-class BigQueryRunQueryOutput(_StrictModel):
+class BigQueryTableSchemaEntry(IntegrationFanOutEntry):
+    data: BigQueryTableSchema | None = None
+
+
+class BigQueryTableSchemaOutput(IntegrationFanOutOutput):
+    results: list[BigQueryTableSchemaEntry]
+
+
+class BigQueryQueryResult(_StrictModel):
     rows: list[dict[str, str | None]]
     total_rows: int
     truncated: bool
     total_bytes_processed: int
     cache_hit: bool
     row_filters_applied: bool
+
+
+class BigQueryQueryEntry(IntegrationFanOutEntry):
+    data: BigQueryQueryResult | None = None
+
+
+class BigQueryRunQueryOutput(IntegrationFanOutOutput):
+    results: list[BigQueryQueryEntry]

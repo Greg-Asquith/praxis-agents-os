@@ -21,7 +21,7 @@ export function WidgetPreview({
 }) {
   const { data: artifact, isPending } = useQuery(artifactQueryOptions(artifactId))
   const version = artifact?.versions.find((item) => item.id === versionId)
-  const settings = version?.live_settings ?? NO_WIDGET_SETTINGS
+  const settings = { ...NO_WIDGET_SETTINGS, ...version?.live_settings }
   return (
     <div className="grid min-w-0 gap-4">
       <div className="bg-muted/30 flex min-h-43 justify-center overflow-hidden rounded-lg border p-4">

@@ -49,12 +49,14 @@ describe("artifact tool payloads", () => {
         version_id: "version-1",
         title: "Quarterly report",
         artifact_type: "html",
+        live_settings: { slots: [], sources: [], prompts: [] },
       })
     ).toEqual({
       artifact_id: "artifact-1",
       version_id: "version-1",
       title: "Quarterly report",
       artifact_type: "html",
+      is_live: true,
     })
   })
 

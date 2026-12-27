@@ -5,8 +5,9 @@ const DATA_TIMEOUT_MS = 35_000
 const DATA_STATE_TEXT = {
   loading: "Loading…",
   empty: "No data yet.",
-  failed: "This widget's data couldn't load.",
+  failed: ARTIFACT ? "This data couldn't load." : "This widget's data couldn't load.",
 }
+const NO_APP_TEXT = "Open this in the app to see its data."
 const dataRequests = new Map()
 // What each key can be switched between, and the choice on show, from the last answer drawn.
 const dataChoices = new Map()
@@ -16,10 +17,11 @@ const switches = new Map()
 
 // Draws the data behind a key: a slot an agent saves to, or a source that reads an account.
 // render gets the data and when it was saved. It runs again when the data is refreshed, so it
-// must replace what it drew. It doesn't run while there is no data.
-app.onData = (key, render) => {
+// must replace what it drew. It doesn't run while there is no data. In an Artifact, target is the
+// section render fills: the kit shows that section's loading, empty, and failed states.
+app.onData = (key, render, target) => {
   const id = String(dataRequests.size + 1)
-  dataRequests.set(id, { key: String(key), render, state: "loading" })
+  dataRequests.set(id, { key: String(key), render, state: "loading", target })
   // Waits for the app's port, so the time limit starts when the app can answer.
   app.ready(() => {
     send({ type: "data.get", id, key: String(key) })
@@ -158,8 +160,28 @@ function setDataState(id, state, message) {
   showDataState()
 }
 
+// An Artifact marks the section each key draws, and leaves the rest of the page alone.
+function showSectionStates() {
+  for (const { message, state, target } of dataRequests.values()) {
+    const node = target ? element(target) : null
+    if (!node) continue
+    node.querySelector(":scope > .pw-section-state")?.remove()
+    node.classList.toggle("pw-covered", state !== "drawn")
+    if (state !== "drawn") {
+      node.append(
+        app.el(
+          "aside",
+          { class: `pw-section-state ${state}`, role: "status" },
+          message || DATA_STATE_TEXT[state]
+        )
+      )
+    }
+  }
+}
+
 // Covers the widget until its data is drawn, so nobody reads a half-filled one.
 function showDataState() {
+  if (ARTIFACT) return showSectionStates()
   const requests = [...dataRequests.values()]
   const covering =
     ["failed", "loading"]

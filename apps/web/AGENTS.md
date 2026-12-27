@@ -107,6 +107,7 @@ table are relative to this file:
 | Fetch URL rows and saving fetched pages                                            | [Web tools](../../docs/implementation/web-tools.md)                                           |
 | File links and uploads                                                             | [Storage and files](../../docs/implementation/storage-and-files.md)                           |
 | Widget frames, their messages, or the widget kit                                   | [Home widgets](../../docs/implementation/home-widgets.md)                                     |
+| The frame, badge, or source list of an Artifact that shows live data               | [Artifacts that show live data](../../docs/implementation/artifacts.md)                       |
 | Video rows, players, and video attachments                                         | [Video tools](../../docs/implementation/video-tools.md)                                       |
 | Authentication redirects or audit presentation                                     | [Security](../../docs/implementation/security.md)                                             |
 | Knowledge Base imports or refresh                                                  | [Knowledge sources](../../docs/implementation/knowledge-sources.md)                           |

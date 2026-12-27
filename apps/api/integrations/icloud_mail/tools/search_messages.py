@@ -104,7 +104,6 @@ DEFINITION = RuntimeToolDefinition(
     timeout=60,
     output_model=SearchOutput,
     integration_binding=ICLOUD_MAIL_BINDING,
-    readable_without_run=True,
     presentation=ToolPresentation(
         icon="icloud_mail",
         running_label="Searching iCloud Mail",

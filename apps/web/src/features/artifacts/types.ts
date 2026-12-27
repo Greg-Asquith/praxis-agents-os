@@ -1,6 +1,6 @@
 // apps/web/src/features/artifacts/types.ts
 
-import type { WidgetSettings } from "@/lib/widgets"
+import type { LiveSettings } from "@/lib/widgets"
 
 export type ArtifactType = "html" | "markdown" | "mermaid" | "csv" | "image-ref" | "widget"
 export type ArtifactScope = "workspace" | "platform"
@@ -23,8 +23,8 @@ export type ArtifactVersion = {
   revision_number: number
   revision_kind: "create" | "edit" | "restore"
   restored_from_revision_id: string | null
-  // Null for every type but a widget.
-  live_settings: WidgetSettings | null
+  // What a widget, or an HTML Artifact that shows live data, declares. Null for everything else.
+  live_settings: LiveSettings | null
 }
 
 export type ArtifactSummary = {
@@ -43,6 +43,8 @@ export type ArtifactSummary = {
   created_at: string
   updated_at: string
   version_count: number
+  // True for an HTML Artifact whose current version shows live data.
+  is_live: boolean
 }
 
 export type Artifact = Omit<ArtifactSummary, "version_count"> & {

@@ -1,10 +1,14 @@
 // apps/web/src/features/artifacts/components/artifact-preview-frame.tsx
 
+import { useQuery } from "@tanstack/react-query"
+
 import { SignedHtmlFrame } from "@/components/html/signed-html-frame"
 import { MarkdownContent } from "@/components/markdown/markdown-content"
 import { MermaidDiagram } from "@/components/mermaid/mermaid-diagram"
 import { HtmlContentFrame } from "@/components/tool-ui/html-content-frame"
 import { artifactViewUrlQueryOptions } from "@/features/artifacts/api/create-view-url"
+import { artifactQueryOptions } from "@/features/artifacts/api/get-artifact"
+import { ArtifactFrame } from "@/features/artifacts/components/artifact-frame"
 import { CsvTable } from "@/features/artifacts/components/csv-table"
 import { WidgetPreview } from "@/features/artifacts/components/widget-preview"
 import type { ArtifactContent, ArtifactType } from "@/features/artifacts/types"
@@ -45,11 +49,11 @@ export function ArtifactPreviewFrame({
       )
     }
     return (
-      <SignedHtmlFrame
+      <HtmlPreview
+        artifactId={artifactId}
         className={cn("w-full", fill ? "min-h-0 flex-1" : "h-80", className)}
-        key={versionId}
         title={title}
-        viewUrlQuery={artifactViewUrlQueryOptions(artifactId, versionId)}
+        versionId={versionId}
       />
     )
   }
@@ -91,5 +95,43 @@ export function ArtifactPreviewFrame({
     <pre className={cn("bg-muted/30 overflow-auto p-4 font-mono text-xs whitespace-pre-wrap", box)}>
       {content.content ?? "Preview unavailable"}
     </pre>
+  )
+}
+
+// A version that shows live data needs the frame that answers its reads. Any other is a plain page.
+function HtmlPreview({
+  artifactId,
+  className,
+  title,
+  versionId,
+}: {
+  artifactId: string
+  className: string
+  title: string
+  versionId: string
+}) {
+  const { data: artifact, isPending } = useQuery(artifactQueryOptions(artifactId))
+  if (isPending) {
+    return <div className={cn("bg-muted/30 animate-pulse rounded-lg border", className)} />
+  }
+  const settings = artifact?.versions.find((version) => version.id === versionId)?.live_settings
+  if (settings) {
+    return (
+      <ArtifactFrame
+        artifactId={artifactId}
+        className={cn("bg-background flex-none rounded-lg border", className)}
+        settings={settings}
+        title={title}
+        versionId={versionId}
+      />
+    )
+  }
+  return (
+    <SignedHtmlFrame
+      className={className}
+      key={versionId}
+      title={title}
+      viewUrlQuery={artifactViewUrlQueryOptions(artifactId, versionId)}
+    />
   )
 }

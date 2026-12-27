@@ -86,7 +86,6 @@ DEFINITION = RuntimeToolDefinition(
     timeout=60,
     output_model=SearchOutput,
     integration_binding=OUTLOOK_MAIL_BINDING,
-    readable_without_run=True,
     availability_check=outlook_mail_available,
     presentation=ToolPresentation(
         icon="outlook_mail",

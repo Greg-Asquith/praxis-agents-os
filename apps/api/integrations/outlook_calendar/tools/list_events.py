@@ -2,11 +2,14 @@
 
 """List Outlook events in a time window."""
 
+from datetime import datetime, time, timedelta
 from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field
-from pydantic_ai import RunContext
+from pydantic_ai import ModelRetry, RunContext
 
+from core.settings import settings
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import (
     TOOL_EFFECT_READ,
@@ -43,21 +46,38 @@ from .utils import (
 )
 
 
+def _today(zone: str) -> tuple[datetime, datetime]:
+    """Returns today in the zone. A Windows zone name has no local data, so it uses the app's."""
+    try:
+        now = datetime.now(ZoneInfo(zone))
+    except (ZoneInfoNotFoundError, ValueError):
+        now = datetime.now(ZoneInfo(settings.TIMEZONE))
+    day = datetime.combine(now.date(), time())
+    return day, day + timedelta(days=1)
+
+
 async def outlook_calendar_list_events(
     ctx: RunContext[RuntimeDeps],
-    start: LocalDateTime,
-    end: LocalDateTime,
+    start: LocalDateTime | None = None,
+    end: LocalDateTime | None = None,
     time_zone: TimeZone = None,
     limit: Annotated[int, Field(ge=1, le=100)] = 25,
 ) -> dict:
     max_days = outlook_calendar_settings.OUTLOOK_CALENDAR_MAX_RANGE_DAYS
-    start_at, end_at = model_input(lambda: bounded_window(start, end, max_days=max_days))
+    if (start is None) != (end is None):
+        raise ModelRetry("Pass both start and end, or neither for today.")
+    window = (
+        model_input(lambda: bounded_window(start, end, max_days=max_days))
+        if start is not None and end is not None
+        else None
+    )
     if time_zone is not None:
         model_input(lambda: validate_time_zone(time_zone))
 
     async def operation(entry):
         async def execute():
             zone = entry_time_zone(entry, time_zone)
+            start_at, end_at = window or _today(zone)
             client = await calendar_client(ctx, entry)
             events = await list_calendar_view(
                 client,
@@ -93,7 +113,8 @@ DEFINITION = RuntimeToolDefinition(
     name="outlook_calendar_list_events",
     function=outlook_calendar_list_events,
     description=(
-        "Lists events that overlap a time window in each selected Outlook calendar, including "
+        "Lists events that overlap a time window (today by default) in each selected Outlook "
+        "calendar, including "
         "each occurrence of a recurring meeting. Times are local to time_zone, which defaults "
         "to the mailbox time zone. Returns up to 100 events per calendar."
     ),
@@ -114,8 +135,12 @@ DEFINITION = RuntimeToolDefinition(
         completed_label="List Outlook Events",
         failed_label="Could Not List Outlook Events",
         arg_fields=(
-            ToolFieldPresentation(key="start", label="From", format="datetime", editable=True),
-            ToolFieldPresentation(key="end", label="To", format="datetime", editable=True),
+            ToolFieldPresentation(
+                key="start", label="From", format="datetime", editable=True, secondary=True
+            ),
+            ToolFieldPresentation(
+                key="end", label="To", format="datetime", editable=True, secondary=True
+            ),
             TIME_ZONE_FIELD,
             ToolFieldPresentation(
                 key="limit",

@@ -115,7 +115,6 @@ DEFINITION = RuntimeToolDefinition(
     timeout=60,
     output_model=NotionDataSourceQueryOutput,
     integration_binding=NOTION_BINDING,
-    readable_without_run=True,
     availability_check=notion_available,
     presentation=ToolPresentation(
         icon="notion",

@@ -16,6 +16,7 @@ from services.agents.runtime.tools.contract import (
     ToolFieldPresentation,
     ToolPresentation,
 )
+from services.integrations.account_reads.domain import AccountReadDeps
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.report_results import REPORT_RESULT_GUIDANCE
 from services.integrations.table_scopes.domain import (
@@ -86,7 +87,10 @@ async def bigquery_run_query(
     except TableScopeRewriteError as exc:
         raise ModelRetry(str(exc)) from exc
 
+    billing_project_id = ""
+
     async def execute():
+        nonlocal billing_project_id
         client, billing_project_id = await bigquery_query_client(ctx, entries[0])
         try:
             if enforcement.rules:
@@ -106,7 +110,10 @@ async def bigquery_run_query(
                 billing_project_id=billing_project_id,
                 allowed_datasets=allowed_datasets,
                 labels=query_labels(ctx),
-                request_id=str(ctx.deps.run.id),
+                # A read for a Home widget or an Artifact has no run.
+                request_id=ctx.tool_call_id
+                if isinstance(ctx.deps, AccountReadDeps)
+                else str(ctx.deps.run.id),
                 max_bytes_billed=bigquery_settings.BIGQUERY_MAX_BYTES_BILLED,
                 timeout_seconds=bigquery_settings.BIGQUERY_QUERY_TIMEOUT_SECONDS,
                 query_parameters=query_parameters,
@@ -120,13 +127,27 @@ async def bigquery_run_query(
             provider_message = str(exc).partition(" | ")[0]
             raise ModelRetry(provider_message) from exc
 
-    return await run_multi_context_query_with_audit(
+    data = await run_multi_context_query_with_audit(
         ctx,
         entries,
         tool_name="bigquery_run_query",
         operation="run_query",
         execute=execute,
     )
+    # One query covers every selected dataset, so the one result names the project that ran it.
+    return {
+        "results": [
+            {
+                "provider_key": "bigquery",
+                "external_id": billing_project_id,
+                "display_name": entries[0].connection_label or billing_project_id,
+                "status": "success",
+                "data": data,
+                "error_code": None,
+                "error_message": None,
+            }
+        ]
+    }
 
 
 def _apply_row_filters(
@@ -217,7 +238,7 @@ DEFINITION = RuntimeToolDefinition(
     timeout=bigquery_settings.BIGQUERY_QUERY_TIMEOUT_SECONDS + 15,
     output_model=BigQueryRunQueryOutput,
     max_public_result_chars=settings.AGENT_STRUCTURED_RESULT_MAX_CHARS,
-    preview_list_path="rows",
+    preview_list_path="results.*.data.rows",
     integration_binding=BIGQUERY_BINDING,
     presentation=ToolPresentation(
         icon="bigquery",
@@ -232,15 +253,6 @@ DEFINITION = RuntimeToolDefinition(
                 editable=True,
             ),
         ),
-        result_fields=(
-            ToolFieldPresentation(key="rows", label="Rows", format="list"),
-            ToolFieldPresentation(key="total_rows", label="Total Rows"),
-            ToolFieldPresentation(
-                key="total_bytes_processed",
-                label="Bytes Processed",
-                format="bytes",
-            ),
-            ToolFieldPresentation(key="cache_hit", label="Cache Hit", format="boolean"),
-        ),
+        result_fields=(ToolFieldPresentation(key="results", label="Results", format="list"),),
     ),
 )

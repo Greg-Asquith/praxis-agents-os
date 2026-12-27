@@ -7,15 +7,18 @@ import { ProviderMark } from "@/features/integrations/components/provider-mark"
 import { pluralize } from "@/lib/format"
 import { refreshRateLabel, type WidgetSource } from "@/lib/widgets"
 
-// What a widget reads, one line per account, for the person to check before they add it to Home
-// and after. Each read and its settings are under Show Details.
+// What a widget or an Artifact reads, one line per account, for the person to check. Each read and
+// its settings are under Show Details.
 export function WidgetSourceList({
   action,
+  openIn = "Home",
   refreshMinutes = null,
   sources,
 }: {
   // Sits beside the summary, so a long list never pushes it out of view.
   action?: ReactNode
+  // Where it has to be open for a read to happen.
+  openIn?: string
   // The person's own rate, in place of each source's.
   refreshMinutes?: number | null
   sources: WidgetSource[]
@@ -41,7 +44,7 @@ export function WidgetSourceList({
             {rates.size > 1 ? `as often as ${fastest}` : fastest}
           </h3>
           <p className="text-muted-foreground text-xs">
-            It uses your own access, only while Home is open, and changes nothing.
+            It uses your own access, only while {openIn} is open, and changes nothing.
           </p>
         </div>
         {action}

@@ -390,8 +390,9 @@ The following contracts apply in this area:
 - `create_widget`, `update_widget`, and `set_widget_data` results use
   `WidgetToolRow`, which loads the widget only while the row is open. See
   [Home widgets](home-widgets.md#tools).
-- A Home widget can call a read tool with no run, outside dispatch. Only a
-  definition with `readable_without_run` allows it. See
+- A Home widget or an Artifact can call a read tool with no run, outside dispatch.
+  `readable_without_run` on the definition allows it for every automatic read of
+  a connected account. See
   [account reads without a run](../architecture/account-reads-without-a-run.md).
 
 ## Entity and record editors

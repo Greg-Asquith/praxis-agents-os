@@ -29,13 +29,14 @@ from services.agents.runtime.tools.widget_sources import (
 from services.agents.runtime.untrusted import UntrustedNode
 from services.artifacts import create_artifact
 from services.artifacts.schemas import WidgetDataToolResult, WidgetToolResult
-from services.artifacts.widgets.describe_widget import describe_widget
+from services.artifacts.widgets.describe_widget import describe_live_settings, describe_widget
 from services.artifacts.widgets.schemas import (
     MAX_WIDGET_PROMPTS,
     MAX_WIDGET_SLOTS,
     MAX_WIDGET_SOURCES,
     WIDGET_KEY_PATTERN,
     WIDGET_PROMPT_MAX_LENGTH,
+    ArtifactSettings,
     WidgetPrompt,
     WidgetSettings,
     WidgetSize,
@@ -115,7 +116,9 @@ def _result(
     )
 
 
-def _prompts(ctx: RunContext[RuntimeDeps], prompts: list[WidgetPromptInput]) -> list[WidgetPrompt]:
+def declared_prompts(
+    ctx: RunContext[RuntimeDeps], prompts: list[WidgetPromptInput]
+) -> list[WidgetPrompt]:
     """A button opens a conversation with the agent that wrote it."""
     return [
         WidgetPrompt(key=prompt.key, text=prompt.text, agent_id=ctx.deps.agent.id)
@@ -185,7 +188,7 @@ async def create_widget(
             size=size,
             slots=slots or [],
             sources=[source for source, _read in allowed],
-            prompts=_prompts(ctx, prompts or []),
+            prompts=declared_prompts(ctx, prompts or []),
         )
         # Before the reads, so a mistake in the markup doesn't spend them.
         validate_widget_content(title=title, content=content, widget=widget)
@@ -300,7 +303,7 @@ async def update_widget(
             content=content,
             slots=slots,
             sources=[source for source, _read in allowed] if sources is not None else None,
-            prompts=_prompts(ctx, prompts) if prompts is not None else None,
+            prompts=declared_prompts(ctx, prompts) if prompts is not None else None,
             agent=ctx.deps.agent,
             conversation=ctx.deps.conversation,
             run=ctx.deps.run,
@@ -318,11 +321,11 @@ async def update_widget(
     label="Update widget data",
     code_eligible=True,
     description=(
-        "Save new data to one of a Home widget's slots. Everyone who has the widget sees it the "
-        "next time it loads, and the widget keeps its version. Use this to keep a widget current, "
-        "such as from a schedule. Everyone in the workspace can read what you save. Find the "
-        "widget with list_artifacts, and its slots and the shape its script expects with "
-        "read_artifact."
+        "Save new data to one slot of a Home widget, or of an html artifact that declares slots. "
+        "Everyone who opens it sees the data the next time it loads, and it keeps its version. "
+        "Use this to keep one current, such as from a schedule. Everyone in the workspace can "
+        "read what you save. Find it with list_artifacts, and its slots and the shape its script "
+        "expects with read_artifact."
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_INTERNAL,
@@ -355,7 +358,7 @@ async def set_widget_data(
     ctx: RunContext[RuntimeDeps],
     artifact_id: Annotated[
         ArtifactReference,
-        Field(description="The widget's reference from create_widget or list_artifacts."),
+        Field(description="The reference of the widget or artifact, from list_artifacts."),
     ],
     key: Annotated[str, Field(description="The slot's key.")],
     data: Annotated[
@@ -380,6 +383,20 @@ async def set_widget_data(
         raise ModelRetry("Unknown widget id") from exc
     except AppValidationError as exc:
         raise ModelRetry(exc.message) from exc
-    return WidgetDataToolResult(
-        **dict(_result(artifact, revision)), key=key, saved_at=saved_at
-    ).model_dump(mode="json")
+    if artifact.artifact_type == "widget":
+        saved = dict(_result(artifact, revision))
+    else:
+        settings = ArtifactSettings.model_validate(revision.live_settings)
+        saved = {
+            "artifact_id": str(artifact.id),
+            "version_id": str(revision.id),
+            "title": artifact.title,
+            **dict(describe_live_settings(settings)),
+            "reference": ArtifactReference(
+                entity_id=artifact.id,
+                label=artifact.title,
+                description="Html artifact",
+                scope_label="Workspace",
+            ),
+        }
+    return WidgetDataToolResult(**saved, key=key, saved_at=saved_at).model_dump(mode="json")

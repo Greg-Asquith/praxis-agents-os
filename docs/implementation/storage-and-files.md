@@ -735,7 +735,10 @@ the list, the title, the version menu, and the actions. The preview takes the
 rest of the page height. One line under it names the kind, the agent that made
 the Artifact with a link to its conversation, the last change, and the version
 count. A shared Artifact has one line under the header with its badges and who
-can change it. When you select an earlier version, **Restore** joins the
+can change it. A Page that shows live data has a **Live** badge on its card and
+beside its title, and **What This Uses** in the line under the preview. It has
+no **Share**, **Publish**, or **Open In New Tab**; see
+[Artifacts that show live data](artifacts.md). When you select an earlier version, **Restore** joins the
 header and the diff against the current version follows the preview.
 
 **Full Size** opens `/artifacts/{id}/view`, which shows the selected version

@@ -23,6 +23,7 @@ from services.artifacts.widgets.schemas import (
     WidgetSwitch,
     WidgetSwitchOption,
 )
+from services.artifacts.widgets.validate_widget_content import check_live_content
 
 _WIDGET = WidgetSettings(
     size="small",
@@ -76,6 +77,24 @@ def test_refuses_what_the_frame_would_block_and_names_it(content: str, named: st
     assert named in _problem(content)
 
 
+@pytest.mark.parametrize(
+    ("head", "named"),
+    [
+        ('<base href="https://example.com/">', "has <base>"),
+        ('<meta http-equiv="refresh" content="0;url=https://example.com">', "http-equiv"),
+    ],
+    ids=["base", "meta-refresh"],
+)
+def test_a_full_page_keeps_its_document_tags_but_not_one_that_connects(
+    head: str, named: str
+) -> None:
+    page = "<!DOCTYPE html><html><head><meta charset='utf-8'>{}</head><body></body></html>"
+    check_live_content(page.format(""), _WIDGET, page=True)
+    with pytest.raises(AppValidationError) as refused:
+        check_live_content(page.format(head), _WIDGET, page=True)
+    assert named in str(refused.value)
+
+
 def test_sources_that_switch_together_need_the_same_choices() -> None:
     def source(key: str, *values: str) -> WidgetSource:
         options = [WidgetSwitchOption(value=value, label=value, args={}) for value in values]
@@ -107,8 +126,9 @@ def test_refuses_a_fragment_over_the_size_limit(monkeypatch: pytest.MonkeyPatch)
     assert "12 bytes" in _problem("ééé" * 2)
 
 
-def test_the_examples_agents_copy_pass_the_checks() -> None:
-    [skill] = [skill for skill in load_internal_skills() if skill.name == "home-widgets"]
+@pytest.mark.parametrize(("name", "page"), [("home-widgets", False), ("artifacts", True)])
+def test_the_examples_agents_copy_pass_the_checks(name: str, page: bool) -> None:
+    [skill] = [skill for skill in load_internal_skills() if skill.name == name]
     examples = re.findall(r"```html\n(.*?)```", skill.instructions, re.DOTALL)
     declared = [
         _source(WidgetSourceInput.model_validate(item))
@@ -128,11 +148,11 @@ def test_the_examples_agents_copy_pass_the_checks() -> None:
             WidgetPrompt(key=key, text="Example")
             for key in re.findall(r'data-ask="(\w+)"', example)
         ]
-        validate_widget_content(
-            title="Example",
-            content=example,
-            widget=WidgetSettings(size="large", slots=slots, sources=sources, prompts=prompts),
-        )
+        declares = WidgetSettings(size="large", slots=slots, sources=sources, prompts=prompts)
+        if page:
+            check_live_content(example, declares, page=True)
+        else:
+            validate_widget_content(title="Example", content=example, widget=declares)
 
 
 def _source(item: WidgetSourceInput) -> WidgetSource:

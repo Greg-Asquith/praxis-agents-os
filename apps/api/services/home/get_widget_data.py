@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions.general import AppValidationError, NotFoundError
 from models.agent_run import AgentRun
-from models.artifacts import Artifact, ArtifactRevision, LiveDataSnapshot
+from models.artifacts import Artifact, ArtifactRevision
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
 from services.artifacts.utils import get_artifact_revision, get_artifact_row
@@ -20,6 +20,7 @@ from services.artifacts.widgets.schemas import (
     WidgetSource,
     read_widget_settings,
 )
+from services.artifacts.widgets.utils import get_slot_data
 from services.home.schemas import HomeWidgetEntry
 from services.home.utils import read_home_layout
 from services.integrations.account_reads.domain import AccountReader
@@ -44,10 +45,11 @@ async def get_widget_data(
         db, workspace_id=workspace.id, artifact_id=artifact_id, workspace_only=True
     )
     revision = await get_artifact_revision(db, artifact=artifact, version_id=request.version_id)
-    settings = read_widget_settings(revision)
+    # An Artifact that isn't a widget has a route and a check of its own.
+    settings = read_widget_settings(revision) if artifact.artifact_type == "widget" else None
     if settings is not None:
         if any(slot.key == request.key for slot in settings.slots):
-            return await _slot_data(db, artifact=artifact, key=request.key)
+            return await get_slot_data(db, artifact=artifact, key=request.key)
         for source in settings.sources:
             if source.key == request.key:
                 return await _source_data(
@@ -61,22 +63,6 @@ async def get_widget_data(
                     request=request,
                 )
     raise NotFoundError("This widget has no such data", resource_type="artifact")
-
-
-async def _slot_data(db: AsyncSession, *, artifact: Artifact, key: str) -> WidgetDataRead:
-    snapshot = await db.scalar(
-        select(LiveDataSnapshot).where(
-            LiveDataSnapshot.workspace_id == artifact.workspace_id,
-            LiveDataSnapshot.artifact_id == artifact.id,
-            LiveDataSnapshot.source_key == key,
-            LiveDataSnapshot.option == "",
-            LiveDataSnapshot.connection_id.is_(None),
-            LiveDataSnapshot.user_id.is_(None),
-        )
-    )
-    if snapshot is None:
-        return WidgetDataRead()
-    return WidgetDataRead(data=snapshot.payload, saved_at=snapshot.saved_at)
 
 
 async def _source_data(

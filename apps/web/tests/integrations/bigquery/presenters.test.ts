@@ -19,7 +19,7 @@ describe("BigQuery tool presenters", () => {
           args: {
             query: "SELECT campaign_id, spend FROM `praxis-analytics.marketing.campaign_daily`",
           },
-          result: {
+          result: oneResult({
             rows: [
               { campaign_id: "campaign-1", spend: "125.50" },
               { campaign_id: "campaign-2", spend: null },
@@ -29,7 +29,7 @@ describe("BigQuery tool presenters", () => {
             total_bytes_processed: 2048,
             cache_hit: false,
             row_filters_applied: true,
-          },
+          }),
         })
       )
     )
@@ -67,4 +67,20 @@ function props(activity: ToolActivity) {
 
 function render(node: ReactNode) {
   return renderToStaticMarkup(createElement("div", null, node))
+}
+
+function oneResult(data: unknown) {
+  return {
+    results: [
+      {
+        provider_key: "bigquery",
+        external_id: "account-1",
+        display_name: "Account 1",
+        status: "success",
+        data,
+        error_code: null,
+        error_message: null,
+      },
+    ],
+  }
 }

@@ -14,6 +14,10 @@ from services.agents.runtime.tools.contract import (
     ToolFieldPresentation,
     ToolPresentation,
 )
+from services.integrations.context.results import (
+    IntegrationContextResult,
+    serialize_fan_out_results,
+)
 from services.integrations.operations import (
     IntegrationAuditOutcome,
     run_audited_integration_operation,
@@ -87,7 +91,7 @@ async def bigquery_get_table_schema(
     entry, row = found[0]
     fully_qualified = f"{entry.external_id}.{row.table_external_id}"
     partitioning = dict(row.partitioning or {})
-    return {
+    data = {
         "table": f"`{fully_qualified}`",
         "table_type": row.table_type,
         "description": row.description,
@@ -107,6 +111,11 @@ async def bigquery_get_table_schema(
         "size_bytes": row.size_bytes,
         "last_synced_at": row.last_synced_at.isoformat(),
         "requires_partition_filter": bool(partitioning.get("require_partition_filter")),
+    }
+    return {
+        "results": serialize_fan_out_results(
+            [IntegrationContextResult(entry=entry, status="success", data=data)]
+        )
     }
 
 
@@ -141,14 +150,6 @@ DEFINITION = RuntimeToolDefinition(
         completed_label="Read BigQuery Table Schema",
         failed_label="Couldn't Read BigQuery Table Schema",
         arg_fields=(ToolFieldPresentation(key="table", label="Table"),),
-        result_fields=(
-            ToolFieldPresentation(key="table", label="Table"),
-            ToolFieldPresentation(key="fields", label="Fields", format="list"),
-            ToolFieldPresentation(
-                key="requires_partition_filter",
-                label="Requires Partition Filter",
-                format="boolean",
-            ),
-        ),
+        result_fields=(ToolFieldPresentation(key="results", label="Datasets", format="list"),),
     ),
 )

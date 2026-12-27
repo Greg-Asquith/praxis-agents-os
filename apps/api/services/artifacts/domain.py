@@ -51,7 +51,8 @@ HTML_SANDBOX_TOKENS = (
 )
 
 
-# A widget only runs scripts: it can't open a window, download, or show a modal dialog.
+# A widget, or an Artifact that reads data, only runs scripts: it can't open a window, download,
+# or show a modal dialog.
 WIDGET_SANDBOX_TOKENS = "allow-scripts"
 # Script can't turn a string into markup, so it can't build a frame or link that way.
 _WIDGET_TRUSTED_TYPES = "require-trusted-types-for 'script'; trusted-types 'none'"
@@ -87,15 +88,26 @@ def build_document_csp(*, frame_ancestors: str) -> str:
 
 
 def serving_headers(
-    *, artifact_type: str, content_type: str, rendered: bool = False
+    *, artifact_type: str, content_type: str, rendered: bool = False, reads_data: bool = False
 ) -> dict[str, str]:
+    """Returns the response headers for one version.
+
+    Args:
+        artifact_type: The Artifact's type.
+        content_type: The type the body is served as.
+        rendered: If true, the body is Markdown or CSV drawn as a page. If false, it is the
+            stored file.
+        reads_data: If true, the version has settings, so an HTML Artifact gets the widget's
+            policy. If false, it gets the wider policy of a plain page.
+    """
     frame_ancestors = artifact_frame_ancestors()
-    if artifact_type == "html":
-        csp = build_html_csp(connect_src="'none'", frame_ancestors=frame_ancestors)
-    elif artifact_type == "widget":
+    contained = artifact_type == "widget" or (artifact_type == "html" and reads_data)
+    if contained:
         csp = f"{_WIDGET_TRUSTED_TYPES}; " + build_html_csp(
             connect_src="'none'", frame_ancestors=frame_ancestors, sandbox=WIDGET_SANDBOX_TOKENS
         )
+    elif artifact_type == "html":
+        csp = build_html_csp(connect_src="'none'", frame_ancestors=frame_ancestors)
     elif rendered:
         csp = build_document_csp(frame_ancestors=frame_ancestors)
     else:
@@ -107,6 +119,6 @@ def serving_headers(
         "Referrer-Policy": "no-referrer",
         "Cache-Control": "no-store",
     }
-    if artifact_type == "widget":
+    if contained:
         headers["Connection-Allowlist"] = _NO_CONNECTIONS
     return headers

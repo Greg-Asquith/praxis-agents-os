@@ -11,7 +11,7 @@ from pydantic_ai import ModelRetry, RunContext
 from core.exceptions.auth import AuthorizationError
 from core.exceptions.general import AppValidationError, ConflictError, NotFoundError
 from core.settings import settings
-from models.artifacts import ArtifactRevision
+from models.artifacts import Artifact, ArtifactRevision
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import ArtifactReference
 from services.agents.runtime.tools.contract import (
@@ -26,6 +26,13 @@ from services.agents.runtime.tools.contract import (
     ToolPresentation,
 )
 from services.agents.runtime.tools.registry import runtime_tool
+from services.agents.runtime.tools.widget_sources import (
+    CHECK_TIMEOUT_SECONDS,
+    WidgetSourceInput,
+    authorize_widget_sources,
+    read_widget_sources,
+)
+from services.agents.runtime.tools.widgets import WidgetPromptInput, declared_prompts
 from services.agents.runtime.untrusted import UntrustedNode
 from services.artifacts import (
     create_artifact as create_artifact_service,
@@ -45,9 +52,66 @@ from services.artifacts.schemas import (
     ArtifactToolSummary,
 )
 from services.artifacts.utils import get_artifact_row
-from services.artifacts.widgets.describe_widget import define_widget
-from services.artifacts.widgets.schemas import read_widget_settings
+from services.artifacts.widgets.describe_widget import (
+    define_artifact_settings,
+    define_widget,
+    describe_live_settings,
+)
+from services.artifacts.widgets.schemas import (
+    MAX_ARTIFACT_PROMPTS,
+    MAX_ARTIFACT_SLOTS,
+    MAX_ARTIFACT_SOURCES,
+    ArtifactSettings,
+    WidgetSettings,
+    WidgetSlot,
+    read_artifact_settings,
+    read_live_settings,
+)
+from services.artifacts.widgets.validate_artifact_document import validate_artifact_document
 from utils.content import ContentScope
+
+_LOAD_GUIDE = "First call load_capability with internal-artifacts."
+_DATA_SOURCES_DESCRIPTION = (
+    "For an html artifact only. Reads of connected accounts that the app repeats for whoever has "
+    "the artifact open, with their own access. Each is one of your read tools with fixed "
+    "arguments. Every choice is read once before the artifact is saved, and samples in the "
+    "result shows the data's shape. The page reads one with app.onData(key, render, target). "
+    + _LOAD_GUIDE
+)
+_SLOTS_DESCRIPTION = (
+    "For an html artifact only. Named places for data you save later with set_widget_data, such "
+    "as from a schedule. The page reads one with app.onData(key, render, target)."
+)
+_PROMPTS_DESCRIPTION = (
+    "For an html artifact only. Messages for buttons marked data-ask with the prompt's key. A "
+    "click opens a new conversation with you and the text typed in."
+)
+_KEEPS_DESCRIPTION = " Leave out to keep the current list. The list replaces it, and [] removes it."
+_NOT_HTML = "Only an html artifact can have data_sources, slots, or prompts."
+
+
+def _result(
+    artifact: Artifact,
+    *,
+    version_id: UUID,
+    scope: ContentScope = ContentScope.WORKSPACE,
+    settings: ArtifactSettings | None = None,
+    samples: dict[str, UntrustedNode] | None = None,
+) -> dict[str, object]:
+    return ArtifactToolResult(
+        artifact_id=str(artifact.id),
+        version_id=str(version_id),
+        title=artifact.title,
+        artifact_type=artifact.artifact_type,
+        live_settings=describe_live_settings(settings) if settings is not None else None,
+        samples=samples or {},
+        reference=_artifact_reference(
+            artifact_id=artifact.id,
+            title=artifact.title,
+            artifact_type=artifact.artifact_type,
+            scope=scope,
+        ),
+    ).model_dump(mode="json")
 
 
 def _artifact_reference(
@@ -192,7 +256,11 @@ async def read_artifact(
         revision for revision in artifact.versions if revision.id == artifact.current_version_id
     )
     stored = await ctx.deps.db.get(ArtifactRevision, revision.id)
-    widget = read_widget_settings(stored) if stored is not None else None
+    declared = (
+        read_live_settings(stored, artifact_type=artifact.artifact_type)
+        if stored is not None
+        else None
+    )
     content = version.content
     truncated = content is not None and len(content) > settings.ARTIFACT_READ_TOOL_MAX_CHARS
     if truncated:
@@ -223,7 +291,8 @@ async def read_artifact(
         truncated=truncated,
         size_bytes=version.size_bytes,
         content_type=version.content_type,
-        widget=define_widget(widget) if widget is not None else None,
+        widget=define_widget(declared) if isinstance(declared, WidgetSettings) else None,
+        live=define_artifact_settings(declared) if isinstance(declared, ArtifactSettings) else None,
         note=(
             "Binary artifacts are viewable only in the Artifacts UI."
             if artifact.artifact_type == "image-ref"
@@ -243,7 +312,9 @@ async def read_artifact(
         "meant to be presented to the user, not for short chat answers or "
         "stored workspace data (use write_file for those). Check list_artifacts for "
         "an existing artifact covering this deliverable first; prefer update_artifact "
-        "over creating a near-duplicate."
+        "over creating a near-duplicate. An html artifact can stay current from connected "
+        "accounts, such as a dashboard or a tracker: pass data_sources, slots, or prompts. "
+        + _LOAD_GUIDE
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -251,7 +322,7 @@ async def read_artifact(
     default_policy=TOOL_POLICY_AUTO,
     supports_auto=True,
     takes_ctx=True,
-    timeout=30,
+    timeout=CHECK_TIMEOUT_SECONDS + 30,
     output_model=ArtifactToolResult,
     configurable=False,
     auto_mount=True,
@@ -280,8 +351,34 @@ async def create_artifact(
     title: str,
     artifact_type: Literal["html", "markdown", "mermaid", "csv"],
     content: str,
+    data_sources: Annotated[
+        list[WidgetSourceInput] | None,
+        Field(description=_DATA_SOURCES_DESCRIPTION, max_length=MAX_ARTIFACT_SOURCES),
+    ] = None,
+    slots: Annotated[
+        list[WidgetSlot] | None,
+        Field(description=_SLOTS_DESCRIPTION, max_length=MAX_ARTIFACT_SLOTS),
+    ] = None,
+    prompts: Annotated[
+        list[WidgetPromptInput] | None,
+        Field(description=_PROMPTS_DESCRIPTION, max_length=MAX_ARTIFACT_PROMPTS),
+    ] = None,
 ) -> dict[str, object]:
+    live = None
+    samples: dict[str, UntrustedNode] = {}
     try:
+        if data_sources or slots or prompts:
+            if artifact_type != "html":
+                raise ModelRetry(_NOT_HTML)
+            allowed = await authorize_widget_sources(ctx, data_sources or [], artifact_id=None)
+            live = ArtifactSettings(
+                slots=slots or [],
+                sources=[source for source, _read in allowed],
+                prompts=declared_prompts(ctx, prompts or []),
+            )
+            # Before the reads, so a mistake in the markup doesn't spend them.
+            validate_artifact_document(title=title, content=content, settings=live)
+            samples = await read_widget_sources(allowed)
         artifact, revision = await create_artifact_service(
             ctx.deps.db,
             workspace=ctx.deps.workspace,
@@ -291,20 +388,11 @@ async def create_artifact(
             agent=ctx.deps.agent,
             conversation=ctx.deps.conversation,
             run=ctx.deps.run,
+            live=live,
         )
     except AppValidationError as exc:
         raise ModelRetry(exc.message) from exc
-    return ArtifactToolResult(
-        artifact_id=str(artifact.id),
-        version_id=str(revision.id),
-        title=artifact.title,
-        artifact_type=artifact.artifact_type,
-        reference=_artifact_reference(
-            artifact_id=artifact.id,
-            title=artifact.title,
-            artifact_type=artifact.artifact_type,
-        ),
-    ).model_dump()
+    return _result(artifact, version_id=revision.id, settings=live, samples=samples)
 
 
 @runtime_tool(
@@ -316,7 +404,9 @@ async def create_artifact(
         "Append an immutable version to a workspace or published platform-wide artifact. Read it "
         "first. Platform updates require expected_current_version_id from that read and the "
         "requesting user's editor permission; the saved version becomes visible to every "
-        "workspace immediately. Create a workspace artifact for client-specific work."
+        "workspace immediately. Create a workspace artifact for client-specific work. A "
+        "workspace html artifact keeps its data_sources, slots, and prompts unless you pass "
+        "new ones."
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -324,7 +414,7 @@ async def create_artifact(
     default_policy=TOOL_POLICY_AUTO,
     supports_auto=True,
     takes_ctx=True,
-    timeout=30,
+    timeout=CHECK_TIMEOUT_SECONDS + 30,
     output_model=ArtifactToolResult,
     configurable=False,
     auto_mount=True,
@@ -366,7 +456,27 @@ async def update_artifact(
         UUID | None,
         Field(description="The version_id returned by read_artifact. Required for platform edits."),
     ] = None,
+    data_sources: Annotated[
+        list[WidgetSourceInput] | None,
+        Field(
+            description=_DATA_SOURCES_DESCRIPTION + _KEEPS_DESCRIPTION,
+            max_length=MAX_ARTIFACT_SOURCES,
+        ),
+    ] = None,
+    slots: Annotated[
+        list[WidgetSlot] | None,
+        Field(description=_SLOTS_DESCRIPTION + _KEEPS_DESCRIPTION, max_length=MAX_ARTIFACT_SLOTS),
+    ] = None,
+    prompts: Annotated[
+        list[WidgetPromptInput] | None,
+        Field(
+            description=_PROMPTS_DESCRIPTION + _KEEPS_DESCRIPTION, max_length=MAX_ARTIFACT_PROMPTS
+        ),
+    ] = None,
 ) -> dict[str, object]:
+    declares = data_sources is not None or slots is not None or prompts is not None
+    settings = None
+    samples: dict[str, UntrustedNode] = {}
     try:
         target = await get_artifact_row(
             ctx.deps.db,
@@ -376,6 +486,8 @@ async def update_artifact(
         if target.scope == ContentScope.PLATFORM:
             # Concurrent withdrawal can hide this row from tenant retry recovery.
             ctx.deps.db.expunge(target)
+            if declares:
+                raise ModelRetry(_NOT_HTML + " This one is shared with every workspace.")
             if expected_current_version_id is None:
                 raise ModelRetry(
                     "Read the platform artifact and supply its expected_current_version_id."
@@ -397,6 +509,19 @@ async def update_artifact(
         elif target.artifact_type == "widget":
             raise ModelRetry("That artifact is a Home widget. Use update_widget to change it.")
         else:
+            if declares and target.artifact_type != "html":
+                raise ModelRetry(_NOT_HTML)
+            allowed = await authorize_widget_sources(
+                ctx, data_sources or [], artifact_id=artifact_id.entity_id
+            )
+            samples = await read_widget_sources(allowed)
+            changes = {
+                "slots": slots,
+                "sources": [source for source, _read in allowed]
+                if data_sources is not None
+                else None,
+                "prompts": declared_prompts(ctx, prompts) if prompts is not None else None,
+            }
             artifact, revision = await update_artifact_service(
                 ctx.deps.db,
                 workspace=ctx.deps.workspace,
@@ -406,21 +531,14 @@ async def update_artifact(
                 agent=ctx.deps.agent,
                 conversation=ctx.deps.conversation,
                 run=ctx.deps.run,
+                live_changes={name: value for name, value in changes.items() if value is not None},
             )
             version_id = revision.id
+            settings = read_artifact_settings(revision)
     except NotFoundError as exc:
         raise ModelRetry("Unknown artifact id") from exc
     except (AppValidationError, AuthorizationError, ConflictError) as exc:
         raise ModelRetry(exc.message) from exc
-    return ArtifactToolResult(
-        artifact_id=str(artifact.id),
-        version_id=str(version_id),
-        title=artifact.title,
-        artifact_type=artifact.artifact_type,
-        reference=_artifact_reference(
-            artifact_id=artifact.id,
-            title=artifact.title,
-            artifact_type=artifact.artifact_type,
-            scope=artifact.scope,
-        ),
-    ).model_dump()
+    return _result(
+        artifact, version_id=version_id, scope=artifact.scope, settings=settings, samples=samples
+    )

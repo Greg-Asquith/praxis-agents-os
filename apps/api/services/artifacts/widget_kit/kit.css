@@ -134,6 +134,22 @@
 .pw-switch[aria-busy="true"] { opacity: 0.6; }
 
 /* States */
+.pw-wait body { visibility: hidden; }
+/* A section of an Artifact while its data loads, when there is none, and when it fails. */
+.pw-covered { position: relative; min-height: 3rem; }
+.pw-covered > :not(.pw-section-state) { visibility: hidden; }
+.pw-section-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.pw-section-state.loading { animation: pw-pulse 1.6s ease-in-out infinite; }
 .pw-skeleton { border-radius: calc(var(--radius) * 0.6); background: var(--muted); color: transparent; animation: pw-pulse 1.6s ease-in-out infinite; }
 .pw-empty, .pw-error {
   display: flex;
@@ -146,4 +162,4 @@
 }
 .pw-error { color: var(--destructive); }
 @keyframes pw-pulse { 50% { opacity: 0.5; } }
-@media (prefers-reduced-motion: reduce) { .pw-skeleton { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pw-skeleton, .pw-section-state.loading { animation: none; } }

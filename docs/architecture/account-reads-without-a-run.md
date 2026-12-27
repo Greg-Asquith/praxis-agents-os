@@ -1,6 +1,6 @@
 # Account reads without a run
 
-- **Status:** Implemented for Home widgets, in
+- **Status:** Implemented for Home widgets and for HTML Artifacts, in
   `apps/api/services/integrations/account_reads/`. See "How the code differs" for what changed in the build.
 - **Rule:** Code that adds or changes such a read cites the section it
   implements. Record any deviation in this note in the same pull request.
@@ -15,6 +15,10 @@ Every other tool call goes through `runtime/dispatch.py`, which needs a run.
 This note says how a read with no run keeps the same protections. It covers
 reads only. A change to a connected account always needs a run.
 
+An HTML Artifact can declare the same reads, and they load when a person opens
+it. Everything here holds for one, with the differences this note names. See
+[Artifacts that use tools](artifacts-that-use-tools.md).
+
 ## What a widget can ask for
 
 An agent declares each data source when it saves the widget: one read tool, its
@@ -27,20 +31,20 @@ makes the request, so the script holds no session or credential.
 
 ## One entry point
 
-One service function makes every read with no run. The Home data route calls it,
-and so does the check that runs each source once when an agent saves a widget.
-Nothing else can.
+One service function makes every read with no run. The Home data route and the
+Artifact data route call it, and so does the check that runs each source once
+when an agent saves a widget or an Artifact. Nothing else can.
 
-A tool can be read this way only if its registration says so. Registration
-refuses the flag on a tool that:
+Every tool that reads a connected account and can run without approval can be
+read this way. The tool's definition works this out. A tool can't be read this
+way if it:
 
-- makes a change, or whose binding needs write access
+- makes a change, or its binding needs write access
 - can't run without approval
 - has no connected account
-- needs a run, an agent, or a conversation to work
 
-The flag is a statement that someone checked the tool. The code never works it
-out from an error that the tool raises.
+A read tool must work with no run, agent, or conversation. One that reaches for
+them fails as a fault in the tool, and the agent is told not to try it again.
 
 ## Who it runs as
 
@@ -59,7 +63,9 @@ These run in order, and the first failure ends the read:
 2. The widget is visible in that workspace, the version is the current one, and
    that version declares the key and the choice.
 3. The widget is on the person's Home, which is the workspace default until they
-   change it.
+   change it. An HTML Artifact has its own check here: it is a workspace
+   Artifact, which every member can open, and never one shared with every
+   workspace.
 4. The agent that saved the source is active and still has the tool. For a
    restored version, this is the agent that saved the original.
 5. The workspace allows the tool, and the tool's policy for that agent is
@@ -92,6 +98,11 @@ an exception to the consent above, and these rules limit it:
 - Each change to the default writes a workspace audit event with the widgets
   before and after.
 
+Opening an HTML Artifact is the consent to its reads, for the same reasons.
+The Artifact is marked **Live**, and **What This Uses** under it lists what it
+reads. If an agent changes the reads, the next person who opens it gets the new
+ones, within their own access.
+
 This holds for reads only. An action from a page needs approval each time.
 
 ## Saved answers
@@ -111,7 +122,7 @@ provider. If a read fails, the last answer is returned and marked out of date.
 | --- | --- |
 | Time | 30 seconds, or the tool's own limit if that is shorter |
 | Size | `WIDGET_DATA_MAX_BYTES`. A larger answer fails; it is never cut short or saved as a dataset |
-| Reads each day | `WIDGET_DATA_DAILY_READ_LIMIT` for each person in a workspace. The check when a widget is saved counts too |
+| Reads each day | `WIDGET_DATA_DAILY_READ_LIMIT` for each person in a workspace, across widgets and Artifacts. The check when one is saved counts too |
 | At the same time | One call for each saved answer. Other viewers wait for it |
 
 The count is committed before the provider is called, so a failed read still
@@ -171,6 +182,6 @@ it. In any other browser, the widget says that the browser is too old.
 ## Out of scope
 
 - Any change to a connected account.
-- A read while nobody has Home open.
+- A read while nobody has Home or the Artifact open.
 - A read by an agent, a schedule, or a service of its own. Those have runs.
 - Tools with no connected account. They expect a conversation and files.

@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from services.agents.runtime.entity_references.domain import ArtifactReference
 from services.agents.runtime.untrusted import UntrustedNode
 from services.artifacts.widgets.schemas import (
+    ArtifactSettingsDefinition,
+    LiveSettingsRead,
     WidgetDefinition,
     WidgetPrompt,
     WidgetRead,
@@ -25,6 +27,10 @@ class ArtifactToolResult(BaseModel):
     version_id: str
     title: str
     artifact_type: str
+    # What the saved version reads and offers. Null for a plain Artifact.
+    live_settings: LiveSettingsRead | None = None
+    # The start of what each new source returned when it was checked, by key.
+    samples: dict[str, UntrustedNode] = Field(default_factory=dict)
     reference: ArtifactReference
 
 
@@ -42,6 +48,8 @@ class WidgetToolResult(BaseModel):
 
 
 class WidgetDataToolResult(WidgetToolResult):
+    # Null for an HTML Artifact, which has no size.
+    size: WidgetSize | None = None
     key: str
     saved_at: datetime
 
@@ -78,6 +86,8 @@ class ArtifactReadToolResult(BaseModel):
     size_bytes: int
     content_type: str
     widget: WidgetDefinition | None = None
+    # An HTML Artifact's data sources, slots, and prompts, when it has any.
+    live: ArtifactSettingsDefinition | None = None
     note: str | None = None
 
 
@@ -91,8 +101,8 @@ class ArtifactVersionRead(BaseModel):
     revision_number: int
     revision_kind: str
     restored_from_revision_id: UUID | None
-    # Null for every type except a widget.
-    live_settings: WidgetRead | None = None
+    # Set for a widget, and for an HTML Artifact that reads data.
+    live_settings: WidgetRead | LiveSettingsRead | None = None
 
 
 class ArtifactBaseRead(BaseModel):
@@ -109,6 +119,8 @@ class ArtifactBaseRead(BaseModel):
     run_id: UUID | None
     current_version_id: UUID
     artifact_type: str
+    # True for an HTML Artifact whose current version has settings. It works only inside the app.
+    is_live: bool = False
     title: str
     created_at: datetime
     updated_at: datetime

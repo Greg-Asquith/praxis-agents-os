@@ -17,6 +17,7 @@ from services.agents.runtime.tools.widget_sources import WidgetSourceInput
 from services.artifacts import create_artifact
 from services.artifacts.utils import artifact_revision_ref
 from services.artifacts.widgets.schemas import (
+    ArtifactSettings,
     WidgetAccount,
     WidgetPrompt,
     WidgetSettings,
@@ -286,7 +287,7 @@ async def test_a_source_is_read_once_before_a_widget_is_saved_with_it(
     result = await run_scenario(db_session_factory, context, model=model)
 
     assert result.run.status == "completed"
-    assert READ_TOOL in str(seen[1][0][-1].parts)
+    assert "can't be a source" in str(seen[1][0][-1].parts)
     assert "period" in str(seen[2][0][-1].parts)
     assert sorted(item["period"] for item in provider.requests) == ["month", "week"]
     async with maintenance_async_db_session() as db:
@@ -301,6 +302,88 @@ async def test_a_source_is_read_once_before_a_widget_is_saved_with_it(
     assert source["account"]["integration_resource_id"] == str(resource.id)
     # What the provider returned is marked as untrusted when the model reads it.
     assert "UNTRUSTED_CONTENT" in str(seen[3][0][-1].parts)
+
+
+async def test_an_html_artifact_is_checked_before_its_sources_are_read_and_keeps_its_settings(
+    db_session_factory, monkeypatch
+):
+    provider = install_fake_provider(monkeypatch)
+    context = await build_scenario_agent(db_session_factory, tool_names=[READ_TOOL])
+    page = (
+        "<!DOCTYPE html><html><head>{}</head><body><p id='v'></p><script>{}</script></body></html>"
+    )
+    async with maintenance_async_db_session() as db:
+        user = await db.get(User, context.user_id)
+        workspace = await db.get(Workspace, context.workspace_id)
+        _, resource = await add_account(db, user=user, workspace=workspace)
+        db.add(
+            build_active_context_selection(
+                workspace=workspace,
+                conversation=await db.get(Conversation, context.conversation_id),
+                resource=resource,
+            )
+        )
+        tracker, _ = await create_artifact(
+            db,
+            workspace=workspace,
+            title="Orders",
+            artifact_type="html",
+            content=page.format("", "app.onData('orders', () => {})"),
+            actor_user_id=context.user_id,
+            live=ArtifactSettings(slots=[WidgetSlot(key="orders", description="Open orders")]),
+        )
+        await db.commit()
+    visits = {"title": "Visits", "artifact_type": "html", "data_sources": [_visits()]}
+    reads = "app.onData('visits', () => {}, '#v')"
+    seen = []
+    model = scripted_model(
+        seen_requests=seen,
+        turns=[
+            _call(
+                "create_artifact",
+                content=page.format('<link rel="preconnect" href="https://example.com">', reads),
+                **visits,
+            ),
+            _call("create_artifact", content=page.format("", reads), **visits),
+            _call(
+                "update_artifact",
+                artifact_id=_reference(tracker),
+                content=page.format("<title>Orders</title>", "app.onData('orders', () => {})"),
+            ),
+            _call(
+                "set_widget_data", artifact_id=_reference(tracker), key="orders", data={"open": 4}
+            ),
+            "Both are ready.",
+        ],
+    )
+
+    result = await run_scenario(db_session_factory, context, model=model)
+
+    assert result.run.status == "completed"
+    assert "<link>" in str(seen[1][0][-1].parts)
+    # The refused page spent no read, and the saved one read its source once.
+    assert [item["period"] for item in provider.requests] == ["week"]
+    async with maintenance_async_db_session() as db:
+        saved = await db.scalar(
+            select(Artifact).where(
+                Artifact.workspace_id == context.workspace_id, Artifact.title == "Visits"
+            )
+        )
+        visits_revision = await db.get(ArtifactRevision, saved.current_version_id)
+        changed = await db.get(Artifact, tracker.id)
+        tracker_revision = await db.get(ArtifactRevision, changed.current_version_id)
+        [snapshot] = (
+            await db.scalars(
+                select(LiveDataSnapshot).where(LiveDataSnapshot.artifact_id == tracker.id)
+            )
+        ).all()
+    [source] = visits_revision.live_settings["sources"]
+    assert source["account"]["integration_resource_id"] == str(resource.id)
+    assert (tracker_revision.revision_number, tracker_revision.live_settings) == (
+        2,
+        {"slots": [{"key": "orders", "description": "Open orders"}]},
+    )
+    assert snapshot.payload == {"open": 4}
 
 
 async def test_an_agent_reads_a_widgets_settings_in_the_form_it_saves_them(db_session_factory):

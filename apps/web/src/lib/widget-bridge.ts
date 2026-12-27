@@ -11,7 +11,8 @@ export const WIDGET_INIT_TYPE = "app-frame-init"
 
 type WidgetContext = {
   theme: "light" | "dark"
-  size: WidgetSize
+  // Left out for an HTML Artifact, which has no size.
+  size?: WidgetSize
   locale: string
   timeZone: string
   tokens: Record<string, string>
@@ -118,12 +119,12 @@ export function readWidgetPortMessage(data: unknown): WidgetPortMessage | null {
 }
 
 // How the app looks now, for a frame that can't read the app's styles.
-export function readWidgetContext(size: WidgetSize): WidgetContext {
+export function readWidgetContext(size: WidgetSize | undefined): WidgetContext {
   const root = document.documentElement
   const styles = getComputedStyle(root)
   return {
     theme: root.classList.contains("dark") ? "dark" : "light",
-    size,
+    ...(size ? { size } : {}),
     locale: navigator.language,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     tokens: {

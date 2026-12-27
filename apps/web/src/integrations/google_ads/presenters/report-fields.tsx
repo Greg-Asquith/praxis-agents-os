@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react"
 
+import { singleFanOutData } from "@/components/tool-ui/fan-out"
 import { parseResultPreview } from "@/components/tool-ui/result-preview"
 import { ResultPreviewNotice } from "@/components/tool-ui/result-preview-notice"
 import { RetainedResult } from "@/components/tool-ui/retained-result"
@@ -459,7 +460,8 @@ function nameCollection({
   )
 }
 
-function parseListReportFields(value: unknown): ListReportFields | null {
+function parseListReportFields(result: unknown): ListReportFields | null {
+  const value = singleFanOutData(result)
   if (
     !isRecord(value) ||
     !isNonEmptyString(value["api_version"]) ||
@@ -532,7 +534,8 @@ function countLabel(count: number, singular: string): string {
   return `${count.toLocaleString()} ${count === 1 ? singular : `${singular}s`}`
 }
 
-function parseGetReportFields(value: unknown): GetReportFields | null {
+function parseGetReportFields(result: unknown): GetReportFields | null {
+  const value = singleFanOutData(result)
   if (
     !isRecord(value) ||
     !isNonEmptyString(value["api_version"]) ||

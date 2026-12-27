@@ -1,6 +1,6 @@
 // apps/api/services/artifacts/widget_kit/scripts/05-sandbox.js
 
-// Closes the ways out that the served policy leaves open, before any widget script runs.
+// Closes the ways out that the served policy leaves open, before any other script runs.
 // The Connection-Allowlist header covers these too, but only Chromium reads it.
 
 // A connection to another computer. connect-src doesn't cover it.
@@ -33,7 +33,7 @@ function checkElements(prototype, method, find = (made) => made) {
       const made = apply(original, this, args)
       const node = find(made)
       if (node instanceof Link || node instanceof InlineFrame || node instanceof Frame) {
-        throw new TypeError("A widget can't create a link or frame element")
+        throw new TypeError("A link or frame element can't be created here")
       }
       return made
     },

@@ -13,18 +13,22 @@ import type { SignedViewUrl } from "@/lib/signed-view-url"
 import { cn } from "@/lib/utils"
 import {
   WIDGET_FRAME_BOX_CLASS,
+  type LiveKind,
+  type LiveSettings,
   type WidgetReadStatus,
   type WidgetRefresh,
-  type WidgetSettings,
 } from "@/lib/widgets"
 
 // Matches the API's widget CSP: no popups, downloads, modals, or same-origin access. Never add one.
 const WIDGET_FRAME_SANDBOX = "allow-scripts"
 const NO_REFRESH: WidgetRefresh = { count: 0, force: false }
 
-// Frames a signed widget and gives it the one way it has to reach the app.
+// Frames a signed widget, or an HTML Artifact that reads data, and gives it the one way it has to
+// reach the app.
 export function WidgetFrame<TKey extends QueryKey>({
+  className,
   fill = false,
+  kind = "widget",
   onRead,
   readData,
   refresh = NO_REFRESH,
@@ -32,24 +36,29 @@ export function WidgetFrame<TKey extends QueryKey>({
   title,
   viewUrlQuery,
 }: {
+  className?: string | undefined
   // True inside a card that has its own border and title. False gives the widget a box of its size.
   fill?: boolean
+  kind?: LiveKind
   // Runs after each read of a source.
   onRead?: ((status: WidgetReadStatus) => void) | undefined
   readData: ReadWidgetData
   refresh?: WidgetRefresh | undefined
-  settings: WidgetSettings
+  settings: LiveSettings
   title: string
   viewUrlQuery: UseQueryOptions<SignedViewUrl, Error, SignedViewUrl, TKey>
 }) {
   const { data, isError } = useQuery(viewUrlQuery)
   // The kit leaves little room at the top, so the frame's own padding evens it out.
-  const boxClass = fill
-    ? "min-h-0 w-full flex-1"
-    : cn(
-        "box-content max-w-full shrink-0 rounded-lg border pt-2.5",
-        WIDGET_FRAME_BOX_CLASS[settings.size]
-      )
+  const boxClass = cn(
+    fill || !settings.size
+      ? "min-h-0 w-full flex-1"
+      : cn(
+          "box-content max-w-full shrink-0 rounded-lg border pt-2.5",
+          WIDGET_FRAME_BOX_CLASS[settings.size]
+        ),
+    className
+  )
   if (isError) {
     return (
       <div
@@ -58,7 +67,8 @@ export function WidgetFrame<TKey extends QueryKey>({
           boxClass
         )}
       >
-        This widget couldn't load. Reload the page to try again.
+        {kind === "artifact" ? "This Artifact" : "This widget"} couldn't load. Reload the page to
+        try again.
       </div>
     )
   }
@@ -70,6 +80,7 @@ export function WidgetFrame<TKey extends QueryKey>({
     <WidgetDocument
       className={cn("bg-card", boxClass)}
       key={data.url}
+      kind={kind}
       onRead={onRead}
       readData={readData}
       refresh={refresh}
@@ -82,6 +93,7 @@ export function WidgetFrame<TKey extends QueryKey>({
 
 function WidgetDocument({
   className,
+  kind,
   onRead,
   readData,
   refresh,
@@ -90,10 +102,11 @@ function WidgetDocument({
   url,
 }: {
   className: string
+  kind: LiveKind
   onRead: ((status: WidgetReadStatus) => void) | undefined
   readData: ReadWidgetData
   refresh: WidgetRefresh
-  settings: WidgetSettings
+  settings: LiveSettings
   title: string
   url: string
 }) {
@@ -104,7 +117,7 @@ function WidgetDocument({
     prompts: settings.prompts,
     takeFrameClick: frameClick.takeFrameClick,
   })
-  const getData = useWidgetData({ onRead, readData, refreshCount: refresh.count, settings })
+  const getData = useWidgetData({ kind, onRead, readData, refreshCount: refresh.count, settings })
   useWidgetPort({
     frameRef,
     getData,

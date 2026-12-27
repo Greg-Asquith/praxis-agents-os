@@ -36,6 +36,7 @@ export function describeArtifactSaveError(error: unknown) {
 }
 
 export type ArtifactBadgeSource = Pick<ArtifactSummary, "scope" | "is_published"> & {
+  is_live?: boolean
   published_version_id?: string | null
 }
 

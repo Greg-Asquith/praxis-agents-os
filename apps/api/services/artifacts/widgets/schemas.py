@@ -1,6 +1,6 @@
 # apps/api/services/artifacts/widgets/schemas.py
 
-"""Settings stored with each widget revision."""
+"""Settings stored with each revision of a widget or of an Artifact that reads data."""
 
 import json
 import logging
@@ -23,6 +23,9 @@ WIDGET_PROMPT_MAX_LENGTH = 500
 MAX_WIDGET_SLOTS = 4
 MAX_WIDGET_PROMPTS = 3
 MAX_WIDGET_SOURCES = 6
+MAX_ARTIFACT_SLOTS = 8
+MAX_ARTIFACT_PROMPTS = 6
+MAX_ARTIFACT_SOURCES = 12
 MAX_SWITCH_OPTIONS = 5
 MIN_REFRESH_MINUTES = 15
 MAX_REFRESH_MINUTES = 10_080
@@ -122,16 +125,17 @@ class WidgetPrompt(BaseModel):
     agent_id: UUID | None = None
 
 
-class WidgetSettings(BaseModel):
+class LiveSettings(BaseModel):
+    """The slots, sources, and prompts one version declares. Each subclass sets its own limits."""
+
     model_config = ConfigDict(extra="ignore")
 
-    size: WidgetSize
-    slots: list[WidgetSlot] = Field(default_factory=list, max_length=MAX_WIDGET_SLOTS)
-    sources: list[WidgetSource] = Field(default_factory=list, max_length=MAX_WIDGET_SOURCES)
-    prompts: list[WidgetPrompt] = Field(default_factory=list, max_length=MAX_WIDGET_PROMPTS)
+    slots: list[WidgetSlot] = Field(default_factory=list)
+    sources: list[WidgetSource] = Field(default_factory=list)
+    prompts: list[WidgetPrompt] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _keys_are_distinct(self) -> "WidgetSettings":
+    def _keys_are_distinct(self) -> "LiveSettings":
         for name, items in (
             ("slot and source", [*self.slots, *self.sources]),
             ("prompt", self.prompts),
@@ -141,8 +145,24 @@ class WidgetSettings(BaseModel):
                 raise AppValidationError(f"Give each {name} its own key.")
         return self
 
-    def stored(self) -> dict[str, Any]:
-        return self.model_dump(mode="json", exclude_defaults=True)
+    def stored(self) -> dict[str, Any] | None:
+        """Returns what to save with the version, or None when it declares nothing."""
+        return self.model_dump(mode="json", exclude_defaults=True) or None
+
+
+class WidgetSettings(LiveSettings):
+    size: WidgetSize
+    slots: list[WidgetSlot] = Field(default_factory=list, max_length=MAX_WIDGET_SLOTS)
+    sources: list[WidgetSource] = Field(default_factory=list, max_length=MAX_WIDGET_SOURCES)
+    prompts: list[WidgetPrompt] = Field(default_factory=list, max_length=MAX_WIDGET_PROMPTS)
+
+
+class ArtifactSettings(LiveSettings):
+    """What an HTML Artifact declares. See docs/architecture/artifacts-that-use-tools.md."""
+
+    slots: list[WidgetSlot] = Field(default_factory=list, max_length=MAX_ARTIFACT_SLOTS)
+    sources: list[WidgetSource] = Field(default_factory=list, max_length=MAX_ARTIFACT_SOURCES)
+    prompts: list[WidgetPrompt] = Field(default_factory=list, max_length=MAX_ARTIFACT_PROMPTS)
 
 
 class WidgetDataRequest(BaseModel):
@@ -196,13 +216,16 @@ class WidgetSourceRead(BaseModel):
     options: list[WidgetOptionRead] = Field(default_factory=list)
 
 
-class WidgetRead(BaseModel):
-    """A widget's settings as the app gets them, without any tool arguments."""
+class LiveSettingsRead(BaseModel):
+    """A version's settings as the app gets them, without any tool arguments."""
 
-    size: WidgetSize
     slots: list[WidgetSlot]
     sources: list[WidgetSourceRead]
     prompts: list[WidgetPrompt]
+
+
+class WidgetRead(LiveSettingsRead):
+    size: WidgetSize
 
 
 class WidgetSourceDefinition(BaseModel):
@@ -228,13 +251,39 @@ class WidgetDefinition(BaseModel):
     prompts: list[WidgetPromptDefinition]
 
 
-def read_widget_settings(revision: ArtifactRevision) -> WidgetSettings | None:
-    """Returns the stored settings, or None when there are none or they can't be read."""
+class ArtifactSettingsDefinition(BaseModel):
+    """An Artifact's settings under the names `create_artifact` and `update_artifact` take."""
+
+    slots: list[WidgetSlot]
+    data_sources: list[WidgetSourceDefinition]
+    prompts: list[WidgetPromptDefinition]
+
+
+def _read_settings[T: LiveSettings](revision: ArtifactRevision, model: type[T]) -> T | None:
     if revision.live_settings is None:
         return None
     try:
-        return WidgetSettings.model_validate(revision.live_settings)
+        return model.model_validate(revision.live_settings)
     except ValidationError:
         # One bad row must not fail a whole list or page.
-        logger.warning("Unreadable widget settings on artifact revision %s", revision.id)
+        logger.warning("Unreadable settings on artifact revision %s", revision.id)
         return None
+
+
+def read_widget_settings(revision: ArtifactRevision) -> WidgetSettings | None:
+    """Returns a widget's stored settings, or None when there are none or they can't be read."""
+    return _read_settings(revision, WidgetSettings)
+
+
+def read_artifact_settings(revision: ArtifactRevision) -> ArtifactSettings | None:
+    """Returns an HTML Artifact's stored settings, or None when it has none it can use."""
+    return _read_settings(revision, ArtifactSettings)
+
+
+def read_live_settings(
+    revision: ArtifactRevision, *, artifact_type: str
+) -> WidgetSettings | ArtifactSettings | None:
+    """Returns the settings of a widget or an HTML Artifact. No other type has any."""
+    if artifact_type == "widget":
+        return read_widget_settings(revision)
+    return read_artifact_settings(revision) if artifact_type == "html" else None

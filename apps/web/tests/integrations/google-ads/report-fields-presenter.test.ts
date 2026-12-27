@@ -159,11 +159,11 @@ function detail(name: string, category: string, dataType: string) {
 }
 
 function getResult(fields: Record<string, unknown>[], missing: string[] = []) {
-  return { api_version: "v24", fields, missing }
+  return oneResult({ api_version: "v24", fields, missing })
 }
 
 function listResult(overrides: Record<string, unknown> = {}) {
-  return {
+  return oneResult({
     api_version: "v24",
     resource: "campaign",
     search_matched: true,
@@ -178,5 +178,21 @@ function listResult(overrides: Record<string, unknown> = {}) {
     field_count: 1,
     truncated: false,
     ...overrides,
+  })
+}
+
+function oneResult(data: unknown) {
+  return {
+    results: [
+      {
+        provider_key: "google_ads",
+        external_id: "account-1",
+        display_name: "Account 1",
+        status: "success",
+        data,
+        error_code: null,
+        error_message: null,
+      },
+    ],
   }
 }

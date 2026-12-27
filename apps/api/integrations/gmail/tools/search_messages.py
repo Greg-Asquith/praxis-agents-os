@@ -79,7 +79,6 @@ DEFINITION = RuntimeToolDefinition(
     timeout=60,
     output_model=GmailSearchOutput,
     integration_binding=GMAIL_BINDING,
-    readable_without_run=True,
     availability_check=gmail_available,
     presentation=ToolPresentation(
         icon="gmail",

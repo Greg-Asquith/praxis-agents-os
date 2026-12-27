@@ -39,6 +39,11 @@ view reads. Region-level
 schema cache stores views with their descriptions and column descriptions, as
 it does tables. Row filters still reject views.
 
+Each BigQuery tool returns the same `results` list as other integration tools.
+The table list has one result for each dataset, and the schema tool has one for
+the dataset that holds the table. A query runs once across every selected
+dataset, so its one result names the billing project and the connection.
+
 The query tool allows five minutes for execution by default. Set
 `BIGQUERY_QUERY_TIMEOUT_SECONDS` to choose a shorter limit. If BigQuery
 returns while the job is running, the tool waits for the same job and then

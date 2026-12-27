@@ -14,9 +14,12 @@ from services.agents.runtime.tools.contract import (
     TOOL_EGRESS_PROVIDER_QUERY,
     TOOL_POLICY_AUTO,
     RuntimeToolDefinition,
-    ToolFieldColumn,
     ToolFieldPresentation,
     ToolPresentation,
+)
+from services.integrations.context.results import (
+    IntegrationContextResult,
+    serialize_fan_out_results,
 )
 from services.integrations.operations import (
     IntegrationAuditOutcome,
@@ -31,6 +34,7 @@ from ..operations.get_report_field import (
 from .schemas import GoogleAdsGetReportFieldOutput
 from .utils import (
     GOOGLE_ADS_BINDING,
+    RESULTS_FIELD,
     active_google_ads_entries,
     google_ads_available,
     google_ads_client,
@@ -64,13 +68,18 @@ async def google_ads_get_report_field(
         result = await get_report_fields(client, field_names=normalized_names)
         return IntegrationAuditOutcome(result)
 
-    return await run_audited_integration_operation(
+    data = await run_audited_integration_operation(
         ctx,
         entry,
         tool_name="google_ads_get_report_field",
         operation="get_report_field",
         execute=execute,
     )
+    return {
+        "results": serialize_fan_out_results(
+            [IntegrationContextResult(entry=entry, status="success", data=data)]
+        )
+    }
 
 
 DEFINITION = RuntimeToolDefinition(
@@ -106,20 +115,6 @@ DEFINITION = RuntimeToolDefinition(
         completed_label="Got Google Ads Report Field",
         failed_label="Couldn't Get Google Ads Report Field",
         arg_fields=(ToolFieldPresentation(key="field_names", label="Field Names", format="list"),),
-        result_fields=(
-            ToolFieldPresentation(
-                key="fields",
-                label="Fields",
-                format="records",
-                columns=(
-                    ToolFieldColumn(key="name", label="Field Name"),
-                    ToolFieldColumn(key="category", label="Category"),
-                    ToolFieldColumn(key="data_type", label="Data Type"),
-                    ToolFieldColumn(key="enum_values", label="Enum Values", format="list"),
-                    ToolFieldColumn(key="selectable_with", label="Selectable With", format="list"),
-                ),
-            ),
-            ToolFieldPresentation(key="missing", label="Not Found", format="list"),
-        ),
+        result_fields=RESULTS_FIELD,
     ),
 )

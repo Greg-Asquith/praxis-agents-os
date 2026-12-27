@@ -15,7 +15,11 @@ from core.settings import settings
 from models.artifacts import Artifact, ArtifactShare
 from models.user import User
 from models.workspace import Workspace
-from services.artifacts.utils import check_workspace_share_rate_limit, get_artifact_row
+from services.artifacts.utils import (
+    check_workspace_share_rate_limit,
+    get_artifact_revision,
+    get_artifact_row,
+)
 from services.audit_events import AuditAction, AuditResourceType
 from services.audit_events.workspace_events import record_workspace_audit_event
 from utils.security import hash_token
@@ -55,6 +59,15 @@ async def create_artifact_share(
         raise AppValidationError("A widget is for Home and can't have a share link.")
     if artifact.current_version_id is None:
         raise RuntimeError("Artifact has no current revision")
+    current = await get_artifact_revision(
+        db, artifact=artifact, version_id=artifact.current_version_id
+    )
+    if current.live_settings is not None:
+        # A visitor has no account to read with, and the page gets data only inside the app.
+        raise AppValidationError(
+            "This Artifact shows live data, which works only inside the app, so it can't have "
+            "a share link."
+        )
     await check_workspace_share_rate_limit(db, workspace_id=workspace.id)
 
     ttl_days = expires_in_days or settings.ARTIFACT_SHARE_DEFAULT_TTL_DAYS

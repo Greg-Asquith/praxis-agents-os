@@ -250,7 +250,10 @@ Select one or more Outlook calendars in Active Context to use these tools:
 - `outlook_calendar_list_events` lists events that overlap a local `start`
   and `end` window in each selected calendar, including each occurrence of a
   recurring series, with up to 100 events per calendar. The window can be at
-  most `OUTLOOK_CALENDAR_MAX_RANGE_DAYS` long (default 62).
+  most `OUTLOOK_CALENDAR_MAX_RANGE_DAYS` long (default 62). With no window it
+  lists today, so a Home widget or an Artifact can use it as a source. Today
+  is worked out in `time_zone` when it is an IANA zone, and in the app's zone
+  when the mailbox gives a Windows zone name.
 - `outlook_calendar_read_event` targets one scoped event reference and adds
   up to 20,000 body characters, 100 attendees with their responses, and a
   recurrence summary.

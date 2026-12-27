@@ -76,7 +76,7 @@ checks are the boundary.
 | --- | --- |
 | `create_widget` | Saves a new widget from a title, a size, a fragment, and any slots, sources, and prompts |
 | `update_widget` | Saves a new version. It takes only what changes and keeps the rest. An empty list removes the slots, sources, or prompts |
-| `set_widget_data` | Replaces the data in one slot. The widget keeps its version |
+| `set_widget_data` | Replaces the data in one slot. The widget keeps its version. It also writes a slot of an [HTML Artifact](artifacts.md) |
 
 - All three are automatic internal writes, and every agent has them. They
   declare no egress, although a check of a source reads the account. Each check
@@ -141,11 +141,11 @@ and a refresh rate. A widget declares up to 6. The script can ask for a source b
 its key and can change nothing about it. The rules are in
 [account reads without a run](../architecture/account-reads-without-a-run.md).
 
-- **Which tools.** One whose definition sets `readable_without_run`. The flag
-  states that someone checked the tool works with `AccountReadDeps`, which has no
-  run, agent, or conversation. Registration refuses it on a tool that makes a
-  change, needs approval, or has no connected account. To add one, read its code
-  for uses of the run and check that it can take a relative period.
+- **Which tools.** Every tool that reads a connected account and can run without
+  approval. `readable_without_run` on the definition works this out, so a new read
+  tool is a source with no further step. Such a tool gets `AccountReadDeps`, which
+  has no run, agent, or conversation, so it must not reach for them. A tool that
+  makes a change, needs approval, or has no connected account can't be a source.
 - **Switch.** A source can offer 2 to 5 named choices. Each replaces top-level
   arguments. The account and the tool can't change.
 - **The agent.** Each source keeps the agent that declared it, so a restore, or
@@ -153,12 +153,10 @@ its key and can change nothing about it. The rules are in
 - **Settings.** `WIDGET_DATA_MAX_BYTES` (256 KB) limits one answer.
   `WIDGET_DATA_DAILY_READ_LIMIT` (500) limits each person's reads in a workspace.
 
-These tools have the flag: the Google Analytics reports, the Google Ads report,
-Meta Ads delivery, Gmail, Outlook, and iCloud message searches, iCloud calendar
-events, Google Sheets ranges, Notion data sources, and Airtable records. Tools
-that take only fixed dates don't, such as the Search Console report and the
-Outlook calendar, because their answer would never move on. For those, a schedule
-can fill a slot.
+Some tools take only fixed dates, such as the Search Console report, the Meta Ads
+insights report, and the Teams meeting list. As a source, their answer never moves
+on, so the agent's guide says to fill a slot on a schedule for those. The calendar
+lists default to today when no dates are given.
 
 The data route takes two more fields for a source: `option`, one of its choices,
 and `refresh`, which reads again unless the saved answer is under a minute old. With no
@@ -249,6 +247,11 @@ A widget's own class rules override these.
 
 If a widget throws an error before its first draw, the kit shows a short
 message in its place. A later error leaves what is on screen.
+
+The same kit runs in an HTML Artifact that shows live data. The server marks
+its script tag with `data-kind="artifact"`, and the kit then leaves the page's
+layout alone and marks one section for each key. See
+[Artifacts that show live data](artifacts.md).
 
 ## The frame
 

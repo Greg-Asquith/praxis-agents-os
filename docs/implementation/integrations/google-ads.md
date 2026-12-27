@@ -1326,7 +1326,9 @@ still apply. See the
 [retained-result contract](../tool-dispatch.md#retained-results-and-artifacts).
 
 The report-field discovery tools run one audited operation against the first
-selected account and are designed so one call answers one question.
+selected account and are designed so one call answers one question. Each
+returns the same `results` list as the other tools, with one result for that
+account.
 `google_ads_list_report_fields` follows every field-search page and retains all
 matching fields, metrics, segments, and attribute resources by default. An explicit
 `limit` selects a subset of fields, metrics, and segments. The catalogue uses the

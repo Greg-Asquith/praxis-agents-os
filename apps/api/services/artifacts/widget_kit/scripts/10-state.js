@@ -1,7 +1,13 @@
 // apps/api/services/artifacts/widget_kit/scripts/10-state.js
 
-// The kit's parts share one function scope and run in filename order, before any widget script.
+// The kit's parts share one function scope and run in filename order, before any other script.
 const SIZES = ["small", "wide", "large"]
+// The server marks the script it adds to an HTML Artifact, which is a whole page with its own
+// layout. Everything else is a widget.
+const ARTIFACT = document.currentScript?.dataset.kind === "artifact"
+const FRAMED = window.parent !== window
+// A little longer than the app takes to answer a frame.
+const CONTEXT_WAIT_MS = 1_500
 
 // The public helpers. Stored widgets depend on these names, so never rename or remove one.
 const app = {
@@ -16,7 +22,8 @@ const contextCallbacks = []
 let started = false
 let failed = false
 
-// A failure before the first draw replaces the widget. A later one leaves what is on screen.
+// A failure before the first draw replaces a widget. A later one leaves what is on screen, and
+// so does any failure in an Artifact, which has more on it than the part that failed.
 function reportError(error) {
   console.error(error)
   if (!started) failed = true

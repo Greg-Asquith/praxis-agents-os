@@ -136,7 +136,7 @@ class ArtifactRevision(Base, UUIDMixin, CreatedAtMixin):
         ForeignKey("artifact_revisions.id"),
         nullable=True,
     )
-    # Fixed with the revision. NULL for every type except a widget.
+    # Fixed with the revision. NULL except for a widget and an HTML Artifact that reads data.
     live_settings = Column(JSONB, nullable=True)
 
     __table_args__ = (

@@ -1,6 +1,6 @@
 # apps/api/services/artifacts/widgets/set_widget_data.py
 
-"""Saves the data an agent worked out to one of a widget's slots."""
+"""Saves the data an agent worked out to a slot of a widget or of an HTML Artifact."""
 
 from datetime import UTC, datetime
 from typing import Any
@@ -15,7 +15,7 @@ from models.agent_run import AgentRun
 from models.artifacts import Artifact, ArtifactRevision, LiveDataSnapshot
 from models.workspace import Workspace
 from services.artifacts.utils import get_artifact_revision, get_artifact_row
-from services.artifacts.widgets.schemas import read_widget_settings
+from services.artifacts.widgets.schemas import read_live_settings
 from services.artifacts.widgets.utils import clean_widget_data, widget_data_bytes
 
 MAX_SLOT_DATA_BYTES = 65_536
@@ -31,24 +31,25 @@ async def set_widget_data(
     agent: Agent | None = None,
     run: AgentRun | None = None,
 ) -> tuple[Artifact, ArtifactRevision, datetime]:
-    """Replaces what the slot holds. The widget's content and version stay as they are."""
+    """Replaces what the slot holds. The content and the version stay as they are."""
     artifact = await get_artifact_row(
         db, workspace_id=workspace.id, artifact_id=artifact_id, workspace_only=True
     )
-    if artifact.artifact_type != "widget" or artifact.current_version_id is None:
-        raise AppValidationError("That artifact isn't a widget.", field="artifact_id")
+    if artifact.artifact_type not in {"widget", "html"} or artifact.current_version_id is None:
+        raise AppValidationError("That artifact can't have slots.", field="artifact_id")
     revision = await get_artifact_revision(
         db, artifact=artifact, version_id=artifact.current_version_id
     )
-    settings = read_widget_settings(revision)
+    settings = read_live_settings(revision, artifact_type=artifact.artifact_type)
     slot_keys = [slot.key for slot in settings.slots] if settings is not None else []
     if key not in slot_keys:
+        update_tool = "update_widget" if artifact.artifact_type == "widget" else "update_artifact"
         raise AppValidationError(
-            f"This widget has no slot named {key[:40]!r}. "
+            f"It has no slot named {key[:40]!r}. "
             + (
                 f"Its slots: {', '.join(slot_keys)}."
                 if slot_keys
-                else "Add one with update_widget first."
+                else f"Add one with {update_tool} first."
             ),
             field="key",
         )
@@ -56,7 +57,7 @@ async def set_widget_data(
     if widget_data_bytes(payload) > MAX_SLOT_DATA_BYTES:
         raise AppValidationError(
             f"The data is over the limit of {MAX_SLOT_DATA_BYTES:,} bytes. "
-            "Save only what the widget shows.",
+            "Save only what is shown.",
             field="data",
         )
     saved_at = datetime.now(UTC)

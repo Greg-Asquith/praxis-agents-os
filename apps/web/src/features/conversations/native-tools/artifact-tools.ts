@@ -29,6 +29,8 @@ export type ArtifactToolResult = {
   version_id: string
   title: string
   artifact_type: ArtifactType
+  // True when the saved version shows live data, which works only inside the app.
+  is_live: boolean
 }
 
 export type ArtifactToolSummary = {
@@ -76,6 +78,7 @@ export function artifactToolResult(value: unknown): ArtifactToolResult | null {
     version_id: value["version_id"],
     title: value["title"],
     artifact_type: value["artifact_type"],
+    is_live: isRecord(value["live_settings"]),
   }
 }
 

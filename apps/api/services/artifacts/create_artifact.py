@@ -21,7 +21,8 @@ from services.artifacts.utils import (
     validate_artifact_content,
 )
 from services.artifacts.widgets import validate_widget_content
-from services.artifacts.widgets.schemas import WidgetSettings
+from services.artifacts.widgets.schemas import ArtifactSettings, WidgetSettings
+from services.artifacts.widgets.validate_artifact_document import validate_artifact_document
 from services.storage.factory import get_storage_provider
 from services.storage.utils import put_new_object_with_cleanup
 
@@ -38,13 +39,29 @@ async def create_artifact(
     run: AgentRun | None = None,
     actor_user_id: UUID | None = None,
     widget: WidgetSettings | None = None,
+    live: ArtifactSettings | None = None,
 ) -> tuple[Artifact, ArtifactRevision]:
+    """Saves the Artifact and its first version.
+
+    Args:
+        widget: The settings of a widget. Required for that type, and refused for any other.
+        live: What an HTML Artifact reads and offers. Refused for any other type.
+    """
     if (artifact_type == "widget") != (widget is not None):
         raise AppValidationError(
             "A widget needs a size, and only a widget has one", field="artifact_type"
         )
+    if live is not None and artifact_type != "html":
+        raise AppValidationError(
+            "Only an html artifact can have data sources, slots, or prompts",
+            field="artifact_type",
+        )
+    # An Artifact that declares nothing is a plain page, with no settings.
+    stored_settings = widget.stored() if widget else live.stored() if live else None
     if widget is not None:
         data = validate_widget_content(title=title, content=content, widget=widget)
+    elif live is not None and stored_settings is not None:
+        data = validate_artifact_document(title=title, content=content, settings=live)
     else:
         data = validate_artifact_content(
             artifact_type=artifact_type,
@@ -89,7 +106,7 @@ async def create_artifact(
         size_bytes=len(data),
         content_hash=artifact_content_hash(data),
         object_key=object_key,
-        live_settings=widget.stored() if widget is not None else None,
+        live_settings=stored_settings,
         **actor_columns,
     )
     db.add(revision)

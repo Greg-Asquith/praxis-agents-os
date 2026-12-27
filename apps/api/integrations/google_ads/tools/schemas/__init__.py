@@ -19,6 +19,8 @@ from .report_fields import (
     GoogleAdsGetReportFieldOutput,
     GoogleAdsListReportFieldsOutput,
     GoogleAdsReportFieldDetail,
+    GoogleAdsReportFieldDetails,
+    GoogleAdsReportFieldList,
     GoogleAdsReportFieldSummary,
 )
 from .run_report import GoogleAdsJsonValue, GoogleAdsRunReportOutput
@@ -37,6 +39,8 @@ __all__ = [
     "GoogleAdsRecommendationApplyParameters",
     "GoogleAdsRemoveLabelsOutput",
     "GoogleAdsReportFieldDetail",
+    "GoogleAdsReportFieldDetails",
+    "GoogleAdsReportFieldList",
     "GoogleAdsReportFieldSummary",
     "GoogleAdsRunReportOutput",
 ]

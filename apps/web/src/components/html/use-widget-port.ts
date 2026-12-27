@@ -30,7 +30,7 @@ export function useWidgetPort({
   onOpenLink: (href: string) => void
   onOpenPrompt: (key: string) => void
   refresh: WidgetRefresh
-  size: WidgetSize
+  size: WidgetSize | undefined
 }) {
   const portRef = useRef<MessagePort | null>(null)
   // What the widget has asked for, by its ID for each request, so a refresh can answer it again.

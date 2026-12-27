@@ -1,5 +1,6 @@
 // apps/web/src/integrations/bigquery/lib/results.ts
 
+import { fanOutEntries, singleFanOutData } from "@/components/tool-ui/fan-out"
 import type { DataColumn, DataRow } from "@/components/ui/data-table"
 import { titleCaseToken } from "@/lib/format"
 import { isNullableFiniteNumber, isNullableString, isRecord } from "@/lib/guards"
@@ -48,21 +49,17 @@ export type BigQueryQueryResult = {
 }
 
 export function bigQueryDatasets(value: unknown): BigQueryDataset[] | null {
-  if (!isRecord(value) || !Array.isArray(value["datasets"])) {
+  const entries = fanOutEntries(value)
+  if (!entries) {
     return null
   }
   const datasets: BigQueryDataset[] = []
-  for (const item of value["datasets"]) {
-    if (
-      !isRecord(item) ||
-      typeof item["dataset"] !== "string" ||
-      typeof item["display_name"] !== "string" ||
-      !Array.isArray(item["tables"])
-    ) {
+  for (const entry of entries) {
+    if (!isRecord(entry.data) || !Array.isArray(entry.data["tables"])) {
       return null
     }
     const tables: BigQueryTable[] = []
-    for (const rawTable of item["tables"]) {
+    for (const rawTable of entry.data["tables"]) {
       if (
         !isRecord(rawTable) ||
         typeof rawTable["table"] !== "string" ||
@@ -81,16 +78,13 @@ export function bigQueryDatasets(value: unknown): BigQueryDataset[] | null {
         tableType: rawTable["table_type"],
       })
     }
-    datasets.push({
-      dataset: item["dataset"],
-      displayName: item["display_name"],
-      tables,
-    })
+    datasets.push({ dataset: entry.externalId, displayName: entry.displayName, tables })
   }
   return datasets
 }
 
-export function bigQuerySchema(value: unknown): BigQuerySchema | null {
+export function bigQuerySchema(result: unknown): BigQuerySchema | null {
+  const value = singleFanOutData(result)
   if (
     !isRecord(value) ||
     typeof value["table"] !== "string" ||
@@ -137,7 +131,8 @@ export function bigQuerySchema(value: unknown): BigQuerySchema | null {
   }
 }
 
-export function bigQueryQueryResult(value: unknown): BigQueryQueryResult | null {
+export function bigQueryQueryResult(result: unknown): BigQueryQueryResult | null {
+  const value = singleFanOutData(result)
   if (
     !isRecord(value) ||
     !Array.isArray(value["rows"]) ||

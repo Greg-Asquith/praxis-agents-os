@@ -1,11 +1,15 @@
 # apps/api/services/artifacts/widgets/describe_widget.py
 
-"""Describes a widget's settings for a person and for an agent."""
+"""Describes the settings of a widget or an Artifact for a person and for an agent."""
 
 import re
 from typing import Any
 
 from services.artifacts.widgets.schemas import (
+    ArtifactSettings,
+    ArtifactSettingsDefinition,
+    LiveSettings,
+    LiveSettingsRead,
     WidgetDefinition,
     WidgetDetail,
     WidgetOptionRead,
@@ -90,31 +94,48 @@ def _describe_source(source: WidgetSource) -> WidgetSourceRead:
     )
 
 
-def describe_widget(settings: WidgetSettings) -> WidgetRead:
-    return WidgetRead(
-        size=settings.size,
+def describe_live_settings(settings: LiveSettings) -> LiveSettingsRead:
+    return LiveSettingsRead(
         slots=settings.slots,
         sources=[_describe_source(source) for source in settings.sources],
         prompts=settings.prompts,
     )
 
 
+def describe_widget(settings: WidgetSettings) -> WidgetRead:
+    return WidgetRead(size=settings.size, **dict(describe_live_settings(settings)))
+
+
+def _define_sources(settings: LiveSettings) -> list[WidgetSourceDefinition]:
+    return [
+        WidgetSourceDefinition(
+            key=source.key,
+            tool_name=source.tool_name,
+            args=source.args,
+            account=source.account.display_name,
+            refresh_minutes=source.refresh_minutes,
+            switch=source.switch,
+        )
+        for source in settings.sources
+    ]
+
+
+def _define_prompts(settings: LiveSettings) -> list[WidgetPromptDefinition]:
+    return [WidgetPromptDefinition(key=prompt.key, text=prompt.text) for prompt in settings.prompts]
+
+
 def define_widget(settings: WidgetSettings) -> WidgetDefinition:
     return WidgetDefinition(
         size=settings.size,
         slots=settings.slots,
-        sources=[
-            WidgetSourceDefinition(
-                key=source.key,
-                tool_name=source.tool_name,
-                args=source.args,
-                account=source.account.display_name,
-                refresh_minutes=source.refresh_minutes,
-                switch=source.switch,
-            )
-            for source in settings.sources
-        ],
-        prompts=[
-            WidgetPromptDefinition(key=prompt.key, text=prompt.text) for prompt in settings.prompts
-        ],
+        sources=_define_sources(settings),
+        prompts=_define_prompts(settings),
+    )
+
+
+def define_artifact_settings(settings: ArtifactSettings) -> ArtifactSettingsDefinition:
+    return ArtifactSettingsDefinition(
+        slots=settings.slots,
+        data_sources=_define_sources(settings),
+        prompts=_define_prompts(settings),
     )

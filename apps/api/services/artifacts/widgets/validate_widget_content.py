@@ -13,7 +13,7 @@ from services.artifacts.html_checks import (
     is_contained_css,
     is_contained_reference,
 )
-from services.artifacts.widgets.schemas import WidgetSettings
+from services.artifacts.widgets.schemas import LiveSettings, WidgetSettings
 
 WIDGET_TITLE_MAX_LENGTH = 60
 _MAX_REPORTED_PROBLEMS = 8
@@ -28,8 +28,18 @@ _REFUSED_TAGS = {
     "meta": "is a document tag",
     "object": "embeds outside content",
 }
+# A full page keeps its own <meta charset> and viewport. Only http-equiv can act on the page.
+_PAGE_TAGS = frozenset({"meta"})
+_HTTP_EQUIV = re.compile(r"http-equiv\s*=", re.I)
+
+
 # Read from the raw text, because a browser can find a tag where Python's parser sees a comment.
-_REFUSED_TAG = re.compile(rf"<({'|'.join(_REFUSED_TAGS)})[\t\n\f\r />]", re.I)
+def _refused_tag(tags: frozenset[str] | set[str]) -> re.Pattern[str]:
+    return re.compile(rf"<({'|'.join(sorted(tags))})[\t\n\f\r />]", re.I)
+
+
+_REFUSED_IN_FRAGMENT = _refused_tag(set(_REFUSED_TAGS))
+_REFUSED_IN_PAGE = _refused_tag(set(_REFUSED_TAGS) - _PAGE_TAGS)
 # The served policy stops a script from turning text into markup.
 _MARKUP_FROM_TEXT = re.compile(
     r"\b(innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|DOMParser|document\.write)"
@@ -62,21 +72,26 @@ def _is_widget_link(value: str) -> bool:
     )
 
 
-class _WidgetParser(StyleReadingParser):
-    def __init__(self, widget: WidgetSettings) -> None:
+class _LiveContentParser(StyleReadingParser):
+    """Reads a widget fragment, or a full page when `page` is true."""
+
+    def __init__(self, settings: LiveSettings, *, page: bool) -> None:
         super().__init__()
         self.problems: list[str] = []
-        self._data_keys = {item.key for item in (*widget.slots, *widget.sources)}
-        self._switches = {s.key: s.option_values() for s in widget.sources if s.switch}
-        self._prompt_keys = {prompt.key for prompt in widget.prompts}
+        self._page = page
+        self._data_keys = {item.key for item in (*settings.slots, *settings.sources)}
+        self._switches = {s.key: s.option_values() for s in settings.sources if s.switch}
+        self._prompt_keys = {prompt.key for prompt in settings.prompts}
 
     def check_text(self, content: str) -> None:
         def line(match: re.Match[str]) -> int:
             return content.count("\n", 0, match.start()) + 1
 
-        for match in _REFUSED_TAG.finditer(content):
+        for match in (_REFUSED_IN_PAGE if self._page else _REFUSED_IN_FRAGMENT).finditer(content):
             tag = match[1].lower()
             self._report(f"has <{tag}>, which {_REFUSED_TAGS[tag]}. Remove it", line=line(match))
+        for match in _HTTP_EQUIV.finditer(content) if self._page else ():
+            self._report("sets http-equiv, which can move the page. Remove it", line=line(match))
         for match in _MARKUP_FROM_TEXT.finditer(content):
             self._report(
                 f"uses {match[1]}, which the sandbox blocks. Use app.text, app.list, or app.el",
@@ -124,16 +139,15 @@ class _WidgetParser(StyleReadingParser):
         elif not is_contained_reference(value):
             fix = "Use app.chart" if tag == "script" else "Use inline SVG or a data: image"
             self._report(
-                f"loads {value[:80]!r} in <{tag} {name}>. Widgets can't load anything from "
-                f"outside. {fix}"
+                f"loads {value[:80]!r} in <{tag} {name}>. Nothing can load from outside. {fix}"
             )
 
     def handle_decl(self, decl: str) -> None:
-        if decl.lower().startswith("doctype"):
+        if not self._page and decl.lower().startswith("doctype"):
             self._report("has a doctype. Write a fragment, not a full page")
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in _DOCUMENT_TAGS:
+        if not self._page and tag in _DOCUMENT_TAGS:
             self._report(f"has <{tag}>. Write a fragment, not a full page")
         for name, value in attrs:
             value = (value or "").strip()
@@ -157,6 +171,33 @@ class _WidgetParser(StyleReadingParser):
         super().handle_startendtag(tag, attrs)
 
 
+def check_live_content(content: str, settings: LiveSettings, *, page: bool) -> None:
+    """Raises an error that names each construct the sandbox would block.
+
+    Args:
+        content: The markup to check.
+        settings: What the version declares, so a key the script names can be checked.
+        page: If true, reads a full page, which keeps its document tags. If false, reads a
+            widget fragment.
+    """
+    parser = _LiveContentParser(settings, page=page)
+    parser.feed(content)
+    parser.close()
+    parser.check_text(content)
+    if parser.problems:
+        shown = parser.problems[:_MAX_REPORTED_PROBLEMS]
+        more = len(parser.problems) - len(shown)
+        suffix = f" And {more} more." if more else ""
+        raise AppValidationError(
+            f"Fix the {'page' if page else 'widget'} and try again: "
+            + "; ".join(shown)
+            + "."
+            + suffix,
+            field="content",
+            details={"problems": shown},
+        )
+
+
 def validate_widget_content(*, title: str, content: str, widget: WidgetSettings) -> bytes:
     """Returns the fragment's bytes, or raises an error that names each construct to fix."""
     if not 1 <= len(title.strip()) <= WIDGET_TITLE_MAX_LENGTH:
@@ -172,17 +213,5 @@ def validate_widget_content(*, title: str, content: str, widget: WidgetSettings)
             f"{settings.WIDGET_MAX_CONTENT_BYTES:,}. Show less, or summarise the data first.",
             field="content",
         )
-    parser = _WidgetParser(widget)
-    parser.feed(content)
-    parser.close()
-    parser.check_text(content)
-    if parser.problems:
-        shown = parser.problems[:_MAX_REPORTED_PROBLEMS]
-        more = len(parser.problems) - len(shown)
-        suffix = f" And {more} more." if more else ""
-        raise AppValidationError(
-            "Fix the widget and try again: " + "; ".join(shown) + "." + suffix,
-            field="content",
-            details={"problems": shown},
-        )
+    check_live_content(content, widget, page=False)
     return data

@@ -17,8 +17,13 @@ from models.workspace import WorkspaceMembership
 from services.artifacts.domain import CREATABLE_ARTIFACT_TYPES
 from services.artifacts.schemas import ArtifactRead, ArtifactSummaryRead, ArtifactVersionRead
 from services.artifacts.visibility import visible_artifact_filter
-from services.artifacts.widgets.describe_widget import describe_widget
-from services.artifacts.widgets.schemas import read_widget_settings
+from services.artifacts.widgets.describe_widget import describe_live_settings, describe_widget
+from services.artifacts.widgets.schemas import (
+    LiveSettings,
+    LiveSettingsRead,
+    WidgetSettings,
+    read_live_settings,
+)
 from services.storage.domain import StorageBucket, StorageObjectRef, make_storage_object_ref
 from services.workspaces.utils import EDITOR_ROLES
 from utils.content import ContentScope, can_manage_platform_content
@@ -200,10 +205,17 @@ async def get_artifact_revision(
     return revision
 
 
+def _describe_settings(settings: LiveSettings | None) -> LiveSettingsRead | None:
+    if isinstance(settings, WidgetSettings):
+        return describe_widget(settings)
+    return describe_live_settings(settings) if settings is not None else None
+
+
 def artifact_to_summary(
     artifact: Artifact,
     *,
     version_count: int,
+    is_live: bool = False,
     actor: User | None = None,
     membership: WorkspaceMembership | None = None,
     published_only: bool = False,
@@ -231,6 +243,7 @@ def artifact_to_summary(
         run_id=artifact.run_id,
         current_version_id=version_id,
         artifact_type=artifact.artifact_type,
+        is_live=is_live,
         title=artifact.title,
         created_at=artifact.created_at,
         updated_at=artifact.updated_at,
@@ -246,9 +259,18 @@ def artifact_to_read(
     membership: WorkspaceMembership | None = None,
     published_only: bool = False,
 ) -> ArtifactRead:
+    settings = {
+        revision.id: read_live_settings(revision, artifact_type=artifact.artifact_type)
+        for revision in revisions
+    }
     summary = artifact_to_summary(
         artifact,
         version_count=len(revisions),
+        is_live=artifact.artifact_type == "html"
+        and any(
+            item.id == artifact.current_version_id and item.live_settings is not None
+            for item in revisions
+        ),
         actor=actor,
         membership=membership,
         published_only=published_only,
@@ -273,11 +295,7 @@ def artifact_to_read(
                     and revision.restored_from_revision_id not in visible_revision_ids
                     else revision.restored_from_revision_id
                 ),
-                live_settings=(
-                    describe_widget(widget)
-                    if (widget := read_widget_settings(revision)) is not None
-                    else None
-                ),
+                live_settings=_describe_settings(settings[revision.id]),
             )
             for revision in revisions
         ],

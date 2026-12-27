@@ -24,7 +24,7 @@ import {
 } from "@/features/conversations/native-tools/widget-tools"
 import { WidgetHomeButton } from "@/features/home/components/widget-home-button"
 import { WidgetHomeSizeButton } from "@/features/home/components/widget-home-size-button"
-import { WIDGET_SIZE_LABELS } from "@/lib/widgets"
+import { WIDGET_SIZE_LABELS, type WidgetSize } from "@/lib/widgets"
 
 const CREATE_COPY = {
   heading: "Create Widget",
@@ -79,6 +79,33 @@ export function WidgetToolRow({
   const result = activity.status === "completed" ? widgetToolResult(activity.result) : null
   if (result) {
     const slot = result.slots.find((item) => item.key === result.key)
+    const { size } = result
+    if (size === null) {
+      return (
+        <ToolResultCard
+          ariaLabel={`Updated data for ${result.title}`}
+          defaultOpen={defaultOpen}
+          details={[
+            { label: "Artifact", value: result.title },
+            ...(slot ? [{ label: "Data", value: slot.description }] : []),
+          ]}
+          heading={<ToolHeading icon={LayoutGridIcon}>Update Artifact Data</ToolHeading>}
+          trailing={<ActivityStatusBadge status={activity.status} />}
+        >
+          <p className="min-w-0 text-sm">
+            <a
+              className="font-medium hover:underline"
+              href={`/artifacts/${encodeURIComponent(result.artifact_id)}`}
+            >
+              {result.title}
+            </a>{" "}
+            <span className="text-muted-foreground">
+              shows the new data the next time someone opens it.
+            </span>
+          </p>
+        </ToolResultCard>
+      )
+    }
     return (
       <ToolResultCard
         ariaLabel={`${copy.pastTense} widget ${result.title}`}
@@ -87,12 +114,15 @@ export function WidgetToolRow({
           { label: "Widget", value: result.title },
           slot
             ? { label: "Data", value: slot.description }
-            : { label: "Size", value: WIDGET_SIZE_LABELS[result.size] },
+            : { label: "Size", value: WIDGET_SIZE_LABELS[size] },
         ]}
         heading={heading}
         trailing={<ActivityStatusBadge status={activity.status} />}
       >
-        <SavedWidget offersSize={activity.name === UPDATE_WIDGET_TOOL_NAME} result={result} />
+        <SavedWidget
+          offersSize={activity.name === UPDATE_WIDGET_TOOL_NAME}
+          result={{ ...result, size }}
+        />
       </ToolResultCard>
     )
   }
@@ -125,7 +155,13 @@ export function WidgetToolRow({
 }
 
 // The card mounts this only while it is open, so a long conversation doesn't run every widget in it.
-function SavedWidget({ offersSize, result }: { offersSize: boolean; result: WidgetToolResult }) {
+function SavedWidget({
+  offersSize,
+  result,
+}: {
+  offersSize: boolean
+  result: WidgetToolResult & { size: WidgetSize }
+}) {
   const { artifact_id: artifactId, title, version_id: versionId } = result
   return (
     <div className="grid min-w-0 gap-3">
