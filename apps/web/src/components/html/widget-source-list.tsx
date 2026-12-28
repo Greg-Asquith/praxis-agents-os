@@ -38,8 +38,14 @@ export function WidgetSourceList({
     accounts.set(key, [...(accounts.get(key) ?? []), source])
   }
   const readsOnlyAccounts = sources.every((source) => source.provider_key)
-  const rates = new Set(sources.map((source) => refreshMinutes ?? source.refresh_minutes))
+  // A source with inputs is read only when the person asks, so it has no rate.
+  const rates = new Set(
+    sources
+      .filter((source) => !source.inputs?.length)
+      .map((source) => refreshMinutes ?? source.refresh_minutes)
+  )
   const fastest = refreshRateLabel(Math.min(...rates)).toLowerCase()
+  const often = rates.size > 1 ? `as often as ${fastest}` : fastest
   return (
     <section className="grid min-w-0 gap-2 text-sm">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -47,7 +53,7 @@ export function WidgetSourceList({
           <h3 className="font-medium">
             Reads {accounts.size}{" "}
             {pluralize(accounts.size, readsOnlyAccounts ? "account" : "source")}{" "}
-            {rates.size > 1 ? `as often as ${fastest}` : fastest}
+            {rates.size > 0 ? often : "when you ask"}
           </h3>
           <p className="text-muted-foreground text-xs">
             It uses your own access, only while {openIn} is open, and changes nothing.
@@ -130,7 +136,14 @@ function WidgetAccountRow({
                   </span>
                 </span>
               ))}
-              {showsRates ? (
+              {source.inputs?.length ? (
+                <span className="flex max-w-full min-w-0 gap-1.5">
+                  <span className="text-muted-foreground shrink-0">When You Ask, With</span>
+                  <span className="min-w-0 break-words">
+                    {source.inputs.map((input) => input.label).join(", ")}
+                  </span>
+                </span>
+              ) : showsRates ? (
                 <span className="text-muted-foreground">
                   {refreshRateLabel(source.refresh_minutes)}
                 </span>

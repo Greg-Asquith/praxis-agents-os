@@ -12,6 +12,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from core.exceptions.general import AppValidationError
 from models.artifacts import ArtifactRevision
+from services.artifacts.widgets.input_types import (
+    MAX_SOURCE_INPUTS,
+    ArtifactActionInput,
+    InputValue,
+    place_inputs,
+)
 from services.integrations.account_reads.domain import AccountReadFailure, AccountReadRefusal
 from utils.digests import sha256_text
 
@@ -87,6 +93,20 @@ class WidgetSource(BaseModel):
         default=DEFAULT_REFRESH_MINUTES, ge=MIN_REFRESH_MINUTES, le=MAX_REFRESH_MINUTES
     )
     switch: WidgetSwitch | None = None
+    # Values an Artifact passes on each read. Such a read is a lookup, and is never saved.
+    inputs: list[ArtifactActionInput] = Field(default_factory=list, max_length=MAX_SOURCE_INPUTS)
+
+    @model_validator(mode="after")
+    def _inputs_fit(self) -> "WidgetSource":
+        if not self.inputs:
+            return self
+        # Not a ValueError, so the agent reads this message and nothing around it.
+        if self.switch is not None:
+            raise AppValidationError("A source takes inputs or a switch, not both.")
+        if len({item.name for item in self.inputs}) != len(self.inputs):
+            raise AppValidationError("Give each input its own name.")
+        self.example_args()
+        return self
 
     def option_values(self) -> list[str]:
         """Returns the choices with the default first, or one empty value with no switch."""
@@ -100,6 +120,20 @@ class WidgetSource(BaseModel):
         if self.switch is None:
             return self.args
         return {**self.args, **next(x.args for x in self.switch.options if x.value == option)}
+
+    def args_with(self, values: dict[str, Any]) -> dict[str, Any] | None:
+        """Returns the arguments a lookup reads with, or None unless the values fit the inputs."""
+        return place_inputs(self.args, self.inputs, values)
+
+    def example_args(self) -> dict[str, Any]:
+        """Returns the arguments a lookup reads with once, before the version is saved."""
+        args = self.args_with({item.name: item.example for item in self.inputs})
+        if args is None:
+            raise AppValidationError(
+                "Leave each input out of args, and give it an example of its own type. An input "
+                "in a list comes straight after the last item that args sets."
+            )
+        return args
 
     def answer_hash(self, option: str) -> str:
         """Names what one choice reads, so an answer saved for something else is never shown."""
@@ -158,6 +192,12 @@ class WidgetSettings(LiveSettings):
     sources: list[WidgetSource] = Field(default_factory=list, max_length=MAX_WIDGET_SOURCES)
     prompts: list[WidgetPrompt] = Field(default_factory=list, max_length=MAX_WIDGET_PROMPTS)
 
+    @model_validator(mode="after")
+    def _sources_take_no_inputs(self) -> "WidgetSettings":
+        if any(source.inputs for source in self.sources):
+            raise AppValidationError("A widget's sources can't take inputs. Use a switch.")
+        return self
+
 
 class ArtifactSettings(LiveSettings):
     """What an HTML Artifact declares. See docs/architecture/artifacts-that-use-tools.md."""
@@ -178,7 +218,14 @@ class WidgetDataRequest(BaseModel):
     refresh: bool = False
 
 
-WidgetDataProblem = Literal["not_on_home", "old_version"] | AccountReadRefusal | AccountReadFailure
+class ArtifactDataRequest(WidgetDataRequest):
+    # One value for each input of a lookup, and nothing else. Null for any other key.
+    values: dict[str, InputValue] | None = Field(default=None, max_length=MAX_SOURCE_INPUTS)
+
+
+WidgetDataProblem = (
+    Literal["not_on_home", "old_version", "lookup_limit"] | AccountReadRefusal | AccountReadFailure
+)
 
 
 class WidgetDataRead(BaseModel):
@@ -217,6 +264,8 @@ class WidgetSourceRead(BaseModel):
     refresh_minutes: int
     switch_label: str | None = None
     options: list[WidgetOptionRead] = Field(default_factory=list)
+    # What the Artifact fills in on each read. Such a source is read only when it asks.
+    inputs: list[ArtifactActionInput] = Field(default_factory=list)
 
 
 class LiveSettingsRead(BaseModel):
@@ -231,6 +280,12 @@ class WidgetRead(LiveSettingsRead):
     size: WidgetSize
 
 
+class WidgetInputDefinition(BaseModel):
+    name: str
+    label: str
+    example: InputValue
+
+
 class WidgetSourceDefinition(BaseModel):
     key: str
     tool_name: str
@@ -238,6 +293,10 @@ class WidgetSourceDefinition(BaseModel):
     account: str | None
     refresh_minutes: int
     switch: WidgetSwitch | None
+
+
+class ArtifactSourceDefinition(WidgetSourceDefinition):
+    inputs: list[WidgetInputDefinition]
 
 
 class WidgetPromptDefinition(BaseModel):
@@ -258,7 +317,7 @@ class ArtifactSettingsDefinition(BaseModel):
     """An Artifact's settings under the names `create_artifact` and `update_artifact` take."""
 
     slots: list[WidgetSlot]
-    data_sources: list[WidgetSourceDefinition]
+    data_sources: list[ArtifactSourceDefinition]
     prompts: list[WidgetPromptDefinition]
 
 

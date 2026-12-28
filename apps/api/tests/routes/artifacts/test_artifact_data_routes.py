@@ -22,6 +22,7 @@ from models.user import User
 from models.workspace import Workspace
 from services.agent_runs.domain import RUN_STATUS_COMPLETED, RUN_TRIGGER_ARTIFACT
 from services.agents.runtime.tools.registry import get_runtime_tool_definition
+from services.artifacts.widgets import look_up_source
 from services.artifacts.widgets.run_artifact_call import run_artifact_call
 from services.integrations.account_reads.authorize_account_read import allowed_read_tool
 from services.integrations.account_reads.domain import AccountReader, AuthorizedRunRead
@@ -102,10 +103,16 @@ async def _build(
         }
         for key in ("notes", "notes_two", "notes_three")
     ]
+    lookup = {
+        **source,
+        "key": "by_period",
+        "args": {},
+        "inputs": [{"name": "period", "label": "Period", "example": "week"}],
+    }
     revision = build_artifact_revision(
         artifact=artifact,
         created_by_agent_id=agent.id,
-        live_settings={"sources": [source, *through_run]},
+        live_settings={"sources": [source, lookup, *through_run]},
     )
     db.add(revision)
     await db.flush()
@@ -117,12 +124,21 @@ async def _build(
 
 
 async def _read(
-    client: AsyncClient, artifact: Artifact, headers: dict, version_id=None, key: str = "visits"
+    client: AsyncClient,
+    artifact: Artifact,
+    headers: dict,
+    version_id=None,
+    key: str = "visits",
+    values: dict | None = None,
 ):
     return await client.post(
         f"/api/v1/artifacts/{artifact.id}/data",
         headers=headers,
-        json={"version_id": str(version_id or artifact.current_version_id), "key": key},
+        json={
+            "version_id": str(version_id or artifact.current_version_id),
+            "key": key,
+            **({} if values is None else {"values": values}),
+        },
     )
 
 
@@ -187,6 +203,42 @@ async def test_an_artifact_shared_with_every_workspace_has_no_data(
         shared.is_published = True
 
     assert (await _read(db_async_client, shared, headers)).status_code == 404
+
+
+async def test_a_lookup_reads_with_the_values_given_and_saves_nothing(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    provider: FakeProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, artifact, headers = await _build(db_session)
+
+    async def look_up(values: dict | None, key: str = "by_period"):
+        return await _read(db_async_client, artifact, headers, key=key, values=values)
+
+    refused = [
+        await look_up(None),
+        await look_up({}),
+        await look_up({"period": 7}),
+        await look_up({"period": "month", "account": "site-2"}),
+        # A source with no inputs takes no values, so its fixed arguments stay as saved.
+        await look_up({"period": "month"}, key="visits"),
+    ]
+    first = (await look_up({"period": "month"})).json()
+    again = (await look_up({"period": "month"})).json()
+
+    assert [response.status_code for response in refused] == [400] * 5
+    assert (first["data"]["visits"], first["problem"]) == (10, None)
+    # Read on every call, and never saved.
+    assert [item["period"] for item in provider.requests] == ["month", "month"]
+    assert again["saved_at"] != first["saved_at"]
+    saved = await db_session.scalars(select(LiveDataSnapshot.source_key))
+    assert saved.all() == []
+
+    monkeypatch.setattr(look_up_source, "LOOKUPS_PER_MINUTE", 2)
+    limited = (await look_up({"period": "year"})).json()
+    assert (limited["data"], limited["problem"]) == (None, "lookup_limit")
+    assert len(provider.requests) == 2
 
 
 async def test_a_source_with_no_account_reads_through_a_run_nobody_can_open(

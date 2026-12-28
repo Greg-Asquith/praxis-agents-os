@@ -10,12 +10,20 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import ModelRetry, RunContext
 
+from core.exceptions.general import AppValidationError
 from services.agents.runtime.context import RuntimeDeps
-from services.agents.runtime.tools.contract import RuntimeToolDefinition
+from services.agents.runtime.tools.contract import TOOL_EGRESS_ARBITRARY_URL, RuntimeToolDefinition
 from services.agents.runtime.tools.registry import (
     get_runtime_tool_definition,
 )
 from services.agents.runtime.untrusted import UntrustedNode
+from services.artifacts.widgets.input_types import (
+    INPUT_NAME_PATTERN,
+    MAX_SOURCE_INPUTS,
+    ArtifactActionInput,
+    InputValue,
+    input_type_at,
+)
 from services.artifacts.widgets.read_source import read_source
 from services.artifacts.widgets.schemas import (
     DEFAULT_REFRESH_MINUTES,
@@ -52,6 +60,21 @@ _REFUSALS = {
 }
 
 
+class LookupInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(
+        max_length=96,
+        pattern=INPUT_NAME_PATTERN,
+        description="The argument to fill in, or a dotted path into one, such as filters.0.value.",
+    )
+    label: str = Field(min_length=1, max_length=40, description="The field's label, in Title Case.")
+    example: InputValue = Field(
+        description="A realistic value. The read runs once with it before anything is saved, "
+        "and the form shows it as a hint."
+    )
+
+
 class WidgetSourceInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -84,6 +107,15 @@ class WidgetSourceInput(BaseModel):
             "together."
         ),
     ] = None
+    inputs: list[LookupInput] = Field(
+        default_factory=list,
+        max_length=MAX_SOURCE_INPUTS,
+        description="For an html artifact only. Values the person enters on each read, such as "
+        "a search or a date. Leave each one out of args. The app reads each input's type from "
+        "the tool and refuses any other value. Such a source is read only when the person asks, "
+        "and never saved, so draw it with app.form or app.lookup, not app.onData. Not with a "
+        "switch.",
+    )
 
 
 async def authorize_widget_sources(
@@ -108,8 +140,9 @@ async def read_widget_sources(
     async def check(source: WidgetSource, read: _AuthorizedRead, option: str) -> None:
         choice = f", option {option}" if option else ""
         async with slots:
+            args = source.example_args() if source.inputs else source.args_for(option)
             try:
-                answer = await read_source(read, args=source.args_for(option))
+                answer = await read_source(read, args=args)
             except AccountReadFailedError as exc:
                 problems.append(f"Source {source.key}{choice}: {exc.detail}")
                 return
@@ -179,22 +212,56 @@ async def _authorize(
             tool=item.tool_name, account=entry.display_name if entry else ""
         )
         raise ModelRetry(f"Source {item.key}: {reason}.") from exc
-    source = WidgetSource(
-        key=item.key,
-        tool_name=item.tool_name,
-        args=item.args,
-        account=WidgetAccount(
-            integration_resource_id=entry.integration_resource_id,
-            provider_key=entry.provider_key,
-            display_name=entry.display_name,
+    try:
+        source = WidgetSource(
+            key=item.key,
+            tool_name=item.tool_name,
+            args=item.args,
+            account=WidgetAccount(
+                integration_resource_id=entry.integration_resource_id,
+                provider_key=entry.provider_key,
+                display_name=entry.display_name,
+            )
+            if entry
+            else None,
+            agent_id=deps.agent.id,
+            refresh_minutes=item.refresh_minutes,
+            switch=item.switch,
+            inputs=_typed_inputs(item, definition),
         )
-        if entry
-        else None,
-        agent_id=deps.agent.id,
-        refresh_minutes=item.refresh_minutes,
-        switch=item.switch,
-    )
+    except AppValidationError as exc:
+        raise ModelRetry(f"Source {item.key}: {exc.message}") from exc
     return source, read
+
+
+def _typed_inputs(
+    item: WidgetSourceInput, definition: RuntimeToolDefinition
+) -> list[ArtifactActionInput]:
+    """Gives each input the type of the argument it fills, so an Artifact can pass nothing else."""
+    if item.inputs and definition.egress == TOOL_EGRESS_ARBITRARY_URL:
+        raise ModelRetry(
+            f"Source {item.key}: {item.tool_name} can reach any web address, so it can't take "
+            "inputs. Set every argument in args."
+        )
+    schema = definition.serialized_input_schema() or {}
+    typed: list[ArtifactActionInput] = []
+    for field in item.inputs:
+        found = input_type_at(schema, field.name)
+        if found is None:
+            raise ModelRetry(
+                f"Source {item.key}: input {field.name} must fill one plain value of "
+                f"{item.tool_name}: text, a number, yes or no, a date, or one of a fixed set. "
+                "Name a single value, such as filters.0.value, or set the argument in args."
+            )
+        kind, options = found
+        typed.append(ArtifactActionInput(**field.model_dump(), type=kind, options=options))
+        if not typed[-1].accepts(field.example):
+            takes = f"one of {', '.join(options)}" if options else kind.replace("_", " ")
+            raise ModelRetry(
+                f"Source {item.key}: the example for {field.name} isn't a value it takes. It "
+                f"takes {takes}."
+            )
+    return typed
 
 
 def _pick_account(

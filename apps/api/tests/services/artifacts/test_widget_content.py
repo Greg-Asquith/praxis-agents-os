@@ -14,7 +14,10 @@ from integrations.google_analytics.tools.run_report import DEFINITION as GOOGLE_
 from services.agents.runtime.skills import load_internal_skills
 from services.agents.runtime.tools.widget_sources import WidgetSourceInput
 from services.artifacts.widgets import validate_widget_content
+from services.artifacts.widgets.describe_widget import describe_live_settings
+from services.artifacts.widgets.input_types import ArtifactActionInput
 from services.artifacts.widgets.schemas import (
+    ArtifactSettings,
     WidgetAccount,
     WidgetPrompt,
     WidgetSettings,
@@ -120,6 +123,41 @@ def test_sources_that_switch_together_need_the_same_choices() -> None:
         check(source("totals", "week", "quarter"))
 
 
+def test_a_period_reads_from_its_start_however_it_is_stored() -> None:
+    period = {"end_date": "yesterday", "start_date": "7daysAgo"}
+    source = WidgetSource(
+        key="daily", tool_name="test_search", args={"date_ranges": [period]}, agent_id=uuid4()
+    )
+    [described] = describe_live_settings(ArtifactSettings(sources=[source])).sources
+    assert [detail.value for detail in described.details] == ["7 days ago to yesterday"]
+
+
+def test_a_lookup_is_drawn_only_by_the_calls_that_pass_it_values() -> None:
+    find = WidgetSource(
+        key="find",
+        tool_name="test_search",
+        args={},
+        agent_id=uuid4(),
+        inputs=[ArtifactActionInput(name="query", label="Search", example="renewal")],
+    )
+    declares = ArtifactSettings(sources=[find], slots=_WIDGET.slots)
+
+    def problem(script: str) -> str:
+        with pytest.raises(AppValidationError) as refused:
+            check_live_content(f"<script>{script}</script>", declares, page=True)
+        return str(refused.value)
+
+    check_live_content(
+        "<script>app.form('#f', 'find', draw, '#r'); app.lookup(\"find\", {})</script>",
+        declares,
+        page=True,
+    )
+    assert "takes inputs" in problem("app.onData('find', draw)")
+    # A slot and an undeclared key take no values.
+    assert "looks up 'orders'" in problem("app.form(box, 'orders', draw)")
+    assert "looks up 'other'" in problem("app.lookup('other', {})")
+
+
 def test_refuses_a_fragment_over_the_size_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "WIDGET_MAX_CONTENT_BYTES", 10)
     # Counted in bytes, not characters.
@@ -166,6 +204,9 @@ def _source(item: WidgetSourceInput) -> WidgetSource:
     )
     schema = GOOGLE_ANALYTICS_REPORT.to_pydantic_tool().function_schema
     assert item.tool_name == GOOGLE_ANALYTICS_REPORT.name
+    if source.inputs:
+        schema.validator.validate_python(source.example_args())
+        return source
     for option in source.option_values():
         schema.validator.validate_python(source.args_for(option))
     return source

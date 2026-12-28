@@ -47,6 +47,7 @@ _MARKUP_FROM_TEXT = re.compile(
 # Finds the keys a script writes out. One it works out as it runs isn't checked.
 _ON_DATA_KEY = re.compile(r"""\bapp\.onData\(\s*(["'])(.*?)\1""")
 _SWITCH_KEYS = re.compile(r"""\bapp\.switch\([^,()]+,\s*(\[[^\]]*\]|"[^"]*"|'[^']*')""")
+_LOOKUP_KEY = re.compile(r"""\bapp\.(?:lookup\(|form\([^,()]+,)\s*(["'])(.*?)\1""")
 _QUOTED = re.compile(r"""(["'])(.*?)\1""")
 _LINK_TAGS = frozenset({"a", "area"})
 # The app opens only these pages from a widget. Matches WIDGET_LINK_SECTIONS in the web app.
@@ -79,7 +80,9 @@ class _LiveContentParser(StyleReadingParser):
         super().__init__()
         self.problems: list[str] = []
         self._page = page
-        self._data_keys = {item.key for item in (*settings.slots, *settings.sources)}
+        self._lookup_keys = {source.key for source in settings.sources if source.inputs}
+        keys = {item.key for item in (*settings.slots, *settings.sources)}
+        self._data_keys = keys - self._lookup_keys
         self._switches = {s.key: s.option_values() for s in settings.sources if s.switch}
         self._prompt_keys = {prompt.key for prompt in settings.prompts}
 
@@ -98,9 +101,21 @@ class _LiveContentParser(StyleReadingParser):
                 line=line(match),
             )
         for match in _ON_DATA_KEY.finditer(content):
-            if match[2] not in self._data_keys:
+            if match[2] in self._lookup_keys:
+                self._report(
+                    f"reads {match[2][:40]!r} with app.onData, but it takes inputs. Use app.form "
+                    "or app.lookup",
+                    line=line(match),
+                )
+            elif match[2] not in self._data_keys:
                 self._report(
                     f"reads {match[2][:40]!r} with app.onData, which isn't in slots or sources",
+                    line=line(match),
+                )
+        for match in _LOOKUP_KEY.finditer(content):
+            if match[2] not in self._lookup_keys:
+                self._report(
+                    f"looks up {match[2][:40]!r}, which isn't a source with inputs",
                     line=line(match),
                 )
         for match in _SWITCH_KEYS.finditer(content):

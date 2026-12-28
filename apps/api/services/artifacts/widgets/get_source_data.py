@@ -15,12 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_async_db_session_factory, set_session_tenant_context
 from models.artifacts import LiveDataSnapshot
-from services.artifacts.widgets.read_source import read_source
+from services.artifacts.widgets.read_source import authorize_source, read_source
 from services.artifacts.widgets.schemas import WidgetDataRead, WidgetSource
-from services.integrations.account_reads.authorize_account_read import (
-    allowed_read_tool,
-    authorize_account_read,
-)
 from services.integrations.account_reads.domain import (
     AccountReader,
     AccountReadFailedError,
@@ -70,20 +66,8 @@ async def get_source_data(
     Ends the caller's transaction before the provider is called.
     """
     about = {"option": option or None, "refresh_minutes": refresh_minutes}
-    read: _AuthorizedRead
     try:
-        if source.account is None:
-            tool = await allowed_read_tool(
-                db, reader=reader, tool_name=source.tool_name, through_run=True
-            )
-            read = AuthorizedRunRead(reader=reader, definition=tool)
-        else:
-            read = await authorize_account_read(
-                db,
-                reader=reader,
-                tool_name=source.tool_name,
-                integration_resource_id=source.account.integration_resource_id,
-            )
+        read = await authorize_source(db, reader=reader, source=source)
     except AccountReadRefusedError as exc:
         return WidgetDataRead(problem=exc.reason, **about)
 

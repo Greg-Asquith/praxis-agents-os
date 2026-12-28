@@ -16,6 +16,12 @@ type Kit = {
   ready: (callback: () => void) => void
   switch: (target: unknown, keys: string | string[]) => Element
   onData: (key: string, render: (data: unknown, about: unknown) => void, target?: unknown) => void
+  form: (
+    target: unknown,
+    key: string,
+    render: (data: unknown, about: unknown) => void,
+    results?: unknown
+  ) => Element
   onContext: (callback: () => void) => void
   text: (target: unknown, value: unknown) => Element
   list: (target: unknown, items: unknown[]) => Element
@@ -226,6 +232,57 @@ describe("widget kit in an Artifact", () => {
     expect(section?.textContent).toBe("4")
     expect(section?.classList.contains("pw-covered")).toBe(false)
     expect(body.querySelector("h1, .pw-error")?.textContent).toBe("Report")
+  })
+})
+
+describe("widget kit lookups", () => {
+  const inputs = {
+    find: [
+      { name: "query", label: "Search", type: "text", options: [], example: "renewal" },
+      { name: "limit", label: "How Many", type: "whole_number", options: [], example: 5 },
+      { name: "open", label: "Open Only", type: "yes_no", options: [], example: true },
+    ],
+  }
+
+  it("sends each field as its own type, and draws only the last answer", () => {
+    const { app, body, connect, parse } = loadKit({ artifact: true })
+    body.innerHTML = '<div id="form"></div><section id="found"></section>'
+    const render = vi.fn()
+    app.form("#form", "find", render, "#found")
+    parse()
+    const port = connect()
+    port.onmessage?.({ data: { type: "init", theme: "light", tokens: {}, inputs } })
+    const [query, limit, open] = [...body.querySelectorAll<HTMLInputElement>("#form input")]
+    const button = body.querySelector<HTMLButtonElement>("#form button")
+    if (!query || !limit || !open || !button) throw new Error("The form did not draw")
+
+    // A field left empty, or a number that isn't whole, is never sent.
+    query.value = "pricing"
+    limit.value = "2.5"
+    button.click()
+    expect(port.postMessage).not.toHaveBeenCalled()
+    limit.value = "3"
+    button.click()
+    const values = { query: "pricing", limit: 3, open: false }
+    expect(port.postMessage).toHaveBeenLastCalledWith({
+      type: "data.get",
+      id: "lookup-1",
+      key: "find",
+      values,
+    })
+    expect(body.querySelector("#found .pw-section-state")?.classList[1]).toBe("loading")
+    // One at a time: the button waits for the answer.
+    button.click()
+    expect(port.postMessage).toHaveBeenCalledTimes(1)
+
+    port.onmessage?.({ data: { type: "data.result", id: "lookup-1", status: "error" } })
+    button.click()
+    const answer = { status: "ok", data: { notes: 2 }, saved_at: null }
+    port.onmessage?.({ data: { type: "data.result", id: "lookup-1", ...answer, data: "old" } })
+    expect(render).not.toHaveBeenCalled()
+    port.onmessage?.({ data: { type: "data.result", id: "lookup-2", ...answer } })
+    expect(render.mock.calls).toEqual([[{ notes: 2 }, { savedAt: null, values }]])
+    expect(body.querySelector("#found")?.classList.contains("pw-covered")).toBe(false)
   })
 })
 

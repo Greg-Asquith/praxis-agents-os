@@ -20,6 +20,9 @@ column, saved answers, and read path.
 | Adding the kit when a version is served | `apps/api/services/artifacts/widgets/render_artifact_page.py` |
 | The served policy | `serving_headers` in `apps/api/services/artifacts/domain.py` |
 | The data route | `apps/api/routes/artifacts/get_artifact_data.py` and the service of the same name |
+| A source's inputs and the check on their values | `apps/api/services/artifacts/widgets/input_types.py` |
+| A lookup | `apps/api/services/artifacts/widgets/look_up_source.py` |
+| The kit's form | `apps/api/services/artifacts/widget_kit/scripts/37-lookup.js` |
 | A read through a run | `apps/api/services/artifacts/widgets/run_artifact_call.py`, and `apps/api/services/agents/runtime/artifact_call.py` for the scripted model |
 | Removing a finished run | `apps/api/services/artifacts/widgets/sweep_finished_artifact_runs.py` |
 | The agent tools | `apps/api/services/agents/runtime/tools/artifacts.py` |
@@ -39,7 +42,8 @@ null.
 | `prompts` | 6 | A fixed message that a button types into a new conversation |
 
 An Artifact has no size. Slot and source keys are distinct, as they are in a
-widget.
+widget. A source of an Artifact can take inputs, which makes it a
+[lookup](#lookups). A widget's can't.
 
 Settings follow the version:
 
@@ -69,6 +73,8 @@ the widget's checks in page mode:
   such as `innerHTML`.
 - A key in `app.onData`, `app.switch`, or `data-ask` must be one the version
   declares.
+- A key in `app.form` or `app.lookup` must be a source with inputs, and such a
+  source can't be read with `app.onData`.
 
 The error names each problem and its line, so an agent can fix exactly those.
 
@@ -146,6 +152,55 @@ and returns `tool_off`.
 The agent's tools make the same read once before they save a source, and
 show the agent the start of the answer.
 
+## Lookups
+
+A lookup is a source with `inputs`, up to six. The page passes a value for
+each on every read, for example a name typed into a box. It implements
+[lookups](../architecture/artifacts-that-use-tools.md#lookups).
+
+**Saving one.** The agent gives each input a `name`, a `label`, and an
+`example`. The name is the argument it fills, with dots for a value inside a
+list or an object, such as `filters.0.value`. `input_type_at` reads the type
+from the tool's own argument schema:
+
+| Type | The argument | The field the kit draws |
+| --- | --- | --- |
+| `text` | A string | A text box |
+| `choice` | A string with a fixed set of up to 50 values | A list |
+| `date` | A string in date format | A date picker |
+| `number`, `whole_number` | A number or an integer | A number box |
+| `yes_no` | A boolean | A tick box |
+
+The tool refuses an input that names no single plain value, an example its
+type doesn't take, an input on a tool that can reach any web address, an input
+with a `switch`, and an input on a widget's source. It reads the source once
+with the examples before it saves anything.
+
+**Reading one.** The data route takes `values`, one for each input.
+
+1. `place_inputs` puts each value at its place in a copy of the source's
+   arguments. It refuses an undeclared name, a missing value, a value its type
+   doesn't take, and a value for an argument the version set. Any `values` for
+   a source with no inputs is refused too. Each refusal is a 400.
+2. `look_up_source` makes the checks of any read, then allows 20 lookups a
+   minute for each person in a workspace. Over that, the answer is the problem
+   `lookup_limit`.
+3. `read_source` counts the read against the daily limits and reads the
+   account, or starts an Artifact run for a tool with no account.
+4. Nothing is saved, so each lookup reads again.
+
+**In the frame.** The app sends each source's inputs with `init`.
+`app.form(target, key, render, results)` draws a field for each, with a button
+named by `data-submit` on the target. It reads the values in each input's own
+type, and names the first empty field. `app.lookup(key, values, render,
+results)` reads without a form. A later lookup of the same key replaces the
+earlier one, whose answer is dropped.
+
+The app passes a lookup to the route only while the frame has focus and the
+person's own action, as the browser reports it, and three at a time for each
+open Artifact. It never repeats one on a refresh. The server limit is the
+security boundary, and the frame's rule protects the person from a noisy page.
+
 ## In the app
 
 `ArtifactPreviewFrame` shows a version with settings in `ArtifactFrame`, and
@@ -157,7 +212,8 @@ link dialog, and the prompts are the widget's.
   `is_live` for it.
 - **What This Uses**, in the line under the preview, opens the list of
   accounts the version reads. A source with no account has a line under the
-  tool's name.
+  tool's name. A lookup shows **When You Ask, With** and its inputs' labels
+  in place of how often it refreshes.
 - **Share**, **Publish**, and **Open In New Tab** don't appear for a version
   with settings.
 - A card in the list frames the signed view with an empty `sandbox`, so no
@@ -173,7 +229,10 @@ link dialog, and the prompts are the widget's.
 - `apps/api/tests/routes/artifacts/test_artifact_data_routes.py`: who can
   read, what an earlier version and a shared Artifact return, and a read
   through a run: the hidden conversation, the refusal with no run, the size
-  limit, and two runs at once for each person.
+  limit, and two runs at once for each person. A lookup: the values it
+  refuses, that nothing is saved, and the limit each minute.
+- `apps/api/tests/services/artifacts/test_input_types.py`: the type an input
+  gets from a tool's schema, and the values `place_inputs` refuses.
 - `apps/api/tests/scenarios/test_envelopes.py`: an Artifact run makes its one
   call and asks before any change.
 - `apps/api/tests/services/artifacts/test_sweep_finished_artifact_runs.py`:
@@ -181,6 +240,9 @@ link dialog, and the prompts are the widget's.
 - `apps/api/tests/routes/artifacts/test_artifact_routes.py`: the policy, the
   kit's place, the share refusal, and the check on an edit.
 - `apps/api/tests/scenarios/test_widget_tools.py`: the tools check the page
-  before reading, and an update keeps the settings.
-- `apps/web/tests/widget-kit/kit.test.ts`: the kit in an Artifact, and the
-  guide's example.
+  before reading, an update keeps the settings, and a lookup is typed by its
+  tool and read once with its examples.
+- `apps/web/tests/components/html/widget-frame.test.ts`: a lookup needs the
+  person's action in the frame and is never repeated on a refresh.
+- `apps/web/tests/widget-kit/kit.test.ts`: the kit in an Artifact, the form
+  and its values, and the guide's example.

@@ -5,16 +5,45 @@
 from collections.abc import Mapping
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from core.rate_limiting import rate_limiter
 from core.settings import settings
 from services.artifacts.widgets.run_artifact_call import run_artifact_call
+from services.artifacts.widgets.schemas import WidgetSource
 from services.artifacts.widgets.utils import clean_widget_data, widget_data_bytes
+from services.integrations.account_reads.authorize_account_read import (
+    allowed_read_tool,
+    authorize_account_read,
+)
 from services.integrations.account_reads.domain import (
+    AccountReader,
     AccountReadFailedError,
     AuthorizedAccountRead,
     AuthorizedRunRead,
 )
 from services.integrations.account_reads.read_account import read_account
+
+
+async def authorize_source(
+    db: AsyncSession, *, reader: AccountReader, source: WidgetSource
+) -> AuthorizedAccountRead | AuthorizedRunRead:
+    """Returns permission for this person to read a saved source now.
+
+    Raises:
+        AccountReadRefusedError: When the person, the agent, or the workspace rules the read out.
+    """
+    if source.account is None:
+        tool = await allowed_read_tool(
+            db, reader=reader, tool_name=source.tool_name, through_run=True
+        )
+        return AuthorizedRunRead(reader=reader, definition=tool)
+    return await authorize_account_read(
+        db,
+        reader=reader,
+        tool_name=source.tool_name,
+        integration_resource_id=source.account.integration_resource_id,
+    )
 
 
 async def read_source(

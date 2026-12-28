@@ -9,13 +9,14 @@ export function readArtifactData({
   key,
   option,
   refresh = false,
+  values,
   versionId,
 }: WidgetDataRequest & {
   artifactId: string
   versionId: string
 }) {
   return apiRequest<WidgetData>(`/artifacts/${encodeURIComponent(artifactId)}/data`, {
-    body: { key, option, refresh, version_id: versionId },
+    body: { key, option, refresh, values, version_id: versionId },
     method: "POST",
   })
 }

@@ -8,10 +8,12 @@ from typing import Any
 from services.artifacts.widgets.schemas import (
     ArtifactSettings,
     ArtifactSettingsDefinition,
+    ArtifactSourceDefinition,
     LiveSettings,
     LiveSettingsRead,
     WidgetDefinition,
     WidgetDetail,
+    WidgetInputDefinition,
     WidgetOptionRead,
     WidgetPromptDefinition,
     WidgetRead,
@@ -43,7 +45,9 @@ def _text(value: Any) -> str:
         if value.get("entity_kind") and value.get("label"):
             return str(value["label"])
         if value and value.keys() <= _PERIOD_KEYS:
-            return " to ".join(_text(item) for item in value.values())
+            # Stored keys are in alphabetical order, which puts the end first.
+            ordered = sorted(value, key=lambda key: key.startswith("end"))
+            return " to ".join(_text(value[key]) for key in ordered)
         return "; ".join(
             f"{_title(key)}: {_text(item)}" for key, item in value.items() if item is not None
         )
@@ -92,6 +96,7 @@ def _describe_source(source: WidgetSource) -> WidgetSourceRead:
             WidgetOptionRead(value=option.value, label=option.label)
             for option in (switch.options if switch else [])
         ],
+        inputs=source.inputs,
     )
 
 
@@ -137,6 +142,15 @@ def define_widget(settings: WidgetSettings) -> WidgetDefinition:
 def define_artifact_settings(settings: ArtifactSettings) -> ArtifactSettingsDefinition:
     return ArtifactSettingsDefinition(
         slots=settings.slots,
-        data_sources=_define_sources(settings),
+        data_sources=[
+            ArtifactSourceDefinition(
+                **dict(definition),
+                inputs=[
+                    WidgetInputDefinition(name=item.name, label=item.label, example=item.example)
+                    for item in source.inputs
+                ],
+            )
+            for definition, source in zip(_define_sources(settings), settings.sources, strict=True)
+        ],
         prompts=_define_prompts(settings),
     )

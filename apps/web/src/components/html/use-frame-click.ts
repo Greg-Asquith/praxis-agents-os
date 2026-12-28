@@ -10,13 +10,13 @@ export function useFrameClick(frameRef: RefObject<HTMLIFrameElement | null>) {
   const clickUsedAtRef = useRef(-Infinity)
 
   // The browser counts a click anywhere in the app, so the frame must also hold the focus.
+  function hasFrameClick() {
+    return document.activeElement === frameRef.current && navigator.userActivation.isActive
+  }
+
   function takeFrameClick() {
     const now = performance.now()
-    if (
-      document.activeElement !== frameRef.current ||
-      !navigator.userActivation.isActive ||
-      now - clickUsedAtRef.current < CLICK_LIFETIME_MS
-    ) {
+    if (!hasFrameClick() || now - clickUsedAtRef.current < CLICK_LIFETIME_MS) {
       return false
     }
     clickUsedAtRef.current = now
@@ -28,5 +28,5 @@ export function useFrameClick(frameRef: RefObject<HTMLIFrameElement | null>) {
     clickUsedAtRef.current = performance.now()
   }
 
-  return { spendClick, takeFrameClick }
+  return { hasFrameClick, spendClick, takeFrameClick }
 }

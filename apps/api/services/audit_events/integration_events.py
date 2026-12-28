@@ -126,7 +126,7 @@ async def record_account_read_audit_event(
     http_requests: int | None = None,
     http_attempts: int | None = None,
 ) -> UUID | None:
-    """Records one read that a widget made for a person, with no agent run."""
+    """Records one read that a widget or an Artifact made for a person, with no agent run."""
     details = {
         "agent_id": str(agent_id),
         "artifact_id": str(artifact_id) if artifact_id else None,
@@ -148,7 +148,7 @@ async def record_account_read_audit_event(
         resource_id=str(integration_resource_id),
         status=status,
         summary=(
-            f"A widget ran {operation} on {provider_key} resource {external_id} "
+            f"A data source ran {operation} on {provider_key} resource {external_id} "
             f"for {user.email}: {status}"
         ),
         tool_name=tool_name,

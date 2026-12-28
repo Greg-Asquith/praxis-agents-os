@@ -1,7 +1,7 @@
 ---
 name: artifacts
 human_name: Artifacts With Live Data
-description: Use before you call create_artifact or update_artifact with data_sources, slots, or prompts, whenever someone asks for a page that stays current, such as a dashboard, a tracker, a status page, or a report that shows the latest figures from a connected account each time it is opened. Covers when to use one, what the page can and can't contain, reading a connected account, keeping figures up to date from a schedule, buttons that start a conversation, and a complete example.
+description: Use before you call create_artifact or update_artifact with data_sources, slots, or prompts, whenever someone asks for a page that stays current, such as a dashboard, a tracker, a status page, or a report that shows the latest figures from a connected account each time it is opened. Covers when to use one, what the page can and can't contain, reading a connected account, a form that looks something up, keeping figures up to date from a schedule, buttons that start a conversation, and a complete example.
 ---
 
 # Artifacts With Live Data
@@ -90,6 +90,78 @@ read once before the artifact is saved, and nothing is saved if one fails.
 A source can have a `switch`, as a widget's can: 2 to 5 options, each with a
 `value`, a `label`, and the `args` it changes, drawn with
 `app.switch("#period", "key")`.
+
+## Lookups
+
+A lookup is a source the person fills in: a search box, a date, a choice. Use
+one when the page can't know in advance what the person wants to see, such as
+one customer's orders or the figures for one page of a site.
+
+1. Add `inputs` to the source, up to 6. Each has a `name`, a `label` the
+   person reads, and an `example`. The `name` is the argument it fills. For a
+   value inside a list or an object, join the steps with dots, as in
+   `dimension_filter.0.string_filter.value`.
+2. Leave each input out of `args`, and set every other argument there. An
+   input never replaces an argument you set.
+3. Draw the form with `app.form("#find", "key", function (data, about) {...},
+   "#found")`. The first argument is the element the fields go in, and the last
+   is the section the answer fills. Make that a section around the list or
+   table, not the list itself. `about.values` is what the person entered. Set
+   `data-submit` on the form's element to name the button.
+
+The app reads each input's type from the tool and draws the matching field:
+text, a number, a date, a tick box, or a list for an argument with a fixed set
+of values. It refuses a value of any other type. The `example` is the value
+the app reads with before it saves the artifact, and the hint a text or number
+field shows, so choose one that returns rows.
+
+A lookup is read only when the person asks, and its answer is never saved. So
+never draw one with `app.onData`, and don't give it a `switch` or
+`refresh_minutes`. Keep the order in `args`, such as `order_bys`, so the best
+matches come first. Each person has
+a limit of 20 lookups a minute. A tool that can reach any web address, such as
+one that fetches a URL, can't take inputs.
+
+To read a lookup from something else the person does, such as a click on a
+row, call `app.lookup("key", { name: value }, function (data) {...},
+"#found")` inside the click handler. The app refuses a lookup the person
+didn't ask for.
+
+This source finds the pages whose address contains what the person types:
+
+```json
+[{
+  "key": "pages",
+  "tool_name": "google_analytics_run_report",
+  "args": {
+    "metrics": ["screenPageViews"], "dimensions": ["pagePath"],
+    "date_ranges": [{ "start_date": "28daysAgo", "end_date": "yesterday" }],
+    "dimension_filter": [{ "field_name": "pagePath", "string_filter": { "match_type": "CONTAINS" } }],
+    "order_bys": [{ "metric": "screenPageViews", "desc": true }],
+    "limit": 20
+  },
+  "inputs": [{
+    "name": "dimension_filter.0.string_filter.value",
+    "label": "Page Address Contains",
+    "example": "/pricing"
+  }]
+}]
+```
+
+The page has `<div id="find" data-submit="Find Pages"></div>` above
+`<section id="found"><ul class="pw-list" id="rows"></ul></section>`, and this
+inside `app.ready`:
+
+```js
+app.form("#find", "pages", function (data) {
+  app.list("#rows", data.rows, function (row) {
+    return app.el("li", { class: "pw-list-item" }, [
+      app.el("span", { class: "pw-truncate" }, row.pagePath),
+      app.el("span", {}, app.format.number(row.screenPageViews)),
+    ]);
+  });
+}, "#found");
+```
 
 ## Slots
 

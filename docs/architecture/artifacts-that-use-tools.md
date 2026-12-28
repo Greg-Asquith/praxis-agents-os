@@ -1,7 +1,7 @@
 # Artifacts that use tools
 
-- **Status:** "Serving", "Reads", and "Reads through a run" are implemented,
-  and "Artifact runs" is implemented for reads; see
+- **Status:** "Serving", "Reads", "Reads through a run", and "Lookups" are
+  implemented, and "Artifact runs" is implemented for reads; see
   [Artifacts that show live data](../implementation/artifacts.md). Every other
   section is pending. Each section names the part that implements it; that
   part updates this status.
@@ -162,26 +162,34 @@ expects a run, an agent, and a conversation. A data source on one runs as an
 
 ## Lookups
 
-Pending, with Artifact runs.
+Implemented, in `services/artifacts/widgets/input_types.py` and
+`look_up_source.py`.
 
 A lookup is a data source with up to six inputs. The Artifact passes a value
 for each on every call, for example a name typed into a box.
 
-- **Types come from the tool.** The agent gives each input a name and a
-  label. The type is read from the tool's own argument schema when the
-  version is saved. An input can never name an argument that the version
-  fixed.
+- **Types come from the tool.** The agent gives each input a name, a label,
+  and an example value. The type is read from the tool's own argument schema
+  when the version is saved. An input can never name an argument that the
+  version fixed. The example is the value the check before saving reads with.
 - **The server checks every value** against its input's type on every call.
   It refuses a value of another type, an undeclared name, and any value for a
   source that declares no inputs.
 - **Never saved.** A lookup is read on each call. It has no saved answer.
-- **Only after the person acts.** The app passes a lookup on after the
-  person's own action in the frame, a few at a time. The server has a limit
-  for the same rule.
-- **Shown first for any web address.** For a tool that can reach an address
-  of the caller's choosing, the app shows the values and waits for
-  **Look Up**. An Artifact that holds private data could otherwise send it
-  out as a query.
+- **Only after the person acts.** The app passes a lookup on only while the
+  frame has the person's own action, three at a time for each open Artifact.
+  The server can't see a click, so its rule is a limit: 20 lookups a minute
+  for each person in a workspace. A lookup also counts against the daily
+  read limits.
+- **Never for a tool that can reach any web address.** Such a tool can't
+  take inputs. Saving one is refused, and so is the read. An Artifact that
+  holds private data could otherwise send it out as a query.
+
+**Deviation.** This note first had the app show the values and wait for
+**Look Up** for a tool that can reach an address of the caller's choosing.
+No tool that can be a source can do that, so the refusal replaced the
+confirmation. If such a tool is ever cleared as a source, its lookups need
+that confirmation first.
 
 A lookup on a connected account takes the direct path. Any other lookup is a
 read through a run.
@@ -285,8 +293,8 @@ What remains:
   for a person who reads it.
 - An input can carry what the Artifact read elsewhere to a lookup's or an
   action's provider, as an agent with both tools can. An action's value is on
-  the card. A lookup's value is shown first only for a tool that can reach
-  any web address.
+  the card. A lookup's value is not shown first, and a tool that can reach
+  any web address can't be a lookup.
 - A change that times out has an unknown result.
 
 ## Limits
@@ -299,7 +307,7 @@ security boundary.
 | --- | --- |
 | Reads each day | Shared with widgets, for each person in a workspace |
 | Metered reads each day | A lower limit of their own |
-| Lookups | Only after the person acts, a few at a time |
+| Lookups | 20 a minute for each person in a workspace, and the daily read limits |
 | Actions each day | For each person in a workspace |
 | Model calls each day | For each person, and for the workspace |
 | Artifact runs at once | A small limit for each person, through run admission |

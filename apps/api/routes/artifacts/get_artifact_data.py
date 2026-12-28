@@ -9,14 +9,14 @@ from fastapi import APIRouter, Path
 
 from core.dependencies import AsyncDbSessionDep, CurrentUserDep, CurrentWorkspaceDep
 from services.artifacts.get_artifact_data import get_artifact_data
-from services.artifacts.widgets.schemas import WidgetDataRead, WidgetDataRequest
+from services.artifacts.widgets.schemas import ArtifactDataRequest, WidgetDataRead
 
 router = APIRouter()
 
 
 @router.post("/{artifact_id}/data")
 async def read_artifact_data(
-    payload: WidgetDataRequest,
+    payload: ArtifactDataRequest,
     artifact_id: Annotated[UUID, Path()],
     db: AsyncDbSessionDep,
     actor: CurrentUserDep,

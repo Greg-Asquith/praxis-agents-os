@@ -41,6 +41,29 @@ export type WidgetSource = {
   refresh_minutes: number
   switch_label: string | null
   options: { value: string; label: string }[]
+  // What the Artifact fills in on each read. Such a source is read only when the person asks.
+  // Settings saved before inputs were added don't have it.
+  inputs?: WidgetInput[]
+}
+
+export type WidgetInputValue = string | number | boolean
+
+export const WIDGET_INPUT_TYPES = [
+  "text",
+  "number",
+  "whole_number",
+  "yes_no",
+  "choice",
+  "date",
+] as const
+
+// One value an Artifact passes with a read. The server works the type out from the tool.
+export type WidgetInput = {
+  name: string
+  label: string
+  type: (typeof WIDGET_INPUT_TYPES)[number]
+  options: string[]
+  example: WidgetInputValue
 }
 
 // A fixed message a button types into a new conversation.
@@ -60,6 +83,8 @@ export type WidgetDataRequest = {
   option?: string
   // Reads the account again, however recent the saved answer is.
   refresh?: boolean
+  // One value for each input of the source. Only an Artifact passes them.
+  values?: Record<string, WidgetInputValue>
 }
 
 // How the last read of a source went, for the app to show beside the widget's title.
@@ -97,6 +122,7 @@ const ARTIFACT_PROBLEM_TEXT: Record<string, string> = {
   invalid_request: "This read doesn't work any more. Ask an agent to fix it.",
   too_large: "There is too much data to show. Ask an agent to have it read less.",
   rate_limited: "The account is busy. Try again in a few minutes.",
+  lookup_limit: "Wait a minute, then try again.",
 }
 
 // Reads that a check stopped. Any other problem may clear by itself.

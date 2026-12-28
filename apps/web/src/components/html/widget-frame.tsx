@@ -117,10 +117,22 @@ function WidgetDocument({
     prompts: settings.prompts,
     takeFrameClick: frameClick.takeFrameClick,
   })
-  const getData = useWidgetData({ kind, onRead, readData, refreshCount: refresh.count, settings })
+  const getData = useWidgetData({
+    canLookUp: frameClick.hasFrameClick,
+    kind,
+    onRead,
+    readData,
+    refreshCount: refresh.count,
+    settings,
+  })
   useWidgetPort({
     frameRef,
     getData,
+    inputs: Object.fromEntries(
+      settings.sources.flatMap((source) =>
+        source.inputs?.length ? [[source.key, source.inputs]] : []
+      )
+    ),
     onOpenLink: openLink,
     onOpenPrompt: openPrompt,
     refresh,

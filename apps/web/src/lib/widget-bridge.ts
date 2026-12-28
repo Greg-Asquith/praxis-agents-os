@@ -2,7 +2,7 @@
 
 import type { AppFont } from "@/lib/app-fonts"
 import { isRecord } from "@/lib/guards"
-import type { WidgetSize, WidgetSource } from "@/lib/widgets"
+import type { WidgetInput, WidgetInputValue, WidgetSize, WidgetSource } from "@/lib/widgets"
 
 // The two window messages. Everything else goes over the port. The names match the API's
 // widget kit, which stored widgets run under, so changing one changes both.
@@ -18,8 +18,12 @@ type WidgetContext = {
   tokens: Record<string, string>
 }
 
+// The inputs of each source that takes them, by key, so the kit can draw a field for each.
+export type WidgetInputs = Record<string, WidgetInput[]>
+
 export type WidgetAppMessage =
-  | ({ type: "init" | "context" } & WidgetContext)
+  | ({ type: "init"; inputs: WidgetInputs } & WidgetContext)
+  | ({ type: "context" } & WidgetContext)
   | ({ type: "font"; data: ArrayBuffer } & Omit<AppFont, "url">)
   | ({ type: "data.result"; id: string } & WidgetDataAnswer)
 
@@ -35,7 +39,13 @@ type WidgetChoice = { label: string | null; options: WidgetSource["options"]; va
 type WidgetPortMessage =
   | { type: "open_link"; href: string }
   | { type: "prompt.open"; key: string }
-  | { type: "data.get"; id: string; key: string; option?: string }
+  | {
+      type: "data.get"
+      id: string
+      key: string
+      option?: string
+      values?: Record<string, WidgetInputValue>
+    }
   // Holds the ID of a message the app can't read, so the widget can be told instead of waiting.
   | { type: "unreadable"; id: string }
 
@@ -103,7 +113,7 @@ export function readWidgetPortMessage(data: unknown): WidgetPortMessage | null {
   if (!isRecord(data)) {
     return null
   }
-  const { href, id, key, option, type } = data
+  const { href, id, key, option, type, values } = data
   if (type === "open_link" && typeof href === "string") {
     return { type, href }
   }
@@ -113,9 +123,30 @@ export function readWidgetPortMessage(data: unknown): WidgetPortMessage | null {
   if (typeof id !== "string") {
     return null
   }
-  return type === "data.get" && typeof key === "string"
-    ? { type, id, key, ...(typeof option === "string" ? { option } : {}) }
+  const inputs = values === undefined ? undefined : readInputValues(values)
+  return type === "data.get" && typeof key === "string" && inputs !== null
+    ? {
+        type,
+        id,
+        key,
+        ...(typeof option === "string" ? { option } : {}),
+        ...(inputs ? { values: inputs } : {}),
+      }
     : { type: "unreadable", id }
+}
+
+function readInputValues(values: unknown) {
+  if (!isRecord(values)) {
+    return null
+  }
+  const inputs: Record<string, WidgetInputValue> = {}
+  for (const [name, value] of Object.entries(values)) {
+    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+      return null
+    }
+    inputs[name] = value
+  }
+  return inputs
 }
 
 // How the app looks now, for a frame that can't read the app's styles.

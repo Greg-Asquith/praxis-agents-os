@@ -103,6 +103,7 @@ function takeData(answer) {
   const shown = dataChoices.get(request.key)
   if (shown && answer.option !== undefined && answer.option !== shown.value) return
   drawAnswer(answer)
+  request.settled?.()
   if (group) alignGroup(group)
 }
 

@@ -740,8 +740,23 @@ these differences:
   must be a workspace Artifact, and the version the current one. One shared
   with every workspace is not found. A widget read and an Artifact read count
   against the same daily limit.
+- **Lookups.** A source can take up to six values from the script on each
+  read. Each input's type comes from the tool's own argument schema.
+  `place_inputs` refuses a value of another type, an undeclared name, a
+  missing value, a value for an argument the version fixed, and any value for
+  a source that declares none. A tool that can reach any web address can't
+  take inputs, on save or on read. The app passes a lookup on only while the
+  frame has the person's own action, and never on a refresh. The server
+  allows 20 a minute for each person, counts each against the daily limits,
+  and saves no answer.
 
 These risks remain:
+
+- **A lookup can carry what the Artifact read elsewhere.** Its value goes to
+  the lookup's own provider as a query, as an agent with both tools can send
+  it. The person isn't shown the value first. The server can't tell a click
+  from a script, so a script that talks to the route directly is held only by
+  the limits.
 
 - **No approval for an Artifact's reads.** Opening it is the consent. **What
   This Uses** lists what it reads. When an agent changes the reads, the next

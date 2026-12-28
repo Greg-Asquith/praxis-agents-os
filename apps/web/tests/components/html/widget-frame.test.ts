@@ -46,6 +46,17 @@ const SOURCES: WidgetSource[] = [
       { value: "month", label: "Month" },
     ],
   },
+  {
+    key: "find",
+    label: "Search Notes",
+    provider_key: null,
+    account_label: null,
+    details: [],
+    refresh_minutes: 60,
+    switch_label: null,
+    options: [],
+    inputs: [{ name: "query", label: "Search", type: "text", options: [], example: "renewal" }],
+  },
 ]
 const NO_DATA = { data: null, saved_at: null, problem: null, option: null, refresh_minutes: null }
 let root: Root
@@ -287,9 +298,10 @@ describe("WidgetFrame sources", () => {
 
   async function connect() {
     const { host, render } = await mount()
-    const { received, send } = currentFrame(host).connect()
+    const { connect: open, frame } = currentFrame(host)
+    const { received, send } = open()
     const results = () => received.filter(({ type }) => type === "data.result")
-    return { render, results, send }
+    return { frame, render, results, send }
   }
 
   it("gives account data only to a browser that enforces Trusted Types", async () => {
@@ -332,6 +344,42 @@ describe("WidgetFrame sources", () => {
       [null, "rate_limited"],
       [null, "rate_limited"],
     ])
+  })
+
+  it("looks up only for the person's own action in the frame, and never on a refresh", async () => {
+    vi.stubGlobal("trustedTypes", {})
+    readData.mockResolvedValue({ ...week, option: null })
+    const { frame, render, results, send } = await connect()
+    const lookup = { type: "data.get", id: "9", key: "find", values: { query: "pricing" } }
+    // Nobody acted in the frame.
+    await send(lookup)
+    activation.isActive = true
+    frame.focus()
+    // Values for a source that takes none, a value that isn't declared, and none at all.
+    await send({ ...lookup, key: "visits" })
+    await send({ ...lookup, values: { query: "pricing", account: "other" } })
+    await send({ type: "data.get", id: "9", key: "find" })
+    expect(readData).not.toHaveBeenCalled()
+
+    await send(lookup)
+    await send(lookup)
+    await render("small", { count: 1, force: true })
+    await send()
+
+    // Each one reads, with no answer kept between them.
+    expect(readData.mock.calls).toEqual([
+      [{ key: "find", values: { query: "pricing" } }],
+      [{ key: "find", values: { query: "pricing" } }],
+    ])
+    expect(results().map(({ status }) => status)).toEqual([
+      "error",
+      "error",
+      "error",
+      "error",
+      "ok",
+      "ok",
+    ])
+    expect(onRead).not.toHaveBeenCalled()
   })
 
   it("remembers a choice the person comes back to before its answer is read again", async () => {

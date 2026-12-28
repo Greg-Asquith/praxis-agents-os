@@ -16,6 +16,8 @@ import {
 
 // A widget that asks again and again gets the same answer for this long.
 const ANSWER_LIFETIME_MS = 5_000
+// Lookups one open Artifact can have under way. The server has its own limit for each person.
+const MAX_LOOKUPS_AT_ONCE = 3
 
 export type ReadWidgetData = (request: WidgetDataRequest) => Promise<WidgetData>
 
@@ -24,12 +26,15 @@ type SourceAnswer = { answer: WidgetDataAnswer; status?: WidgetReadStatus }
 
 // Answers a frame's requests for the slots and sources its version declares.
 export function useWidgetData({
+  canLookUp,
   kind,
   onRead,
   readData,
   refreshCount,
   settings,
 }: {
+  // True while the person has just acted inside the frame.
+  canLookUp: () => boolean
   kind: LiveKind
   onRead: ((status: WidgetReadStatus) => void) | undefined
   readData: ReadWidgetData
@@ -38,6 +43,7 @@ export function useWidgetData({
 }) {
   const answersRef = useRef(new Map<string, { askedAt: number; answer: Promise<SourceAnswer> }>())
   const answeredCountRef = useRef(refreshCount)
+  const lookupsRef = useRef(0)
 
   async function readSource(
     source: WidgetSource,
@@ -89,9 +95,38 @@ export function useWidgetData({
     }
   }
 
+  // Reads on every call, and only for the person's own action. The server checks each value.
+  async function lookUp(
+    source: WidgetSource | undefined,
+    { key, values = {} }: WidgetDataRequest
+  ): Promise<WidgetDataAnswer> {
+    const inputs = source?.inputs ?? []
+    if (
+      !source ||
+      inputs.length === 0 ||
+      Object.keys(values).length !== inputs.length ||
+      !inputs.every((input) => input.name in values) ||
+      !canLookUp()
+    ) {
+      return { status: "error" }
+    }
+    if (lookupsRef.current >= MAX_LOOKUPS_AT_ONCE) {
+      return { status: "error", message: "Wait for the last one to finish, then try again." }
+    }
+    lookupsRef.current += 1
+    try {
+      return (await readSource(source, { key, values })).answer
+    } finally {
+      lookupsRef.current -= 1
+    }
+  }
+
   return async function getData(request: WidgetDataRequest): Promise<WidgetDataAnswer> {
     const { key, option } = request
     const source = settings.sources.find((item) => item.key === key)
+    if (request.values || source?.inputs?.length) {
+      return lookUp(source, request)
+    }
     if (!source && !settings.slots.some((slot) => slot.key === key)) {
       return { status: "error" }
     }

@@ -10,6 +10,7 @@ import {
   readWidgetPortMessage,
   type WidgetAppMessage,
   type WidgetDataAnswer,
+  type WidgetInputs,
 } from "@/lib/widget-bridge"
 import type { WidgetDataRequest, WidgetRefresh, WidgetSize } from "@/lib/widgets"
 
@@ -20,6 +21,7 @@ const MAX_REQUESTS = 50
 export function useWidgetPort({
   frameRef,
   getData,
+  inputs,
   onOpenLink,
   onOpenPrompt,
   refresh,
@@ -27,6 +29,7 @@ export function useWidgetPort({
 }: {
   frameRef: RefObject<HTMLIFrameElement | null>
   getData: (request: WidgetDataRequest) => Promise<WidgetDataAnswer>
+  inputs: WidgetInputs
   onOpenLink: (href: string) => void
   onOpenPrompt: (key: string) => void
   refresh: WidgetRefresh
@@ -36,7 +39,12 @@ export function useWidgetPort({
   // What the widget has asked for, by its ID for each request, so a refresh can answer it again.
   const requestsRef = useRef(new Map<string, WidgetDataRequest>())
   const send = useEffectEvent((type: "init" | "context") => {
-    portRef.current?.postMessage({ type, ...readWidgetContext(size) } satisfies WidgetAppMessage)
+    const context = readWidgetContext(size)
+    portRef.current?.postMessage(
+      (type === "init"
+        ? { type, inputs, ...context }
+        : { type, ...context }) satisfies WidgetAppMessage
+    )
   })
   const sentFontsRef = useRef(new Set<string>())
   // The frame can't load a file, so the app passes over the ones it uses. A widget draws in the
@@ -62,8 +70,11 @@ export function useWidgetPort({
     const result = await getData(request)
     const requests = requestsRef.current
     const { key, option } = request
+    // A lookup is read only when the person asks, so a refresh never repeats it.
     // A choice that failed isn't on show, so a refresh keeps asking for the one that is.
-    if (!requests.has(id) ? requests.size < MAX_REQUESTS : result.status === "ok") {
+    if (request.values) {
+      requests.delete(id)
+    } else if (!requests.has(id) ? requests.size < MAX_REQUESTS : result.status === "ok") {
       requests.set(id, { key, ...(option === undefined ? {} : { option }) })
     }
     portRef.current?.postMessage({
@@ -86,9 +97,15 @@ export function useWidgetPort({
       case "prompt.open":
         onOpenPrompt(message.key)
         break
-      case "data.get":
-        void answerRequest(message.id, message)
+      case "data.get": {
+        const { id, key, option, values } = message
+        void answerRequest(id, {
+          key,
+          ...(option === undefined ? {} : { option }),
+          ...(values ? { values } : {}),
+        })
         break
+      }
       case "unreadable":
         portRef.current?.postMessage({
           type: "data.result",

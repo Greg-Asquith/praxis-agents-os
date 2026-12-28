@@ -287,11 +287,11 @@ If you add a kit script, keep `05-sandbox.js` first. Build elements with
 
 | Message | From | Carries |
 | --- | --- | --- |
-| `init`, `context` | App | Theme, token values, size, locale, and time zone |
+| `init`, `context` | App | Theme, token values, size, locale, and time zone. For an Artifact, `init` also carries the inputs of each [lookup](artifacts.md#lookups) |
 | `font` | App | One font file, with its family, weight, style, and character range |
 | `open_link` | Widget | The address of a link the person clicked |
 | `prompt.open` | Widget | The key of a prompt the person clicked |
-| `data.get` | Widget | A request's `id`, a slot's or source's key, and a choice if the person picked one |
+| `data.get` | Widget | A request's `id`, a slot's or source's key, and a choice if the person picked one. For a lookup in an Artifact, the `values` of its inputs |
 | `data.result` | App | The request's `id` and `status`. With `data`, `saved_at`, and the source's choices when it worked, or a `message` when it didn't. A refresh sends another with the same `id` |
 
 The app answers `data.get` only for a declared key and choice. It gives a source's

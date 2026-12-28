@@ -2,8 +2,10 @@
 
 import { isOneOf, isRecord } from "@/lib/guards"
 import {
+  WIDGET_INPUT_TYPES,
   WIDGET_SIZES,
   type LiveSettings,
+  type WidgetInput,
   type WidgetPrompt,
   type WidgetSize,
   type WidgetSlot,
@@ -15,6 +17,7 @@ export const UPDATE_WIDGET_TOOL_NAME = "update_widget"
 export const SET_WIDGET_DATA_TOOL_NAME = "set_widget_data"
 
 const SIZES: ReadonlySet<WidgetSize> = new Set(WIDGET_SIZES)
+const INPUT_TYPES: ReadonlySet<WidgetInput["type"]> = new Set(WIDGET_INPUT_TYPES)
 
 export type WidgetToolResult = Omit<LiveSettings, "size"> & {
   // Null when the tool saved data to a slot of an HTML Artifact, which has no size.
@@ -75,7 +78,21 @@ function isSource(value: unknown): value is WidgetSource {
     typeof value["refresh_minutes"] === "number" &&
     (value["switch_label"] === null || typeof value["switch_label"] === "string") &&
     isLabelledList(value["details"]) &&
-    isLabelledList(value["options"])
+    isLabelledList(value["options"]) &&
+    (value["inputs"] === undefined ||
+      (Array.isArray(value["inputs"]) && value["inputs"].every(isInput)))
+  )
+}
+
+function isInput(value: unknown): value is WidgetInput {
+  return (
+    isRecord(value) &&
+    typeof value["name"] === "string" &&
+    typeof value["label"] === "string" &&
+    isOneOf(INPUT_TYPES, value["type"]) &&
+    Array.isArray(value["options"]) &&
+    value["options"].every((option) => typeof option === "string") &&
+    ["string", "number", "boolean"].includes(typeof value["example"])
   )
 }
 

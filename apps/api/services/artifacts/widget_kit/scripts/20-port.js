@@ -29,6 +29,7 @@ function applyContext(message) {
   }
   if (typeof message.locale === "string") app.locale = message.locale
   if (typeof message.timeZone === "string") app.timeZone = message.timeZone
+  if (message.inputs) lookupFields = message.inputs
   for (const [name, value] of Object.entries(message.tokens || {})) {
     if (value) document.documentElement.style.setProperty(name, value)
   }

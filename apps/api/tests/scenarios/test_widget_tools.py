@@ -429,6 +429,73 @@ async def test_an_html_artifact_is_checked_before_its_sources_are_read_and_keeps
     assert snapshot.payload == {"open": 4}
 
 
+async def test_a_lookup_is_typed_by_its_tool_and_read_once_with_its_example(
+    db_session_factory, monkeypatch
+):
+    provider = install_fake_provider(monkeypatch)
+    context = await build_scenario_agent(db_session_factory, tool_names=[READ_TOOL])
+    async with maintenance_async_db_session() as db:
+        workspace = await db.get(Workspace, context.workspace_id)
+        _, resource = await add_account(
+            db, user=await db.get(User, context.user_id), workspace=workspace
+        )
+        db.add(
+            build_active_context_selection(
+                workspace=workspace,
+                conversation=await db.get(Conversation, context.conversation_id),
+                resource=resource,
+            )
+        )
+        await db.commit()
+
+    def lookup(example):
+        inputs = [{"name": "period", "label": "Period", "example": example}]
+        return {"key": "by_period", "tool_name": READ_TOOL, "args": {}, "inputs": inputs}
+
+    script = "<script>app.form('#f', 'by_period', () => {}, '#r')</script>"
+    page = f"<!DOCTYPE html><html><body><div id='f'></div><div id='r'></div>{script}</body></html>"
+    model = scripted_model(
+        turns=[
+            _call(
+                "create_widget",
+                title="Find",
+                size="small",
+                content=script,
+                sources=[lookup("week")],
+            ),
+            # The tool takes text for a period, so a number can't be its example.
+            _call(
+                "create_artifact",
+                title="Find",
+                artifact_type="html",
+                content=page,
+                data_sources=[lookup(7)],
+            ),
+            _call(
+                "create_artifact",
+                title="Find",
+                artifact_type="html",
+                content=page,
+                data_sources=[lookup("month")],
+            ),
+            "The page is ready.",
+        ],
+    )
+
+    result = await run_scenario(db_session_factory, context, model=model)
+
+    assert result.run.status == "completed"
+    assert [item["period"] for item in provider.requests] == ["month"]
+    async with maintenance_async_db_session() as db:
+        [artifact] = (
+            await db.scalars(select(Artifact).where(Artifact.workspace_id == context.workspace_id))
+        ).all()
+        revision = await db.get(ArtifactRevision, artifact.current_version_id)
+    assert artifact.artifact_type == "html"
+    [saved] = revision.live_settings["sources"]
+    assert saved["inputs"] == [{"name": "period", "label": "Period", "example": "month"}]
+
+
 async def test_an_agent_reads_a_widgets_settings_in_the_form_it_saves_them(db_session_factory):
     context = await build_scenario_agent(db_session_factory, tool_names=[])
     declared = _visits(
