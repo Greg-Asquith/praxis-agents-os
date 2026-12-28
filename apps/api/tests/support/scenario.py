@@ -139,7 +139,7 @@ async def build_scenario_agent(
     tool_policies: Mapping[str, str] | None = None,
     allowed_agent_ids: Sequence[UUID] = (),
     subagents_enabled: bool = False,
-    trigger: Literal["interactive", "scheduled", "delegated"] = "interactive",
+    trigger: Literal["interactive", "scheduled", "delegated", "artifact"] = "interactive",
     metadata: dict[str, Any] | None = None,
     role: WorkspaceRole = WorkspaceRole.MEMBER,
 ) -> ScenarioContext:

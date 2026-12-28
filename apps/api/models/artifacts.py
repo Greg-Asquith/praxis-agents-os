@@ -244,7 +244,8 @@ class LiveDataSnapshot(Base, UUIDMixin):
     )
     source_key = Column(String(32), nullable=False)
     option = Column(String(32), nullable=False, default="", server_default=text("''"))
-    # A slot has no connection. Only an answer read through a person's own connection has a user.
+    # A slot has neither. An answer has a user when it was read through a person's own
+    # connection, or through an Artifact run, which has no connection.
     connection_id = Column(
         UUID(as_uuid=True),
         ForeignKey("integration_connections.id", ondelete="CASCADE"),

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.agent import Agent
 from models.agent_run import AgentRun
 from models.conversation import (
+    CONVERSATION_SOURCE_ARTIFACT,
     CONVERSATION_SOURCE_DELEGATED,
     CONVERSATION_STATUS_ACTIVE,
     CONVERSATION_STATUS_ARCHIVED,
@@ -66,7 +67,7 @@ async def list_conversations(
             ),
         ),
         Conversation.deleted == False,  # noqa: E712
-        Conversation.source != CONVERSATION_SOURCE_DELEGATED,
+        Conversation.source.notin_((CONVERSATION_SOURCE_DELEGATED, CONVERSATION_SOURCE_ARTIFACT)),
     )
     active_runs = (
         select(

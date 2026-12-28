@@ -127,6 +127,8 @@ MUTATION_OUTPUT_WARNING = (
 )
 READ_OUTPUT_WARNING = "Tool output did not match the declared schema."
 ENVELOPE_DENIAL_MESSAGE = "Tool execution denied by this run's side-effect policy."
+ARTIFACT_DENIAL_MESSAGE = "This tool can't make a change for an Artifact."
+ARTIFACT_RESULT_TOO_LARGE = "The answer is over the size limit for an Artifact or a widget."
 ROLE_DENIAL_MESSAGE = "Tool execution denied because your workspace role is read-only."
 MEMBERSHIP_DENIAL_MESSAGE = "Tool execution denied because workspace access was revoked."
 PUBLIC_RESULT_METADATA_KEY = "public_result"
@@ -263,6 +265,15 @@ async def retain_structured_result(
         oversized=True,
         file_id=str(saved.file.id),
     )
+
+
+def _whole_artifact_result(result: Any) -> tuple[Any, ResultSize]:
+    """Keeps an Artifact run's result whole. A script reads it, so it is never cut or saved."""
+    value = result.return_value if isinstance(result, ToolReturn) else result
+    _value, chars, size = _measured_json(value)
+    if size > settings.WIDGET_DATA_MAX_BYTES:
+        raise OutputContractError(retry_message=ARTIFACT_RESULT_TOO_LARGE, outcome="failed")
+    return result, ResultSize(chars=chars)
 
 
 def _measured_json(raw: Any) -> tuple[Any, int, int]:
@@ -435,6 +446,13 @@ def check_envelope(
             denied_message=ENVELOPE_DENIAL_MESSAGE,
             effect_scope=effect_scope,
         )
+    if definition.effect == TOOL_EFFECT_WRITE and deps.envelope.principal == "artifact":
+        # Every change an Artifact asks for waits for the person, including an internal one.
+        if not definition.supports_approval:
+            return EnvelopeVerdict(
+                denied_message=ARTIFACT_DENIAL_MESSAGE, effect_scope=effect_scope
+            )
+        return EnvelopeVerdict(requires_approval=True, effect_scope=effect_scope)
     if (
         definition.effect == TOOL_EFFECT_WRITE
         and effect_scope == TOOL_EFFECT_SCOPE_EXTERNAL
@@ -804,13 +822,17 @@ async def dispatch_tool_execution(
         validate_output(definition, validation_result)
         if isinstance(result, ToolReturn):
             prepare_public_result(definition, result)
-        retained = await retain_structured_result(
-            ctx,
-            definition,
-            result,
-            tool_name=tool_name,
-            tool_call_id=tool_call_id,
-            parent_tool_call_id=parent_tool_call_id,
+        retained = (
+            _whole_artifact_result(result)
+            if ctx.deps.envelope.principal == "artifact"
+            else await retain_structured_result(
+                ctx,
+                definition,
+                result,
+                tool_name=tool_name,
+                tool_call_id=tool_call_id,
+                parent_tool_call_id=parent_tool_call_id,
+            )
         )
     except OutputContractError as exc:
         await record_invocation(

@@ -79,6 +79,11 @@ the page alone, so don't build those states. The function runs again on each
 refresh, so set values with `app.text` and `app.list`, which replace what was
 there.
 
+`search_knowledge` and `web_search` can be sources too. They read no connected
+account, so leave `account` out. `data` is what the tool returns. Each person
+gets their own answer, from what they may read. Web searches have a small
+daily limit for each person, so give one a long `refresh_minutes`.
+
 If a tool can't be a source, the error names the ones that can. Each choice is
 read once before the artifact is saved, and nothing is saved if one fails.
 

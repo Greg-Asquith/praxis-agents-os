@@ -1,6 +1,7 @@
 # Artifacts that use tools
 
-- **Status:** "Serving" and "Reads" are implemented; see
+- **Status:** "Serving", "Reads", and "Reads through a run" are implemented,
+  and "Artifact runs" is implemented for reads; see
   [Artifacts that show live data](../implementation/artifacts.md). Every other
   section is pending. Each section names the part that implements it; that
   part updates this status.
@@ -134,21 +135,30 @@ cleared for reads with no run.
 
 ## Reads through a run
 
-Pending, with Artifact runs.
+Implemented, in `services/artifacts/widgets/read_source.py` and
+`run_artifact_call.py`. A source with no account takes this path in a widget
+and in an Artifact.
 
 A read tool with no connected account, such as a Knowledge Base or web search,
 expects a run, an agent, and a conversation. A data source on one runs as an
 [Artifact run](#artifact-runs).
 
-- A tool can be read this way only if its registration says so. The code
-  never works it out. `run_code` is refused by name.
-- A metered tool, such as a web search, has a lower daily limit of its own.
+- A tool can be read this way only if its registration says so, with
+  `run_read`. The code never works it out. `run_code` is refused by name.
+  `search_knowledge` and `web_search` are registered.
+- The agent that declared the source must still have the tool, and the tool
+  must still need no approval. This is checked before a run starts.
+- A metered tool, such as a web search, has a lower daily limit of its own,
+  `WIDGET_DATA_DAILY_METERED_READ_LIMIT`. A metered read counts against the
+  shared daily limit too.
 - The answer depends on who asked. It is saved for that person and never
   shared.
 - A read that would wait for approval is cancelled, and the script gets
   "unavailable". No card is shown for a read.
 - A result over the size limit fails. It is never cut short or saved as a
   dataset.
+- The check an agent's tool makes before it saves a source is a read through
+  a run too. Its answer goes to the agent and is not saved.
 
 ## Lookups
 
@@ -204,8 +214,10 @@ doesn't invite the person to repeat a change that may have been made.
 
 ## Artifact runs
 
-Pending. A read through a run and every action run as an agent run of their
-own. The call passes through tool dispatch, so it gets the tool's role check,
+Implemented for reads, in `services/agents/runtime/artifact_call.py` and
+`services/artifacts/widgets/run_artifact_call.py`. Actions are pending, and
+so is the expiry of an action's approval. A read through a run and every
+action run as an agent run of their own. The call passes through tool dispatch, so it gets the tool's role check,
 policy, approval card, and audit record with no code for each tool. No route
 calls a tool that makes a change directly.
 
@@ -224,7 +236,14 @@ calls a tool that makes a change directly.
 | Afterwards | Kept as history | Removed by a retention sweep |
 
 An Artifact run starts through the same admission path as any other run, with
-a small limit for each person, so one Artifact can't hold every run slot.
+a small limit for each person, so one Artifact can't hold every run slot. A
+person has two Artifact runs under way at most. The rest wait their turn, and
+a read that waits and runs for over a minute in all fails as timed out.
+
+The run has the trigger `artifact`, and its conversation has the source
+`artifact`. The sweep `artifacts.sweep_finished_artifact_runs` deletes the
+conversation, its messages, and its run a day after the run ends. The tool's
+audit record stays.
 
 ## Model calls
 

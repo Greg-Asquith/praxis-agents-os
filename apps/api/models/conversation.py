@@ -23,6 +23,8 @@ CONVERSATION_SOURCE_DIRECT = "direct"
 CONVERSATION_SOURCE_SCHEDULED = "scheduled"
 CONVERSATION_SOURCE_DELEGATED = "delegated"
 CONVERSATION_SOURCE_EVENT = "event"
+# Holds one tool call that an Artifact or widget asked for. Nobody opens or lists it.
+CONVERSATION_SOURCE_ARTIFACT = "artifact"
 CONVERSATION_STATUS_ACTIVE = "active"
 CONVERSATION_STATUS_ARCHIVED = "archived"
 
@@ -124,7 +126,7 @@ class Conversation(BaseModel):
             "visibility IN ('private', 'workspace')", name="conversations_visibility_check"
         ),
         CheckConstraint(
-            "source != 'delegated' OR visibility = 'private'",
+            "source NOT IN ('delegated', 'artifact') OR visibility = 'private'",
             name="conversations_child_private_check",
         ),
         CheckConstraint("status IN ('active', 'archived')", name="conversations_status_check"),
@@ -136,7 +138,8 @@ class Conversation(BaseModel):
             f"'{CONVERSATION_SOURCE_DIRECT}', "
             f"'{CONVERSATION_SOURCE_SCHEDULED}', "
             f"'{CONVERSATION_SOURCE_DELEGATED}', "
-            f"'{CONVERSATION_SOURCE_EVENT}'"
+            f"'{CONVERSATION_SOURCE_EVENT}', "
+            f"'{CONVERSATION_SOURCE_ARTIFACT}'"
             ")",
             name="conversations_source_check",
         ),

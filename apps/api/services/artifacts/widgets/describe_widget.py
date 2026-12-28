@@ -77,13 +77,14 @@ def _describe_source(source: WidgetSource) -> WidgetSourceRead:
                 label=switch.label, value=", ".join(option.label for option in switch.options)
             )
         )
+    account = source.account
     return WidgetSourceRead(
         key=source.key,
         label=definition.label if definition is not None else _title(source.tool_name),
-        provider_key=source.account.provider_key,
-        provider_label=provider_label(source.account.provider_key),
-        account_id=str(source.account.integration_resource_id),
-        account_label=source.account.display_name,
+        provider_key=account.provider_key if account else None,
+        provider_label=provider_label(account.provider_key) if account else None,
+        account_id=str(account.integration_resource_id) if account else None,
+        account_label=account.display_name if account else None,
         details=details,
         refresh_minutes=source.refresh_minutes,
         switch_label=switch.label if switch else None,
@@ -112,7 +113,7 @@ def _define_sources(settings: LiveSettings) -> list[WidgetSourceDefinition]:
             key=source.key,
             tool_name=source.tool_name,
             args=source.args,
-            account=source.account.display_name,
+            account=source.account.display_name if source.account else None,
             refresh_minutes=source.refresh_minutes,
             switch=source.switch,
         )

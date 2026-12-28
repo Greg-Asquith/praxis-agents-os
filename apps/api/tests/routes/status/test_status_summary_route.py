@@ -156,6 +156,18 @@ async def test_status_summary_counts_all_rows_and_latest_schedule_health(
         )
         db_session.add_all([conversation, approval_runs[-1]])
 
+    # A run an Artifact asked for has no conversation to open, so it adds to neither count.
+    hidden = build_conversation(user=user, workspace=workspace, unread=True, source="artifact")
+    hidden_run = _agent_run(
+        user=user,
+        workspace=workspace,
+        agent=agent,
+        conversation=hidden,
+        status="awaiting_approval",
+    )
+    hidden_run.trigger = "artifact"
+    db_session.add_all([hidden, hidden_run])
+
     attention_schedules = [
         _schedule(user=user, workspace=workspace, agent=agent, name=f"Retry {index}")
         for index in range(101)

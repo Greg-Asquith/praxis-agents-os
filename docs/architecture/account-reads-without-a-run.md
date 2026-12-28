@@ -184,4 +184,6 @@ it. In any other browser, the widget says that the browser is too old.
 - Any change to a connected account.
 - A read while nobody has Home or the Artifact open.
 - A read by an agent, a schedule, or a service of its own. Those have runs.
-- Tools with no connected account. They expect a conversation and files.
+- Tools with no connected account. They expect a conversation and files, so
+  a source on one is
+  [read through a run](artifacts-that-use-tools.md#reads-through-a-run).

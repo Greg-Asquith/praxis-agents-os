@@ -23,13 +23,13 @@ AccountReadFailure = Literal[
 
 @dataclass(frozen=True)
 class AccountReader:
-    """The person a read runs as, and the widget source that asked for it."""
+    """The person a read runs as, and the source of a widget or an Artifact that asked for it."""
 
     user: User
     workspace: Workspace
     agent_id: UUID
     source_key: str
-    # Both are None for the check made before a widget is first saved.
+    # Both are None for the check made before a widget or an Artifact is first saved.
     artifact_id: UUID | None = None
     version_id: UUID | None = None
 
@@ -58,6 +58,14 @@ class AuthorizedAccountRead:
     reader: AccountReader
     definition: "RuntimeToolDefinition"
     entry: ResolvedContextEntry
+
+
+@dataclass(frozen=True)
+class AuthorizedRunRead:
+    """Proof that a read with no account may start a run. Only `allowed_read_tool` backs one."""
+
+    reader: AccountReader
+    definition: "RuntimeToolDefinition"
 
 
 class AccountReadRefusedError(Exception):

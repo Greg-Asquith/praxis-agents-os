@@ -76,6 +76,7 @@ def build_runtime_agent(
     additional_tool_names: Sequence[str] = (),
     workspace_definitions: Sequence[RuntimeToolDefinition] = (),
     history_compaction: HistoryCompaction | None = None,
+    only_tool_name: str | None = None,
 ) -> RuntimeAgent:
     """Build a Pydantic AI agent for one Praxis agent configuration."""
     resolved_model = resolve_agent_model(agent, workspace=workspace)
@@ -114,6 +115,7 @@ def build_runtime_agent(
                 workspace_policies=workspace_policies,
                 additional_tool_names=additional_tool_names,
                 workspace_definitions=workspace_definitions,
+                only_tool_name=only_tool_name,
             ),
             capabilities=[
                 *build_runtime_capabilities(

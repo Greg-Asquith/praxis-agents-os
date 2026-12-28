@@ -23,6 +23,7 @@ from services.agents.runtime.tools.contract import (
     TOOL_POLICY_APPROVAL,
     TOOL_POLICY_AUTO,
     IntegrationToolBinding,
+    RunReadKind,
     RuntimeToolDefinition,
     ToolEffect,
     ToolEffectScope,
@@ -108,6 +109,7 @@ def runtime_tool(
     auto_mount: bool = False,
     always_allowed_when_mounted: bool = False,
     integration_binding: IntegrationToolBinding | None = None,
+    run_read: RunReadKind | None = None,
     availability_check: Callable[[], bool] | None = None,
     approval_display_args: (
         Callable[[RuntimeDeps, dict[str, Any]], dict[str, Any] | Awaitable[dict[str, Any]]] | None
@@ -145,6 +147,7 @@ def runtime_tool(
             auto_mount=auto_mount,
             always_allowed_when_mounted=always_allowed_when_mounted,
             integration_binding=integration_binding,
+            run_read=run_read,
             availability_check=availability_check,
             approval_display_args=approval_display_args,
             presentation=presentation or ToolPresentation(),
@@ -167,8 +170,13 @@ def build_runtime_tools(
     workspace_policies: Mapping[str, ToolPolicy] | None = None,
     additional_tool_names: Sequence[str] = (),
     workspace_definitions: Sequence[RuntimeToolDefinition] = (),
+    only_tool_name: str | None = None,
 ):
-    """Resolve an agent row's configured tools into Pydantic AI tools."""
+    """Resolve an agent row's configured tools into Pydantic AI tools.
+
+    With `only_tool_name`, mounts that one tool if the agent has it, callable with no tool
+    search first, and nothing else.
+    """
     # Importing the Code Mode package while this registry initializes reaches dispatch.
     from services.agents.runtime.tools.code_mode import (
         RUN_CODE_TOOL_NAME,
@@ -191,6 +199,8 @@ def build_runtime_tools(
         *additional_tool_names,
         *resolve_selected_tool_names(agent, workspace_definitions),
     ]
+    if only_tool_name is not None:
+        tool_names = [name for name in tool_names if name == only_tool_name]
     policies = _normalize_tool_policies(agent.tool_policies or {})
     # An agent that can select accounts keeps the tools it may unlock; each step hides them.
     keep_unselected = active_context is not None and active_context.agent_can_select
@@ -234,10 +244,14 @@ def build_runtime_tools(
             agent_policies=policies,
             workspace_policies=workspace_policies or {},
         )
+        if only_tool_name is not None:
+            return [definition.to_pydantic_tool(policy=effective_policy, defer_loading=False)]
         tools.append(definition.to_pydantic_tool(policy=effective_policy))
         if definition.code_eligible:
             workflow_entries.append((definition, effective_policy))
 
+    if only_tool_name is not None:
+        return []
     if workflow_entries:
         tools.append(
             build_run_code_tool(workflow_entries, unselected_tool_names=unselected_tool_names)

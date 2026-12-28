@@ -27,15 +27,16 @@ export type LiveKind = "widget" | "artifact"
 // A named place for data an agent saves.
 export type WidgetSlot = { key: string; description: string }
 
-// One fixed read of a connected account, described for the person it reads for.
+// One fixed read, described for the person it reads for.
 export type WidgetSource = {
   key: string
   label: string
-  provider_key: string
+  // Null for a read with no connected account, such as a Knowledge Base search.
+  provider_key: string | null
   // Tool results saved before these were added don't have them.
-  provider_label?: string
-  account_id?: string
-  account_label: string
+  provider_label?: string | null
+  account_id?: string | null
+  account_label: string | null
   details: { label: string; value: string }[]
   refresh_minutes: number
   switch_label: string | null
@@ -109,7 +110,7 @@ export const REFUSED_PROBLEMS = new Set([
 
 export function widgetProblemText(problem: string, kind: LiveKind = "widget") {
   const text = kind === "artifact" ? ARTIFACT_PROBLEM_TEXT : WIDGET_PROBLEM_TEXT
-  return text[problem] ?? "The account didn't answer. Try again in a few minutes."
+  return text[problem] ?? "This data didn't load. Try again in a few minutes."
 }
 
 const REFRESH_RATE_LABELS = new Map([

@@ -21,8 +21,9 @@ minor release. Patch releases contain backward-compatible fixes only.
   A widget can also read a connected account while Home is open, such as Google
   Analytics or a mailbox, with a switch between periods. It uses each person's
   own access, shows when it last updated, and lists what it reads beside **Add
-  To Home**. `WIDGET_DATA_MAX_BYTES` and `WIDGET_DATA_DAILY_READ_LIMIT` set the
-  limits. **New Widget** also lists the widgets your workspace already has.
+  To Home**. A widget can show a Knowledge Base search or a web search too.
+  `WIDGET_DATA_MAX_BYTES`, `WIDGET_DATA_DAILY_READ_LIMIT`, and
+  `WIDGET_DATA_DAILY_METERED_READ_LIMIT` set the limits. **New Widget** also lists the widgets your workspace already has.
   Owners and admins can set the widgets everyone starts with, and each person
   can change their own or go back to that default.
 - Reading a large spreadsheet or querying a long report no longer slows the

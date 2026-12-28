@@ -1,6 +1,6 @@
 # apps/api/services/agents/runtime/tools/widget_sources.py
 
-"""Checks the account reads a widget or an Artifact declares, and makes each one once before it is saved."""
+"""Checks the reads a widget or an Artifact declares, and makes each one once before it is saved."""
 
 import asyncio
 import json
@@ -27,12 +27,16 @@ from services.artifacts.widgets.schemas import (
     WidgetSource,
     WidgetSwitch,
 )
-from services.integrations.account_reads.authorize_account_read import authorize_account_read
+from services.integrations.account_reads.authorize_account_read import (
+    allowed_read_tool,
+    authorize_account_read,
+)
 from services.integrations.account_reads.domain import (
     AccountReader,
     AccountReadFailedError,
     AccountReadRefusedError,
     AuthorizedAccountRead,
+    AuthorizedRunRead,
 )
 from services.integrations.context.domain import ResolvedContextEntry
 
@@ -40,6 +44,7 @@ from services.integrations.context.domain import ResolvedContextEntry
 CHECK_TIMEOUT_SECONDS = 90
 _CHECKS_AT_ONCE = 4
 _SAMPLE_CHARS = 1_500
+type _AuthorizedRead = AuthorizedAccountRead | AuthorizedRunRead
 _REFUSALS = {
     "tool_off": "{tool} isn't a tool you can use without approval, so it can't be a source",
     "no_access": "{account} isn't available to this person",
@@ -51,14 +56,17 @@ class WidgetSourceInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     key: str = Field(pattern=WIDGET_KEY_PATTERN)
-    tool_name: str = Field(description="The read tool, such as google_analytics_run_report.")
+    tool_name: str = Field(
+        description="The read tool, such as google_analytics_run_report or search_knowledge."
+    )
     args: dict[str, Any] = Field(
         description="That tool's arguments, exactly as you would call it. Use relative dates, "
         "because the read repeats."
     )
     account: str | None = Field(
         default=None,
-        description="The account's external_id or display_name. Leave out when only one is selected.",
+        description="The account's external_id or display_name. Leave out when only one is "
+        "selected, and for a tool that reads no connected account.",
     )
     refresh_minutes: int = Field(
         default=DEFAULT_REFRESH_MINUTES,
@@ -80,13 +88,13 @@ class WidgetSourceInput(BaseModel):
 
 async def authorize_widget_sources(
     ctx: RunContext[RuntimeDeps], inputs: list[WidgetSourceInput], *, artifact_id: UUID | None
-) -> list[tuple[WidgetSource, AuthorizedAccountRead]]:
+) -> list[tuple[WidgetSource, _AuthorizedRead]]:
     """Returns each source to save with permission to read it. Reads nothing yet."""
     return [await _authorize(ctx, item, artifact_id=artifact_id) for item in inputs]
 
 
 async def read_widget_sources(
-    allowed: list[tuple[WidgetSource, AuthorizedAccountRead]],
+    allowed: list[tuple[WidgetSource, _AuthorizedRead]],
 ) -> dict[str, UntrustedNode]:
     """Reads every choice of every source, and returns the start of each default answer.
 
@@ -97,13 +105,19 @@ async def read_widget_sources(
     problems: list[str] = []
     samples: dict[str, UntrustedNode] = {}
 
-    async def check(source: WidgetSource, read: AuthorizedAccountRead, option: str) -> None:
+    async def check(source: WidgetSource, read: _AuthorizedRead, option: str) -> None:
+        choice = f", option {option}" if option else ""
         async with slots:
             try:
                 answer = await read_source(read, args=source.args_for(option))
             except AccountReadFailedError as exc:
-                choice = f", option {option}" if option else ""
                 problems.append(f"Source {source.key}{choice}: {exc.detail}")
+                return
+            except AccountReadRefusedError:
+                problems.append(
+                    f"Source {source.key}{choice}: {source.tool_name} asked for approval, "
+                    "so it can't be a source."
+                )
                 return
         if option == source.option_values()[0]:
             samples[source.key] = _sample(read, answer)
@@ -124,31 +138,46 @@ async def read_widget_sources(
 
 async def _authorize(
     ctx: RunContext[RuntimeDeps], item: WidgetSourceInput, *, artifact_id: UUID | None
-) -> tuple[WidgetSource, AuthorizedAccountRead]:
+) -> tuple[WidgetSource, _AuthorizedRead]:
     deps = ctx.deps
     definition = get_runtime_tool_definition(item.tool_name)
-    if definition is None or not definition.readable_without_run:
+    through_run = definition is not None and definition.run_read is not None
+    if definition is None or not (through_run or definition.readable_without_run):
         raise ModelRetry(
             f"Source {item.key}: {item.tool_name} can't be a source. A source is a tool that "
-            "reads a connected account without approval. For anything else, save the values "
-            "to a slot."
+            "reads a connected account without approval, search_knowledge, or web_search. For "
+            "anything else, save the values to a slot."
         )
-    entry = _pick_account(item, definition, deps)
+    if through_run and item.account is not None:
+        raise ModelRetry(
+            f"Source {item.key}: {item.tool_name} reads no connected account. Leave account out."
+        )
+    reader = AccountReader(
+        user=deps.user,
+        workspace=deps.workspace,
+        agent_id=deps.agent.id,
+        source_key=item.key,
+        artifact_id=artifact_id,
+    )
+    entry = None if through_run else _pick_account(item, definition, deps)
+    read: _AuthorizedRead
     try:
-        read = await authorize_account_read(
-            deps.db,
-            reader=AccountReader(
-                user=deps.user,
-                workspace=deps.workspace,
-                agent_id=deps.agent.id,
-                source_key=item.key,
-                artifact_id=artifact_id,
-            ),
-            tool_name=item.tool_name,
-            integration_resource_id=entry.integration_resource_id,
-        )
+        if entry is None:
+            await allowed_read_tool(
+                deps.db, reader=reader, tool_name=item.tool_name, through_run=True
+            )
+            read = AuthorizedRunRead(reader=reader, definition=definition)
+        else:
+            read = await authorize_account_read(
+                deps.db,
+                reader=reader,
+                tool_name=item.tool_name,
+                integration_resource_id=entry.integration_resource_id,
+            )
     except AccountReadRefusedError as exc:
-        reason = _REFUSALS[exc.reason].format(tool=item.tool_name, account=entry.display_name)
+        reason = _REFUSALS[exc.reason].format(
+            tool=item.tool_name, account=entry.display_name if entry else ""
+        )
         raise ModelRetry(f"Source {item.key}: {reason}.") from exc
     source = WidgetSource(
         key=item.key,
@@ -158,7 +187,9 @@ async def _authorize(
             integration_resource_id=entry.integration_resource_id,
             provider_key=entry.provider_key,
             display_name=entry.display_name,
-        ),
+        )
+        if entry
+        else None,
         agent_id=deps.agent.id,
         refresh_minutes=item.refresh_minutes,
         switch=item.switch,
@@ -190,10 +221,11 @@ def _pick_account(
     return entries_named[0]
 
 
-def _sample(read: AuthorizedAccountRead, answer: Any) -> UntrustedNode:
+def _sample(read: _AuthorizedRead, answer: Any) -> UntrustedNode:
     text = json.dumps(answer, ensure_ascii=False)
+    account = read.entry.external_id if isinstance(read, AuthorizedAccountRead) else "no_account"
     return UntrustedNode(
         source_kind="widget_source",
-        source_ref=f"{read.definition.name}:{read.entry.external_id}",
+        source_ref=f"{read.definition.name}:{account}",
         content=text if len(text) <= _SAMPLE_CHARS else f"{text[:_SAMPLE_CHARS]}… (cut short)",
     )

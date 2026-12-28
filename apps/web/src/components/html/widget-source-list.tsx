@@ -1,5 +1,6 @@
 // apps/web/src/components/html/widget-source-list.tsx
 
+import { SearchIcon } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -7,8 +8,9 @@ import { ProviderMark } from "@/features/integrations/components/provider-mark"
 import { pluralize } from "@/lib/format"
 import { refreshRateLabel, type WidgetSource } from "@/lib/widgets"
 
-// What a widget or an Artifact reads, one line per account, for the person to check. Each read and
-// its settings are under Show Details.
+// What a widget or an Artifact reads, one line per account, for the person to check. A read with
+// no account, such as a Knowledge Base search, gets a line under its own name. Each read and its
+// settings are under Show Details.
 export function WidgetSourceList({
   action,
   openIn = "Home",
@@ -30,9 +32,12 @@ export function WidgetSourceList({
   }
   const accounts = new Map<string, WidgetSource[]>()
   for (const source of sources) {
-    const key = `${source.provider_key}:${source.account_id ?? source.account_label}`
+    const key = source.provider_key
+      ? `${source.provider_key}:${source.account_id ?? source.account_label ?? ""}`
+      : `:${source.label}`
     accounts.set(key, [...(accounts.get(key) ?? []), source])
   }
+  const readsOnlyAccounts = sources.every((source) => source.provider_key)
   const rates = new Set(sources.map((source) => refreshMinutes ?? source.refresh_minutes))
   const fastest = refreshRateLabel(Math.min(...rates)).toLowerCase()
   return (
@@ -40,7 +45,8 @@ export function WidgetSourceList({
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-64">
           <h3 className="font-medium">
-            Reads {accounts.size} {pluralize(accounts.size, "account")}{" "}
+            Reads {accounts.size}{" "}
+            {pluralize(accounts.size, readsOnlyAccounts ? "account" : "source")}{" "}
             {rates.size > 1 ? `as often as ${fastest}` : fastest}
           </h3>
           <p className="text-muted-foreground text-xs">
@@ -92,12 +98,23 @@ function WidgetAccountRow({
   return (
     <li className="grid min-w-0 gap-1.5 py-2">
       <div className="flex min-w-0 items-start gap-2.5">
-        <ProviderMark className="mt-0.5 shrink-0" providerKey={first.provider_key} />
+        {first.provider_key ? (
+          <ProviderMark className="mt-0.5 shrink-0" providerKey={first.provider_key} />
+        ) : (
+          // Every read with no account is a search.
+          <SearchIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        )}
         <p className="min-w-0 break-words">
-          {first.provider_label ? (
-            <span className="font-medium">{first.provider_label} </span>
-          ) : null}
-          <span className="text-muted-foreground">{first.account_label}</span>
+          {first.provider_key ? (
+            <>
+              {first.provider_label ? (
+                <span className="font-medium">{first.provider_label} </span>
+              ) : null}
+              <span className="text-muted-foreground">{first.account_label}</span>
+            </>
+          ) : (
+            <span className="font-medium">{first.label}</span>
+          )}
         </p>
       </div>
       {showsDetails ? (

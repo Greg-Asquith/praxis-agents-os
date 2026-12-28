@@ -72,14 +72,15 @@ class WidgetSwitch(BaseModel):
 
 
 class WidgetSource(BaseModel):
-    """One fixed read of a connected account. The script can ask for it, and change nothing."""
+    """One fixed read. The script can ask for it, and change nothing."""
 
     model_config = ConfigDict(extra="ignore")
 
     key: str = Field(pattern=WIDGET_KEY_PATTERN)
     tool_name: str
     args: dict[str, Any]
-    account: WidgetAccount
+    # None for a tool that reads no connected account, which reads through an Artifact run.
+    account: WidgetAccount | None = None
     # Kept with the source, so a restore or another agent's edit doesn't change whose tools count.
     agent_id: UUID
     refresh_minutes: int = Field(
@@ -102,7 +103,8 @@ class WidgetSource(BaseModel):
 
     def answer_hash(self, option: str) -> str:
         """Names what one choice reads, so an answer saved for something else is never shown."""
-        reads = [self.tool_name, self.args_for(option), str(self.account.integration_resource_id)]
+        account = str(self.account.integration_resource_id) if self.account else None
+        reads = [self.tool_name, self.args_for(option), account]
         return sha256_text(json.dumps(reads, sort_keys=True, separators=(",", ":")))
 
 
@@ -205,11 +207,12 @@ class WidgetSourceRead(BaseModel):
 
     key: str
     label: str
-    provider_key: str
-    provider_label: str
+    # All four are null for a source that reads no connected account.
+    provider_key: str | None
+    provider_label: str | None
     # Tells two accounts with the same name apart.
-    account_id: str
-    account_label: str
+    account_id: str | None
+    account_label: str | None
     details: list[WidgetDetail]
     refresh_minutes: int
     switch_label: str | None = None
@@ -232,7 +235,7 @@ class WidgetSourceDefinition(BaseModel):
     key: str
     tool_name: str
     args: dict[str, Any]
-    account: str
+    account: str | None
     refresh_minutes: int
     switch: WidgetSwitch | None
 

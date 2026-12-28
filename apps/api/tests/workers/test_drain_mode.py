@@ -56,6 +56,7 @@ def _disable_periodic_enqueuers(monkeypatch: pytest.MonkeyPatch) -> None:
         "services.jobs.handlers.sweep_deleted_files.ensure_files_sweep_job",
         "services.jobs.handlers.sweep_expired_artifact_shares.ensure_artifact_shares_sweep_job",
         "services.jobs.handlers.sweep_orphaned_live_data.ensure_live_data_sweep_job",
+        "services.jobs.handlers.sweep_finished_artifact_runs.ensure_artifact_runs_sweep_job",
         "services.jobs.handlers.sweep_expired_audit_events.ensure_audit_event_sweep_job",
         "services.jobs.handlers.sweep_expired_security_events.ensure_security_event_sweep_job",
         "services.jobs.handlers.sweep_rate_limit_attempts.ensure_rate_limit_sweep_job",

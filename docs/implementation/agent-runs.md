@@ -118,6 +118,14 @@ The following contracts apply in this area:
   workspace groups also accept the current actor's user-owned connections.
   Standalone resource selection deliberately retains actor-or-workspace
   visibility and must not reuse the narrower group-membership rule.
+- A run with the trigger `artifact` makes one tool call for a Home widget or
+  an Artifact and uses no language model. `execute_run` gives it the scripted
+  model from `runtime/artifact_call.py` on every start and resume, mounts
+  only the tool saved in the run's metadata, skips memory recall, and meters
+  no usage. Its conversation has the source `artifact`, which
+  `get_conversation_for_actor` and `readable_conversation_predicate` never
+  return, and the conversation list and the status counts leave out. See
+  [reading through a run](artifacts.md#reading-through-a-run).
 
 ## Dispatch and streaming transactions
 

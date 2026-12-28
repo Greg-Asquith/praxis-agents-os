@@ -26,7 +26,13 @@ from services.artifacts.widgets.schemas import (
 )
 from services.storage.factory import get_storage_provider
 from tests.factories import build_active_context_selection
-from tests.support.account_reads import READ_TOOL, add_account, install_fake_provider
+from tests.support.account_reads import (
+    READ_TOOL,
+    RUN_READ_TOOL,
+    add_account,
+    install_fake_provider,
+    install_run_read_tool,
+)
 from tests.support.scenario import (
     ToolCall,
     ToolTurn,
@@ -302,6 +308,43 @@ async def test_a_source_is_read_once_before_a_widget_is_saved_with_it(
     assert source["account"]["integration_resource_id"] == str(resource.id)
     # What the provider returned is marked as untrusted when the model reads it.
     assert "UNTRUSTED_CONTENT" in str(seen[3][0][-1].parts)
+
+
+async def test_a_source_with_no_account_is_read_through_a_run_of_its_own_before_it_is_saved(
+    committed_db_session_factory, monkeypatch
+):
+    notes = install_run_read_tool(monkeypatch)
+    context = await build_scenario_agent(committed_db_session_factory, tool_names=[RUN_READ_TOOL])
+    source = {"key": "notes", "tool_name": RUN_READ_TOOL, "args": {"query": "renewal"}}
+    seen = []
+    model = scripted_model(
+        seen_requests=seen,
+        turns=[
+            _call(
+                "create_widget",
+                title="Notes",
+                size="small",
+                content="<p id='n'></p><script>app.onData('notes', () => {})</script>",
+                sources=[source],
+            ),
+            "The widget is ready.",
+        ],
+    )
+
+    result = await run_scenario(committed_db_session_factory, context, model=model)
+
+    assert result.run.status == "completed"
+    [search] = notes.searches
+    assert (search["query"], search["person"]) == ("renewal", context.user_id)
+    assert search["run"] != context.run_id
+    async with committed_db_session_factory() as db:
+        [artifact] = (
+            await db.scalars(select(Artifact).where(Artifact.workspace_id == context.workspace_id))
+        ).all()
+        revision = await db.get(ArtifactRevision, artifact.current_version_id)
+    [saved] = revision.live_settings["sources"]
+    assert "account" not in saved
+    assert "UNTRUSTED_CONTENT" in str(seen[1][0][-1].parts)
 
 
 async def test_an_html_artifact_is_checked_before_its_sources_are_read_and_keeps_its_settings(

@@ -13,7 +13,7 @@ from models.agent_run import AgentRun
 from models.conversation import Conversation
 from models.user import User
 from models.workspace import Workspace
-from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL
+from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL, RUN_TRIGGER_ARTIFACT
 from services.agent_runs.get_approval_state import get_agent_run_approval_state
 from services.agent_runs.schemas import (
     PendingApprovalRunRead,
@@ -37,6 +37,8 @@ async def list_pending_agent_run_approvals(
         AgentRun.user_id == actor.id,
         AgentRun.deleted == False,  # noqa: E712
         AgentRun.parent_run_id.is_(None),
+        # An Artifact run has no conversation to open.
+        AgentRun.trigger != RUN_TRIGGER_ARTIFACT,
     )
     total = await db.scalar(select(func.count()).select_from(AgentRun).where(*filters))
     rows = (

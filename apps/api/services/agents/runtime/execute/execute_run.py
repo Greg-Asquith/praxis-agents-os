@@ -20,6 +20,7 @@ from services.agent_runs.domain import (
     RUN_STATUS_COMPLETED,
     RUN_STATUS_PENDING,
     RUN_STATUS_RUNNING,
+    RUN_TRIGGER_ARTIFACT,
     RUN_TRIGGER_DELEGATED,
     RUN_TRIGGER_INTERACTIVE,
 )
@@ -28,6 +29,7 @@ from services.agents.runtime.approval_events import (
     add_approval_display_args,
     build_deferred_tool_result_metadata,
 )
+from services.agents.runtime.artifact_call import artifact_call_model
 from services.agents.runtime.checkpoint_messages import MessageCheckpoint
 from services.agents.runtime.execution_control import (
     ExecutionControl,
@@ -133,6 +135,10 @@ async def execute_run(
                 )
                 run_workspace_id, run_user_id = run.workspace_id, run.user_id
                 is_delegated = run.trigger == RUN_TRIGGER_DELEGATED
+                is_artifact_run = run.trigger == RUN_TRIGGER_ARTIFACT
+                if is_artifact_run:
+                    # On every start and resume, so an Artifact run never reaches a language model.
+                    model = artifact_call_model(run)
                 validate_execution_preconditions(
                     run,
                     user_prompt=user_prompt,
@@ -168,7 +174,7 @@ async def execute_run(
                 eager_message_count = 0
                 user_prompt_persisted = False
                 prompt_row_id = None
-                if user_prompt is not None:
+                if user_prompt is not None and not is_artifact_run:
                     if runtime_message_history is None:
                         runtime_message_history = await load_message_history(
                             db,
@@ -233,6 +239,7 @@ async def execute_run(
                     provider=resolved_model.provider,
                     model=resolved_model.model,
                     region=resolved_model.pricing_region,
+                    metered=not is_artifact_run,
                 )
                 metering.capture_run(run)
                 prepared = replace(

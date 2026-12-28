@@ -68,15 +68,19 @@ function isSource(value: unknown): value is WidgetSource {
     isRecord(value) &&
     typeof value["key"] === "string" &&
     typeof value["label"] === "string" &&
-    typeof value["provider_key"] === "string" &&
-    typeof value["account_label"] === "string" &&
-    (value["provider_label"] === undefined || typeof value["provider_label"] === "string") &&
-    (value["account_id"] === undefined || typeof value["account_id"] === "string") &&
+    isTextOrNull(value["provider_key"]) &&
+    isTextOrNull(value["account_label"]) &&
+    (value["provider_label"] === undefined || isTextOrNull(value["provider_label"])) &&
+    (value["account_id"] === undefined || isTextOrNull(value["account_id"])) &&
     typeof value["refresh_minutes"] === "number" &&
     (value["switch_label"] === null || typeof value["switch_label"] === "string") &&
     isLabelledList(value["details"]) &&
     isLabelledList(value["options"])
   )
+}
+
+function isTextOrNull(value: unknown) {
+  return value === null || typeof value === "string"
 }
 
 function isLabelledList(value: unknown) {

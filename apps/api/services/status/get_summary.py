@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.agent import AgentSchedule
 from models.agent_run import AgentRun
 from models.conversation import (
+    CONVERSATION_SOURCE_ARTIFACT,
     CONVERSATION_SOURCE_DELEGATED,
     CONVERSATION_STATUS_ACTIVE,
     Conversation,
@@ -18,6 +19,7 @@ from services.agent_runs.domain import (
     RUN_OUTCOME_BUDGET_EXHAUSTED,
     RUN_OUTCOME_GATE_FAILED,
     RUN_STATUS_AWAITING_APPROVAL,
+    RUN_TRIGGER_ARTIFACT,
 )
 from services.agent_schedules.domain import (
     RUN_STATUS_RETRYABLE_FAILED,
@@ -55,7 +57,9 @@ async def get_status_summary(
             Conversation.user_id == actor.id,
             Conversation.deleted == False,  # noqa: E712
             Conversation.status == CONVERSATION_STATUS_ACTIVE,
-            Conversation.source != CONVERSATION_SOURCE_DELEGATED,
+            Conversation.source.notin_(
+                (CONVERSATION_SOURCE_DELEGATED, CONVERSATION_SOURCE_ARTIFACT)
+            ),
             Conversation.unread.is_(True),
             ~active_approval_exists,
         )
@@ -69,6 +73,8 @@ async def get_status_summary(
             AgentRun.user_id == actor.id,
             AgentRun.status == RUN_STATUS_AWAITING_APPROVAL,
             AgentRun.parent_run_id.is_(None),
+            # An Artifact run has no conversation to open.
+            AgentRun.trigger != RUN_TRIGGER_ARTIFACT,
             AgentRun.deleted == False,  # noqa: E712
         )
         .scalar_subquery()

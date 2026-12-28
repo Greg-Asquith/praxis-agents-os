@@ -81,6 +81,8 @@ RUN_TRIGGER_INTERACTIVE = "interactive"
 RUN_TRIGGER_SCHEDULED = "scheduled"
 RUN_TRIGGER_DELEGATED = "delegated"
 RUN_TRIGGER_EVENT = "event"
+# One declared tool call for an open Artifact or widget. No language model takes part.
+RUN_TRIGGER_ARTIFACT = "artifact"
 
 ALL_RUN_TRIGGERS = frozenset(
     {
@@ -88,6 +90,7 @@ ALL_RUN_TRIGGERS = frozenset(
         RUN_TRIGGER_SCHEDULED,
         RUN_TRIGGER_DELEGATED,
         RUN_TRIGGER_EVENT,
+        RUN_TRIGGER_ARTIFACT,
     }
 )
 

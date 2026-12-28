@@ -22,9 +22,12 @@ async def sweep_orphaned_live_data(db: AsyncSession) -> None:
     """Keeps a row only while a live widget's current version declares its slot or choice."""
     choice = func.jsonb_build_object("value", LiveDataSnapshot.option)
     switch = func.jsonb_build_object("options", func.jsonb_build_array(choice))
-    # A slot's row has no connection. A source's row has one.
+    # A slot's row has no connection and no person. A source's row has one or both.
     declared = case(
-        (LiveDataSnapshot.connection_id.is_(None), _declares("slots")),
+        (
+            LiveDataSnapshot.connection_id.is_(None) & LiveDataSnapshot.user_id.is_(None),
+            _declares("slots"),
+        ),
         (LiveDataSnapshot.option == "", _declares("sources")),
         else_=_declares("sources", "switch", switch),
     )

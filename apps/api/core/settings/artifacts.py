@@ -31,6 +31,12 @@ class ArtifactSettingsMixin:
         ge=1,
         description="Reads of connected accounts for widgets, for each person in a workspace.",
     )
+    WIDGET_DATA_DAILY_METERED_READ_LIMIT: int = Field(
+        default=50,
+        ge=1,
+        description="Reads with a tool that costs on each call, such as web search, for each "
+        "person in a workspace. They count towards WIDGET_DATA_DAILY_READ_LIMIT too.",
+    )
     ARTIFACT_READ_TOOL_MAX_CHARS: int = Field(
         default=50_000,
         ge=1_000,

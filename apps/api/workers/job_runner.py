@@ -61,6 +61,9 @@ async def run_once(
     from services.jobs.handlers.sweep_expired_security_events import (
         ensure_security_event_sweep_job,
     )
+    from services.jobs.handlers.sweep_finished_artifact_runs import (
+        ensure_artifact_runs_sweep_job,
+    )
     from services.jobs.handlers.sweep_open_media_generations import (
         ensure_open_media_generations_sweep_job,
     )
@@ -89,6 +92,7 @@ async def run_once(
         await ensure_platform_artifacts_sweep_job(db)
         await ensure_artifact_shares_sweep_job(db)
         await ensure_live_data_sweep_job(db)
+        await ensure_artifact_runs_sweep_job(db)
         await ensure_agent_run_approval_sweep_job(db)
         await ensure_abandoned_agent_run_sweep_job(db)
         await ensure_open_media_generations_sweep_job(db)

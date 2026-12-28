@@ -24,6 +24,8 @@ class AgentRunMeteringContext:
     provider: str
     model: str
     region: str | None = None
+    # False for a run whose model is scripted, which spends nothing with a provider.
+    metered: bool = True
     invocation_id: UUID = field(default_factory=uuid4)
     parent: AgentRunMeteringContext | None = None
     _long_context: LongContextTally = field(init=False)
@@ -43,7 +45,7 @@ class AgentRunMeteringContext:
         """Freezes usage and attributes the whole child interval to its parent once."""
         if self._own is None:
             delta = {
-                name: max(0, value - self.baseline[name])
+                name: max(0, value - self.baseline[name]) if self.metered else 0
                 for name, value in usage_values(self.usage).items()
             }
             self._own = {

@@ -16,7 +16,12 @@ from sqlalchemy.sql.elements import ColumnElement
 from core.exceptions.general import ConflictError, NotFoundError
 from models.agent import Agent
 from models.agent_run import AgentRun
-from models.conversation import CONVERSATION_SOURCE_DELEGATED, Conversation, ConversationMessage
+from models.conversation import (
+    CONVERSATION_SOURCE_ARTIFACT,
+    CONVERSATION_SOURCE_DELEGATED,
+    Conversation,
+    ConversationMessage,
+)
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
 from services.agent_runs.domain import TERMINAL_RUN_STATUSES
@@ -153,12 +158,13 @@ async def get_conversation_for_actor(
     conversation_id: UUID,
     lock: bool = False,
 ) -> Conversation:
-    """Loads a conversation owned by the current actor."""
+    """Loads a conversation owned by the current actor. An Artifact run's is never found."""
     statement = select(Conversation).where(
         Conversation.id == conversation_id,
         Conversation.workspace_id == workspace.id,
         Conversation.user_id == actor.id,
         Conversation.deleted.is_(False),
+        Conversation.source != CONVERSATION_SOURCE_ARTIFACT,
     )
     if lock:
         statement = statement.with_for_update().execution_options(populate_existing=True)
@@ -281,8 +287,14 @@ def shared_conversation_predicate(workspace: Workspace) -> ColumnElement[bool]:
 
 
 def readable_conversation_predicate(user_id: UUID, workspace: Workspace) -> ColumnElement[bool]:
-    """Selects the chats a person can read: their own and the workspace's shared ones."""
-    return or_(Conversation.user_id == user_id, shared_conversation_predicate(workspace))
+    """Selects the chats a person can read: their own and the workspace's shared ones.
+
+    An Artifact run's conversation is never one of them.
+    """
+    return and_(
+        Conversation.source != CONVERSATION_SOURCE_ARTIFACT,
+        or_(Conversation.user_id == user_id, shared_conversation_predicate(workspace)),
+    )
 
 
 async def get_conversation_for_read(

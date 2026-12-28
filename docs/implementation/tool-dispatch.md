@@ -381,6 +381,11 @@ The following contracts apply in this area:
   live initiating-user authority, publication, and version under lock. Saving
   publishes immediately to every workspace. Delegation preserves the
   initiating user; configured tool policy and run envelopes still apply.
+- In a run with the `artifact` principal, every tool that makes a change waits
+  for approval, including one inside the workspace, and a tool that can't ask
+  is denied. Its result is kept whole: one over `WIDGET_DATA_MAX_BYTES` fails,
+  and none is cut short or saved as a file. See
+  [reading through a run](artifacts.md#reading-through-a-run).
 - Artifact create, list, read, and update results share the dedicated
   `ArtifactToolRow`. Discovery rows must preserve structured artifact
   references as links to the management surface; reads default to the shared

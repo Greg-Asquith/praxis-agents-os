@@ -54,7 +54,7 @@ A source is one of your read tools with fixed arguments, on one account. The app
 makes the read while the person has Home open, and saves the answer until it is
 older than `refresh_minutes`.
 
-1. Call the tool yourself first, to see that it gives what the widget needs.
+1. Call the tool yourself first, to see what it gives.
 2. Declare it in `sources`: a `key`, the `tool_name`, and the `args` you called it
    with. Set `account` when more than one is selected. A widget has up to 6.
 3. **Use relative dates**, such as `7daysAgo` or `DURING LAST_7_DAYS`. A fixed date
@@ -62,10 +62,12 @@ older than `refresh_minutes`.
 4. Ask for only the rows and fields the widget draws.
 5. Draw it with `app.onData("key", function (data) {...})`. `data` is what the
    tool returns for that account. `samples` in the result shows its start, so
-   check the field names there and call `update_widget` if your script has them wrong.
+   check the field names there.
 
 The function runs again on each refresh, so set values with `app.text` and
 `app.list`, which replace what was there.
+
+`search_knowledge` and `web_search` can be sources too, with no `account`.
 
 If a tool can't feed a widget, the error names the ones that can. Each choice is
 read once before the widget is saved, and nothing is saved if one fails.

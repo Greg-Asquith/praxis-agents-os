@@ -65,7 +65,7 @@ async def test_hostile_provider_content_is_enclosed_by_dispatch(monkeypatch, sou
     )
     deps = SimpleNamespace(
         db=SimpleNamespace(commit=AsyncMock()),
-        envelope=SimpleNamespace(side_effect_policy="allow"),
+        envelope=SimpleNamespace(principal="interactive", side_effect_policy="allow"),
         run=SimpleNamespace(id="run-1"),
         workspace=SimpleNamespace(id="workspace-1"),
         user=SimpleNamespace(id="user-1"),

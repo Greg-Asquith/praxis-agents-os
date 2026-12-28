@@ -98,6 +98,7 @@ class ReadDocumentOutput(BaseModel):
     timeout=30,
     configurable=False,
     auto_mount=True,
+    run_read="standard",
     output_model=SearchKnowledgeOutput,
     presentation=ToolPresentation(
         icon="search",

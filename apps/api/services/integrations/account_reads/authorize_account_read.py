@@ -44,7 +44,7 @@ async def authorize_account_read(
     Raises:
         AccountReadRefusedError: On the first check that fails.
     """
-    definition = await _allowed_tool(db, reader=reader, tool_name=tool_name)
+    definition = await allowed_read_tool(db, reader=reader, tool_name=tool_name)
     entry = await _usable_account(
         db,
         reader=reader,
@@ -54,9 +54,14 @@ async def authorize_account_read(
     return AuthorizedAccountRead(reader=reader, definition=definition, entry=entry)
 
 
-async def _allowed_tool(
-    db: AsyncSession, *, reader: AccountReader, tool_name: str
+async def allowed_read_tool(
+    db: AsyncSession, *, reader: AccountReader, tool_name: str, through_run: bool = False
 ) -> RuntimeToolDefinition:
+    """Returns the tool when the source's agent still has it and it needs no approval.
+
+    Raises:
+        AccountReadRefusedError: When the agent, the workspace, or the tool's policy rules it out.
+    """
     definition = get_runtime_tool_definition(tool_name)
     agent = await db.scalar(
         select(Agent).where(
@@ -68,9 +73,10 @@ async def _allowed_tool(
     )
     if (
         definition is None
-        or not definition.readable_without_run
+        or not (definition.run_read if through_run else definition.readable_without_run)
         or agent is None
-        or tool_name not in resolve_selected_tool_names(agent)
+        # Every agent has an auto-mounted tool, such as search_knowledge, with no selection.
+        or not (definition.auto_mount or tool_name in resolve_selected_tool_names(agent))
     ):
         raise AccountReadRefusedError("tool_off")
     defaults = await get_workspace_tool_defaults(db, reader.workspace)

@@ -25,6 +25,7 @@ from models.agent_run import AgentRun
 from models.conversation import Conversation
 from models.workspace import Workspace
 from services.agent_runs.domain import (
+    RUN_TRIGGER_ARTIFACT,
     RUN_TRIGGER_DELEGATED,
     RUN_TRIGGER_INTERACTIVE,
     RUN_TRIGGER_SCHEDULED,
@@ -36,6 +37,7 @@ from services.agents.delegation_approval import (
     DELEGATED_APPROVAL_KIND_KEY,
 )
 from services.agents.models import resolve_agent_model, resolve_model_context_budget
+from services.agents.runtime.artifact_call import artifact_call_for_run
 from services.agents.runtime.completion_contract import (
     REPORT_COMPLETION_TOOL_NAME,
     ScheduleCompletionContract,
@@ -436,7 +438,8 @@ async def build_agent_for_run(
     inherited_usage_limits: EffectiveUsageLimits | None = None,
     request_grant: RequestGrant | None = None,
 ) -> BuiltRuntimeAgent:
-    enable_delegation = run.trigger != RUN_TRIGGER_DELEGATED
+    is_artifact_run = run.trigger == RUN_TRIGGER_ARTIFACT
+    enable_delegation = run.trigger != RUN_TRIGGER_DELEGATED and not is_artifact_run
     # Only presence matters here; the tools list delegates themselves.
     delegate_agents = (
         await list_visible_delegate_agents(db, caller=agent, workspace=workspace, limit=1)
@@ -492,6 +495,7 @@ async def build_agent_for_run(
         additional_tool_names=additional_tool_names,
         workspace_definitions=workspace_definitions,
         history_compaction=history_compaction,
+        only_tool_name=artifact_call_for_run(run).tool_name if is_artifact_run else None,
     )
     metadata = dict(run.metadata_json or {})
     saved = (

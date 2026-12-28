@@ -140,6 +140,7 @@ class NativeWebSearchResult(BaseModel):
     takes_ctx=True,
     timeout=None,
     output_model=WebSearchOutput,
+    run_read="metered",
     availability_check=lambda: bool(configured_native_search_providers()),
     presentation=ToolPresentation(
         icon="globe",

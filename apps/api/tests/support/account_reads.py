@@ -1,6 +1,6 @@
 # apps/api/tests/support/account_reads.py
 
-"""A stand-in provider and read tool for data a widget reads with no run."""
+"""Stand-in read tools for data a widget or an Artifact reads, with no run and through one."""
 
 import asyncio
 from dataclasses import dataclass, field
@@ -130,6 +130,50 @@ def install_fake_provider(monkeypatch: pytest.MonkeyPatch) -> FakeProvider:
         ),
     )
     return provider
+
+
+RUN_READ_TOOL = "test_notes_search"
+
+
+@dataclass
+class FakeNotes:
+    """Records each search a run makes and returns what the test sets."""
+
+    searches: list[dict[str, Any]] = field(default_factory=list)
+    notes: Any = "Renewal is due in May."
+    # Set to hold every search until the test lets go.
+    gate: asyncio.Event | None = None
+    # Released once by each search as it starts.
+    started: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(0))
+
+
+def install_run_read_tool(monkeypatch: pytest.MonkeyPatch) -> FakeNotes:
+    """Adds a read with no connected account, which a source reads through an Artifact run."""
+    notes = FakeNotes()
+
+    async def test_notes_search(ctx: RunContext[Any], query: str) -> dict[str, Any]:
+        notes.searches.append({"query": query, "person": ctx.deps.user.id, "run": ctx.deps.run.id})
+        notes.started.release()
+        if notes.gate is not None:
+            await notes.gate.wait()
+        found = UntrustedNode(source_kind="note", source_ref="note-1", content=notes.notes)
+        return {"query": query, "notes": [found]}
+
+    monkeypatch.setitem(
+        RUNTIME_TOOL_CATALOG,
+        RUN_READ_TOOL,
+        RuntimeToolDefinition(
+            name=RUN_READ_TOOL,
+            function=test_notes_search,
+            description="Search notes.",
+            label="Notes Search",
+            default_policy=TOOL_POLICY_AUTO,
+            supports_auto=True,
+            takes_ctx=True,
+            run_read="standard",
+        ),
+    )
+    return notes
 
 
 async def add_account(

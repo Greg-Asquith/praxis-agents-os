@@ -179,6 +179,31 @@ async def test_list_pending_approvals_enforces_scope_and_projects_delegation(
     )
     deleted_run.deleted = True
 
+    artifact_conversation = Conversation(
+        user_id=approval_context.user.id,
+        workspace_id=approval_context.workspace.id,
+        created_by=approval_context.user.id,
+        active_agent_id=approval_context.agent_id,
+        source="artifact",
+    )
+    db_session.add(artifact_conversation)
+    await db_session.flush()
+    artifact_run = await create_agent_run(
+        db_session,
+        conversation_id=artifact_conversation.id,
+        agent_id=approval_context.agent_id,
+        workspace_id=approval_context.workspace.id,
+        user_id=approval_context.user.id,
+        trigger="artifact",
+    )
+    # It has no conversation to open, so it is answered where the Artifact is.
+    await _suspend_run(
+        db_session,
+        run=artifact_run,
+        conversation=artifact_conversation,
+        tool_name="artifact_tool",
+    )
+
     pending_conversation = await _create_conversation(db_session, approval_context)
     await create_agent_run(
         db_session,

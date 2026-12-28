@@ -77,9 +77,10 @@ function WidgetStandIn({ artifact }: { artifact: PreviewSource }) {
     (version) => version.id === data.current_version_id
   )?.live_settings
   const sources = settings?.sources ?? []
-  const providers = new Map(
-    sources.map((source) => [source.provider_key, source.provider_label ?? source.account_label])
+  const reads = new Set(
+    sources.map((source) => source.provider_label ?? source.account_label ?? source.label)
   )
+  const providerKeys = new Set(sources.flatMap((source) => source.provider_key ?? []))
   return (
     <div className="flex size-full items-center justify-center p-3">
       <div
@@ -88,16 +89,18 @@ function WidgetStandIn({ artifact }: { artifact: PreviewSource }) {
           WIDGET_TILE_CLASS[settings?.size ?? "small"]
         )}
       >
-        {providers.size > 0 ? (
+        {reads.size > 0 ? (
           <>
-            <div className="flex items-center gap-1.5">
-              {[...providers.keys()].slice(0, 4).map((providerKey) => (
-                <ProviderMark key={providerKey} providerKey={providerKey} />
-              ))}
-            </div>
-            <p className="text-muted-foreground truncate text-xs">
-              Reads {[...providers.values()].join(", ")}
-            </p>
+            {providerKeys.size > 0 ? (
+              <div className="flex items-center gap-1.5">
+                {[...providerKeys].slice(0, 4).map((providerKey) => (
+                  <ProviderMark key={providerKey} providerKey={providerKey} />
+                ))}
+              </div>
+            ) : (
+              <ArtifactTypeIcon className="text-muted-foreground size-4" type="widget" />
+            )}
+            <p className="text-muted-foreground truncate text-xs">Reads {[...reads].join(", ")}</p>
           </>
         ) : (
           <>

@@ -17,12 +17,16 @@ from core.database import get_async_db_session_factory, set_session_tenant_conte
 from models.artifacts import LiveDataSnapshot
 from services.artifacts.widgets.read_source import read_source
 from services.artifacts.widgets.schemas import WidgetDataRead, WidgetSource
-from services.integrations.account_reads.authorize_account_read import authorize_account_read
+from services.integrations.account_reads.authorize_account_read import (
+    allowed_read_tool,
+    authorize_account_read,
+)
 from services.integrations.account_reads.domain import (
     AccountReader,
     AccountReadFailedError,
     AccountReadRefusedError,
     AuthorizedAccountRead,
+    AuthorizedRunRead,
 )
 
 # A person clicking Refresh again and again gets the same answer for this long.
@@ -36,13 +40,16 @@ class _AnswerKey:
     artifact_id: UUID
     source_key: str
     option: str
-    connection_id: UUID
-    # Set for a person's own connection, so row-level security keeps the answer to them.
+    # None for a read through an Artifact run.
+    connection_id: UUID | None
+    # Set for a person's own connection and for a read through an Artifact run, so row-level
+    # security keeps the answer to them.
     user_id: UUID | None
     source_hash: str
 
 
 type _Answer = tuple[Any, datetime]
+type _AuthorizedRead = AuthorizedAccountRead | AuthorizedRunRead
 
 # The API runs as one instance, so one process sees every read under way.
 _reads_under_way: dict[_AnswerKey, asyncio.Task[_Answer]] = {}
@@ -63,22 +70,31 @@ async def get_source_data(
     Ends the caller's transaction before the provider is called.
     """
     about = {"option": option or None, "refresh_minutes": refresh_minutes}
+    read: _AuthorizedRead
     try:
-        read = await authorize_account_read(
-            db,
-            reader=reader,
-            tool_name=source.tool_name,
-            integration_resource_id=source.account.integration_resource_id,
-        )
+        if source.account is None:
+            tool = await allowed_read_tool(
+                db, reader=reader, tool_name=source.tool_name, through_run=True
+            )
+            read = AuthorizedRunRead(reader=reader, definition=tool)
+        else:
+            read = await authorize_account_read(
+                db,
+                reader=reader,
+                tool_name=source.tool_name,
+                integration_resource_id=source.account.integration_resource_id,
+            )
     except AccountReadRefusedError as exc:
         return WidgetDataRead(problem=exc.reason, **about)
 
+    # A run reads what this person may see, such as their part of the Knowledge Base.
+    shared = isinstance(read, AuthorizedAccountRead) and not read.entry.is_personal
     key = _AnswerKey(
         artifact_id=artifact_id,
         source_key=source.key,
         option=option,
-        connection_id=read.entry.connection_id,
-        user_id=reader.user.id if read.entry.is_personal else None,
+        connection_id=read.entry.connection_id if isinstance(read, AuthorizedAccountRead) else None,
+        user_id=None if shared else reader.user.id,
         source_hash=source.answer_hash(option),
     )
     saved = await _saved_answer(db, key)
@@ -92,7 +108,7 @@ async def get_source_data(
     problem = None
     try:
         saved = await _read_once(key, read, args=source.args_for(option))
-    except AccountReadFailedError as exc:
+    except (AccountReadFailedError, AccountReadRefusedError) as exc:
         problem = exc.reason
     data, saved_at = saved or (None, None)
     return WidgetDataRead(data=data, saved_at=saved_at, problem=problem, **about)
@@ -112,9 +128,7 @@ async def _saved_answer(db: AsyncSession, key: _AnswerKey) -> _Answer | None:
     return (row.payload, row.saved_at) if row is not None else None
 
 
-async def _read_once(
-    key: _AnswerKey, read: AuthorizedAccountRead, *, args: Mapping[str, Any]
-) -> _Answer:
+async def _read_once(key: _AnswerKey, read: _AuthorizedRead, *, args: Mapping[str, Any]) -> _Answer:
     """Joins a read already under way for this answer, or starts one."""
     while True:
         task = _reads_under_way.get(key)
@@ -141,7 +155,7 @@ def _finish(key: _AnswerKey, task: asyncio.Task[_Answer]) -> None:
 
 
 async def _read_and_save(
-    key: _AnswerKey, read: AuthorizedAccountRead, *, args: Mapping[str, Any]
+    key: _AnswerKey, read: _AuthorizedRead, *, args: Mapping[str, Any]
 ) -> _Answer:
     data = await read_source(read, args=args)
     saved_at = datetime.now(UTC)

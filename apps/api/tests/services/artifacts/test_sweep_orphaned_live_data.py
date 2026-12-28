@@ -97,6 +97,18 @@ async def test_keeps_a_sources_answers_only_while_it_and_the_choice_are_declared
                 saved_at=datetime.now(UTC),
             )
         )
+    # An answer read through a run has a person and no connection. It is not a slot's row.
+    for key in ("plain", "removed"):
+        db_session.add(
+            LiveDataSnapshot(
+                workspace_id=workspace.id,
+                artifact_id=artifact.id,
+                source_key=key,
+                user_id=user.id,
+                payload={},
+                saved_at=datetime.now(UTC),
+            )
+        )
     await db_session.flush()
 
     await sweep_orphaned_live_data(db_session)
@@ -106,4 +118,4 @@ async def test_keeps_a_sources_answers_only_while_it_and_the_choice_are_declared
         .where(LiveDataSnapshot.workspace_id == workspace.id)
         .order_by(LiveDataSnapshot.source_key)
     )
-    assert left.all() == [("plain", ""), ("visits", "month")]
+    assert left.all() == [("plain", ""), ("plain", ""), ("visits", "month")]

@@ -33,7 +33,7 @@ Use these references before changing the corresponding behaviour:
 | Usage recording and cost estimates | [AI usage](implementation/ai-usage.md) | Governance |
 | Storage, uploads, and file references | [Storage and files](implementation/storage-and-files.md) | [Agent context](architecture/agent-context.md) |
 | Home widgets: the type, tools, design kit, frame, and Home layout | [Home widgets](implementation/home-widgets.md) | [Threat model](architecture/threat-model.md) |
-| Artifacts that show live data: settings, the page check, serving, and the data route | [Artifacts that show live data](implementation/artifacts.md) | [Artifacts that use tools](architecture/artifacts-that-use-tools.md) |
+| Artifacts that show live data: settings, the page check, serving, the data route, and reads through a run | [Artifacts that show live data](implementation/artifacts.md) | [Artifacts that use tools](architecture/artifacts-that-use-tools.md) |
 | Office document worker and tools | [Document tools](implementation/document-tools.md) | [Threat model](architecture/threat-model.md) |
 | Conversation datasets and the DuckDB worker | [Datasets](implementation/datasets.md) | [Code Mode design](architecture/code-mode.md), [threat model](architecture/threat-model.md) |
 | Media renderer and video operations | [Video tools](implementation/video-tools.md) | [Threat model](architecture/threat-model.md) |
@@ -55,4 +55,4 @@ as available product behaviour:
 - [Inbound integration events](architecture/integration-events.md)
 - [Internal applications](architecture/internal-applications.md)
 - [Account reads without a run](architecture/account-reads-without-a-run.md)
-- [Artifacts that use tools](architecture/artifacts-that-use-tools.md) (reads implemented, the rest pending)
+- [Artifacts that use tools](architecture/artifacts-that-use-tools.md) (reads and reads through a run implemented, the rest pending)

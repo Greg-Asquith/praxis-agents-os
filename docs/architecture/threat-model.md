@@ -672,6 +672,16 @@ without approval, as internal writes with no egress, and so does
   this, still on the agent, and automatic. Each provider call has an audit event
   and counts towards a daily limit. The app gives the data only to a browser
   with Trusted Types.
+- **Data from a tool with no account.** A source can also use a read tool
+  registered for it, such as a Knowledge Base or web search. The read is an
+  agent run with no language model: the server saves the one call when it
+  creates the run, only that tool is mounted, and tool dispatch checks the
+  role and the policy and writes the audit record. The script still sends
+  only a key, and the arguments are the version's. A change in such a run
+  always waits for approval, and a read that asks for approval is cancelled.
+  The answer is saved for the person who asked and is never shared, a person
+  has two of these runs under way at most, and a tool that costs on each call
+  has a lower daily limit. The run's conversation can't be listed or opened.
 - **Links.** The app follows a link only when the frame holds the focus and
   the browser reports a recent click, once for each click. In-app links go to
   a fixed list of pages with no query string. Any other address must be `https:`, and the person sees

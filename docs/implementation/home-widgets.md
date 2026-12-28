@@ -145,13 +145,19 @@ its key and can change nothing about it. The rules are in
   approval. `readable_without_run` on the definition works this out, so a new read
   tool is a source with no further step. Such a tool gets `AccountReadDeps`, which
   has no run, agent, or conversation, so it must not reach for them. A tool that
-  makes a change, needs approval, or has no connected account can't be a source.
+  makes a change or needs approval can't be a source.
+- **Tools with no account.** A read tool registered with `run_read`, such as
+  `search_knowledge` or `web_search`, can be a source with no `account`. It is
+  [read through a run](artifacts.md#reading-through-a-run), and its answer is
+  saved for the person who asked and for nobody else.
 - **Switch.** A source can offer 2 to 5 named choices. Each replaces top-level
   arguments. The account and the tool can't change.
 - **The agent.** Each source keeps the agent that declared it, so a restore, or
   another agent's change to the content, doesn't change whose tools count.
 - **Settings.** `WIDGET_DATA_MAX_BYTES` (256 KB) limits one answer.
   `WIDGET_DATA_DAILY_READ_LIMIT` (500) limits each person's reads in a workspace.
+  `WIDGET_DATA_DAILY_METERED_READ_LIMIT` (50) limits those of them that use a
+  tool that costs on each call, such as `web_search`.
 
 Some tools take only fixed dates, such as the Search Console report, the Meta Ads
 insights report, and the Teams meeting list. As a source, their answer never moves

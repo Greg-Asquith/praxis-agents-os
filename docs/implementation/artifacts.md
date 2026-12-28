@@ -20,6 +20,8 @@ column, saved answers, and read path.
 | Adding the kit when a version is served | `apps/api/services/artifacts/widgets/render_artifact_page.py` |
 | The served policy | `serving_headers` in `apps/api/services/artifacts/domain.py` |
 | The data route | `apps/api/routes/artifacts/get_artifact_data.py` and the service of the same name |
+| A read through a run | `apps/api/services/artifacts/widgets/run_artifact_call.py`, and `apps/api/services/agents/runtime/artifact_call.py` for the scripted model |
+| Removing a finished run | `apps/api/services/artifacts/widgets/sweep_finished_artifact_runs.py` |
 | The agent tools | `apps/api/services/agents/runtime/tools/artifacts.py` |
 | The frame | `apps/web/src/features/artifacts/components/artifact-frame.tsx`, over `WidgetFrame` |
 | The agents' guide | `apps/api/services/agents/runtime/internal_skills/artifacts.md` |
@@ -111,6 +113,39 @@ optional choice, and `refresh`, and returns what the Home data route returns.
 A widget read and an Artifact read count against the same daily limit for
 each person.
 
+## Reading through a run
+
+A source can use a read tool with no connected account, if the tool is
+registered with `run_read`. `search_knowledge` and `web_search` are. Such a
+source has no `account`, in a widget and in an Artifact. It implements
+[reads through a run](../architecture/artifacts-that-use-tools.md#reads-through-a-run).
+
+1. `allowed_read_tool` checks that the source's agent still has the tool and
+   that the tool needs no approval. A refusal returns `tool_off` and starts
+   no run.
+2. `read_source` counts the read against the daily limit. A tool registered
+   as `metered` also counts against `WIDGET_DATA_DAILY_METERED_READ_LIMIT`
+   (50).
+3. `run_artifact_call` saves a hidden conversation and a run with the trigger
+   `artifact`, and hands the run to the run queue. A person has two of these
+   runs under way at most, and the rest wait.
+4. The run's model is scripted. It asks for the one saved call and ends the
+   run. Only that tool is mounted, so tool dispatch checks the role and the
+   policy and writes the audit record as it does for an agent.
+5. The answer is read from the run's own record. A result over
+   `WIDGET_DATA_MAX_BYTES` fails as `too_large`. It is never cut short or
+   saved as a file.
+6. The answer is saved for the person who asked and for nobody else.
+
+An Artifact run recalls no memory and writes no usage event. Its conversation
+is never listed, opened, replied to, pinned, archived, or shared, and it adds
+to no count. A change in an Artifact run always waits for approval. No route
+starts one for a change yet, and a read that asks for approval is cancelled
+and returns `tool_off`.
+
+The agent's tools make the same read once before they save a source, and
+show the agent the start of the answer.
+
 ## In the app
 
 `ArtifactPreviewFrame` shows a version with settings in `ArtifactFrame`, and
@@ -121,7 +156,8 @@ link dialog, and the prompts are the widget's.
 - The card and the detail header show a **Live** badge. The list route returns
   `is_live` for it.
 - **What This Uses**, in the line under the preview, opens the list of
-  accounts the version reads.
+  accounts the version reads. A source with no account has a line under the
+  tool's name.
 - **Share**, **Publish**, and **Open In New Tab** don't appear for a version
   with settings.
 - A card in the list frames the signed view with an empty `sandbox`, so no
@@ -135,7 +171,13 @@ link dialog, and the prompts are the widget's.
 ## Tests
 
 - `apps/api/tests/routes/artifacts/test_artifact_data_routes.py`: who can
-  read, and what an earlier version and a shared Artifact return.
+  read, what an earlier version and a shared Artifact return, and a read
+  through a run: the hidden conversation, the refusal with no run, the size
+  limit, and two runs at once for each person.
+- `apps/api/tests/scenarios/test_envelopes.py`: an Artifact run makes its one
+  call and asks before any change.
+- `apps/api/tests/services/artifacts/test_sweep_finished_artifact_runs.py`:
+  what the sweep removes and keeps.
 - `apps/api/tests/routes/artifacts/test_artifact_routes.py`: the policy, the
   kit's place, the share refusal, and the check on an edit.
 - `apps/api/tests/scenarios/test_widget_tools.py`: the tools check the page

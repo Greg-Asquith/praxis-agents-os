@@ -104,7 +104,7 @@ class AgentRun(BaseModel):
 
     __table_args__ = (
         CheckConstraint(
-            "trigger IN ('interactive', 'scheduled', 'delegated', 'event')",
+            "trigger IN ('interactive', 'scheduled', 'delegated', 'event', 'artifact')",
             name="agent_runs_trigger_check",
         ),
         # Depth 1 is the deepest chain; raising it is a schema change, not a setting.

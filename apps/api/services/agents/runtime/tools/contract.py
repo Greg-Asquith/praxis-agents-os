@@ -31,6 +31,7 @@ ToolPolicy = Literal["auto", "approval"]
 ToolEffect = Literal["read", "write"]
 ToolEffectScope = Literal["internal", "external"]
 ToolEgress = Literal["none", "provider_query", "arbitrary_url", "external_write"]
+RunReadKind = Literal["standard", "metered"]
 ToolFieldFormat = Literal[
     "text",
     "multiline",
@@ -284,6 +285,12 @@ class RuntimeToolDefinition:
     auto_mount: bool = False
     always_allowed_when_mounted: bool = False
     integration_binding: IntegrationToolBinding | None = None
+    run_read: RunReadKind | None = None
+    """Lets a widget or an Artifact read with this tool through a run of its own.
+
+    Set it only on a read that works in a conversation with no history and no files, and
+    that changes nothing. "metered" marks a tool that costs the workspace on each call.
+    """
     availability_check: Callable[[], bool] | None = None
     approval_display_args: (
         Callable[
@@ -505,6 +512,15 @@ def validate_definition(definition: RuntimeToolDefinition) -> None:
     ):
         raise RuntimeError(
             "Internal-only write runtime tools require none egress or a read-only integration query"
+        )
+    if definition.run_read is not None and (
+        definition.effect != TOOL_EFFECT_READ
+        or definition.integration_binding is not None
+        or not definition.supports_auto
+        or definition.name in _CODE_MODE_MACHINERY_TOOL_NAMES
+    ):
+        raise RuntimeError(
+            "Only an automatic read with no connected account can be read through a run"
         )
     _validate_integration_binding(definition)
     _validate_presentation(definition)
