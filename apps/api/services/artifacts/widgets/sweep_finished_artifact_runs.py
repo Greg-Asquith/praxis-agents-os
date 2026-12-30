@@ -1,6 +1,6 @@
 # apps/api/services/artifacts/widgets/sweep_finished_artifact_runs.py
 
-"""Deletes the hidden conversation of each Artifact run that has ended."""
+"""Ends each Artifact run whose approval ran out, and deletes what ended runs left."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -9,15 +9,34 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.agent_run import AgentRun
 from models.conversation import CONVERSATION_SOURCE_ARTIFACT, Conversation, ConversationMessage
-from services.agent_runs.domain import TERMINAL_RUN_STATUSES
+from services.agent_runs.domain import (
+    RUN_STATUS_AWAITING_APPROVAL,
+    RUN_STATUS_CANCELLED,
+    RUN_TRIGGER_ARTIFACT,
+    TERMINAL_RUN_STATUSES,
+)
+from services.agent_runs.settle_run_family import settle_run_family
 
 # Long enough to look into a read that failed. The tool's audit record stays after this.
 ARTIFACT_RUN_RETENTION = timedelta(hours=24)
 
 
 async def sweep_finished_artifact_runs(db: AsyncSession) -> None:
-    """Keeps a conversation while its run is open or ended within the retention period."""
-    cutoff = datetime.now(UTC) - ARTIFACT_RUN_RETENTION
+    """Keeps a conversation while its run is open or ended within the retention period.
+
+    A change nobody approved in time is cancelled first, so a closed tab leaves nothing waiting.
+    """
+    now = datetime.now(UTC)
+    unanswered = await db.scalars(
+        select(AgentRun.id).where(
+            AgentRun.trigger == RUN_TRIGGER_ARTIFACT,
+            AgentRun.status == RUN_STATUS_AWAITING_APPROVAL,
+            AgentRun.approval_expires_at <= now,
+        )
+    )
+    for run_id in unanswered.all():
+        await settle_run_family(db, run_id=run_id, status=RUN_STATUS_CANCELLED)
+    cutoff = now - ARTIFACT_RUN_RETENTION
     still_needed = (
         select(AgentRun.id)
         .where(

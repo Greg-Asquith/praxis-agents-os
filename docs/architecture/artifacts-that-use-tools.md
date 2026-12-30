@@ -1,9 +1,9 @@
 # Artifacts that use tools
 
-- **Status:** "Serving", "Reads", "Reads through a run", and "Lookups" are
-  implemented, and "Artifact runs" is implemented for reads; see
-  [Artifacts that show live data](../implementation/artifacts.md). Every other
-  section is pending. Each section names the part that implements it; that
+- **Status:** "Serving", "Reads", "Reads through a run", "Lookups",
+  "Actions", and "Artifact runs" are implemented; see
+  [Artifacts that show live data](../implementation/artifacts.md). "Model
+  calls" is pending. Each section names the part that implements it; that
   part updates this status.
 - **Rule:** Code that adds or changes one of these abilities cites the section
   it implements. Record any deviation in this note in the same pull request.
@@ -196,7 +196,8 @@ read through a run.
 
 ## Actions
 
-Pending, with Artifact runs.
+Implemented in `services/artifacts/run_artifact_action.py` and
+`services/artifacts/get_artifact_action.py`.
 
 An action is one tool call that makes a change. Any tool that makes a change
 and can ask for approval can be an action.
@@ -218,16 +219,26 @@ and can ask for approval can be an action.
 
 After the person approves, closing the dialog never cancels the run. If the
 app can't read how the run ended, the script gets "unknown", so the Artifact
-doesn't invite the person to repeat a change that may have been made.
+doesn't invite the person to repeat a change that may have been made. A run
+that ends with no answer from the tool is "unknown" after an approval and
+"cancelled" before one.
+
+The approval and its decision go through the run's own routes, which answer
+only the person the run belongs to. The card's own searches, previews, and
+file views reach the run's hidden conversation for that person while the run
+waits for approval, and a search only for the run's one tool. The route that reports the ending returns
+a status and nothing the tool returned. When a change goes through, the
+answers saved for the Artifact's sources are deleted, so the page reads
+again.
 
 ## Artifact runs
 
-Implemented for reads, in `services/agents/runtime/artifact_call.py` and
-`services/artifacts/widgets/run_artifact_call.py`. Actions are pending, and
-so is the expiry of an action's approval. A read through a run and every
-action run as an agent run of their own. The call passes through tool dispatch, so it gets the tool's role check,
-policy, approval card, and audit record with no code for each tool. No route
-calls a tool that makes a change directly.
+Implemented in `services/agents/runtime/artifact_call.py` and
+`services/artifacts/widgets/run_artifact_call.py`. A read through a run and
+every action run as an agent run of their own. The call passes through tool
+dispatch, so it gets the tool's role check, policy, approval card, and audit
+record with no code for each tool. No route calls a tool that makes a change
+directly.
 
 | | Conversation run | Artifact run |
 | --- | --- | --- |
@@ -238,9 +249,9 @@ calls a tool that makes a change directly.
 | Tools | The agent's tools, found by search | The one declared tool, already loaded |
 | Accounts | The conversation's active context | The one declared account |
 | Policy for a change | The tool's policy | Always approval. A tool that can't ask is refused |
-| Conversation | Listed and open to the person | Hidden: never listed, opened, replied to, pinned, archived, or shared, and left out of every count |
+| Conversation | Listed and open to the person | Hidden: never listed, opened, replied to, pinned, archived, or shared, and left out of every count. The approval card's searches and previews reach it while the run waits |
 | Memory, usage, and datasets | Recalled, metered, and saved | No recall, no usage event, and no dataset for a large result |
-| Approval | Waits until the person decides | For an action, expires after minutes, so a closed tab leaves nothing waiting. A read that would need one is cancelled |
+| Approval | Waits until the person decides | For an action, expires after 10 minutes, so a closed tab leaves nothing waiting. A read that would need one is cancelled |
 | Afterwards | Kept as history | Removed by a retention sweep |
 
 An Artifact run starts through the same admission path as any other run, with
@@ -250,8 +261,9 @@ a read that waits and runs for over a minute in all fails as timed out.
 
 The run has the trigger `artifact`, and its conversation has the source
 `artifact`. The sweep `artifacts.sweep_finished_artifact_runs` deletes the
-conversation, its messages, and its run a day after the run ends. The tool's
-audit record stays.
+conversation, its messages, and its run a day after the run ends. The same
+sweep cancels an action whose approval has expired. The tool's audit record
+stays.
 
 ## Model calls
 
@@ -308,7 +320,7 @@ security boundary.
 | Reads each day | Shared with widgets, for each person in a workspace |
 | Metered reads each day | A lower limit of their own |
 | Lookups | 20 a minute for each person in a workspace, and the daily read limits |
-| Actions each day | For each person in a workspace |
+| Actions each day | `ARTIFACT_ACTION_DAILY_LIMIT` for each person in a workspace |
 | Model calls each day | For each person, and for the workspace |
 | Artifact runs at once | A small limit for each person, through run admission |
 | A repeated action request | One run for each request ID |

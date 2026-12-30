@@ -14,6 +14,10 @@ from core.settings import settings
 from models.artifacts import Artifact, ArtifactRevision
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.entity_references.domain import ArtifactReference
+from services.agents.runtime.tools.artifact_actions import (
+    ArtifactActionDeclaration,
+    declared_actions,
+)
 from services.agents.runtime.tools.contract import (
     TOOL_EFFECT_READ,
     TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -58,6 +62,7 @@ from services.artifacts.widgets.describe_widget import (
     describe_live_settings,
 )
 from services.artifacts.widgets.schemas import (
+    MAX_ARTIFACT_ACTIONS,
     MAX_ARTIFACT_PROMPTS,
     MAX_ARTIFACT_SLOTS,
     MAX_ARTIFACT_SOURCES,
@@ -86,8 +91,16 @@ _PROMPTS_DESCRIPTION = (
     "For an html artifact only. Messages for buttons marked data-ask with the prompt's key. A "
     "click opens a new conversation with you and the text typed in."
 )
+_ACTIONS_DESCRIPTION = (
+    "For an html artifact only. Changes the page can ask for, such as sending a reply. Each is "
+    "one of your tools that makes a change, with fixed arguments and the inputs the page fills "
+    "in. Nothing runs when you save. When a person uses one, the app shows them the tool's "
+    "approval card with the real values, and they approve or decline it. Draw one with "
+    "app.actionForm(target, key, done), or call app.action(key, values) from a click. "
+    + _LOAD_GUIDE
+)
 _KEEPS_DESCRIPTION = " Leave out to keep the current list. The list replaces it, and [] removes it."
-_NOT_HTML = "Only an html artifact can have data_sources, slots, or prompts."
+_NOT_HTML = "Only an html artifact can have data_sources, slots, prompts, or actions."
 
 
 def _result(
@@ -313,8 +326,8 @@ async def read_artifact(
         "stored workspace data (use write_file for those). Check list_artifacts for "
         "an existing artifact covering this deliverable first; prefer update_artifact "
         "over creating a near-duplicate. An html artifact can stay current from connected "
-        "accounts, such as a dashboard or a tracker: pass data_sources, slots, or prompts. "
-        + _LOAD_GUIDE
+        "accounts, such as a dashboard or a tracker, and can ask for a change the person "
+        "approves: pass data_sources, slots, prompts, or actions. " + _LOAD_GUIDE
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -363,11 +376,15 @@ async def create_artifact(
         list[WidgetPromptInput] | None,
         Field(description=_PROMPTS_DESCRIPTION, max_length=MAX_ARTIFACT_PROMPTS),
     ] = None,
+    actions: Annotated[
+        list[ArtifactActionDeclaration] | None,
+        Field(description=_ACTIONS_DESCRIPTION, max_length=MAX_ARTIFACT_ACTIONS),
+    ] = None,
 ) -> dict[str, object]:
     live = None
     samples: dict[str, UntrustedNode] = {}
     try:
-        if data_sources or slots or prompts:
+        if data_sources or slots or prompts or actions:
             if artifact_type != "html":
                 raise ModelRetry(_NOT_HTML)
             allowed = await authorize_widget_sources(ctx, data_sources or [], artifact_id=None)
@@ -375,6 +392,7 @@ async def create_artifact(
                 slots=slots or [],
                 sources=[source for source, _read in allowed],
                 prompts=declared_prompts(ctx, prompts or []),
+                actions=await declared_actions(ctx, actions or []),
             )
             # Before the reads, so a mistake in the markup doesn't spend them.
             validate_artifact_document(title=title, content=content, settings=live)
@@ -405,7 +423,7 @@ async def create_artifact(
         "first. Platform updates require expected_current_version_id from that read and the "
         "requesting user's editor permission; the saved version becomes visible to every "
         "workspace immediately. Create a workspace artifact for client-specific work. A "
-        "workspace html artifact keeps its data_sources, slots, and prompts unless you pass "
+        "workspace html artifact keeps its data_sources, slots, prompts, and actions unless you pass "
         "new ones."
     ),
     effect=TOOL_EFFECT_WRITE,
@@ -473,8 +491,14 @@ async def update_artifact(
             description=_PROMPTS_DESCRIPTION + _KEEPS_DESCRIPTION, max_length=MAX_ARTIFACT_PROMPTS
         ),
     ] = None,
+    actions: Annotated[
+        list[ArtifactActionDeclaration] | None,
+        Field(
+            description=_ACTIONS_DESCRIPTION + _KEEPS_DESCRIPTION, max_length=MAX_ARTIFACT_ACTIONS
+        ),
+    ] = None,
 ) -> dict[str, object]:
-    declares = data_sources is not None or slots is not None or prompts is not None
+    declares = any(item is not None for item in (data_sources, slots, prompts, actions))
     settings = None
     samples: dict[str, UntrustedNode] = {}
     try:
@@ -514,8 +538,10 @@ async def update_artifact(
             allowed = await authorize_widget_sources(
                 ctx, data_sources or [], artifact_id=artifact_id.entity_id
             )
+            new_actions = await declared_actions(ctx, actions) if actions is not None else None
             samples = await read_widget_sources(allowed)
             changes = {
+                "actions": new_actions,
                 "slots": slots,
                 "sources": [source for source, _read in allowed]
                 if data_sources is not None

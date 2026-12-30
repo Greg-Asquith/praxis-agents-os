@@ -24,7 +24,7 @@ from models.conversation import (
 )
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
-from services.agent_runs.domain import TERMINAL_RUN_STATUSES
+from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL, TERMINAL_RUN_STATUSES
 from services.agent_runs.schemas import AgentRunRead
 from services.audit_events.utils import request_audit_context
 from services.conversation_read_contract import (
@@ -169,6 +169,47 @@ async def get_conversation_for_actor(
     if lock:
         statement = statement.with_for_update().execution_options(populate_existing=True)
     conversation = await db.scalar(statement)
+    if conversation is None:
+        raise NotFoundError(
+            "Conversation not found",
+            resource_type="conversation",
+            resource_id=str(conversation_id),
+        )
+    return conversation
+
+
+async def get_conversation_for_tool_card(
+    db: AsyncSession,
+    *,
+    actor: User,
+    workspace: Workspace,
+    conversation_id: UUID,
+) -> Conversation:
+    """Loads the actor's own conversation for a lookup that a tool card makes.
+
+    An Artifact run's conversation is found only while a run of the actor's waits for approval
+    in it, so the card's pickers and previews work and nothing else of it can be read.
+    """
+    waiting = (
+        select(AgentRun.id)
+        .where(
+            AgentRun.conversation_id == Conversation.id,
+            AgentRun.workspace_id == workspace.id,
+            AgentRun.user_id == actor.id,
+            AgentRun.status == RUN_STATUS_AWAITING_APPROVAL,
+            AgentRun.deleted.is_(False),
+        )
+        .exists()
+    )
+    conversation = await db.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation_id,
+            Conversation.workspace_id == workspace.id,
+            Conversation.user_id == actor.id,
+            Conversation.deleted.is_(False),
+            or_(Conversation.source != CONVERSATION_SOURCE_ARTIFACT, waiting),
+        )
+    )
     if conversation is None:
         raise NotFoundError(
             "Conversation not found",

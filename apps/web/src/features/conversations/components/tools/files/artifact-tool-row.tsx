@@ -362,6 +362,9 @@ function InlineArtifactPreview({
   if (!artifactQuery.data || !contentQuery.data) {
     return <div className="bg-muted/30 h-28 animate-pulse rounded-lg" />
   }
+  const settings = artifactQuery.data.versions.find(
+    (version) => version.id === versionId
+  )?.live_settings
   return (
     <div className="grid gap-2">
       {artifactQuery.data.versions.length > 1 ? (
@@ -380,11 +383,9 @@ function InlineArtifactPreview({
         versionId={versionId}
       />
       <WidgetSourceList
+        actions={settings?.actions}
         openIn="this Artifact"
-        sources={
-          artifactQuery.data.versions.find((version) => version.id === versionId)?.live_settings
-            ?.sources ?? []
-        }
+        sources={settings?.sources ?? []}
       />
     </div>
   )

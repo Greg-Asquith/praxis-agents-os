@@ -37,6 +37,12 @@ class ArtifactSettingsMixin:
         description="Reads with a tool that costs on each call, such as web search, for each "
         "person in a workspace. They count towards WIDGET_DATA_DAILY_READ_LIMIT too.",
     )
+    ARTIFACT_ACTION_DAILY_LIMIT: int = Field(
+        default=100,
+        ge=1,
+        description="Changes an Artifact can ask a person to approve, for each person in a "
+        "workspace. Each one counts when its approval card is shown.",
+    )
     ARTIFACT_READ_TOOL_MAX_CHARS: int = Field(
         default=50_000,
         ge=1_000,

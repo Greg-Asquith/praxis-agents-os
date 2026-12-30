@@ -341,6 +341,19 @@ class RuntimeToolDefinition:
             and self.args_validator is None
         )
 
+    @property
+    def can_act_from_artifact(self) -> bool:
+        """Whether an Artifact can declare this tool as an action.
+
+        Any change that can wait for the person's approval can. Implements "Actions" in
+        docs/architecture/artifacts-that-use-tools.md.
+        """
+        return (
+            self.effect == TOOL_EFFECT_WRITE
+            and self.supports_approval
+            and self.name not in _CODE_MODE_MACHINERY_TOOL_NAMES
+        )
+
     def allowed_policies(self) -> frozenset[ToolPolicy]:
         """Return the policies this tool can run under."""
         allowed: set[ToolPolicy] = set()

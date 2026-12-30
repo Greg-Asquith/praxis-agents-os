@@ -74,15 +74,18 @@ function fieldValue(field, control) {
   return number
 }
 
-function drawForm(node, key, render, results) {
-  const fields = lookupFields[key] || []
+// Draws a field for each input, a button, and a line for a message. run gets the values in each
+// field's own type, the line, and a function to call when the button can be used again.
+function drawFields(node, fields, buttonLabel, run) {
   const controls = fields.map(fieldControl)
   const button = app.el(
     "button",
     { type: "button", class: "pw-button primary" },
-    node.dataset.submit || "Search"
+    node.dataset.submit || buttonLabel
   )
   const note = app.el("p", { class: "pw-form-note", role: "status" })
+  node.classList.add("pw-form")
+  node.setAttribute("role", "group")
   node.replaceChildren(
     ...fields.map((field, index) => {
       const words = app.el("span", {}, field.label)
@@ -107,8 +110,7 @@ function drawForm(node, key, render, results) {
     }
     note.textContent = ""
     button.disabled = true
-    const draw = (data, about) => render(data, { ...about, values })
-    runLookup(key, values, draw, results, () => {
+    run(values, note, () => {
       button.disabled = false
     })
   }
@@ -125,9 +127,12 @@ function drawForm(node, key, render, results) {
 app.form = (target, key, render, results) => {
   const node = element(target)
   if (!node) return null
-  node.classList.add("pw-form")
-  node.setAttribute("role", "group")
   // Waits for the app, which says what each field takes.
-  app.ready(() => drawForm(node, String(key), render, results))
+  app.ready(() =>
+    drawFields(node, lookupFields[key] || [], "Search", (values, _note, settled) => {
+      const draw = (data, about) => render(data, { ...about, values })
+      runLookup(String(key), values, draw, results, settled)
+    })
+  )
   return node
 }

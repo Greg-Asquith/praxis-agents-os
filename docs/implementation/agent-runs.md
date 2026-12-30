@@ -124,8 +124,13 @@ The following contracts apply in this area:
   only the tool saved in the run's metadata, skips memory recall, and meters
   no usage. Its conversation has the source `artifact`, which
   `get_conversation_for_actor` and `readable_conversation_predicate` never
-  return, and the conversation list and the status counts leave out. See
-  [reading through a run](artifacts.md#reading-through-a-run).
+  return, and the conversation list and the status counts leave out.
+  `get_conversation_for_tool_card` returns it to its owner while the run
+  waits for approval, for the approval card's searches and previews. A change
+  it asks for waits for approval for 10 minutes, whatever
+  `AGENT_RUN_APPROVAL_EXPIRY_DAYS` is, and the Artifact sweep then cancels it.
+  See [reading through a run](artifacts.md#reading-through-a-run) and
+  [actions](artifacts.md#actions).
 
 ## Dispatch and streaming transactions
 

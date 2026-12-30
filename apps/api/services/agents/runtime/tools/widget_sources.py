@@ -46,7 +46,7 @@ from services.integrations.account_reads.domain import (
     AuthorizedAccountRead,
     AuthorizedRunRead,
 )
-from services.integrations.context.domain import ResolvedContextEntry
+from services.integrations.context.domain import ResolvedActiveContext, ResolvedContextEntry
 
 # Leaves the tool time to save after the slowest set of checks.
 CHECK_TIMEOUT_SECONDS = 90
@@ -192,7 +192,13 @@ async def _authorize(
         source_key=item.key,
         artifact_id=artifact_id,
     )
-    entry = None if through_run else _pick_account(item, definition, deps)
+    entry = (
+        None
+        if through_run
+        else pick_account(
+            f"Source {item.key}", definition, account=item.account, active=deps.active_context
+        )
+    )
     read: _AuthorizedRead
     try:
         if entry is None:
@@ -227,30 +233,39 @@ async def _authorize(
             agent_id=deps.agent.id,
             refresh_minutes=item.refresh_minutes,
             switch=item.switch,
-            inputs=_typed_inputs(item, definition),
+            inputs=_lookup_inputs(item, definition),
         )
     except AppValidationError as exc:
         raise ModelRetry(f"Source {item.key}: {exc.message}") from exc
     return source, read
 
 
-def _typed_inputs(
+def _lookup_inputs(
     item: WidgetSourceInput, definition: RuntimeToolDefinition
 ) -> list[ArtifactActionInput]:
-    """Gives each input the type of the argument it fills, so an Artifact can pass nothing else."""
     if item.inputs and definition.egress == TOOL_EGRESS_ARBITRARY_URL:
         raise ModelRetry(
             f"Source {item.key}: {item.tool_name} can reach any web address, so it can't take "
             "inputs. Set every argument in args."
         )
+    return typed_inputs(f"Source {item.key}", definition, item.inputs)
+
+
+def typed_inputs(
+    what: str, definition: RuntimeToolDefinition, inputs: list[LookupInput]
+) -> list[ArtifactActionInput]:
+    """Gives each input the type of the argument it fills, so an Artifact can pass nothing else.
+
+    `what` names the source or action in a message to the agent, such as "Source orders".
+    """
     schema = definition.serialized_input_schema() or {}
     typed: list[ArtifactActionInput] = []
-    for field in item.inputs:
+    for field in inputs:
         found = input_type_at(schema, field.name)
         if found is None:
             raise ModelRetry(
-                f"Source {item.key}: input {field.name} must fill one plain value of "
-                f"{item.tool_name}: text, a number, yes or no, a date, or one of a fixed set. "
+                f"{what}: input {field.name} must fill one plain value of "
+                f"{definition.name}: text, a number, yes or no, a date, or one of a fixed set. "
                 "Name a single value, such as filters.0.value, or set the argument in args."
             )
         kind, options = found
@@ -258,23 +273,30 @@ def _typed_inputs(
         if not typed[-1].accepts(field.example):
             takes = f"one of {', '.join(options)}" if options else kind.replace("_", " ")
             raise ModelRetry(
-                f"Source {item.key}: the example for {field.name} isn't a value it takes. It "
-                f"takes {takes}."
+                f"{what}: the example for {field.name} isn't a value it takes. It takes {takes}."
             )
     return typed
 
 
-def _pick_account(
-    item: WidgetSourceInput, definition: RuntimeToolDefinition, deps: RuntimeDeps
+def pick_account(
+    what: str,
+    definition: RuntimeToolDefinition,
+    *,
+    account: str | None,
+    active: ResolvedActiveContext | None,
 ) -> ResolvedContextEntry:
-    active = deps.active_context
+    """Returns the one selected account that a source or an action names.
+
+    Raises:
+        ModelRetry: When no account fits, or more than one does. It lists the choices.
+    """
     entries = active.compatible_entries(definition.integration_binding) if active else ()
     if not entries:
         raise ModelRetry(
-            f"Source {item.key}: no account for {item.tool_name} is selected in this conversation."
+            f"{what}: no account for {definition.name} is selected in this conversation."
         )
-    if item.account is not None:
-        wanted = item.account.strip().casefold()
+    if account is not None:
+        wanted = account.strip().casefold()
         entries_named = [
             entry
             for entry in entries
@@ -284,7 +306,7 @@ def _pick_account(
         entries_named = list(entries)
     if len(entries_named) != 1:
         names = ", ".join(f"{entry.display_name} ({entry.external_id})" for entry in entries)
-        raise ModelRetry(f"Source {item.key}: set account to one of these: {names}.")
+        raise ModelRetry(f"{what}: set account to one of these: {names}.")
     return entries_named[0]
 
 

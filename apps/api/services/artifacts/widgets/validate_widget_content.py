@@ -13,7 +13,7 @@ from services.artifacts.html_checks import (
     is_contained_css,
     is_contained_reference,
 )
-from services.artifacts.widgets.schemas import LiveSettings, WidgetSettings
+from services.artifacts.widgets.schemas import ArtifactSettings, LiveSettings, WidgetSettings
 
 WIDGET_TITLE_MAX_LENGTH = 60
 _MAX_REPORTED_PROBLEMS = 8
@@ -21,6 +21,8 @@ _DOCUMENT_TAGS = frozenset({"html", "head", "body"})
 _REFUSED_TAGS = {
     "base": "sets a base URL",
     "embed": "embeds outside content",
+    # The sandbox stops the submission before any submit handler runs.
+    "form": "can't be submitted here, so its submit handler never runs. Use a button's click",
     "frame": "is a frame",
     "frameset": "is a frame",
     "iframe": "is a frame",
@@ -47,6 +49,7 @@ _MARKUP_FROM_TEXT = re.compile(
 # Finds the keys a script writes out. One it works out as it runs isn't checked.
 _ON_DATA_KEY = re.compile(r"""\bapp\.onData\(\s*(["'])(.*?)\1""")
 _SWITCH_KEYS = re.compile(r"""\bapp\.switch\([^,()]+,\s*(\[[^\]]*\]|"[^"]*"|'[^']*')""")
+_ACTION_KEY = re.compile(r"""\bapp\.(?:action\(|actionForm\([^,()]+,)\s*(["'])(.*?)\1""")
 _LOOKUP_KEY = re.compile(r"""\bapp\.(?:lookup\(|form\([^,()]+,)\s*(["'])(.*?)\1""")
 _QUOTED = re.compile(r"""(["'])(.*?)\1""")
 _LINK_TAGS = frozenset({"a", "area"})
@@ -85,6 +88,8 @@ class _LiveContentParser(StyleReadingParser):
         self._data_keys = keys - self._lookup_keys
         self._switches = {s.key: s.option_values() for s in settings.sources if s.switch}
         self._prompt_keys = {prompt.key for prompt in settings.prompts}
+        actions = settings.actions if isinstance(settings, ArtifactSettings) else []
+        self._action_keys = {action.key for action in actions}
 
     def check_text(self, content: str) -> None:
         def line(match: re.Match[str]) -> int:
@@ -116,6 +121,12 @@ class _LiveContentParser(StyleReadingParser):
             if match[2] not in self._lookup_keys:
                 self._report(
                     f"looks up {match[2][:40]!r}, which isn't a source with inputs",
+                    line=line(match),
+                )
+        for match in _ACTION_KEY.finditer(content):
+            if match[2] not in self._action_keys:
+                self._report(
+                    f"asks for the change {match[2][:40]!r}, which isn't in actions",
                     line=line(match),
                 )
         for match in _SWITCH_KEYS.finditer(content):

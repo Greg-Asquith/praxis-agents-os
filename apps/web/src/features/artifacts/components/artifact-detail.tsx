@@ -63,14 +63,14 @@ export function ArtifactDetail({
   const selectedVersion =
     artifact.versions.find((version) => version.id === selectedVersionId) ?? artifact.versions[0]
   const activeVersionId = selectedVersion?.id ?? artifact.current_version_id
-  const contentQueries = useSuspenseQueries({
-    queries: [
-      contentOptions(artifact.id, activeVersionId),
-      contentOptions(artifact.id, artifact.current_version_id),
-    ],
+  // Two lists, not one: the selected version is usually the current one, and a list can't hold
+  // the same query twice.
+  const [{ data: selectedContent }] = useSuspenseQueries({
+    queries: [contentOptions(artifact.id, activeVersionId)],
   })
-  const selectedContent = contentQueries[0].data
-  const currentContent = contentQueries[1].data
+  const [{ data: currentContent }] = useSuspenseQueries({
+    queries: [contentOptions(artifact.id, artifact.current_version_id)],
+  })
   const currentVersion = artifact.versions.find(
     (version) => version.id === artifact.current_version_id
   )
@@ -85,6 +85,8 @@ export function ArtifactDetail({
   // workspace, and no tab of its own.
   const liveSources =
     artifact.artifact_type === "html" ? (selectedVersion?.live_settings?.sources ?? null) : null
+  const liveActions = liveSources ? (selectedVersion?.live_settings?.actions ?? []) : []
+  const usesSomething = Boolean(liveSources?.length) || liveActions.length > 0
   const canManageShares =
     !isPlatform && !isWidget && !artifact.is_live && canEditWorkspace(workspace.current_user_role)
   // Drafts under review have no signed view to frame or open.
@@ -252,7 +254,7 @@ export function ArtifactDetail({
         <span>
           {String(versionCount)} {pluralize(versionCount, "version")}
         </span>
-        {liveSources?.length ? (
+        {usesSomething ? (
           <>
             <span aria-hidden="true">·</span>
             <Button
@@ -270,9 +272,13 @@ export function ArtifactDetail({
           </>
         ) : null}
       </p>
-      {liveSources?.length && showsUses ? (
+      {usesSomething && showsUses ? (
         <div className="max-w-2xl shrink-0 pb-2" id={usesId}>
-          <WidgetSourceList openIn="this Artifact" sources={liveSources} />
+          <WidgetSourceList
+            actions={liveActions}
+            openIn="this Artifact"
+            sources={liveSources ?? []}
+          />
         </div>
       ) : null}
       {!isCurrent && selectedContent.content !== null && currentContent.content !== null ? (

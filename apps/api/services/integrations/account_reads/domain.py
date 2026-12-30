@@ -23,7 +23,10 @@ AccountReadFailure = Literal[
 
 @dataclass(frozen=True)
 class AccountReader:
-    """The person a read runs as, and the source of a widget or an Artifact that asked for it."""
+    """The person a read or a change runs as, and what asked for it.
+
+    `source_key` names a source of a widget or an Artifact, or an action of an Artifact.
+    """
 
     user: User
     workspace: Workspace

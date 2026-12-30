@@ -1,24 +1,30 @@
 // apps/web/src/components/html/widget-source-list.tsx
 
-import { SearchIcon } from "lucide-react"
+import { PencilLineIcon, SearchIcon } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ProviderMark } from "@/features/integrations/components/provider-mark"
 import { pluralize } from "@/lib/format"
-import { refreshRateLabel, type WidgetSource } from "@/lib/widgets"
+import { cn } from "@/lib/utils"
+import { refreshRateLabel, type ArtifactAction, type WidgetSource } from "@/lib/widgets"
+
+const NO_ACTIONS: ArtifactAction[] = []
 
 // What a widget or an Artifact reads, one line per account, for the person to check. A read with
 // no account, such as a Knowledge Base search, gets a line under its own name. Each read and its
-// settings are under Show Details.
+// settings are under Show Details. An Artifact's changes are listed after its reads.
 export function WidgetSourceList({
   action,
+  actions = NO_ACTIONS,
   openIn = "Home",
   refreshMinutes = null,
   sources,
 }: {
   // Sits beside the summary, so a long list never pushes it out of view.
   action?: ReactNode
+  // What an Artifact can ask to change. A widget changes nothing.
+  actions?: ArtifactAction[] | undefined
   // Where it has to be open for a read to happen.
   openIn?: string
   // The person's own rate, in place of each source's.
@@ -27,7 +33,7 @@ export function WidgetSourceList({
 }) {
   const [showsDetails, setShowsDetails] = useState(false)
   const listId = useId()
-  if (sources.length === 0) {
+  if (sources.length === 0 && actions.length === 0) {
     return null
   }
   const accounts = new Map<string, WidgetSource[]>()
@@ -48,31 +54,49 @@ export function WidgetSourceList({
   const often = rates.size > 1 ? `as often as ${fastest}` : fastest
   return (
     <section className="grid min-w-0 gap-2 text-sm">
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-64">
-          <h3 className="font-medium">
-            Reads {accounts.size}{" "}
-            {pluralize(accounts.size, readsOnlyAccounts ? "account" : "source")}{" "}
-            {rates.size > 0 ? often : "when you ask"}
-          </h3>
-          <p className="text-muted-foreground text-xs">
-            It uses your own access, only while {openIn} is open, and changes nothing.
-          </p>
+      {sources.length > 0 ? (
+        <>
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="min-w-0 flex-1 basis-64">
+              <h3 className="font-medium">
+                Reads {accounts.size}{" "}
+                {pluralize(accounts.size, readsOnlyAccounts ? "account" : "source")}{" "}
+                {rates.size > 0 ? often : "when you ask"}
+              </h3>
+              <p className="text-muted-foreground text-xs">
+                It uses your own access, only while {openIn} is open
+                {actions.length > 0 ? "." : ", and changes nothing."}
+              </p>
+            </div>
+            {action}
+          </div>
+          <ul className="divide-y border-y" id={`${listId}-reads`}>
+            {[...accounts].map(([key, reads]) => (
+              <WidgetAccountRow
+                key={key}
+                reads={reads}
+                showsDetails={showsDetails}
+                showsRates={rates.size > 1}
+              />
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {actions.length > 0 ? (
+        <div className={cn("grid min-w-0 gap-2", sources.length > 0 && "mt-2")}>
+          <div className="min-w-0">
+            <h3 className="font-medium">Changes It Can Ask For</h3>
+            <p className="text-muted-foreground text-xs">Nothing changes unless you approve it.</p>
+          </div>
+          <ul className="divide-y border-y" id={`${listId}-changes`}>
+            {actions.map((item) => (
+              <ArtifactActionListRow action={item} key={item.key} showsDetails={showsDetails} />
+            ))}
+          </ul>
         </div>
-        {action}
-      </div>
-      <ul className="divide-y border-y" id={listId}>
-        {[...accounts].map(([key, reads]) => (
-          <WidgetAccountRow
-            key={key}
-            reads={reads}
-            showsDetails={showsDetails}
-            showsRates={rates.size > 1}
-          />
-        ))}
-      </ul>
+      ) : null}
       <Button
-        aria-controls={listId}
+        aria-controls={`${listId}-reads ${listId}-changes`}
         aria-expanded={showsDetails}
         className="justify-self-start px-0"
         onClick={() => {
@@ -85,6 +109,59 @@ export function WidgetSourceList({
         {showsDetails ? "Hide Details" : "Show Details"}
       </Button>
     </section>
+  )
+}
+
+function ArtifactActionListRow({
+  action,
+  showsDetails,
+}: {
+  action: ArtifactAction
+  showsDetails: boolean
+}) {
+  return (
+    <li className="grid min-w-0 gap-1.5 py-2">
+      <div className="flex min-w-0 items-start gap-2.5">
+        {action.provider_key ? (
+          <ProviderMark className="mt-0.5 shrink-0" providerKey={action.provider_key} />
+        ) : (
+          <PencilLineIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        )}
+        <p className="min-w-0 break-words">
+          <span className="font-medium">{action.label}</span>
+          <span className="text-muted-foreground block text-xs">
+            {action.tool_label}
+            {action.account_label
+              ? ` in ${[action.provider_label, action.account_label].filter(Boolean).join(" ")}`
+              : null}
+          </span>
+        </p>
+      </div>
+      {showsDetails && (action.details.length > 0 || action.inputs.length > 0) ? (
+        <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 pl-6.5 text-xs">
+          {action.details.map(({ label, value }) => (
+            <ListDetail key={label} label={label} value={value} />
+          ))}
+          {action.inputs.length > 0 ? (
+            <ListDetail
+              label="The Artifact Fills In"
+              value={action.inputs.map((input) => input.label).join(", ")}
+            />
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  )
+}
+
+function ListDetail({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="flex max-w-full min-w-0 gap-1.5">
+      <span className="text-muted-foreground shrink-0">{label}</span>
+      <span className="max-h-24 min-w-0 overflow-y-auto break-words whitespace-pre-wrap">
+        {value}
+      </span>
+    </span>
   )
 }
 
@@ -129,12 +206,7 @@ function WidgetAccountRow({
             <li className="flex min-w-0 flex-wrap gap-x-4 gap-y-1" key={source.key}>
               <span className="font-medium">{source.label}</span>
               {source.details.map(({ label, value }) => (
-                <span className="flex max-w-full min-w-0 gap-1.5" key={label}>
-                  <span className="text-muted-foreground shrink-0">{label}</span>
-                  <span className="max-h-24 min-w-0 overflow-y-auto break-words whitespace-pre-wrap">
-                    {value}
-                  </span>
-                </span>
+                <ListDetail key={label} label={label} value={value} />
               ))}
               {source.inputs?.length ? (
                 <span className="flex max-w-full min-w-0 gap-1.5">

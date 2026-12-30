@@ -12,27 +12,40 @@ import {
   type WidgetDataAnswer,
   type WidgetInputs,
 } from "@/lib/widget-bridge"
-import type { WidgetDataRequest, WidgetRefresh, WidgetSize } from "@/lib/widgets"
+import type {
+  ArtifactActionStatus,
+  WidgetDataRequest,
+  WidgetInputValue,
+  WidgetRefresh,
+  WidgetSize,
+} from "@/lib/widgets"
 
 // A widget asks once for each key it draws, so more than this is a script gone wrong.
 const MAX_REQUESTS = 50
 
 // Hands one message port to the widget in a frame, and keeps it told of the theme and size.
 export function useWidgetPort({
+  actions,
   frameRef,
   getData,
   inputs,
   onOpenLink,
   onOpenPrompt,
   refresh,
+  runAction,
   size,
 }: {
+  actions: WidgetInputs
   frameRef: RefObject<HTMLIFrameElement | null>
   getData: (request: WidgetDataRequest) => Promise<WidgetDataAnswer>
   inputs: WidgetInputs
   onOpenLink: (href: string) => void
   onOpenPrompt: (key: string) => void
   refresh: WidgetRefresh
+  runAction: (
+    key: string,
+    values: Record<string, WidgetInputValue>
+  ) => Promise<ArtifactActionStatus>
   size: WidgetSize | undefined
 }) {
   const portRef = useRef<MessagePort | null>(null)
@@ -42,7 +55,7 @@ export function useWidgetPort({
     const context = readWidgetContext(size)
     portRef.current?.postMessage(
       (type === "init"
-        ? { type, inputs, ...context }
+        ? { type, inputs, actions, ...context }
         : { type, ...context }) satisfies WidgetAppMessage
     )
   })
@@ -83,6 +96,17 @@ export function useWidgetPort({
       ...result,
     } satisfies WidgetAppMessage)
   })
+  // Every request gets one answer, so the script never waits for good.
+  const answerAction = useEffectEvent(
+    async (id: string, key: string, values: Record<string, WidgetInputValue>) => {
+      const status = await runAction(key, values).catch((): ArtifactActionStatus => "unknown")
+      portRef.current?.postMessage({
+        type: "action.result",
+        id,
+        status,
+      } satisfies WidgetAppMessage)
+    }
+  )
   const readAgain = useEffectEvent(() => {
     for (const [id, request] of requestsRef.current) {
       void answerRequest(id, { ...request, refresh: refresh.force })
@@ -106,12 +130,19 @@ export function useWidgetPort({
         })
         break
       }
+      case "action.run":
+        void answerAction(message.id, message.key, message.values)
+        break
       case "unreadable":
-        portRef.current?.postMessage({
-          type: "data.result",
-          id: message.id,
-          status: "error",
-        } satisfies WidgetAppMessage)
+        portRef.current?.postMessage(
+          (message.request === "action"
+            ? { type: "action.result", id: message.id, status: "failed" }
+            : {
+                type: "data.result",
+                id: message.id,
+                status: "error",
+              }) satisfies WidgetAppMessage
+        )
         break
       case undefined:
         break

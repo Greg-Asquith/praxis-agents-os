@@ -66,6 +66,21 @@ export type PlatformArtifactListResponse = Omit<ArtifactListResponse, "items"> &
   items: PlatformArtifactSummary[]
 }
 
+// How one change an Artifact asked for stands. It carries nothing the tool returned.
+export type ArtifactActionResult = {
+  status:
+    | "awaiting_approval"
+    | "running"
+    | "done"
+    | "declined"
+    | "failed"
+    | "no_result"
+    | "unavailable"
+    | "limited"
+  run_id: string | null
+  reason: "old_version" | "daily_limit" | "tool_off" | "no_access" | "not_connected" | null
+}
+
 export type ArtifactContent = {
   content: string | null
   content_type: string

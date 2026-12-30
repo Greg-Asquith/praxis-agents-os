@@ -27,9 +27,11 @@ from services.artifacts.widgets.schemas import (
 from services.storage.factory import get_storage_provider
 from tests.factories import build_active_context_selection
 from tests.support.account_reads import (
+    CHANGE_TOOL,
     READ_TOOL,
     RUN_READ_TOOL,
     add_account,
+    install_change_tool,
     install_fake_provider,
     install_run_read_tool,
 )
@@ -494,6 +496,58 @@ async def test_a_lookup_is_typed_by_its_tool_and_read_once_with_its_example(
     assert artifact.artifact_type == "html"
     [saved] = revision.live_settings["sources"]
     assert saved["inputs"] == [{"name": "period", "label": "Period", "example": "month"}]
+
+
+async def test_an_action_is_typed_by_its_tool_and_saved_without_calling_it(
+    db_session_factory, monkeypatch
+):
+    install_fake_provider(monkeypatch)
+    changes = install_change_tool(monkeypatch)
+    context = await build_scenario_agent(db_session_factory, tool_names=[READ_TOOL, CHANGE_TOOL])
+
+    def action(tool_name, key="add_note"):
+        inputs = [{"name": "text", "label": "Note", "example": "Call Dana"}]
+        return {
+            "key": key,
+            "label": "Add Note",
+            "tool_name": tool_name,
+            "args": {"folder": "inbox"},
+            "inputs": inputs,
+        }
+
+    def page(key):
+        script = f"<script>app.actionForm('#f', '{key}')</script>"
+        return f"<!DOCTYPE html><html><body><div id='f'></div>{script}</body></html>"
+
+    def create(content, actions):
+        return _call(
+            "create_artifact", title="Notes", artifact_type="html", content=content, actions=actions
+        )
+
+    model = scripted_model(
+        turns=[
+            # A read changes nothing, so it can't be an action.
+            create(page("add_note"), [action(READ_TOOL)]),
+            # The page asks for a change the version doesn't declare.
+            create(page("delete_all"), [action(CHANGE_TOOL)]),
+            create(page("add_note"), [action(CHANGE_TOOL)]),
+            "The page is ready.",
+        ],
+    )
+
+    result = await run_scenario(db_session_factory, context, model=model)
+
+    assert result.run.status == "completed"
+    assert changes.made == []
+    async with maintenance_async_db_session() as db:
+        [artifact] = (
+            await db.scalars(select(Artifact).where(Artifact.workspace_id == context.workspace_id))
+        ).all()
+        revision = await db.get(ArtifactRevision, artifact.current_version_id)
+    [saved] = revision.live_settings["actions"]
+    assert (saved["tool_name"], saved["args"]) == (CHANGE_TOOL, {"folder": "inbox"})
+    assert saved["agent_id"] == str(context.agent_id)
+    assert saved["inputs"] == [{"name": "text", "label": "Note", "example": "Call Dana"}]
 
 
 async def test_an_agent_reads_a_widgets_settings_in_the_form_it_saves_them(db_session_factory):

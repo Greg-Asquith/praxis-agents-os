@@ -2,8 +2,9 @@
 
 An `html` Artifact can declare data that the app reads each time a person
 opens it: a dashboard, a tracker, or a status page. The Artifacts page marks
-it **Live**. This page covers what such an Artifact declares, how it is
-served and checked, and how it gets its data. For storage, versions, sharing,
+it **Live**. It can also declare changes that the person approves one at a
+time. This page covers what such an Artifact declares, how it is served and
+checked, how it gets its data, and how it asks for a change. For storage, versions, sharing,
 and the Artifacts pages, see [storage and files](storage-and-files.md). For
 the design and the abilities that are still pending, see
 [Artifacts that use tools](../architecture/artifacts-that-use-tools.md).
@@ -24,9 +25,13 @@ column, saved answers, and read path.
 | A lookup | `apps/api/services/artifacts/widgets/look_up_source.py` |
 | The kit's form | `apps/api/services/artifacts/widget_kit/scripts/37-lookup.js` |
 | A read through a run | `apps/api/services/artifacts/widgets/run_artifact_call.py`, and `apps/api/services/agents/runtime/artifact_call.py` for the scripted model |
-| Removing a finished run | `apps/api/services/artifacts/widgets/sweep_finished_artifact_runs.py` |
+| Starting a change, and reading how it ended | `apps/api/services/artifacts/run_artifact_action.py` and `get_artifact_action.py`, with a route of the same name each |
+| The kit's action form | `apps/api/services/artifacts/widget_kit/scripts/38-action.js` |
+| What an agent declares for an action | `apps/api/services/agents/runtime/tools/artifact_actions.py` |
+| Removing a finished run, and ending an approval nobody answered | `apps/api/services/artifacts/widgets/sweep_finished_artifact_runs.py` |
 | The agent tools | `apps/api/services/agents/runtime/tools/artifacts.py` |
 | The frame | `apps/web/src/features/artifacts/components/artifact-frame.tsx`, over `WidgetFrame` |
+| The approval dialog for a change | `apps/web/src/features/conversations/components/artifact-run/` |
 | The agents' guide | `apps/api/services/agents/runtime/internal_skills/artifacts.md` |
 
 ## What an Artifact declares
@@ -40,16 +45,18 @@ null.
 | `sources` | 12 | A read of a connected account, with the rules of a [widget source](home-widgets.md) |
 | `slots` | 8 | A named place for data an agent saves with `set_widget_data` |
 | `prompts` | 6 | A fixed message that a button types into a new conversation |
+| `actions` | 8 | One change the page can ask for, which the person approves each time. See [actions](#actions) |
 
 An Artifact has no size. Slot and source keys are distinct, as they are in a
-widget. A source of an Artifact can take inputs, which makes it a
+widget. Action keys are distinct from each other. A source of an Artifact can take inputs, which makes it a
 [lookup](#lookups). A widget's can't.
 
 Settings follow the version:
 
-- `create_artifact` takes `data_sources`, `slots`, and `prompts` for an `html`
-  Artifact. Each source is checked and read once before anything is saved, and
-  the page is checked before those reads.
+- `create_artifact` takes `data_sources`, `slots`, `prompts`, and `actions`
+  for an `html` Artifact. Each source is checked and read once before anything
+  is saved, and the page is checked before those reads. An action is checked
+  and never run.
 - `update_artifact` keeps the settings of the current version. A list replaces
   that kind, and an empty list removes it.
 - An edit in the app keeps the settings and can't change them.
@@ -69,6 +76,8 @@ the widget's checks in page mode:
 - The page keeps its doctype, `<html>`, `<head>`, `<body>`, and `<meta>`.
 - It refuses `<base>`, `<link>`, `<iframe>`, `<frame>`, `<embed>`,
   `<object>`, and any `http-equiv`.
+- It refuses `<form>`. The sandbox stops a form before its submit handler
+  runs, so a page acts on a button's click.
 - It refuses anything loaded by URL, and a call that turns text into markup,
   such as `innerHTML`.
 - A key in `app.onData`, `app.switch`, or `data-ask` must be one the version
@@ -145,8 +154,8 @@ source has no `account`, in a widget and in an Artifact. It implements
 
 An Artifact run recalls no memory and writes no usage event. Its conversation
 is never listed, opened, replied to, pinned, archived, or shared, and it adds
-to no count. A change in an Artifact run always waits for approval. No route
-starts one for a change yet, and a read that asks for approval is cancelled
+to no count. A change in an Artifact run always waits for approval, and only
+an [action](#actions) starts one. A read that asks for approval is cancelled
 and returns `tool_off`.
 
 The agent's tools make the same read once before they save a source, and
@@ -201,6 +210,92 @@ person's own action, as the browser reports it, and three at a time for each
 open Artifact. It never repeats one on a refresh. The server limit is the
 security boundary, and the frame's rule protects the person from a noisy page.
 
+## Actions
+
+An action is one tool call that makes a change, with fixed arguments and up to
+six inputs. It implements
+[actions](../architecture/artifacts-that-use-tools.md#actions).
+
+**Saving one.** The agent gives a `key`, a `label`, a `tool_name`, `args`, and
+`inputs`, with `account` when more than one is selected. `declared_actions`
+requires a tool the agent has that makes a change and can ask for approval,
+and write access to the account. Inputs are typed from the tool's schema as a
+lookup's are. Nothing is called. The page check refuses `app.action` or
+`app.actionForm` with a key the version doesn't declare.
+
+**Starting one.** `POST /api/v1/workspaces/{workspace_id}/artifacts/{artifact_id}/actions`
+takes the version, the key, a value for each input, and a request ID that the
+app makes for one click. It needs an editing role.
+
+1. The Artifact must be an `html` Artifact of the workspace, and the key one
+   the version declares. Anything else is a 404.
+2. `place_inputs` checks the values as it does a lookup's. A refusal is a 400.
+3. A request ID that already has a run returns that run's status and starts
+   nothing. A unique index on the run's saved request ID holds this when two
+   requests arrive at once.
+4. An earlier version returns `unavailable` with the reason `old_version`.
+5. The agent that declared the action must still have the tool, and the
+   person must have write access to the one declared account. A refusal
+   returns `unavailable` with the reason a read gives.
+6. The request counts against `ARTIFACT_ACTION_DAILY_LIMIT` (100) for each
+   person in a workspace. Over it, the status is `limited`.
+7. An [Artifact run](#reading-through-a-run) starts with the one account as
+   its context. The account is saved as the hidden conversation's selection,
+   and `resolve_active_context` reads it for the trigger `artifact`. Tool dispatch stops it at the tool's approval, and the route
+   returns `awaiting_approval` with the run's ID.
+
+**Approving one.** The app reads the card and sends the decision through the
+run's own routes, which are open only to the person the run belongs to. They
+see the real arguments and can edit them where the tool's card allows it. The
+approval ends after 10 minutes. `artifacts.sweep_finished_artifact_runs`
+cancels one nobody answered, so nothing waits behind a closed tab.
+
+**Reading how it ended.** `POST .../actions/{run_id}` returns a status and
+nothing the tool returned. Only the person who started the run can read it,
+and only under the same Artifact.
+
+| Status | Meaning |
+| --- | --- |
+| `awaiting_approval`, `running` | Not finished |
+| `done` | The tool made the change |
+| `declined` | The person declined |
+| `failed` | The tool refused or failed |
+| `no_result` | The run ended with no answer from the tool |
+| `unavailable`, `limited` | No run was started |
+
+When the status is `done`, the route deletes the answers saved for the
+Artifact's sources, so each reads again. Slots stay.
+
+**In the frame.** The app sends each action's inputs with `init`.
+`app.action(key, values)` returns a promise of one word: `done`, `cancelled`,
+`unavailable`, `limited`, `failed`, or `unknown`. `app.actionForm(target, key,
+done)` draws the fields and a button, and writes a line for each ending.
+
+The app passes a request on only while the frame has focus and the person's
+own action, which one request spends, and only while no other change is open
+anywhere in the app. `ArtifactActionHost`, above every page, holds that one
+change. A request it refuses gets `unavailable` and starts no run.
+
+`ArtifactActionDialog` shows the tool's own approval card over the Artifact.
+It reads the card by the run's ID, because the run's conversation is hidden.
+
+- A dialog closed before any decision cancels the run and reports
+  `cancelled`. So does a frame that has gone by the time the run is waiting.
+- After a decision is sent, nothing cancels the run. The dialog stays
+  mounted while closed, follows the run to its end, and reports what the
+  server says. Anything but `done`, `failed`, or `declined` is `unknown`, so
+  the page never invites a repeat of a change that may have been made.
+- An approval that ran out reports `cancelled`, and the dialog says so.
+- A lost answer to the first request is retried once with the same request
+  ID, so it finds the run and starts no other.
+- After `done`, the frame reads every source again.
+
+A field on the card that searches an account, such as a picker, and a
+preview or a file view on the card, read the run's hidden conversation.
+`get_conversation_for_tool_card` finds it for the person the run belongs to,
+and only while the run waits for approval. A search is allowed for the run's
+one tool and no other. Every other conversation route still returns 404.
+
 ## In the app
 
 `ArtifactPreviewFrame` shows a version with settings in `ArtifactFrame`, and
@@ -213,7 +308,9 @@ link dialog, and the prompts are the widget's.
 - **What This Uses**, in the line under the preview, opens the list of
   accounts the version reads. A source with no account has a line under the
   tool's name. A lookup shows **When You Ask, With** and its inputs' labels
-  in place of how often it refreshes.
+  in place of how often it refreshes. An action is listed under what the
+  version can change, **Changes It Can Ask For**, with its label, its tool,
+  and its account.
 - **Share**, **Publish**, and **Open In New Tab** don't appear for a version
   with settings.
 - A card in the list frames the signed view with an empty `sandbox`, so no
@@ -231,18 +328,30 @@ link dialog, and the prompts are the widget's.
   through a run: the hidden conversation, the refusal with no run, the size
   limit, and two runs at once for each person. A lookup: the values it
   refuses, that nothing is saved, and the limit each minute.
+- `apps/api/tests/routes/artifacts/test_artifact_action_routes.py`: nothing
+  changes before the approval, a declined change, one run for a repeated
+  request, who can start one and read how it ended, the refusals that start
+  no run, the daily limit, who the card's searches answer, and a change to a
+  connected account.
+- `apps/api/tests/routes/integrations/test_conversation_preview_routes.py`:
+  a preview for an Artifact run only while it waits.
 - `apps/api/tests/services/artifacts/test_input_types.py`: the type an input
   gets from a tool's schema, and the values `place_inputs` refuses.
 - `apps/api/tests/scenarios/test_envelopes.py`: an Artifact run makes its one
   call and asks before any change.
 - `apps/api/tests/services/artifacts/test_sweep_finished_artifact_runs.py`:
-  what the sweep removes and keeps.
+  what the sweep removes and keeps, and the approval it cancels.
 - `apps/api/tests/routes/artifacts/test_artifact_routes.py`: the policy, the
   kit's place, the share refusal, and the check on an edit.
 - `apps/api/tests/scenarios/test_widget_tools.py`: the tools check the page
-  before reading, an update keeps the settings, and a lookup is typed by its
-  tool and read once with its examples.
+  before reading, an update keeps the settings, a lookup is typed by its
+  tool and read once with its examples, and an action is saved without a
+  call.
 - `apps/web/tests/components/html/widget-frame.test.ts`: a lookup needs the
-  person's action in the frame and is never repeated on a refresh.
+  person's action in the frame and is never repeated on a refresh. A change
+  needs it too, one click makes one request, and a widget is refused.
+- `apps/web/tests/features/conversations/components/artifact-run/artifact-action-host.test.ts`:
+  a second request starts no run, closing before a decision cancels, and
+  closing after one never does.
 - `apps/web/tests/widget-kit/kit.test.ts`: the kit in an Artifact, the form
-  and its values, and the guide's example.
+  and its values, an action's answer, and the guide's example.

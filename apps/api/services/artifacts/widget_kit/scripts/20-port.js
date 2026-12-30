@@ -30,6 +30,7 @@ function applyContext(message) {
   if (typeof message.locale === "string") app.locale = message.locale
   if (typeof message.timeZone === "string") app.timeZone = message.timeZone
   if (message.inputs) lookupFields = message.inputs
+  if (message.actions) actionFields = message.actions
   for (const [name, value] of Object.entries(message.tokens || {})) {
     if (value) document.documentElement.style.setProperty(name, value)
   }
@@ -44,6 +45,7 @@ function onPortMessage(event) {
   const message = event.data
   if (message?.type === "font") addFont(message)
   if (message?.type === "data.result") takeData(message)
+  if (message?.type === "action.result") takeAction(message)
   if (!message || (message.type !== "init" && message.type !== "context")) return
   applyContext(message)
   contextReceived = true

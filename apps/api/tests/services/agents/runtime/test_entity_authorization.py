@@ -22,7 +22,7 @@ async def test_explicit_run_must_belong_to_live_conversation(monkeypatch, invali
     setattr(run, invalid_field, True if invalid_field == "deleted" else uuid4())
     conversation_lookup = AsyncMock(return_value=conversation)
     monkeypatch.setattr(
-        "services.agents.runtime.entity_references.service.get_conversation_for_actor",
+        "services.agents.runtime.entity_references.service.get_conversation_for_tool_card",
         conversation_lookup,
     )
     db = AsyncMock()

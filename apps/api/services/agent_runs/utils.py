@@ -19,6 +19,7 @@ from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
 from services.agent_runs.domain import (
     ALL_RUN_OUTCOMES,
+    ARTIFACT_APPROVAL_MINUTES,
     RUN_OUTCOME_BLOCKED,
     RUN_OUTCOME_BUDGET_EXHAUSTED,
     RUN_OUTCOME_CANCELLED,
@@ -29,6 +30,7 @@ from services.agent_runs.domain import (
     RUN_STATUS_COMPLETED,
     RUN_STATUS_FAILED,
     RUN_STATUS_RUNNING,
+    RUN_TRIGGER_ARTIFACT,
     RUN_TRIGGER_SCHEDULED,
     TERMINAL_RUN_STATUSES,
     RunOutcome,
@@ -158,11 +160,13 @@ async def transition_run_status(
         run.failed_at = now
         run.error_code = error_code
         run.error_message = sanitize_error_message(error_message)
-    expiry_days = settings.AGENT_RUN_APPROVAL_EXPIRY_DAYS
+    approval_wait = (
+        timedelta(minutes=ARTIFACT_APPROVAL_MINUTES)
+        if run.trigger == RUN_TRIGGER_ARTIFACT
+        else timedelta(days=settings.AGENT_RUN_APPROVAL_EXPIRY_DAYS)
+    )
     run.approval_expires_at = (
-        now + timedelta(days=expiry_days)
-        if target == RUN_STATUS_AWAITING_APPROVAL and expiry_days
-        else None
+        now + approval_wait if target == RUN_STATUS_AWAITING_APPROVAL and approval_wait else None
     )
     if target in TERMINAL_RUN_STATUSES:
         reservation = (run.metadata_json or {}).get("approval_continuation")

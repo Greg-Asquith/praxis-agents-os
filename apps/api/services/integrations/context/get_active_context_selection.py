@@ -18,11 +18,20 @@ async def get_active_context_selection(
     actor: User,
     workspace: Workspace,
     conversation_id: UUID,
+    for_tool_card: bool = False,
 ) -> list[ActiveContextSelection]:
-    # Import lazily to avoid a cycle between runtime setup and conversation streaming.
-    from services.conversations.utils import get_conversation_for_actor
+    """Returns the targets selected in the actor's conversation.
 
-    conversation = await get_conversation_for_actor(
+    for_tool_card also finds an Artifact run's conversation while its run waits for approval.
+    """
+    # Import lazily to avoid a cycle between runtime setup and conversation streaming.
+    from services.conversations.utils import (
+        get_conversation_for_actor,
+        get_conversation_for_tool_card,
+    )
+
+    load = get_conversation_for_tool_card if for_tool_card else get_conversation_for_actor
+    conversation = await load(
         db,
         actor=actor,
         workspace=workspace,

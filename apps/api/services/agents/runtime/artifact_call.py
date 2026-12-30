@@ -9,7 +9,7 @@ unchanged. No language model takes part: the server fixes the call when it creat
 
 import json
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
@@ -33,6 +33,9 @@ class ArtifactCall(BaseModel):
     tool_name: str
     args: dict[str, Any]
     tool_call_id: str
+    kind: Literal["read", "action"] = "read"
+    # Made by the app for one click on an action. A repeat finds this run and starts no other.
+    request_id: str | None = None
 
 
 def artifact_call_for_run(run: AgentRun) -> ArtifactCall:

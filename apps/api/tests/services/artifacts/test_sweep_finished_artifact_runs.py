@@ -1,6 +1,6 @@
 # apps/api/tests/services/artifacts/test_sweep_finished_artifact_runs.py
 
-"""The sweep removes what an ended Artifact run left, and nothing still in use."""
+"""The sweep ends an approval nobody answered, and removes what an ended Artifact run left."""
 
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -40,6 +40,7 @@ async def test_removes_only_artifact_runs_that_ended_before_the_retention_period
         ("ended", "artifact", "completed", long_ago),
         ("recent", "artifact", "failed", datetime.now(UTC)),
         ("waiting", "artifact", "awaiting_approval", None),
+        ("unanswered", "artifact", "awaiting_approval", None),
         ("chat", "direct", "completed", long_ago),
     ):
         conversation = build_conversation(
@@ -56,8 +57,9 @@ async def test_removes_only_artifact_runs_that_ended_before_the_retention_period
                     user_id=user.id,
                     trigger="artifact" if source == "artifact" else "interactive",
                     status=status,
-                    created_at=long_ago,
+                    created_at=datetime.now(UTC) if name == "unanswered" else long_ago,
                     completed_at=ended,
+                    approval_expires_at=long_ago if name == "unanswered" else None,
                 ),
                 ConversationMessage(
                     conversation_id=conversation.id,
@@ -76,7 +78,20 @@ async def test_removes_only_artifact_runs_that_ended_before_the_retention_period
     left = await db_session.scalars(
         select(Conversation.id).where(Conversation.workspace_id == workspace.id)
     )
-    assert set(left.all()) == {conversations[name] for name in ("recent", "waiting", "chat")}
+    kept = ("recent", "waiting", "unanswered", "chat")
+    assert set(left.all()) == {conversations[name] for name in kept}
+    # A change nobody approved in time is cancelled, and stays a day like any ended run.
+    statuses = dict(
+        (
+            await db_session.execute(
+                select(AgentRun.conversation_id, AgentRun.status).where(
+                    AgentRun.workspace_id == workspace.id
+                )
+            )
+        ).all()
+    )
+    assert statuses[conversations["unanswered"]] == "cancelled"
+    assert statuses[conversations["waiting"]] == "awaiting_approval"
     orphans = await db_session.scalars(
         select(ConversationMessage.id).where(
             ConversationMessage.conversation_id == conversations["ended"]

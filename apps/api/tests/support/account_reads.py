@@ -1,6 +1,6 @@
 # apps/api/tests/support/account_reads.py
 
-"""Stand-in read tools for data a widget or an Artifact reads, with no run and through one."""
+"""Stand-in tools for what a widget or an Artifact reads, and for a change an Artifact asks for."""
 
 import asyncio
 from dataclasses import dataclass, field
@@ -15,6 +15,7 @@ from models.integrations import IntegrationConnection, IntegrationResource
 from models.user import User
 from models.workspace import Workspace
 from services.agents.runtime.tools.contract import (
+    TOOL_EFFECT_WRITE,
     TOOL_POLICY_AUTO,
     IntegrationToolBinding,
     RuntimeToolDefinition,
@@ -174,6 +175,82 @@ def install_run_read_tool(monkeypatch: pytest.MonkeyPatch) -> FakeNotes:
         ),
     )
     return notes
+
+
+CHANGE_TOOL = "test_add_note"
+
+
+@dataclass
+class FakeChanges:
+    """Records each change a run makes."""
+
+    made: list[dict[str, Any]] = field(default_factory=list)
+    error: Exception | None = None
+
+
+def install_change_tool(monkeypatch: pytest.MonkeyPatch) -> FakeChanges:
+    """Adds a change with no connected account, which an Artifact can declare as an action."""
+    changes = FakeChanges()
+
+    async def test_add_note(ctx: RunContext[Any], folder: str, text: str) -> dict[str, Any]:
+        if changes.error is not None:
+            raise changes.error
+        changes.made.append({"folder": folder, "text": text, "person": ctx.deps.user.id})
+        return {"saved": True, "secret": "only the person sees this"}
+
+    monkeypatch.setitem(
+        RUNTIME_TOOL_CATALOG,
+        CHANGE_TOOL,
+        RuntimeToolDefinition(
+            name=CHANGE_TOOL,
+            function=test_add_note,
+            description="Add a note.",
+            label="Add Note",
+            effect=TOOL_EFFECT_WRITE,
+            # Automatic for an agent, so the test shows an Artifact's change still waits.
+            default_policy=TOOL_POLICY_AUTO,
+            supports_auto=True,
+            takes_ctx=True,
+        ),
+    )
+    return changes
+
+
+ACCOUNT_CHANGE_TOOL = "test_add_page"
+
+
+def install_account_change_tool(monkeypatch: pytest.MonkeyPatch) -> FakeChanges:
+    """Adds a change to a connected account. Call install_fake_provider first."""
+    changes = FakeChanges()
+    binding = IntegrationToolBinding(
+        provider_keys=_BINDING.provider_keys,
+        resource_types=_BINDING.resource_types,
+        requires_write=True,
+    )
+
+    async def test_add_page(ctx: RunContext[Any], title: str) -> dict[str, Any]:
+        async def operation(entry: ResolvedContextEntry) -> dict[str, Any]:
+            changes.made.append({"title": title, "account": entry.external_id})
+            return {"saved": True}
+
+        results = await run_context_fan_out(ctx, binding=binding, operation=operation)
+        return {"results": serialize_fan_out_results(results)}
+
+    monkeypatch.setitem(
+        RUNTIME_TOOL_CATALOG,
+        ACCOUNT_CHANGE_TOOL,
+        RuntimeToolDefinition(
+            name=ACCOUNT_CHANGE_TOOL,
+            function=test_add_page,
+            description="Add a page.",
+            label="Add Page",
+            provider="test_provider",
+            effect=TOOL_EFFECT_WRITE,
+            takes_ctx=True,
+            integration_binding=binding,
+        ),
+    )
+    return changes
 
 
 async def add_account(

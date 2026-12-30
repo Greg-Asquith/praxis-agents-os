@@ -32,6 +32,7 @@ MAX_WIDGET_SOURCES = 6
 MAX_ARTIFACT_SLOTS = 8
 MAX_ARTIFACT_PROMPTS = 6
 MAX_ARTIFACT_SOURCES = 12
+MAX_ARTIFACT_ACTIONS = 8
 MAX_SWITCH_OPTIONS = 5
 MIN_REFRESH_MINUTES = 15
 MAX_REFRESH_MINUTES = 10_080
@@ -142,6 +143,39 @@ class WidgetSource(BaseModel):
         return sha256_text(json.dumps(reads, sort_keys=True, separators=(",", ":")))
 
 
+class ArtifactAction(BaseModel):
+    """One fixed change. The script can ask for it, and the person approves each one first."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    key: str = Field(pattern=WIDGET_KEY_PATTERN)
+    # Names the change on the approval dialog, in the agent's words.
+    label: str = Field(min_length=1, max_length=60)
+    tool_name: str
+    args: dict[str, Any]
+    # None for a tool that changes no connected account.
+    account: WidgetAccount | None = None
+    # Kept with the action, so a restore or another agent's edit doesn't change whose tools count.
+    agent_id: UUID
+    inputs: list[ArtifactActionInput] = Field(default_factory=list, max_length=MAX_SOURCE_INPUTS)
+
+    @model_validator(mode="after")
+    def _inputs_fit(self) -> "ArtifactAction":
+        if len({item.name for item in self.inputs}) != len(self.inputs):
+            # Not a ValueError, so the agent reads this message and nothing around it.
+            raise AppValidationError("Give each input its own name.")
+        if self.args_with({item.name: item.example for item in self.inputs}) is None:
+            raise AppValidationError(
+                "Leave each input out of args, and give it an example of its own type. An input "
+                "in a list comes straight after the last item that args sets."
+            )
+        return self
+
+    def args_with(self, values: dict[str, Any]) -> dict[str, Any] | None:
+        """Returns the arguments of the change, or None unless the values fit the inputs."""
+        return place_inputs(self.args, self.inputs, values)
+
+
 class WidgetSlot(BaseModel):
     """A named place for data an agent saves. It reads nothing from outside."""
 
@@ -205,6 +239,13 @@ class ArtifactSettings(LiveSettings):
     slots: list[WidgetSlot] = Field(default_factory=list, max_length=MAX_ARTIFACT_SLOTS)
     sources: list[WidgetSource] = Field(default_factory=list, max_length=MAX_ARTIFACT_SOURCES)
     prompts: list[WidgetPrompt] = Field(default_factory=list, max_length=MAX_ARTIFACT_PROMPTS)
+    actions: list[ArtifactAction] = Field(default_factory=list, max_length=MAX_ARTIFACT_ACTIONS)
+
+    @model_validator(mode="after")
+    def _action_keys_are_distinct(self) -> "ArtifactSettings":
+        if len({action.key for action in self.actions}) != len(self.actions):
+            raise AppValidationError("Give each action its own key.")
+        return self
 
 
 class WidgetDataRequest(BaseModel):
@@ -239,6 +280,43 @@ class WidgetDataRead(BaseModel):
     refresh_minutes: int | None = None
 
 
+class ArtifactActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version_id: UUID
+    key: str
+    # One value for each input of the action, and nothing else.
+    values: dict[str, InputValue] = Field(default_factory=dict, max_length=MAX_SOURCE_INPUTS)
+    # Made by the app for one click. A repeat returns the first request's run and starts no other.
+    request_id: UUID
+
+
+ArtifactActionStatus = Literal[
+    # The run has stopped at the tool's approval card.
+    "awaiting_approval",
+    "running",
+    "done",
+    "declined",
+    # The tool was called and refused the change or failed.
+    "failed",
+    # The run ended with no answer from the tool. After an approval, the change may have been made.
+    "no_result",
+    # Nothing was started. `reason` says why.
+    "unavailable",
+    "limited",
+]
+ArtifactActionProblem = Literal["old_version", "daily_limit"] | AccountReadRefusal
+
+
+class ArtifactActionResult(BaseModel):
+    """How one change stands. It carries nothing the tool returned."""
+
+    status: ArtifactActionStatus
+    # Null when no run was started.
+    run_id: UUID | None = None
+    reason: ArtifactActionProblem | None = None
+
+
 class WidgetDetail(BaseModel):
     label: str
     value: str
@@ -268,12 +346,29 @@ class WidgetSourceRead(BaseModel):
     inputs: list[ArtifactActionInput] = Field(default_factory=list)
 
 
+class ArtifactActionRead(BaseModel):
+    """What one action changes, in words for the person who has the Artifact open."""
+
+    key: str
+    label: str
+    tool_label: str
+    # All four are null for a tool that changes no connected account.
+    provider_key: str | None
+    provider_label: str | None
+    account_id: str | None
+    account_label: str | None
+    details: list[WidgetDetail]
+    inputs: list[ArtifactActionInput]
+
+
 class LiveSettingsRead(BaseModel):
     """A version's settings as the app gets them, without any tool arguments."""
 
     slots: list[WidgetSlot]
     sources: list[WidgetSourceRead]
     prompts: list[WidgetPrompt]
+    # Always empty for a widget, which can't ask for a change.
+    actions: list[ArtifactActionRead] = Field(default_factory=list)
 
 
 class WidgetRead(LiveSettingsRead):
@@ -299,6 +394,15 @@ class ArtifactSourceDefinition(WidgetSourceDefinition):
     inputs: list[WidgetInputDefinition]
 
 
+class ArtifactActionDefinition(BaseModel):
+    key: str
+    label: str
+    tool_name: str
+    args: dict[str, Any]
+    account: str | None
+    inputs: list[WidgetInputDefinition]
+
+
 class WidgetPromptDefinition(BaseModel):
     key: str
     text: str
@@ -319,6 +423,7 @@ class ArtifactSettingsDefinition(BaseModel):
     slots: list[WidgetSlot]
     data_sources: list[ArtifactSourceDefinition]
     prompts: list[WidgetPromptDefinition]
+    actions: list[ArtifactActionDefinition]
 
 
 def _read_settings[T: LiveSettings](revision: ArtifactRevision, model: type[T]) -> T | None:

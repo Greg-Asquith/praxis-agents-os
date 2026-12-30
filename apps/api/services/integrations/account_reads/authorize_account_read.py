@@ -22,6 +22,7 @@ from services.integrations.account_reads.domain import (
 from services.integrations.context.domain import ResolvedContextEntry
 from services.integrations.context.resolve_active_context import resolve_active_context_targets
 from services.integrations.context.schemas import ActiveContextSelectionValue
+from services.tools.domain import WorkspaceToolDefaults
 from services.tools.get_workspace_tool_defaults import get_workspace_tool_defaults
 
 # The person can fix these by reconnecting. Every other reason means they have no access.
@@ -45,7 +46,7 @@ async def authorize_account_read(
         AccountReadRefusedError: On the first check that fails.
     """
     definition = await allowed_read_tool(db, reader=reader, tool_name=tool_name)
-    entry = await _usable_account(
+    entry = await usable_account(
         db,
         reader=reader,
         definition=definition,
@@ -62,31 +63,9 @@ async def allowed_read_tool(
     Raises:
         AccountReadRefusedError: When the agent, the workspace, or the tool's policy rules it out.
     """
-    definition = get_runtime_tool_definition(tool_name)
-    agent = await db.scalar(
-        select(Agent).where(
-            Agent.id == reader.agent_id,
-            Agent.workspace_id == reader.workspace.id,
-            Agent.is_active.is_(True),
-            Agent.deleted.is_(False),
-        )
-    )
+    definition, agent, defaults = await agent_tool(db, reader=reader, tool_name=tool_name)
     if (
-        definition is None
-        or not (definition.run_read if through_run else definition.readable_without_run)
-        or agent is None
-        # Every agent has an auto-mounted tool, such as search_knowledge, with no selection.
-        or not (definition.auto_mount or tool_name in resolve_selected_tool_names(agent))
-    ):
-        raise AccountReadRefusedError("tool_off")
-    defaults = await get_workspace_tool_defaults(db, reader.workspace)
-    if (
-        not is_tool_allowed(
-            definition,
-            workspace=reader.workspace,
-            agent=agent,
-            disabled_tool_names=defaults.disabled,
-        )
+        not (definition.run_read if through_run else definition.readable_without_run)
         or resolve_tool_policy(
             definition,
             agent_policies=agent.tool_policies or {},
@@ -98,13 +77,50 @@ async def allowed_read_tool(
     return definition
 
 
-async def _usable_account(
+async def agent_tool(
+    db: AsyncSession, *, reader: AccountReader, tool_name: str
+) -> tuple[RuntimeToolDefinition, Agent, WorkspaceToolDefaults]:
+    """Returns the tool when the declaring agent is active, still has it, and may use it.
+
+    Raises:
+        AccountReadRefusedError: When the agent or the workspace rules the tool out.
+    """
+    definition = get_runtime_tool_definition(tool_name)
+    agent = await db.scalar(
+        select(Agent).where(
+            Agent.id == reader.agent_id,
+            Agent.workspace_id == reader.workspace.id,
+            Agent.is_active.is_(True),
+            Agent.deleted.is_(False),
+        )
+    )
+    if (
+        definition is None
+        or agent is None
+        # Every agent has an auto-mounted tool, such as search_knowledge, with no selection.
+        or not (definition.auto_mount or tool_name in resolve_selected_tool_names(agent))
+    ):
+        raise AccountReadRefusedError("tool_off")
+    defaults = await get_workspace_tool_defaults(db, reader.workspace)
+    if not is_tool_allowed(
+        definition, workspace=reader.workspace, agent=agent, disabled_tool_names=defaults.disabled
+    ):
+        raise AccountReadRefusedError("tool_off")
+    return definition, agent, defaults
+
+
+async def usable_account(
     db: AsyncSession,
     *,
     reader: AccountReader,
     definition: RuntimeToolDefinition,
     integration_resource_id: UUID,
 ) -> ResolvedContextEntry:
+    """Returns the one account when this person can use it with the tool now.
+
+    Raises:
+        AccountReadRefusedError: When the account needs reconnecting or the person has no access.
+    """
     resolved = await resolve_active_context_targets(
         db,
         selections=[ActiveContextSelectionValue.for_resource(integration_resource_id)],

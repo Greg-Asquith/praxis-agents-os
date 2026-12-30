@@ -165,6 +165,17 @@ class AgentRun(BaseModel):
             "approval_expires_at",
             postgresql_where=text("deleted = false AND status = 'awaiting_approval'"),
         ),
+        # One run for each request an Artifact makes for a change, so a repeat starts no second.
+        Index(
+            "uq_agent_runs_artifact_request",
+            "workspace_id",
+            "user_id",
+            text("(metadata #>> '{artifact_call,request_id}')"),
+            unique=True,
+            postgresql_where=text(
+                "trigger = 'artifact' AND (metadata #>> '{artifact_call,request_id}') IS NOT NULL"
+            ),
+        ),
         Index(
             "ix_agent_runs_parent_created",
             "parent_run_id",

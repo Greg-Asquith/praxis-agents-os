@@ -84,9 +84,10 @@ def test_refuses_what_the_frame_would_block_and_names_it(content: str, named: st
     ("head", "named"),
     [
         ('<base href="https://example.com/">', "has <base>"),
+        ('<form id="add"><button>Add</button></form>', "has <form>"),
         ('<meta http-equiv="refresh" content="0;url=https://example.com">', "http-equiv"),
     ],
-    ids=["base", "meta-refresh"],
+    ids=["base", "form", "meta-refresh"],
 )
 def test_a_full_page_keeps_its_document_tags_but_not_one_that_connects(
     head: str, named: str

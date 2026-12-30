@@ -16,6 +16,8 @@ export type LiveSettings = {
   slots: WidgetSlot[]
   sources: WidgetSource[]
   prompts: WidgetPrompt[]
+  // Only an Artifact can change anything. Settings saved before actions were added don't have it.
+  actions?: ArtifactAction[]
 }
 
 // Saved with each version, so an old version shows at its own size.
@@ -65,6 +67,24 @@ export type WidgetInput = {
   options: string[]
   example: WidgetInputValue
 }
+
+// One fixed change an Artifact can ask for, described for the person who approves it.
+export type ArtifactAction = {
+  key: string
+  label: string
+  tool_label: string
+  // Null for a tool with no connected account.
+  provider_key: string | null
+  provider_label: string | null
+  account_id: string | null
+  account_label: string | null
+  details: { label: string; value: string }[]
+  inputs: WidgetInput[]
+}
+
+// All an Artifact's script learns about a change it asked for.
+export type ArtifactActionStatus =
+  "done" | "cancelled" | "unavailable" | "limited" | "failed" | "unknown"
 
 // A fixed message a button types into a new conversation.
 export type WidgetPrompt = { key: string; text: string; agent_id: string | null }

@@ -11,16 +11,18 @@ from core.exceptions.general import ConflictError
 from core.settings import settings
 from models.agent_run import AgentRun
 from services.agent_runs.continuation_state import load_approval_continuation
+from services.agent_runs.domain import RUN_TRIGGER_ARTIFACT
 
 
 def approval_family_deadline(family: list[AgentRun]) -> datetime | None:
-    """Returns the earliest pending deadline; zero disables approval expiry."""
-    if settings.AGENT_RUN_APPROVAL_EXPIRY_DAYS == 0:
-        return None
+    """Returns the earliest pending deadline. Zero days leaves only an Artifact run's deadline."""
+    expires = settings.AGENT_RUN_APPROVAL_EXPIRY_DAYS != 0
     deadlines = [
         run.approval_expires_at
         for run in family
-        if run.status == "awaiting_approval" and run.approval_expires_at is not None
+        if run.status == "awaiting_approval"
+        and run.approval_expires_at is not None
+        and (expires or run.trigger == RUN_TRIGGER_ARTIFACT)
     ]
     return min(deadlines, default=None)
 

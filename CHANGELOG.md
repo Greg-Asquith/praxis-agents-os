@@ -26,6 +26,13 @@ minor release. Patch releases contain backward-compatible fixes only.
   `WIDGET_DATA_DAILY_METERED_READ_LIMIT` set the limits. **New Widget** also lists the widgets your workspace already has.
   Owners and admins can set the widgets everyone starts with, and each person
   can change their own or go back to that default.
+- Artifacts that stay current. An agent can build a page, such as a dashboard
+  or a tracker, that reads a connected account each time you open it, with a
+  form to look something up. The page can also offer a change, such as sending
+  a reply. You see the real change on the tool's approval card first, and
+  nothing happens unless you approve it. **What This Uses** lists what the
+  page reads and can change. `ARTIFACT_ACTION_DAILY_LIMIT` sets how many
+  changes each person can ask for in a day (100 by default).
 - Reading a large spreadsheet or querying a long report no longer slows the
   chat for everyone else. An isolated compute service (`apps/compute`) runs
   document and dataset work when `COMPUTE_URL` is set, each call in a fresh

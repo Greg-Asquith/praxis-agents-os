@@ -15,6 +15,8 @@ from models.agent_run import AgentRun
 from models.conversation import Conversation
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
+from services.agent_runs.domain import RUN_TRIGGER_ARTIFACT
+from services.agents.runtime.artifact_call import artifact_call_for_run
 from services.agents.runtime.entity_references.domain import ScopedEntityReference
 from services.agents.runtime.entity_references.registry import (
     EntityResolverDefinition,
@@ -36,7 +38,7 @@ from services.audit_events import (
     AuditStatus,
     safe_record_independent_operation_audit_event,
 )
-from services.conversations.utils import get_conversation_for_actor
+from services.conversations.utils import get_conversation_for_tool_card
 from services.integrations.context import resolve_active_context
 from services.integrations.context.domain import EMPTY_ACTIVE_CONTEXT, ResolvedActiveContext
 from services.tools import get_workspace_tool_defaults
@@ -354,13 +356,24 @@ async def authorize_tool_context(
     Raises:
         AppValidationError: Thrown when the tool isn't available in this conversation.
     """
-    conversation = await get_conversation_for_actor(
+    conversation = await get_conversation_for_tool_card(
         db,
         actor=actor,
         workspace=workspace,
         conversation_id=conversation_id,
     )
     run, agent = await resolve_conversation_agent(db, conversation, workspace, run)
+    if (
+        run is not None
+        and run.trigger == RUN_TRIGGER_ARTIFACT
+        and artifact_call_for_run(run).tool_name != tool_name
+    ):
+        # An Artifact run has one tool, whatever else its agent has.
+        raise AppValidationError(
+            "Tool is not available in this conversation",
+            field="tool_name",
+            details={"tool_name": tool_name},
+        )
     active_context = (
         await resolve_active_context(db, run=run, user=actor, workspace=workspace)
         if run is not None

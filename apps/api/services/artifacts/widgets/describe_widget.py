@@ -5,7 +5,11 @@
 import re
 from typing import Any
 
+from services.artifacts.widgets.input_types import ArtifactActionInput
 from services.artifacts.widgets.schemas import (
+    ArtifactAction,
+    ArtifactActionDefinition,
+    ArtifactActionRead,
     ArtifactSettings,
     ArtifactSettingsDefinition,
     ArtifactSourceDefinition,
@@ -57,24 +61,31 @@ def _text(value: Any) -> str:
     return _title(text) if _CODE_WORD.fullmatch(text) else text
 
 
-def _describe_source(source: WidgetSource) -> WidgetSourceRead:
+def _tool_label_and_details(
+    tool_name: str, args: dict[str, Any], *, leave_out: set[str]
+) -> tuple[str, list[WidgetDetail]]:
     # The registry imports this package through the file tools.
     from services.agents.runtime.tools.registry import get_runtime_tool_definition
 
-    definition = get_runtime_tool_definition(source.tool_name)
+    definition = get_runtime_tool_definition(tool_name)
     labels = (
         {field.key: field.label for field in definition.presentation.arg_fields}
         if definition is not None
         else {}
     )
-    switch = source.switch
-    switched = {key for option in switch.options for key in option.args} if switch else set()
     # Every argument is listed, because the person agrees to what they are shown.
     details = [
         WidgetDetail(label=labels.get(key) or _title(key), value=_text(value))
-        for key, value in source.args.items()
-        if key not in switched and value not in (None, "", [], {})
+        for key, value in args.items()
+        if key not in leave_out and value not in (None, "", [], {})
     ]
+    return (definition.label if definition is not None else _title(tool_name)), details
+
+
+def _describe_source(source: WidgetSource) -> WidgetSourceRead:
+    switch = source.switch
+    switched = {key for option in switch.options for key in option.args} if switch else set()
+    label, details = _tool_label_and_details(source.tool_name, source.args, leave_out=switched)
     if switch is not None:
         details.append(
             WidgetDetail(
@@ -84,7 +95,7 @@ def _describe_source(source: WidgetSource) -> WidgetSourceRead:
     account = source.account
     return WidgetSourceRead(
         key=source.key,
-        label=definition.label if definition is not None else _title(source.tool_name),
+        label=label,
         provider_key=account.provider_key if account else None,
         provider_label=provider_label(account.provider_key) if account else None,
         account_id=str(account.integration_resource_id) if account else None,
@@ -100,11 +111,29 @@ def _describe_source(source: WidgetSource) -> WidgetSourceRead:
     )
 
 
+def _describe_action(action: ArtifactAction) -> ArtifactActionRead:
+    tool_label, details = _tool_label_and_details(action.tool_name, action.args, leave_out=set())
+    account = action.account
+    return ArtifactActionRead(
+        key=action.key,
+        label=action.label,
+        tool_label=tool_label,
+        provider_key=account.provider_key if account else None,
+        provider_label=provider_label(account.provider_key) if account else None,
+        account_id=str(account.integration_resource_id) if account else None,
+        account_label=account.display_name if account else None,
+        details=details,
+        inputs=action.inputs,
+    )
+
+
 def describe_live_settings(settings: LiveSettings) -> LiveSettingsRead:
+    actions = settings.actions if isinstance(settings, ArtifactSettings) else []
     return LiveSettingsRead(
         slots=settings.slots,
         sources=[_describe_source(source) for source in settings.sources],
         prompts=settings.prompts,
+        actions=[_describe_action(action) for action in actions],
     )
 
 
@@ -139,18 +168,33 @@ def define_widget(settings: WidgetSettings) -> WidgetDefinition:
     )
 
 
+def _define_inputs(inputs: list[ArtifactActionInput]) -> list[WidgetInputDefinition]:
+    return [
+        WidgetInputDefinition(name=item.name, label=item.label, example=item.example)
+        for item in inputs
+    ]
+
+
 def define_artifact_settings(settings: ArtifactSettings) -> ArtifactSettingsDefinition:
     return ArtifactSettingsDefinition(
         slots=settings.slots,
         data_sources=[
             ArtifactSourceDefinition(
                 **dict(definition),
-                inputs=[
-                    WidgetInputDefinition(name=item.name, label=item.label, example=item.example)
-                    for item in source.inputs
-                ],
+                inputs=_define_inputs(source.inputs),
             )
             for definition, source in zip(_define_sources(settings), settings.sources, strict=True)
         ],
         prompts=_define_prompts(settings),
+        actions=[
+            ArtifactActionDefinition(
+                key=action.key,
+                label=action.label,
+                tool_name=action.tool_name,
+                args=action.args,
+                account=action.account.display_name if action.account else None,
+                inputs=_define_inputs(action.inputs),
+            )
+            for action in settings.actions
+        ],
     )

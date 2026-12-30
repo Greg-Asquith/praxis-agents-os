@@ -12,8 +12,10 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { WidgetFrame } from "@/components/html/widget-frame"
+import { WidgetFrame, type RunFrameAction } from "@/components/html/widget-frame"
 import type {
+  ArtifactAction,
+  LiveKind,
   WidgetData,
   WidgetDataRequest,
   WidgetReadStatus,
@@ -58,6 +60,19 @@ const SOURCES: WidgetSource[] = [
     inputs: [{ name: "query", label: "Search", type: "text", options: [], example: "renewal" }],
   },
 ]
+const ACTIONS: ArtifactAction[] = [
+  {
+    key: "pause",
+    label: "Pause Campaign",
+    tool_label: "Pause Campaigns",
+    provider_key: null,
+    provider_label: null,
+    account_id: null,
+    account_label: null,
+    details: [],
+    inputs: [],
+  },
+]
 const NO_DATA = { data: null, saved_at: null, problem: null, option: null, refresh_minutes: null }
 let root: Root
 let client: QueryClient
@@ -92,7 +107,7 @@ function setUrl(url: string) {
   client.setQueryData(viewUrlQuery.queryKey, { url, expires_at: "" })
 }
 
-async function mount() {
+async function mount({ kind, onAction }: { kind?: LiveKind; onAction?: RunFrameAction } = {}) {
   setUrl("https://usercontent.example.com/one")
   const router = createRouter({
     history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -109,10 +124,18 @@ async function mount() {
           children: createElement(QueryClientProvider, {
             client,
             children: createElement(WidgetFrame, {
+              ...(kind ? { kind } : {}),
+              onAction,
               onRead,
               readData,
               refresh,
-              settings: { size, slots: SLOTS, sources: SOURCES, prompts: PROMPTS },
+              settings: {
+                size,
+                slots: SLOTS,
+                sources: SOURCES,
+                prompts: PROMPTS,
+                actions: ACTIONS,
+              },
               title: "Launch",
               viewUrlQuery,
             }),
@@ -414,5 +437,47 @@ describe("WidgetFrame prompts", () => {
       search: { prompt: "Review the open orders", agent: "agent-1" },
       to: "/conversations/new",
     })
+  })
+})
+
+describe("WidgetFrame actions", () => {
+  const ask = { type: "action.run", id: "a1", key: "pause", values: {} }
+
+  async function connect(kind: LiveKind) {
+    const onAction = vi.fn<RunFrameAction>().mockResolvedValue("done")
+    const { host } = await mount({ kind, onAction })
+    const { connect: open, frame } = currentFrame(host)
+    const { received, send } = open()
+    const answers = () => received.filter(({ type }) => type === "action.result")
+    return { answers, frame, onAction, send }
+  }
+
+  it("asks for a change only after the person's click in the frame, once for each", async () => {
+    vi.stubGlobal("trustedTypes", {})
+    readData.mockResolvedValue({ ...NO_DATA, data: { visits: 10 }, option: "week" })
+    const { answers, frame, onAction, send } = await connect("artifact")
+    await send({ type: "data.get", id: "1", key: "visits" })
+
+    await send(ask)
+    expect(answers()).toEqual([{ type: "action.result", id: "a1", status: "unavailable" }])
+    expect(onAction).not.toHaveBeenCalled()
+
+    activation.isActive = true
+    frame.focus()
+    await send({ ...ask, id: "a2" })
+    await send({ ...ask, id: "a3" })
+    expect(answers().map(({ status }) => status)).toEqual(["unavailable", "done", "unavailable"])
+    expect(onAction).toHaveBeenCalledTimes(1)
+    // A change that went through reads the source again.
+    expect(readData).toHaveBeenCalledTimes(2)
+  })
+
+  it("refuses a change from a Home widget", async () => {
+    const { answers, frame, onAction, send } = await connect("widget")
+    activation.isActive = true
+    frame.focus()
+    await send(ask)
+    expect(answers().map(({ status }) => status)).toEqual(["unavailable"])
+    expect(onAction).not.toHaveBeenCalled()
   })
 })

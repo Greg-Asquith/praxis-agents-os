@@ -29,7 +29,12 @@ async def resolve_conversation_target(
 ) -> ResolvedContextEntry:
     """Fails before credentials unless exactly one selected target matches."""
     selections = await get_active_context_selection(
-        db, actor=actor, workspace=workspace, conversation_id=conversation_id
+        db,
+        actor=actor,
+        workspace=workspace,
+        conversation_id=conversation_id,
+        # A preview or a file view comes from a tool card, which an Artifact run has too.
+        for_tool_card=True,
     )
     resolved = await resolve_active_context_targets(
         db,

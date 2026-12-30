@@ -2,7 +2,13 @@
 
 import type { AppFont } from "@/lib/app-fonts"
 import { isRecord } from "@/lib/guards"
-import type { WidgetInput, WidgetInputValue, WidgetSize, WidgetSource } from "@/lib/widgets"
+import type {
+  ArtifactActionStatus,
+  WidgetInput,
+  WidgetInputValue,
+  WidgetSize,
+  WidgetSource,
+} from "@/lib/widgets"
 
 // The two window messages. Everything else goes over the port. The names match the API's
 // widget kit, which stored widgets run under, so changing one changes both.
@@ -18,14 +24,15 @@ type WidgetContext = {
   tokens: Record<string, string>
 }
 
-// The inputs of each source that takes them, by key, so the kit can draw a field for each.
+// The inputs of each source or action, by key, so the kit can draw a field for each.
 export type WidgetInputs = Record<string, WidgetInput[]>
 
 export type WidgetAppMessage =
-  | ({ type: "init"; inputs: WidgetInputs } & WidgetContext)
+  | ({ type: "init"; inputs: WidgetInputs; actions: WidgetInputs } & WidgetContext)
   | ({ type: "context" } & WidgetContext)
   | ({ type: "font"; data: ArrayBuffer } & Omit<AppFont, "url">)
   | ({ type: "data.result"; id: string } & WidgetDataAnswer)
+  | { type: "action.result"; id: string; status: ArtifactActionStatus }
 
 // option repeats the choice that was asked for, so the widget can drop an answer it no longer needs.
 export type WidgetDataAnswer = { option?: string } & (
@@ -46,8 +53,9 @@ type WidgetPortMessage =
       option?: string
       values?: Record<string, WidgetInputValue>
     }
+  | { type: "action.run"; id: string; key: string; values: Record<string, WidgetInputValue> }
   // Holds the ID of a message the app can't read, so the widget can be told instead of waiting.
-  | { type: "unreadable"; id: string }
+  | { type: "unreadable"; id: string; request: "data" | "action" }
 
 // Every variable in the :root block of index.css. A test keeps the two the same.
 export const TOKEN_NAMES = [
@@ -124,6 +132,11 @@ export function readWidgetPortMessage(data: unknown): WidgetPortMessage | null {
     return null
   }
   const inputs = values === undefined ? undefined : readInputValues(values)
+  if (type === "action.run") {
+    return typeof key === "string" && inputs !== null
+      ? { type, id, key, values: inputs ?? {} }
+      : { type: "unreadable", id, request: "action" }
+  }
   return type === "data.get" && typeof key === "string" && inputs !== null
     ? {
         type,
@@ -132,7 +145,7 @@ export function readWidgetPortMessage(data: unknown): WidgetPortMessage | null {
         ...(typeof option === "string" ? { option } : {}),
         ...(inputs ? { values: inputs } : {}),
       }
-    : { type: "unreadable", id }
+    : { type: "unreadable", id, request: "data" }
 }
 
 function readInputValues(values: unknown) {

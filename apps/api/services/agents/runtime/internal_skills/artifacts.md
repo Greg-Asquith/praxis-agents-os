@@ -1,7 +1,7 @@
 ---
 name: artifacts
 human_name: Artifacts With Live Data
-description: Use before you call create_artifact or update_artifact with data_sources, slots, or prompts, whenever someone asks for a page that stays current, such as a dashboard, a tracker, a status page, or a report that shows the latest figures from a connected account each time it is opened. Covers when to use one, what the page can and can't contain, reading a connected account, a form that looks something up, keeping figures up to date from a schedule, buttons that start a conversation, and a complete example.
+description: Use before you call create_artifact or update_artifact with data_sources, slots, prompts, or actions, whenever someone asks for a page that stays current, such as a dashboard, a tracker, a status page, or a report that shows the latest figures from a connected account each time it is opened. Covers when to use one, what the page can and can't contain, reading a connected account, a form that looks something up, keeping figures up to date from a schedule, buttons that start a conversation, a change the person approves, and a complete example.
 ---
 
 # Artifacts With Live Data
@@ -37,8 +37,8 @@ someone outside.
    again.
 4. Say what you made in one sentence.
 
-To change one, call `update_artifact`. Leave out `data_sources`, `slots`, and
-`prompts` to keep them, pass a list to replace that kind, and pass `[]` to
+To change one, call `update_artifact`. Leave out `data_sources`, `slots`,
+`prompts`, and `actions` to keep them, pass a list to replace that kind, and pass `[]` to
 remove it. Read it first with `read_artifact`, whose `live` field gives what it
 declares.
 
@@ -163,6 +163,63 @@ app.form("#find", "pages", function (data) {
 }, "#found");
 ```
 
+## Actions
+
+An action is a change the page can ask for, such as sending a reply or moving
+a meeting. Use one when the person would otherwise copy what the page shows
+into a conversation to get it done.
+
+1. Add it to `actions`, up to 8. Each has a `key`, a `label` that names the
+   change for the person, the `tool_name` of one of your tools that makes a
+   change, its `args`, and its `inputs`, which work as a lookup's do. Set
+   `account` when more than one is selected.
+2. Draw it with `app.actionForm("#note", "key", function (status, values)
+   {...})`. Set `data-submit` on the element to name the button.
+3. For a button with no fields, call `app.action("key", { name: value })`
+   inside the click handler. It returns a promise of the status.
+
+Nothing runs when you save, and no page can make a change by itself. When the
+person clicks, the app shows them the tool's own approval card with the real
+values, which they can edit, approve, or decline. So set every argument the
+person shouldn't have to think about in `args`, and keep `inputs` to what they
+choose.
+
+The page gets one word and nothing the tool returned:
+
+| Status | What happened | What to show |
+| --- | --- | --- |
+| `done` | The change was made | That it went through. Sources read again by themselves |
+| `cancelled` | The person declined or closed the card | Nothing |
+| `unavailable` | The person can't make this change here | That it isn't available |
+| `limited` | The person reached the daily limit | To try again tomorrow |
+| `failed` | The tool refused or failed | That it didn't go through |
+| `unknown` | The app can't tell | To check before trying again. Never offer to repeat it |
+
+`app.actionForm` writes that line under its button for you. One change is open
+at a time, and the app refuses one the person didn't ask for.
+
+This item of `actions` sends a weekly note to a fixed address, and the person
+writes the note:
+
+```json
+{
+  "key": "note",
+  "label": "Send The Weekly Note",
+  "tool_name": "gmail_send_message",
+  "args": { "to": ["team@example.com"], "subject": "Weekly note" },
+  "inputs": [{ "name": "body_html", "label": "Your Note", "example": "All on track." }]
+}
+```
+
+The page has `<div id="note" data-submit="Send Note"></div>`, and this inside
+`app.ready`:
+
+```js
+app.actionForm("#note", "note", function (status) {
+  if (status === "done") app.text("#state", "Sent");
+});
+```
+
 ## Slots
 
 A slot is a named place for data you save, with a key no source has. Declare
@@ -206,6 +263,9 @@ needs. An artifact has up to 6.
    An outside link is a full `https:` URL; the person sees the address and
    confirms it.
 7. **End every statement with a semicolon.**
+8. **No `<form>`.** The sandbox stops a form before its submit handler runs,
+   and the tool refuses it. Put fields in a `<div>` and act on a button's
+   click, or let `app.form` and `app.actionForm` draw them.
 
 The tokens, the `pw-` classes, and the `app` helpers are the ones Home widgets
 use. Load `internal-home-widgets` for the full tables. The widget sizes and

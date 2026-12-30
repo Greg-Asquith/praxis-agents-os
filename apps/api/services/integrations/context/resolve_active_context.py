@@ -23,6 +23,7 @@ from models.integrations import IntegrationConnection, IntegrationResource
 from models.user import User
 from models.workspace import Workspace
 from services.agent_runs.domain import (
+    RUN_TRIGGER_ARTIFACT,
     RUN_TRIGGER_INTERACTIVE,
     RUN_TRIGGER_SCHEDULED,
 )
@@ -123,7 +124,8 @@ async def _load_selection(
     run: AgentRun,
     workspace_id: UUID,
 ) -> tuple[list[ActiveContextSelectionValue], str | None]:
-    if run.trigger == RUN_TRIGGER_INTERACTIVE:
+    # An Artifact run's hidden conversation holds the one account its version declared.
+    if run.trigger in {RUN_TRIGGER_INTERACTIVE, RUN_TRIGGER_ARTIFACT}:
         rows = list(
             await db.scalars(
                 select(ActiveContextSelection).where(

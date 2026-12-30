@@ -715,8 +715,8 @@ These risks remain:
 
 ### Artifacts that use tools
 
-An HTML Artifact can declare the reads, slots, and prompts a widget can. Its
-script is untrusted for the same reason. The controls are the widget's, with
+An HTML Artifact can declare the reads, slots, and prompts a widget can, and
+changes that a person approves. Its script is untrusted for the same reason. The controls are the widget's, with
 these differences:
 
 - **Policy by version.** `serve_artifact_version` serves a version with
@@ -749,9 +749,32 @@ these differences:
   frame has the person's own action, and never on a refresh. The server
   allows 20 a minute for each person, counts each against the daily limits,
   and saves no answer.
+- **Actions.** Provider text reaches the script, and the script can ask for a
+  change, so a message someone else wrote can shape a request. The script
+  gives a key and a value for each declared input, and never names a tool, an
+  account, or a fixed argument. The server checks each value against its
+  type. The app passes a request on only after the person's click in the
+  frame, one at a time. The change runs through tool dispatch as an Artifact
+  run, whose principal makes every change need approval whatever the tool's
+  policy. A tool that can't ask is refused. The app draws the tool's own card
+  outside the frame, with the real values, and the approval ends after 10
+  minutes. Starting one needs an editing role and write access to the one
+  declared account as the person, and counts against a daily limit. A request
+  ID starts one run. The script learns one word about how the change ended,
+  and only the person who started the run can read that or the card. A
+  picker, a preview, or a file view on the card reads the run's hidden
+  conversation through `get_conversation_for_tool_card`: for that person,
+  while the run waits for approval, with the one declared account, and a
+  search only for the run's tool. They are reads the person could make from
+  a conversation with the same agent and account.
 
 These risks remain:
 
+- **An approval is only as good as the reading of it.** A person can approve
+  a card they didn't read closely, and an Artifact can word its own button to
+  mislead. An action's input can carry what the Artifact read elsewhere to the
+  action's provider, and the value is on the card. A change that times out
+  has an unknown result, and the script is told so.
 - **A lookup can carry what the Artifact read elsewhere.** Its value goes to
   the lookup's own provider as a query, as an agent with both tools can send
   it. The person isn't shown the value first. The server can't tell a click

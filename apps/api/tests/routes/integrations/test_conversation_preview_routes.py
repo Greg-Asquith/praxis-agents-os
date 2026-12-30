@@ -2,6 +2,7 @@
 
 """Conversation preview authorisation and provider boundaries."""
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -9,6 +10,8 @@ import pytest
 
 from core.database import set_session_tenant_context
 from integrations.outlook_mail import PROVIDER
+from models.agent import Agent
+from models.agent_run import AgentRun
 from models.workspace import WorkspaceRole
 from services.integrations.manifest import PROVIDER_MANIFESTS
 from services.integrations.plugin import PROVIDER_PLUGINS
@@ -83,7 +86,6 @@ async def test_conversation_outlook_preview_encodes_id_sanitizes_and_closes_tran
             },
         }
     )
-    from types import SimpleNamespace
 
     def client(db, _connection, **_kwargs):
         assert not db.in_transaction()
@@ -101,6 +103,57 @@ async def test_conversation_outlook_preview_encodes_id_sanitizes_and_closes_tran
     assert "<script" not in response.json()["content"]
     assert "onerror" not in response.json()["content"]
     assert get.call_args.args[0].endswith("%2B%2F%3D%3D")
+
+
+async def test_an_artifact_runs_conversation_gives_previews_only_while_its_run_waits(
+    db_session, db_async_client, integration_identity, monkeypatch
+):
+    from integrations.outlook_mail.operations import preview_message
+
+    user, workspace = integration_identity["user"], integration_identity["workspace"]
+    conversation = await preview_context(db_session, integration_identity)
+    agent = Agent(
+        name="Assistant",
+        slug=f"assistant-{uuid4().hex[:8]}",
+        instructions="Help.",
+        workspace_id=workspace.id,
+        created_by=user.id,
+    )
+    db_session.add(agent)
+    await db_session.flush()
+    run = AgentRun(
+        conversation_id=conversation.id,
+        agent_id=agent.id,
+        workspace_id=workspace.id,
+        user_id=user.id,
+        trigger="artifact",
+        status="awaiting_approval",
+    )
+    db_session.add(run)
+    conversation.source = "artifact"
+    await db_session.commit()
+    monkeypatch.setattr(
+        preview_message,
+        "graph_client_for_connection",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            get=AsyncMock(return_value={"subject": "Invoice", "body": {"content": "Hi"}})
+        ),
+    )
+
+    async def preview():
+        return await db_async_client.get(
+            preview_url(conversation),
+            params={"provider_key": "outlook_mail", "scope_id": "mailbox", "ref": "abc"},
+            headers=integration_identity["headers"],
+        )
+
+    waiting = await preview()
+    run.status = "cancelled"
+    await db_session.commit()
+    ended = await preview()
+
+    assert waiting.status_code == 200, waiting.text
+    assert ended.status_code == 404
 
 
 @pytest.mark.parametrize(

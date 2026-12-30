@@ -83,6 +83,8 @@ RUN_TRIGGER_DELEGATED = "delegated"
 RUN_TRIGGER_EVENT = "event"
 # One declared tool call for an open Artifact or widget. No language model takes part.
 RUN_TRIGGER_ARTIFACT = "artifact"
+# The dialog that shows an Artifact run's approval closes with its tab, so the wait is short.
+ARTIFACT_APPROVAL_MINUTES = 10
 
 ALL_RUN_TRIGGERS = frozenset(
     {

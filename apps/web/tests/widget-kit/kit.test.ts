@@ -22,6 +22,8 @@ type Kit = {
     render: (data: unknown, about: unknown) => void,
     results?: unknown
   ) => Element
+  action: (key: string, values?: object) => Promise<string>
+  actionForm: (target: unknown, key: string, done?: (status: string) => void) => Element
   onContext: (callback: () => void) => void
   text: (target: unknown, value: unknown) => Element
   list: (target: unknown, items: unknown[]) => Element
@@ -283,6 +285,53 @@ describe("widget kit lookups", () => {
     port.onmessage?.({ data: { type: "data.result", id: "lookup-2", ...answer } })
     expect(render.mock.calls).toEqual([[{ notes: 2 }, { savedAt: null, values }]])
     expect(body.querySelector("#found")?.classList.contains("pw-covered")).toBe(false)
+  })
+})
+
+describe("widget kit actions", () => {
+  it("resolves with the app's own word, and with unknown for one it doesn't know", async () => {
+    const { app, connect, parse } = loadKit({ artifact: true })
+    parse()
+    const port = connect()
+    const first = app.action("pause", { name: "Spring" })
+    const second = app.action("pause")
+    port.onmessage?.({ data: { type: "action.result", id: "action-2", status: "finished" } })
+    port.onmessage?.({ data: { type: "action.result", id: "action-1", status: "limited" } })
+    await expect(Promise.all([first, second])).resolves.toEqual(["limited", "unknown"])
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: "action.run",
+      id: "action-1",
+      key: "pause",
+      values: { name: "Spring" },
+    })
+  })
+
+  it("asks for a change with each field in its own type", async () => {
+    const { app, body, connect, parse } = loadKit({ artifact: true })
+    body.innerHTML = '<div id="form"></div>'
+    const done = vi.fn()
+    app.actionForm("#form", "budget", done)
+    parse()
+    const port = connect()
+    const actions = {
+      budget: [{ name: "amount", label: "Amount", type: "number", options: [], example: 10 }],
+    }
+    port.onmessage?.({ data: { type: "init", theme: "light", tokens: {}, inputs: {}, actions } })
+    const amount = body.querySelector<HTMLInputElement>("#form input")
+    const button = body.querySelector<HTMLButtonElement>("#form button")
+    if (!amount || !button) throw new Error("The form did not draw")
+    amount.value = "12.5"
+    button.click()
+    expect(port.postMessage).toHaveBeenLastCalledWith({
+      type: "action.run",
+      id: "action-1",
+      key: "budget",
+      values: { amount: 12.5 },
+    })
+    port.onmessage?.({ data: { type: "action.result", id: "action-1", status: "done" } })
+    await vi.waitFor(() => {
+      expect(done).toHaveBeenCalledWith("done", { amount: 12.5 })
+    })
   })
 })
 

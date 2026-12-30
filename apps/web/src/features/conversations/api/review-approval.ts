@@ -14,17 +14,20 @@ export type ApprovalReviewInput = {
   override_args: Record<string, unknown>
 }
 
+export function reviewApproval({ runId, ...body }: ApprovalReviewInput) {
+  return apiRequest<AgentRunApprovalStateResponse>(`/agent-runs/${runId}/review-approval`, {
+    method: "POST",
+    body,
+  })
+}
+
 export function useReviewApprovalMutation(conversationId: string) {
   const client = useQueryClient()
   const recovery = conversationRecoveryQueryOptions(client, conversationId)
   return useMutation({
-    mutationFn: ({ runId, ...body }: ApprovalReviewInput) =>
+    mutationFn: (input: ApprovalReviewInput) =>
       reconcileApprovalSubmission(
-        () =>
-          apiRequest<AgentRunApprovalStateResponse>(`/agent-runs/${runId}/review-approval`, {
-            method: "POST",
-            body,
-          }),
+        () => reviewApproval(input),
         () => client.query({ ...recovery, staleTime: 0 })
       ),
   })
