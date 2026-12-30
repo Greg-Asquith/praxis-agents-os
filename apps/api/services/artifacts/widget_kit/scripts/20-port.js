@@ -46,6 +46,7 @@ function onPortMessage(event) {
   if (message?.type === "font") addFont(message)
   if (message?.type === "data.result") takeData(message)
   if (message?.type === "action.result") takeAction(message)
+  if (message?.type === "model.result") takeModel(message)
   if (!message || (message.type !== "init" && message.type !== "context")) return
   applyContext(message)
   contextReceived = true

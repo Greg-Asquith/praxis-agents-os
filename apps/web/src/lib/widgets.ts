@@ -18,6 +18,8 @@ export type LiveSettings = {
   prompts: WidgetPrompt[]
   // Only an Artifact can change anything. Settings saved before actions were added don't have it.
   actions?: ArtifactAction[]
+  // Only an Artifact can ask a model. Settings saved before model calls were added don't have it.
+  model_calls?: ArtifactModelCall[]
 }
 
 // Saved with each version, so an old version shows at its own size.
@@ -85,6 +87,16 @@ export type ArtifactAction = {
 // All an Artifact's script learns about a change it asked for.
 export type ArtifactActionStatus =
   "done" | "cancelled" | "unavailable" | "limited" | "failed" | "unknown"
+
+// One fixed request an Artifact can make to the workspace's model.
+export type ArtifactModelCall = { key: string; label: string; instructions: string }
+
+// All an Artifact's script learns about a request to the model: the answer, or that there is none.
+export type ArtifactModelAnswer =
+  { status: "done"; text: string } | { status: "unavailable" | "limited" | "failed" }
+
+// The most text an Artifact can send with one request. Matches the API's limit.
+export const MODEL_CALL_TEXT_MAX_LENGTH = 20_000
 
 // A fixed message a button types into a new conversation.
 export type WidgetPrompt = { key: string; text: string; agent_id: string | null }

@@ -1,22 +1,30 @@
 // apps/web/src/components/html/widget-source-list.tsx
 
-import { PencilLineIcon, SearchIcon } from "lucide-react"
+import { PencilLineIcon, SearchIcon, SparklesIcon } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ProviderMark } from "@/features/integrations/components/provider-mark"
 import { pluralize } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { refreshRateLabel, type ArtifactAction, type WidgetSource } from "@/lib/widgets"
+import {
+  refreshRateLabel,
+  type ArtifactAction,
+  type ArtifactModelCall,
+  type WidgetSource,
+} from "@/lib/widgets"
 
 const NO_ACTIONS: ArtifactAction[] = []
+const NO_MODEL_CALLS: ArtifactModelCall[] = []
 
 // What a widget or an Artifact reads, one line per account, for the person to check. A read with
 // no account, such as a Knowledge Base search, gets a line under its own name. Each read and its
-// settings are under Show Details. An Artifact's changes are listed after its reads.
+// settings are under Show Details. An Artifact's changes are listed after its reads, and what it
+// asks a model after those.
 export function WidgetSourceList({
   action,
   actions = NO_ACTIONS,
+  modelCalls = NO_MODEL_CALLS,
   openIn = "Home",
   refreshMinutes = null,
   sources,
@@ -25,6 +33,8 @@ export function WidgetSourceList({
   action?: ReactNode
   // What an Artifact can ask to change. A widget changes nothing.
   actions?: ArtifactAction[] | undefined
+  // What an Artifact can ask the workspace's model. A widget asks nothing.
+  modelCalls?: ArtifactModelCall[] | undefined
   // Where it has to be open for a read to happen.
   openIn?: string
   // The person's own rate, in place of each source's.
@@ -33,7 +43,7 @@ export function WidgetSourceList({
 }) {
   const [showsDetails, setShowsDetails] = useState(false)
   const listId = useId()
-  if (sources.length === 0 && actions.length === 0) {
+  if (sources.length === 0 && actions.length === 0 && modelCalls.length === 0) {
     return null
   }
   const accounts = new Map<string, WidgetSource[]>()
@@ -95,8 +105,33 @@ export function WidgetSourceList({
           </ul>
         </div>
       ) : null}
+      {modelCalls.length > 0 ? (
+        <div className={cn("grid min-w-0 gap-2", sources.length + actions.length > 0 && "mt-2")}>
+          <div className="min-w-0">
+            <h3 className="font-medium">What It Can Ask A Model</h3>
+            <p className="text-muted-foreground text-xs">
+              Only when you click. It sends what it shows to this workspace&apos;s model.
+            </p>
+          </div>
+          <ul className="divide-y border-y" id={`${listId}-asks`}>
+            {modelCalls.map((call) => (
+              <li className="grid min-w-0 gap-1.5 py-2" key={call.key}>
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                  <p className="min-w-0 font-medium break-words">{call.label}</p>
+                </div>
+                {showsDetails ? (
+                  <div className="min-w-0 pl-6.5 text-xs">
+                    <ListDetail label="Instructions" value={call.instructions} />
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <Button
-        aria-controls={`${listId}-reads ${listId}-changes`}
+        aria-controls={`${listId}-reads ${listId}-changes ${listId}-asks`}
         aria-expanded={showsDetails}
         className="justify-self-start px-0"
         onClick={() => {

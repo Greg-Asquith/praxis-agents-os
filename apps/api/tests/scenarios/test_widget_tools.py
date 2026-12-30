@@ -550,6 +550,35 @@ async def test_an_action_is_typed_by_its_tool_and_saved_without_calling_it(
     assert saved["inputs"] == [{"name": "text", "label": "Note", "example": "Call Dana"}]
 
 
+async def test_a_model_call_is_saved_only_when_the_page_asks_with_a_declared_key(
+    db_session_factory,
+):
+    context = await build_scenario_agent(db_session_factory, tool_names=[])
+    declared = [{"key": "summarise", "label": "Summarise", "instructions": "Sum up the rows."}]
+
+    def create(key):
+        script = f"<script>go.onclick = () => app.model('{key}', rows)</script>"
+        return _call(
+            "create_artifact",
+            title="Visits",
+            artifact_type="html",
+            content=f"<!DOCTYPE html><html><body><button id='go'>Go</button>{script}</body></html>",
+            model_calls=declared,
+        )
+
+    model = scripted_model(turns=[create("draft"), create("summarise"), "The page is ready."])
+
+    result = await run_scenario(db_session_factory, context, model=model)
+
+    assert result.run.status == "completed"
+    async with maintenance_async_db_session() as db:
+        [artifact] = (
+            await db.scalars(select(Artifact).where(Artifact.workspace_id == context.workspace_id))
+        ).all()
+        revision = await db.get(ArtifactRevision, artifact.current_version_id)
+    assert revision.live_settings == {"model_calls": declared}
+
+
 async def test_an_agent_reads_a_widgets_settings_in_the_form_it_saves_them(db_session_factory):
     context = await build_scenario_agent(db_session_factory, tool_names=[])
     declared = _visits(

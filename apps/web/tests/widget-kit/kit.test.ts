@@ -24,6 +24,7 @@ type Kit = {
   ) => Element
   action: (key: string, values?: object) => Promise<string>
   actionForm: (target: unknown, key: string, done?: (status: string) => void) => Element
+  model: (key: string, text: unknown) => Promise<{ status: string; text: string }>
   onContext: (callback: () => void) => void
   text: (target: unknown, value: unknown) => Element
   list: (target: unknown, items: unknown[]) => Element
@@ -285,6 +286,30 @@ describe("widget kit lookups", () => {
     port.onmessage?.({ data: { type: "data.result", id: "lookup-2", ...answer } })
     expect(render.mock.calls).toEqual([[{ notes: 2 }, { savedAt: null, values }]])
     expect(body.querySelector("#found")?.classList.contains("pw-covered")).toBe(false)
+  })
+})
+
+describe("widget kit model calls", () => {
+  it("resolves with the answer, or with a line to show when there is none", async () => {
+    const { app, connect, parse } = loadKit({ artifact: true })
+    parse()
+    const port = connect()
+    const first = app.model("summarise", "Mon 10")
+    const second = app.model("summarise", "Tue 11")
+    port.onmessage?.({ data: { type: "model.result", id: "model-2", status: "limited" } })
+    port.onmessage?.({
+      data: { type: "model.result", id: "model-1", status: "done", text: "Visits rose." },
+    })
+    const [answer, refused] = await Promise.all([first, second])
+    expect(answer).toEqual({ status: "done", text: "Visits rose." })
+    expect(refused.status).toBe("limited")
+    expect(refused.text).not.toBe("")
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: "model.run",
+      id: "model-1",
+      key: "summarise",
+      text: "Mon 10",
+    })
   })
 })
 

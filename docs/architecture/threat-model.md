@@ -715,8 +715,8 @@ These risks remain:
 
 ### Artifacts that use tools
 
-An HTML Artifact can declare the reads, slots, and prompts a widget can, and
-changes that a person approves. Its script is untrusted for the same reason. The controls are the widget's, with
+An HTML Artifact can declare the reads, slots, and prompts a widget can,
+changes that a person approves, and requests to the workspace's model. Its script is untrusted for the same reason. The controls are the widget's, with
 these differences:
 
 - **Policy by version.** `serve_artifact_version` serves a version with
@@ -767,6 +767,17 @@ these differences:
   while the run waits for approval, with the one declared account, and a
   search only for the run's tool. They are reads the person could make from
   a conversation with the same agent and account.
+- **Model calls.** The script gives a key and text. The instructions are the
+  version's own, and the text reaches the model as the user message inside
+  the untrusted content frame, with a forged marker neutralised. The model has
+  no tools, runs once, and has an output limit, and the script gets its answer
+  as text or a status with nothing from the provider. Text injected into a
+  source can at most change what the Artifact shows, or fill in an action
+  that the person must still approve. The app passes a request on only after
+  the person's click in the frame, one for each click. Asking needs an
+  editing role, and counts against a daily limit for the person and another
+  for the workspace, each committed before the model is called. Usage is
+  recorded under `artifact_model_call`.
 
 These risks remain:
 
@@ -775,6 +786,13 @@ These risks remain:
   mislead. An action's input can carry what the Artifact read elsewhere to the
   action's provider, and the value is on the card. A change that times out
   has an unknown result, and the script is told so.
+- **A model call sends what the Artifact shows to the workspace's model
+  provider.** The person who clicks may not know which text the script sends.
+  **What This Uses** lists each request and its instructions, not the text.
+  The server can't tell a click from a request with none, so on the server
+  only the editing role and the two limits hold.
+- **A model's answer is untrusted text.** Injected text can make the answer
+  wrong or misleading. The kit shows it as text, never as markup.
 - **A lookup can carry what the Artifact read elsewhere.** Its value goes to
   the lookup's own provider as a query, as an agent with both tools can send
   it. The person isn't shown the value first. The server can't tell a click

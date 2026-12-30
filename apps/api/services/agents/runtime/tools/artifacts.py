@@ -63,9 +63,11 @@ from services.artifacts.widgets.describe_widget import (
 )
 from services.artifacts.widgets.schemas import (
     MAX_ARTIFACT_ACTIONS,
+    MAX_ARTIFACT_MODEL_CALLS,
     MAX_ARTIFACT_PROMPTS,
     MAX_ARTIFACT_SLOTS,
     MAX_ARTIFACT_SOURCES,
+    ArtifactModelCall,
     ArtifactSettings,
     WidgetSettings,
     WidgetSlot,
@@ -99,8 +101,15 @@ _ACTIONS_DESCRIPTION = (
     "app.actionForm(target, key, done), or call app.action(key, values) from a click. "
     + _LOAD_GUIDE
 )
+_MODEL_CALLS_DESCRIPTION = (
+    "For an html artifact only. Requests the page can make to the workspace's model, such as "
+    "summarising the rows on show. Each has fixed instructions, and the page sends the text to "
+    "work on. The model has no tools and answers in plain text. A call runs only after the "
+    "person's click, and the workspace pays for each one. The page asks with app.model(key, "
+    "text) from a click. " + _LOAD_GUIDE
+)
 _KEEPS_DESCRIPTION = " Leave out to keep the current list. The list replaces it, and [] removes it."
-_NOT_HTML = "Only an html artifact can have data_sources, slots, prompts, or actions."
+_NOT_HTML = "Only an html artifact can have data_sources, slots, prompts, actions, or model_calls."
 
 
 def _result(
@@ -326,8 +335,9 @@ async def read_artifact(
         "stored workspace data (use write_file for those). Check list_artifacts for "
         "an existing artifact covering this deliverable first; prefer update_artifact "
         "over creating a near-duplicate. An html artifact can stay current from connected "
-        "accounts, such as a dashboard or a tracker, and can ask for a change the person "
-        "approves: pass data_sources, slots, prompts, or actions. " + _LOAD_GUIDE
+        "accounts, such as a dashboard or a tracker, can ask for a change the person approves, "
+        "and can ask the workspace's model about what it shows: pass data_sources, slots, "
+        "prompts, actions, or model_calls. " + _LOAD_GUIDE
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -380,11 +390,15 @@ async def create_artifact(
         list[ArtifactActionDeclaration] | None,
         Field(description=_ACTIONS_DESCRIPTION, max_length=MAX_ARTIFACT_ACTIONS),
     ] = None,
+    model_calls: Annotated[
+        list[ArtifactModelCall] | None,
+        Field(description=_MODEL_CALLS_DESCRIPTION, max_length=MAX_ARTIFACT_MODEL_CALLS),
+    ] = None,
 ) -> dict[str, object]:
     live = None
     samples: dict[str, UntrustedNode] = {}
     try:
-        if data_sources or slots or prompts or actions:
+        if data_sources or slots or prompts or actions or model_calls:
             if artifact_type != "html":
                 raise ModelRetry(_NOT_HTML)
             allowed = await authorize_widget_sources(ctx, data_sources or [], artifact_id=None)
@@ -393,6 +407,7 @@ async def create_artifact(
                 sources=[source for source, _read in allowed],
                 prompts=declared_prompts(ctx, prompts or []),
                 actions=await declared_actions(ctx, actions or []),
+                model_calls=model_calls or [],
             )
             # Before the reads, so a mistake in the markup doesn't spend them.
             validate_artifact_document(title=title, content=content, settings=live)
@@ -423,8 +438,8 @@ async def create_artifact(
         "first. Platform updates require expected_current_version_id from that read and the "
         "requesting user's editor permission; the saved version becomes visible to every "
         "workspace immediately. Create a workspace artifact for client-specific work. A "
-        "workspace html artifact keeps its data_sources, slots, prompts, and actions unless you pass "
-        "new ones."
+        "workspace html artifact keeps its data_sources, slots, prompts, actions, and model_calls "
+        "unless you pass new ones."
     ),
     effect=TOOL_EFFECT_WRITE,
     effect_scope=TOOL_EFFECT_SCOPE_EXTERNAL,
@@ -497,8 +512,17 @@ async def update_artifact(
             description=_ACTIONS_DESCRIPTION + _KEEPS_DESCRIPTION, max_length=MAX_ARTIFACT_ACTIONS
         ),
     ] = None,
+    model_calls: Annotated[
+        list[ArtifactModelCall] | None,
+        Field(
+            description=_MODEL_CALLS_DESCRIPTION + _KEEPS_DESCRIPTION,
+            max_length=MAX_ARTIFACT_MODEL_CALLS,
+        ),
+    ] = None,
 ) -> dict[str, object]:
-    declares = any(item is not None for item in (data_sources, slots, prompts, actions))
+    declares = any(
+        item is not None for item in (data_sources, slots, prompts, actions, model_calls)
+    )
     settings = None
     samples: dict[str, UntrustedNode] = {}
     try:
@@ -542,6 +566,7 @@ async def update_artifact(
             samples = await read_widget_sources(allowed)
             changes = {
                 "actions": new_actions,
+                "model_calls": model_calls,
                 "slots": slots,
                 "sources": [source for source, _read in allowed]
                 if data_sources is not None

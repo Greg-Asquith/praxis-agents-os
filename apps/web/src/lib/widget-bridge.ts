@@ -2,12 +2,14 @@
 
 import type { AppFont } from "@/lib/app-fonts"
 import { isRecord } from "@/lib/guards"
-import type {
-  ArtifactActionStatus,
-  WidgetInput,
-  WidgetInputValue,
-  WidgetSize,
-  WidgetSource,
+import {
+  MODEL_CALL_TEXT_MAX_LENGTH,
+  type ArtifactActionStatus,
+  type ArtifactModelAnswer,
+  type WidgetInput,
+  type WidgetInputValue,
+  type WidgetSize,
+  type WidgetSource,
 } from "@/lib/widgets"
 
 // The two window messages. Everything else goes over the port. The names match the API's
@@ -33,6 +35,7 @@ export type WidgetAppMessage =
   | ({ type: "font"; data: ArrayBuffer } & Omit<AppFont, "url">)
   | ({ type: "data.result"; id: string } & WidgetDataAnswer)
   | { type: "action.result"; id: string; status: ArtifactActionStatus }
+  | ({ type: "model.result"; id: string } & ArtifactModelAnswer)
 
 // option repeats the choice that was asked for, so the widget can drop an answer it no longer needs.
 export type WidgetDataAnswer = { option?: string } & (
@@ -54,8 +57,9 @@ type WidgetPortMessage =
       values?: Record<string, WidgetInputValue>
     }
   | { type: "action.run"; id: string; key: string; values: Record<string, WidgetInputValue> }
+  | { type: "model.run"; id: string; key: string; text: string }
   // Holds the ID of a message the app can't read, so the widget can be told instead of waiting.
-  | { type: "unreadable"; id: string; request: "data" | "action" }
+  | { type: "unreadable"; id: string; request: "data" | "action" | "model" }
 
 // Every variable in the :root block of index.css. A test keeps the two the same.
 export const TOKEN_NAMES = [
@@ -121,7 +125,7 @@ export function readWidgetPortMessage(data: unknown): WidgetPortMessage | null {
   if (!isRecord(data)) {
     return null
   }
-  const { href, id, key, option, type, values } = data
+  const { href, id, key, option, text, type, values } = data
   if (type === "open_link" && typeof href === "string") {
     return { type, href }
   }
@@ -130,6 +134,13 @@ export function readWidgetPortMessage(data: unknown): WidgetPortMessage | null {
   }
   if (typeof id !== "string") {
     return null
+  }
+  if (type === "model.run") {
+    const fits =
+      typeof text === "string" && text.length > 0 && text.length <= MODEL_CALL_TEXT_MAX_LENGTH
+    return typeof key === "string" && fits
+      ? { type, id, key, text }
+      : { type: "unreadable", id, request: "model" }
   }
   const inputs = values === undefined ? undefined : readInputValues(values)
   if (type === "action.run") {

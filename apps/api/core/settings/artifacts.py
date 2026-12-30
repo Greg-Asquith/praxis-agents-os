@@ -43,6 +43,17 @@ class ArtifactSettingsMixin:
         description="Changes an Artifact can ask a person to approve, for each person in a "
         "workspace. Each one counts when its approval card is shown.",
     )
+    ARTIFACT_MODEL_DAILY_CALL_LIMIT: int = Field(
+        default=50,
+        ge=1,
+        description="Model calls that Artifacts can make for each person in a workspace. Each "
+        "one is paid for on the workspace's own model provider account.",
+    )
+    ARTIFACT_MODEL_WORKSPACE_DAILY_CALL_LIMIT: int = Field(
+        default=500,
+        ge=1,
+        description="Model calls that Artifacts can make for everyone in a workspace together.",
+    )
     ARTIFACT_READ_TOOL_MAX_CHARS: int = Field(
         default=50_000,
         ge=1_000,

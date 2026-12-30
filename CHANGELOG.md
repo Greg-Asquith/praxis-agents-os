@@ -32,7 +32,12 @@ minor release. Patch releases contain backward-compatible fixes only.
   a reply. You see the real change on the tool's approval card first, and
   nothing happens unless you approve it. **What This Uses** lists what the
   page reads and can change. `ARTIFACT_ACTION_DAILY_LIMIT` sets how many
-  changes each person can ask for in a day (100 by default).
+  changes each person can ask for in a day (100 by default). The page can
+  also have a button that asks your workspace's model about what it shows,
+  such as a summary of this week's figures. It runs only when you click, on
+  your own model provider account. `ARTIFACT_MODEL_DAILY_CALL_LIMIT` (50 by
+  default) and `ARTIFACT_MODEL_WORKSPACE_DAILY_CALL_LIMIT` (500 by default)
+  set how many each person and each workspace can make in a day.
 - Reading a large spreadsheet or querying a long report no longer slows the
   chat for everyone else. An isolated compute service (`apps/compute`) runs
   document and dataset work when `COMPUTE_URL` is set, each call in a fresh

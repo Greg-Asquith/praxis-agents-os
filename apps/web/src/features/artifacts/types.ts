@@ -66,6 +66,13 @@ export type PlatformArtifactListResponse = Omit<ArtifactListResponse, "items"> &
   items: PlatformArtifactSummary[]
 }
 
+// The model's answer to one request from an Artifact, or why there is none.
+export type ArtifactModelResult = {
+  status: "done" | "failed" | "unavailable" | "limited"
+  text: string | null
+  reason: string | null
+}
+
 // How one change an Artifact asked for stands. It carries nothing the tool returned.
 export type ArtifactActionResult = {
   status:

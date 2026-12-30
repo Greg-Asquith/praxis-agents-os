@@ -3,10 +3,11 @@
 An `html` Artifact can declare data that the app reads each time a person
 opens it: a dashboard, a tracker, or a status page. The Artifacts page marks
 it **Live**. It can also declare changes that the person approves one at a
-time. This page covers what such an Artifact declares, how it is served and
-checked, how it gets its data, and how it asks for a change. For storage, versions, sharing,
+time, and requests to the workspace's model. This page covers what such an
+Artifact declares, how it is served and checked, how it gets its data, how it
+asks for a change, and how it asks a model. For storage, versions, sharing,
 and the Artifacts pages, see [storage and files](storage-and-files.md). For
-the design and the abilities that are still pending, see
+the design, see
 [Artifacts that use tools](../architecture/artifacts-that-use-tools.md).
 
 It builds on [Home widgets](home-widgets.md): the same kit, frame, settings
@@ -28,6 +29,8 @@ column, saved answers, and read path.
 | Starting a change, and reading how it ended | `apps/api/services/artifacts/run_artifact_action.py` and `get_artifact_action.py`, with a route of the same name each |
 | The kit's action form | `apps/api/services/artifacts/widget_kit/scripts/38-action.js` |
 | What an agent declares for an action | `apps/api/services/agents/runtime/tools/artifact_actions.py` |
+| A model call | `apps/api/services/artifacts/run_artifact_model_call.py`, with a route of the same name |
+| The kit's model call | `apps/api/services/artifacts/widget_kit/scripts/39-model.js` |
 | Removing a finished run, and ending an approval nobody answered | `apps/api/services/artifacts/widgets/sweep_finished_artifact_runs.py` |
 | The agent tools | `apps/api/services/agents/runtime/tools/artifacts.py` |
 | The frame | `apps/web/src/features/artifacts/components/artifact-frame.tsx`, over `WidgetFrame` |
@@ -46,17 +49,18 @@ null.
 | `slots` | 8 | A named place for data an agent saves with `set_widget_data` |
 | `prompts` | 6 | A fixed message that a button types into a new conversation |
 | `actions` | 8 | One change the page can ask for, which the person approves each time. See [actions](#actions) |
+| `model_calls` | 4 | One request to the workspace's model, with fixed instructions. See [model calls](#model-calls) |
 
 An Artifact has no size. Slot and source keys are distinct, as they are in a
-widget. Action keys are distinct from each other. A source of an Artifact can take inputs, which makes it a
+widget. Action keys are distinct from each other, and so are model call keys. A source of an Artifact can take inputs, which makes it a
 [lookup](#lookups). A widget's can't.
 
 Settings follow the version:
 
-- `create_artifact` takes `data_sources`, `slots`, `prompts`, and `actions`
-  for an `html` Artifact. Each source is checked and read once before anything
-  is saved, and the page is checked before those reads. An action is checked
-  and never run.
+- `create_artifact` takes `data_sources`, `slots`, `prompts`, `actions`, and
+  `model_calls` for an `html` Artifact. Each source is checked and read once
+  before anything is saved, and the page is checked before those reads. An
+  action is checked and never run, and no model is called.
 - `update_artifact` keeps the settings of the current version. A list replaces
   that kind, and an empty list removes it.
 - An edit in the app keeps the settings and can't change them.
@@ -84,6 +88,8 @@ the widget's checks in page mode:
   declares.
 - A key in `app.form` or `app.lookup` must be a source with inputs, and such a
   source can't be read with `app.onData`.
+- A key in `app.action` or `app.actionForm` must be a declared action, and a
+  key in `app.model` a declared model call.
 
 The error names each problem and its line, so an agent can fix exactly those.
 
@@ -296,6 +302,54 @@ preview or a file view on the card, read the run's hidden conversation.
 and only while the run waits for approval. A search is allowed for the run's
 one tool and no other. Every other conversation route still returns 404.
 
+## Model calls
+
+A model call is one request to the workspace's default model, with
+instructions that the version fixes and text that the page sends. It
+implements
+[model calls](../architecture/artifacts-that-use-tools.md#model-calls).
+
+**Saving one.** The agent gives a `key`, a `label`, and `instructions` of up
+to 2,000 characters. Nothing is called. The page check refuses `app.model`
+with a key the version doesn't declare.
+
+**Asking.** `POST /api/v1/artifacts/{artifact_id}/model` takes the version,
+the key, and up to 20,000 characters of text. It needs an editing role.
+
+1. The Artifact must be an `html` Artifact of the workspace, and the key one
+   the version declares. Anything else is a 404.
+2. An earlier version returns `unavailable` with the reason `old_version`.
+3. The model is the workspace's default model. When it can't be built, the
+   answer is `unavailable` with the reason `model_off`.
+4. The service ends the request's transaction, so no transaction is open
+   while the model answers.
+5. The request counts against `ARTIFACT_MODEL_DAILY_CALL_LIMIT` (50) for the
+   person, then `ARTIFACT_MODEL_WORKSPACE_DAILY_CALL_LIMIT` (500) for the
+   workspace. Each count is committed before the model is called, so a call
+   that fails still counts. Over either, the status is `limited`, with the
+   reason `daily_limit` or `workspace_limit`.
+6. The model runs once, with no tools, for up to 60 seconds. Its instructions
+   are a fixed frame followed by the version's own. The page's text is the
+   user message, inside the
+   [untrusted content frame](../architecture/threat-model.md), with any forged
+   marker in it neutralised.
+7. The request sets `max_tokens` to 2,000, so the provider stops a long
+   answer. The answer is never cut after it is paid for.
+8. `run_tiered_helper` records the usage under the purpose
+   `artifact_model_call`, for the person, with the Artifact's ID and the key.
+   The usage page labels it "Artifacts".
+
+The answer has a status, and `text` only when the status is `done`. A model
+error is logged and returns `failed`, with nothing from the provider.
+
+**In the frame.** `app.model(key, text)` returns a promise of
+`{ status, text }`. For any status but `done`, the kit puts a line to show in
+`text`. The app passes a request on only for an Artifact, a declared key, and
+text within the limit, and only while the frame has focus and the person's
+own action, which one request spends. So one click makes one request, and a
+page can't ask a model when it opens. A member who can only read the
+workspace gets `unavailable`.
+
 ## In the app
 
 `ArtifactPreviewFrame` shows a version with settings in `ArtifactFrame`, and
@@ -310,7 +364,8 @@ link dialog, and the prompts are the widget's.
   tool's name. A lookup shows **When You Ask, With** and its inputs' labels
   in place of how often it refreshes. An action is listed under what the
   version can change, **Changes It Can Ask For**, with its label, its tool,
-  and its account.
+  and its account. A model call is listed last, under **What It Can Ask A
+  Model**, with its label, and its instructions under **Show Details**.
 - **Share**, **Publish**, and **Open In New Tab** don't appear for a version
   with settings.
 - A card in the list frames the signed view with an empty `sandbox`, so no
@@ -333,6 +388,10 @@ link dialog, and the prompts are the widget's.
   request, who can start one and read how it ended, the refusals that start
   no run, the daily limit, who the card's searches answer, and a change to a
   connected account.
+- `apps/api/tests/routes/artifacts/test_artifact_model_routes.py`: the model
+  gets the version's instructions and the page's text in one untrusted frame,
+  the output limit, the usage row, who can ask, an earlier version, the limit
+  for a person and for the workspace, and a failure that returns no cause.
 - `apps/api/tests/routes/integrations/test_conversation_preview_routes.py`:
   a preview for an Artifact run only while it waits.
 - `apps/api/tests/services/artifacts/test_input_types.py`: the type an input
@@ -345,13 +404,15 @@ link dialog, and the prompts are the widget's.
   kit's place, the share refusal, and the check on an edit.
 - `apps/api/tests/scenarios/test_widget_tools.py`: the tools check the page
   before reading, an update keeps the settings, a lookup is typed by its
-  tool and read once with its examples, and an action is saved without a
-  call.
+  tool and read once with its examples, an action is saved without a
+  call, and a model call is saved only when the page asks with its key.
 - `apps/web/tests/components/html/widget-frame.test.ts`: a lookup needs the
   person's action in the frame and is never repeated on a refresh. A change
-  needs it too, one click makes one request, and a widget is refused.
+  needs it too, one click makes one request, and a widget is refused. A
+  model call follows the same rule.
 - `apps/web/tests/features/conversations/components/artifact-run/artifact-action-host.test.ts`:
   a second request starts no run, closing before a decision cancels, and
   closing after one never does.
 - `apps/web/tests/widget-kit/kit.test.ts`: the kit in an Artifact, the form
-  and its values, an action's answer, and the guide's example.
+  and its values, an action's answer, a model's answer, and the guide's
+  example.

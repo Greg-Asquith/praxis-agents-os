@@ -128,12 +128,13 @@ def _describe_action(action: ArtifactAction) -> ArtifactActionRead:
 
 
 def describe_live_settings(settings: LiveSettings) -> LiveSettingsRead:
-    actions = settings.actions if isinstance(settings, ArtifactSettings) else []
+    artifact = settings if isinstance(settings, ArtifactSettings) else None
     return LiveSettingsRead(
         slots=settings.slots,
         sources=[_describe_source(source) for source in settings.sources],
         prompts=settings.prompts,
-        actions=[_describe_action(action) for action in actions],
+        actions=[_describe_action(action) for action in (artifact.actions if artifact else [])],
+        model_calls=artifact.model_calls if artifact else [],
     )
 
 
@@ -197,4 +198,5 @@ def define_artifact_settings(settings: ArtifactSettings) -> ArtifactSettingsDefi
             )
             for action in settings.actions
         ],
+        model_calls=settings.model_calls,
     )

@@ -50,6 +50,7 @@ _MARKUP_FROM_TEXT = re.compile(
 _ON_DATA_KEY = re.compile(r"""\bapp\.onData\(\s*(["'])(.*?)\1""")
 _SWITCH_KEYS = re.compile(r"""\bapp\.switch\([^,()]+,\s*(\[[^\]]*\]|"[^"]*"|'[^']*')""")
 _ACTION_KEY = re.compile(r"""\bapp\.(?:action\(|actionForm\([^,()]+,)\s*(["'])(.*?)\1""")
+_MODEL_KEY = re.compile(r"""\bapp\.model\(\s*(["'])(.*?)\1""")
 _LOOKUP_KEY = re.compile(r"""\bapp\.(?:lookup\(|form\([^,()]+,)\s*(["'])(.*?)\1""")
 _QUOTED = re.compile(r"""(["'])(.*?)\1""")
 _LINK_TAGS = frozenset({"a", "area"})
@@ -88,8 +89,9 @@ class _LiveContentParser(StyleReadingParser):
         self._data_keys = keys - self._lookup_keys
         self._switches = {s.key: s.option_values() for s in settings.sources if s.switch}
         self._prompt_keys = {prompt.key for prompt in settings.prompts}
-        actions = settings.actions if isinstance(settings, ArtifactSettings) else []
-        self._action_keys = {action.key for action in actions}
+        artifact = settings if isinstance(settings, ArtifactSettings) else None
+        self._action_keys = {action.key for action in (artifact.actions if artifact else [])}
+        self._model_keys = {call.key for call in (artifact.model_calls if artifact else [])}
 
     def check_text(self, content: str) -> None:
         def line(match: re.Match[str]) -> int:
@@ -127,6 +129,12 @@ class _LiveContentParser(StyleReadingParser):
             if match[2] not in self._action_keys:
                 self._report(
                     f"asks for the change {match[2][:40]!r}, which isn't in actions",
+                    line=line(match),
+                )
+        for match in _MODEL_KEY.finditer(content):
+            if match[2] not in self._model_keys:
+                self._report(
+                    f"asks a model with {match[2][:40]!r}, which isn't in model_calls",
                     line=line(match),
                 )
         for match in _SWITCH_KEYS.finditer(content):

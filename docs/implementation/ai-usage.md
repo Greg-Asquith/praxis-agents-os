@@ -179,6 +179,9 @@ The following contracts apply in this area:
   `brand_kit_extraction` row per attempt, with the kit and guide File IDs in
   its details, attributed to the person who started it. The usage page labels
   the purpose "Brand Kits".
+- A model call from an Artifact records one `artifact_model_call` row, with
+  the Artifact's ID and the call's key in its details, attributed to the
+  person who clicked. The usage page labels the purpose "Artifacts".
 - Video helpers record under `video_understanding`, `video_generation`, or
   `video_transcription`, with tokens as the provider reports them.
   `generate_video` and `edit_video` record one `video_generation` row per

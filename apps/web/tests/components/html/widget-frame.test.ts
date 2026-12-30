@@ -12,7 +12,11 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { WidgetFrame, type RunFrameAction } from "@/components/html/widget-frame"
+import {
+  WidgetFrame,
+  type RunFrameAction,
+  type RunFrameModelCall,
+} from "@/components/html/widget-frame"
 import type {
   ArtifactAction,
   LiveKind,
@@ -107,7 +111,11 @@ function setUrl(url: string) {
   client.setQueryData(viewUrlQuery.queryKey, { url, expires_at: "" })
 }
 
-async function mount({ kind, onAction }: { kind?: LiveKind; onAction?: RunFrameAction } = {}) {
+async function mount({
+  kind,
+  onAction,
+  onModelCall,
+}: { kind?: LiveKind; onAction?: RunFrameAction; onModelCall?: RunFrameModelCall } = {}) {
   setUrl("https://usercontent.example.com/one")
   const router = createRouter({
     history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -126,6 +134,7 @@ async function mount({ kind, onAction }: { kind?: LiveKind; onAction?: RunFrameA
             children: createElement(WidgetFrame, {
               ...(kind ? { kind } : {}),
               onAction,
+              onModelCall,
               onRead,
               readData,
               refresh,
@@ -135,6 +144,7 @@ async function mount({ kind, onAction }: { kind?: LiveKind; onAction?: RunFrameA
                 sources: SOURCES,
                 prompts: PROMPTS,
                 actions: ACTIONS,
+                model_calls: [{ key: "summarise", label: "Summarise", instructions: "Sum up." }],
               },
               title: "Launch",
               viewUrlQuery,
@@ -479,5 +489,51 @@ describe("WidgetFrame actions", () => {
     await send(ask)
     expect(answers().map(({ status }) => status)).toEqual(["unavailable"])
     expect(onAction).not.toHaveBeenCalled()
+  })
+})
+
+describe("WidgetFrame model calls", () => {
+  const ask = { type: "model.run", id: "m1", key: "summarise", text: "Mon 10, Tue 11" }
+
+  async function connect(kind: LiveKind) {
+    const onModelCall = vi
+      .fn<RunFrameModelCall>()
+      .mockResolvedValue({ status: "done", text: "Visits rose." })
+    const { host } = await mount({ kind, onModelCall })
+    const { connect: open, frame } = currentFrame(host)
+    const { received, send } = open()
+    const answers = () => received.filter(({ type }) => type === "model.result")
+    return { answers, frame, onModelCall, send }
+  }
+
+  it("asks a model only after the person's click in the frame, once for each", async () => {
+    const { answers, frame, onModelCall, send } = await connect("artifact")
+
+    await send(ask)
+    expect(answers()).toEqual([{ type: "model.result", id: "m1", status: "unavailable" }])
+
+    activation.isActive = true
+    frame.focus()
+    await send({ ...ask, id: "m2" })
+    await send({ ...ask, id: "m3" })
+    // A key the version doesn't declare, and text over the limit, never reach the app's route.
+    await send({ ...ask, id: "m4", key: "other" })
+    await send({ ...ask, id: "m5", text: "x".repeat(20_001) })
+    expect(answers().slice(1)).toEqual([
+      { type: "model.result", id: "m2", status: "done", text: "Visits rose." },
+      { type: "model.result", id: "m3", status: "unavailable" },
+      { type: "model.result", id: "m4", status: "unavailable" },
+      { type: "model.result", id: "m5", status: "failed" },
+    ])
+    expect(onModelCall).toHaveBeenCalledExactlyOnceWith({ key: "summarise", text: ask.text })
+  })
+
+  it("refuses a model call from a Home widget", async () => {
+    const { answers, frame, onModelCall, send } = await connect("widget")
+    activation.isActive = true
+    frame.focus()
+    await send(ask)
+    expect(answers().map(({ status }) => status)).toEqual(["unavailable"])
+    expect(onModelCall).not.toHaveBeenCalled()
   })
 })

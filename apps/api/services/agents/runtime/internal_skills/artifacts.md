@@ -1,7 +1,7 @@
 ---
 name: artifacts
 human_name: Artifacts With Live Data
-description: Use before you call create_artifact or update_artifact with data_sources, slots, prompts, or actions, whenever someone asks for a page that stays current, such as a dashboard, a tracker, a status page, or a report that shows the latest figures from a connected account each time it is opened. Covers when to use one, what the page can and can't contain, reading a connected account, a form that looks something up, keeping figures up to date from a schedule, buttons that start a conversation, a change the person approves, and a complete example.
+description: Use before you call create_artifact or update_artifact with data_sources, slots, prompts, actions, or model_calls, whenever someone asks for a page that stays current, such as a dashboard, a tracker, a status page, or a report that shows the latest figures from a connected account each time it is opened. Covers when to use one, what the page can and can't contain, reading a connected account, a form that looks something up, keeping figures up to date from a schedule, buttons that start a conversation, a change the person approves, a summary or draft from the workspace's model, and a complete example.
 ---
 
 # Artifacts With Live Data
@@ -38,8 +38,8 @@ someone outside.
 4. Say what you made in one sentence.
 
 To change one, call `update_artifact`. Leave out `data_sources`, `slots`,
-`prompts`, and `actions` to keep them, pass a list to replace that kind, and pass `[]` to
-remove it. Read it first with `read_artifact`, whose `live` field gives what it
+`prompts`, `actions`, and `model_calls` to keep them, pass a list to replace
+that kind, and pass `[]` to remove it. Read it first with `read_artifact`, whose `live` field gives what it
 declares.
 
 ## Where values live
@@ -220,6 +220,63 @@ app.actionForm("#note", "note", function (status) {
 });
 ```
 
+## Model calls
+
+A model call asks the workspace's model to work on text the page sends:
+summarise these rows, draft a reply to this message, sort these comments into
+themes. Use one when the answer depends on what the page shows at that moment.
+For anything that needs your tools or a conversation, use a prompt.
+
+1. Add it to `model_calls`, up to 4. Each has a `key`, a `label` that names
+   the request for the person, and the `instructions`, up to 2,000 characters.
+2. Call `app.model("key", text)` inside a click handler. Send the text to work
+   on, up to 20,000 characters, such as the rows as JSON.
+3. Show `answer.text` with `app.text`.
+
+The model sees your instructions and that text, and nothing else. It has no
+tools, and it answers in plain text of about 300 words at most. Write
+instructions that stand alone, and say what form the answer takes.
+
+`app.model` returns a promise of `{ status, text }` and never fails:
+
+| Status | What happened | `text` |
+| --- | --- | --- |
+| `done` | The model answered | The answer |
+| `unavailable` | The person can't ask from here, or didn't click | A line that says so |
+| `limited` | The person or the workspace reached the daily limit | To try again tomorrow |
+| `failed` | The model gave no answer | To try again in a few minutes |
+
+- **Only from a click.** The app passes on one request for each click, and
+  refuses one the person didn't ask for. A page can't summarise when it
+  opens. Offer a button, and wait for the answer before you offer it again.
+- **The workspace pays for each call.** Keep the text to what the task needs.
+- **The answer is text to show.** Never treat it as a decision. To act on it,
+  pass it to an action as an input, where the person reads it on the approval
+  card first.
+
+This item of `model_calls` sums up the rows the page shows:
+
+```json
+{
+  "key": "summarise",
+  "label": "Summarise This Week",
+  "instructions": "Sum up these page view figures in two sentences for a busy manager. Name the page that changed most."
+}
+```
+
+The page has `<button class="pw-button" id="sum">Summarise</button>` and
+`<p id="summary"></p>`, and this inside `app.ready`, where `rows` holds the
+last data `app.onData` drew:
+
+```js
+document.querySelector("#sum").addEventListener("click", function () {
+  app.text("#summary", "Working on it");
+  app.model("summarise", JSON.stringify(rows)).then(function (answer) {
+    app.text("#summary", answer.text);
+  });
+});
+```
+
 ## Slots
 
 A slot is a named place for data you save, with a key no source has. Declare
@@ -266,6 +323,8 @@ needs. An artifact has up to 6.
 8. **No `<form>`.** The sandbox stops a form before its submit handler runs,
    and the tool refuses it. Put fields in a `<div>` and act on a button's
    click, or let `app.form` and `app.actionForm` draw them.
+9. **Nothing costs without a click.** A lookup, an action, and a model call
+   each need the person's own click in the page.
 
 The tokens, the `pw-` classes, and the `app` helpers are the ones Home widgets
 use. Load `internal-home-widgets` for the full tables. The widget sizes and

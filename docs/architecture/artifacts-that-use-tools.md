@@ -1,10 +1,8 @@
 # Artifacts that use tools
 
-- **Status:** "Serving", "Reads", "Reads through a run", "Lookups",
-  "Actions", and "Artifact runs" are implemented; see
-  [Artifacts that show live data](../implementation/artifacts.md). "Model
-  calls" is pending. Each section names the part that implements it; that
-  part updates this status.
+- **Status:** Every section is implemented; see
+  [Artifacts that show live data](../implementation/artifacts.md). Each
+  section names the part that implements it.
 - **Rule:** Code that adds or changes one of these abilities cites the section
   it implements. Record any deviation in this note in the same pull request.
 - **Builds on:** [account reads without a run](account-reads-without-a-run.md),
@@ -267,12 +265,13 @@ stays.
 
 ## Model calls
 
-Pending. A model call runs the workspace's default model once, with the declared
-instructions, no tools, and the Artifact's text marked as untrusted content.
-The script gets the answer as text.
+Implemented in `services/artifacts/run_artifact_model_call.py`. A model call
+runs the workspace's default model once, with the declared instructions, no
+tools, and the Artifact's text marked as untrusted content. The script gets
+the answer as text.
 
 - The app passes a request on only after the person's own click inside the
-  frame. An Artifact can't spend on load.
+  frame, one request for each click. An Artifact can't spend on load.
 - The server requires an editing role, the current version, and a declared
   key.
 - A daily limit applies for each person, and another for the workspace. The
@@ -280,8 +279,14 @@ The script gets the answer as text.
   is open during the call.
 - The output has a token limit, so a long answer is never paid for and then
   cut.
-- Usage is recorded under a purpose of its own, on the workspace's own
-  provider account.
+- Usage is recorded under a purpose of its own, `artifact_model_call`, on the
+  workspace's own provider account.
+- A model error returns a status and nothing the provider said.
+
+There is no **Allow** step. The click, the editing role, and the two limits
+are the controls, and the Artifact's page lists each request and its
+instructions. The server can't tell a click from a script, so its own rule is
+the two limits.
 
 ## Untrusted content
 
@@ -321,7 +326,7 @@ security boundary.
 | Metered reads each day | A lower limit of their own |
 | Lookups | 20 a minute for each person in a workspace, and the daily read limits |
 | Actions each day | `ARTIFACT_ACTION_DAILY_LIMIT` for each person in a workspace |
-| Model calls each day | For each person, and for the workspace |
+| Model calls each day | `ARTIFACT_MODEL_DAILY_CALL_LIMIT` for each person, and `ARTIFACT_MODEL_WORKSPACE_DAILY_CALL_LIMIT` for the workspace |
 | Artifact runs at once | A small limit for each person, through run admission |
 | A repeated action request | One run for each request ID |
 

@@ -14,6 +14,7 @@ import {
 } from "@/lib/widget-bridge"
 import type {
   ArtifactActionStatus,
+  ArtifactModelAnswer,
   WidgetDataRequest,
   WidgetInputValue,
   WidgetRefresh,
@@ -33,6 +34,7 @@ export function useWidgetPort({
   onOpenPrompt,
   refresh,
   runAction,
+  runModel,
   size,
 }: {
   actions: WidgetInputs
@@ -46,6 +48,7 @@ export function useWidgetPort({
     key: string,
     values: Record<string, WidgetInputValue>
   ) => Promise<ArtifactActionStatus>
+  runModel: (key: string, text: string) => Promise<ArtifactModelAnswer>
   size: WidgetSize | undefined
 }) {
   const portRef = useRef<MessagePort | null>(null)
@@ -107,6 +110,12 @@ export function useWidgetPort({
       } satisfies WidgetAppMessage)
     }
   )
+  const answerModel = useEffectEvent(async (id: string, key: string, text: string) => {
+    const answer = await runModel(key, text).catch((): ArtifactModelAnswer => ({
+      status: "failed",
+    }))
+    portRef.current?.postMessage({ type: "model.result", id, ...answer } satisfies WidgetAppMessage)
+  })
   const readAgain = useEffectEvent(() => {
     for (const [id, request] of requestsRef.current) {
       void answerRequest(id, { ...request, refresh: refresh.force })
@@ -133,16 +142,11 @@ export function useWidgetPort({
       case "action.run":
         void answerAction(message.id, message.key, message.values)
         break
+      case "model.run":
+        void answerModel(message.id, message.key, message.text)
+        break
       case "unreadable":
-        portRef.current?.postMessage(
-          (message.request === "action"
-            ? { type: "action.result", id: message.id, status: "failed" }
-            : {
-                type: "data.result",
-                id: message.id,
-                status: "error",
-              }) satisfies WidgetAppMessage
-        )
+        portRef.current?.postMessage(unreadableAnswer(message.id, message.request))
         break
       case undefined:
         break
@@ -193,4 +197,15 @@ export function useWidgetPort({
       observer.disconnect()
     }
   }, [size])
+}
+
+function unreadableAnswer(id: string, request: "data" | "action" | "model"): WidgetAppMessage {
+  switch (request) {
+    case "action":
+      return { type: "action.result", id, status: "failed" }
+    case "model":
+      return { type: "model.result", id, status: "failed" }
+    case "data":
+      return { type: "data.result", id, status: "error" }
+  }
 }

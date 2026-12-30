@@ -33,6 +33,9 @@ MAX_ARTIFACT_SLOTS = 8
 MAX_ARTIFACT_PROMPTS = 6
 MAX_ARTIFACT_SOURCES = 12
 MAX_ARTIFACT_ACTIONS = 8
+MAX_ARTIFACT_MODEL_CALLS = 4
+MODEL_CALL_INSTRUCTIONS_MAX_LENGTH = 2_000
+MODEL_CALL_TEXT_MAX_LENGTH = 20_000
 MAX_SWITCH_OPTIONS = 5
 MIN_REFRESH_MINUTES = 15
 MAX_REFRESH_MINUTES = 10_080
@@ -176,6 +179,24 @@ class ArtifactAction(BaseModel):
         return place_inputs(self.args, self.inputs, values)
 
 
+class ArtifactModelCall(BaseModel):
+    """One fixed request to the workspace's model. The script sends the text to work on."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    key: str = Field(pattern=WIDGET_KEY_PATTERN)
+    label: str = Field(
+        min_length=1,
+        max_length=60,
+        description="Names the request for the person, in Title Case, such as Summarise Replies.",
+    )
+    instructions: str = Field(
+        min_length=1,
+        max_length=MODEL_CALL_INSTRUCTIONS_MAX_LENGTH,
+        description="What the model does with the text the page sends. The page can't change it.",
+    )
+
+
 class WidgetSlot(BaseModel):
     """A named place for data an agent saves. It reads nothing from outside."""
 
@@ -240,11 +261,15 @@ class ArtifactSettings(LiveSettings):
     sources: list[WidgetSource] = Field(default_factory=list, max_length=MAX_ARTIFACT_SOURCES)
     prompts: list[WidgetPrompt] = Field(default_factory=list, max_length=MAX_ARTIFACT_PROMPTS)
     actions: list[ArtifactAction] = Field(default_factory=list, max_length=MAX_ARTIFACT_ACTIONS)
+    model_calls: list[ArtifactModelCall] = Field(
+        default_factory=list, max_length=MAX_ARTIFACT_MODEL_CALLS
+    )
 
     @model_validator(mode="after")
-    def _action_keys_are_distinct(self) -> "ArtifactSettings":
-        if len({action.key for action in self.actions}) != len(self.actions):
-            raise AppValidationError("Give each action its own key.")
+    def _action_and_model_call_keys_are_distinct(self) -> "ArtifactSettings":
+        for name, items in (("action", self.actions), ("model call", self.model_calls)):
+            if len({item.key for item in items}) != len(items):
+                raise AppValidationError(f"Give each {name} its own key.")
         return self
 
 
@@ -317,6 +342,35 @@ class ArtifactActionResult(BaseModel):
     reason: ArtifactActionProblem | None = None
 
 
+class ArtifactModelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version_id: UUID
+    key: str
+    # What the model works on. The instructions are the version's own.
+    text: str = Field(min_length=1, max_length=MODEL_CALL_TEXT_MAX_LENGTH)
+
+
+ArtifactModelStatus = Literal[
+    "done",
+    # The model was called and gave no answer.
+    "failed",
+    # No model was called. `reason` says why.
+    "unavailable",
+    "limited",
+]
+ArtifactModelProblem = Literal["old_version", "model_off", "daily_limit", "workspace_limit"]
+
+
+class ArtifactModelResult(BaseModel):
+    """The model's answer as text, or why there is none."""
+
+    status: ArtifactModelStatus
+    # Null unless the status is `done`.
+    text: str | None = None
+    reason: ArtifactModelProblem | None = None
+
+
 class WidgetDetail(BaseModel):
     label: str
     value: str
@@ -367,8 +421,9 @@ class LiveSettingsRead(BaseModel):
     slots: list[WidgetSlot]
     sources: list[WidgetSourceRead]
     prompts: list[WidgetPrompt]
-    # Always empty for a widget, which can't ask for a change.
+    # Both are always empty for a widget, which can't ask for a change or ask a model.
     actions: list[ArtifactActionRead] = Field(default_factory=list)
+    model_calls: list[ArtifactModelCall] = Field(default_factory=list)
 
 
 class WidgetRead(LiveSettingsRead):
@@ -424,6 +479,7 @@ class ArtifactSettingsDefinition(BaseModel):
     data_sources: list[ArtifactSourceDefinition]
     prompts: list[WidgetPromptDefinition]
     actions: list[ArtifactActionDefinition]
+    model_calls: list[ArtifactModelCall]
 
 
 def _read_settings[T: LiveSettings](revision: ArtifactRevision, model: type[T]) -> T | None:

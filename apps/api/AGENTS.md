@@ -80,7 +80,7 @@ architecture decisions. Paths in this table are relative to this file:
 | Usage ledger, pricing, or usage routes | [AI usage](../../docs/implementation/ai-usage.md) |
 | Storage, uploads, file revisions, or attachments | [Storage and files](../../docs/implementation/storage-and-files.md) |
 | Widgets or the widget kit | [Home widgets](../../docs/implementation/home-widgets.md) |
-| HTML Artifacts with data sources, slots, or prompts | [Artifacts that show live data](../../docs/implementation/artifacts.md) |
+| HTML Artifacts with data sources, slots, prompts, actions, or model calls | [Artifacts that show live data](../../docs/implementation/artifacts.md) |
 | Office document worker, pre-check, or document tools | [Document tools](../../docs/implementation/document-tools.md) |
 | Conversation datasets or the DuckDB worker | [Datasets](../../docs/implementation/datasets.md) |
 | Media renderer, its client, or video operations | [Video tools](../../docs/implementation/video-tools.md) |

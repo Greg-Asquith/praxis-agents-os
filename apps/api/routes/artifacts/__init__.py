@@ -18,6 +18,7 @@ from routes.artifacts.platform import router as platform_router
 from routes.artifacts.restore_version import router as restore_version_router
 from routes.artifacts.revoke_share import router as revoke_share_router
 from routes.artifacts.run_artifact_action import router as run_artifact_action_router
+from routes.artifacts.run_artifact_model_call import router as run_artifact_model_call_router
 from routes.artifacts.update_artifact import router as update_artifact_router
 
 router = APIRouter(
@@ -36,6 +37,7 @@ router.include_router(revoke_share_router)
 router.include_router(get_artifact_data_router)
 router.include_router(run_artifact_action_router)
 router.include_router(get_artifact_action_router)
+router.include_router(run_artifact_model_call_router)
 router.include_router(update_artifact_router)
 router.include_router(restore_version_router)
 router.include_router(get_artifact_router)

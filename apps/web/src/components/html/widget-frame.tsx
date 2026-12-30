@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils"
 import {
   WIDGET_FRAME_BOX_CLASS,
   type ArtifactActionStatus,
+  type ArtifactModelAnswer,
   type LiveKind,
   type LiveSettings,
   type WidgetInput,
@@ -33,6 +34,12 @@ export type RunFrameAction = (request: {
   isOpen: () => boolean
 }) => Promise<ArtifactActionStatus>
 
+// Asks the workspace's model with one declared request and the text the frame sent.
+export type RunFrameModelCall = (request: {
+  key: string
+  text: string
+}) => Promise<ArtifactModelAnswer>
+
 // Frames a signed widget, or an HTML Artifact that reads data, and gives it the one way it has to
 // reach the app.
 export function WidgetFrame<TKey extends QueryKey>({
@@ -40,6 +47,7 @@ export function WidgetFrame<TKey extends QueryKey>({
   fill = false,
   kind = "widget",
   onAction,
+  onModelCall,
   onRead,
   readData,
   refresh = NO_REFRESH,
@@ -53,6 +61,8 @@ export function WidgetFrame<TKey extends QueryKey>({
   kind?: LiveKind
   // Without it, the frame refuses every change. Only an Artifact can make one.
   onAction?: RunFrameAction | undefined
+  // Without it, the frame refuses every request to a model. Only an Artifact can make one.
+  onModelCall?: RunFrameModelCall | undefined
   // Runs after each read of a source.
   onRead?: ((status: WidgetReadStatus) => void) | undefined
   readData: ReadWidgetData
@@ -95,6 +105,7 @@ export function WidgetFrame<TKey extends QueryKey>({
       key={data.url}
       kind={kind}
       onAction={onAction}
+      onModelCall={onModelCall}
       onRead={onRead}
       readData={readData}
       refresh={refresh}
@@ -109,6 +120,7 @@ function WidgetDocument({
   className,
   kind,
   onAction,
+  onModelCall,
   onRead,
   readData,
   refresh,
@@ -119,6 +131,7 @@ function WidgetDocument({
   className: string
   kind: LiveKind
   onAction: RunFrameAction | undefined
+  onModelCall: RunFrameModelCall | undefined
   onRead: ((status: WidgetReadStatus) => void) | undefined
   readData: ReadWidgetData
   refresh: WidgetRefresh
@@ -159,6 +172,15 @@ function WidgetDocument({
     return status
   }
 
+  // One click makes one request, so a script can't spend the workspace's budget by itself.
+  async function runModel(key: string, text: string): Promise<ArtifactModelAnswer> {
+    const declared = settings.model_calls?.some((call) => call.key === key)
+    if (kind !== "artifact" || !onModelCall || !declared || !frameClick.takeFrameClick()) {
+      return { status: "unavailable" }
+    }
+    return onModelCall({ key, text })
+  }
+
   useWidgetPort({
     actions: inputsByKey(settings.actions ?? []),
     frameRef,
@@ -168,6 +190,7 @@ function WidgetDocument({
     onOpenPrompt: openPrompt,
     refresh: allRefresh,
     runAction,
+    runModel,
     size: settings.size,
   })
   return (

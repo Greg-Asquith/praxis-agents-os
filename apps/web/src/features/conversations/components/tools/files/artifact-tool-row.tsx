@@ -384,6 +384,7 @@ function InlineArtifactPreview({
       />
       <WidgetSourceList
         actions={settings?.actions}
+        modelCalls={settings?.model_calls}
         openIn="this Artifact"
         sources={settings?.sources ?? []}
       />

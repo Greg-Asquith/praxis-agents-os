@@ -86,7 +86,9 @@ export function ArtifactDetail({
   const liveSources =
     artifact.artifact_type === "html" ? (selectedVersion?.live_settings?.sources ?? null) : null
   const liveActions = liveSources ? (selectedVersion?.live_settings?.actions ?? []) : []
-  const usesSomething = Boolean(liveSources?.length) || liveActions.length > 0
+  const liveModelCalls = liveSources ? (selectedVersion?.live_settings?.model_calls ?? []) : []
+  const usesSomething =
+    Boolean(liveSources?.length) || liveActions.length > 0 || liveModelCalls.length > 0
   const canManageShares =
     !isPlatform && !isWidget && !artifact.is_live && canEditWorkspace(workspace.current_user_role)
   // Drafts under review have no signed view to frame or open.
@@ -276,6 +278,7 @@ export function ArtifactDetail({
         <div className="max-w-2xl shrink-0 pb-2" id={usesId}>
           <WidgetSourceList
             actions={liveActions}
+            modelCalls={liveModelCalls}
             openIn="this Artifact"
             sources={liveSources ?? []}
           />
