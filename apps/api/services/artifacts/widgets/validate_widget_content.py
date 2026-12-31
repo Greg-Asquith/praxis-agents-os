@@ -52,7 +52,7 @@ _SWITCH_KEYS = re.compile(r"""\bapp\.switch\([^,()]+,\s*(\[[^\]]*\]|"[^"]*"|'[^'
 _ACTION_KEY = re.compile(r"""\bapp\.(?:action\(|actionForm\([^,()]+,)\s*(["'])(.*?)\1""")
 _MODEL_KEY = re.compile(r"""\bapp\.model\(\s*(["'])(.*?)\1""")
 _LOOKUP_KEY = re.compile(r"""\bapp\.(?:lookup\(|form\([^,()]+,)\s*(["'])(.*?)\1""")
-_QUOTED = re.compile(r"""(["'])(.*?)\1""")
+_QUOTED = re.compile(r""""[^"\n]*"|'[^'\n]*'""")
 _LINK_TAGS = frozenset({"a", "area"})
 # The app opens only these pages from a widget. Matches WIDGET_LINK_SECTIONS in the web app.
 WIDGET_LINK_SECTIONS = (
@@ -138,7 +138,7 @@ class _LiveContentParser(StyleReadingParser):
                     line=line(match),
                 )
         for match in _SWITCH_KEYS.finditer(content):
-            keys = [quoted[2] for quoted in _QUOTED.finditer(match[1])]
+            keys = [quoted[0][1:-1] for quoted in _QUOTED.finditer(match[1])]
             unknown = [key for key in keys if key not in self._switches]
             for key in unknown:
                 self._report(

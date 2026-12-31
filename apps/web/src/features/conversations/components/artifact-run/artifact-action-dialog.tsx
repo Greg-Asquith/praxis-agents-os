@@ -63,8 +63,8 @@ export function ArtifactActionDialog({
         finalFocus={false}
       >
         <DialogHeader className="pr-8">
-          <DialogTitle className="leading-snug break-words">{action.label}</DialogTitle>
-          <DialogDescription className="break-words">
+          <DialogTitle className="leading-snug wrap-break-word">{action.label}</DialogTitle>
+          <DialogDescription className="wrap-break-word">
             This Artifact {run.outcome ? "asked" : "wants"} to make a change
             {action.account_label ? ` in ${action.account_label}` : null}.
             {run.outcome ? null : " Nothing happens unless you approve it."}

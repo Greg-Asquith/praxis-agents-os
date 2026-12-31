@@ -565,7 +565,8 @@ describe("widget kit formats", () => {
     const { app } = loadKit()
     expect(app.format.money(-1234.5, "GBP")).toBe("-£1,234.50")
     expect(app.format.money(1234.5)).toBe("1,234.5")
-    expect(app.format.compact("12480")).toBe("12.5K")
+    // The suffix's case depends on the runtime's locale data.
+    expect(app.format.compact("12480")).toMatch(/^12\.5k$/i)
     expect([null, "", "n/a", Number.NaN].map((value) => app.format.compact(value))).toEqual(
       Array(4).fill("–")
     )

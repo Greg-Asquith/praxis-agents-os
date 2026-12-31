@@ -118,7 +118,7 @@ export function WidgetSourceList({
               <li className="grid min-w-0 gap-1.5 py-2" key={call.key}>
                 <div className="flex min-w-0 items-start gap-2.5">
                   <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                  <p className="min-w-0 font-medium break-words">{call.label}</p>
+                  <p className="min-w-0 font-medium wrap-break-word">{call.label}</p>
                 </div>
                 {showsDetails ? (
                   <div className="min-w-0 pl-6.5 text-xs">
@@ -168,7 +168,7 @@ function ArtifactActionListRow({
         ) : (
           <PencilLineIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         )}
-        <p className="min-w-0 break-words">
+        <p className="min-w-0 wrap-break-word">
           <span className="font-medium">{action.label}</span>
           <span className="text-muted-foreground block text-xs">
             {action.tool_label}
@@ -199,7 +199,7 @@ function ListDetail({ label, value }: { label: string; value: string }) {
   return (
     <span className="flex max-w-full min-w-0 gap-1.5">
       <span className="text-muted-foreground shrink-0">{label}</span>
-      <span className="max-h-24 min-w-0 overflow-y-auto break-words whitespace-pre-wrap">
+      <span className="max-h-24 min-w-0 overflow-y-auto wrap-break-word whitespace-pre-wrap">
         {value}
       </span>
     </span>
@@ -228,7 +228,7 @@ function WidgetAccountRow({
           // Every read with no account is a search.
           <SearchIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         )}
-        <p className="min-w-0 break-words">
+        <p className="min-w-0 wrap-break-word">
           {first.provider_key ? (
             <>
               {first.provider_label ? (

@@ -4,6 +4,10 @@ updates:
     directory: /apps/api
     schedule:
       interval: weekly
+    ignore:
+      # google-genai, which pydantic-ai installs, requires tenacity below 9.2.
+      - dependency-name: tenacity
+        versions: [">=9.2.0"]
     groups:
       api-minor-and-patch:
         patterns:
