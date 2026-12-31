@@ -18,7 +18,7 @@ dependencies = [
     "firecrawl-anydoc==0.2.5",
     "google-auth[requests]>=2.57.1",
     "greenlet>=3.5.6",
-    "httpx2==2.18.1",
+    "httpx2==2.18.4",
     "icalendar==7.3.3",
     "logfire>=6.2.0",
     "markdown-it-py>=4.3.0",
