@@ -11,6 +11,12 @@ import type {
   ConversationMessagesResponse,
 } from "@/features/conversations/types"
 import type { StreamEvent, StreamRunStatus } from "@/features/conversations/stream/protocol"
+import { artifactQueryKeys } from "@/features/artifacts/api/list-artifacts"
+import {
+  CREATE_ARTIFACT_TOOL_NAME,
+  UPDATE_ARTIFACT_TOOL_NAME,
+  artifactToolResult,
+} from "@/features/conversations/native-tools/artifact-tools"
 import {
   SET_ACTIVE_CONTEXT_TOOL_NAME,
   selectedContextResult,
@@ -85,6 +91,21 @@ export function seedStreamQueryCache(queryClient: QueryClient, streamEvent: Stre
     void queryClient.invalidateQueries({
       queryKey: integrationsQueryKeys.activeContext(streamEvent.data.conversation_id),
     })
+    return
+  }
+
+  // A new version of an Artifact on show has settings the cached Artifact doesn't list.
+  if (
+    streamEvent.event === "tool.result" &&
+    (streamEvent.data.name === CREATE_ARTIFACT_TOOL_NAME ||
+      streamEvent.data.name === UPDATE_ARTIFACT_TOOL_NAME)
+  ) {
+    const saved = artifactToolResult(streamEvent.data.result)
+    if (saved) {
+      void queryClient.invalidateQueries({
+        queryKey: artifactQueryKeys.detail(saved.artifact_id),
+      })
+    }
     return
   }
 

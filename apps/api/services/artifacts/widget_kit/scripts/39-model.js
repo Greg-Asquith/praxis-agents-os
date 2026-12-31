@@ -3,6 +3,8 @@
 // The requests the app hasn't answered, by ID.
 const modelRequests = new Map()
 let modelCount = 0
+// The app refuses longer text.
+const MODEL_TEXT_MAX_LENGTH = 20000
 
 // What to show in place of an answer for each way a request can end without one.
 const MODEL_TEXT = {
@@ -34,8 +36,13 @@ app.model = (key, text) =>
       resolve({ status: "unavailable", text: NO_APP_TEXT })
       return
     }
+    const words = String(text ?? "")
+    if (words.length > MODEL_TEXT_MAX_LENGTH) {
+      resolve({ status: "failed", text: "There is too much here to send. Try with less." })
+      return
+    }
     modelCount += 1
     const id = `model-${modelCount}`
     modelRequests.set(id, resolve)
-    send({ type: "model.run", id, key: String(key), text: String(text ?? "") })
+    send({ type: "model.run", id, key: String(key), text: words })
   })

@@ -132,6 +132,25 @@ class RateLimiter:
             )
         return None
 
+    async def check_subject_limit(
+        self,
+        subject: str,
+        *,
+        limit_type: str,
+        limit: int,
+        window_seconds: int = 86_400,
+        db: AsyncSession | None = None,
+    ) -> RateLimitResult:
+        """Counts one use against a person or a workspace instead of a client address."""
+        return await self.check_rate_limit(
+            ip="0.0.0.0",  # noqa: S104 - documented sentinel for a subject key
+            endpoint=subject,
+            limit_type=limit_type,
+            custom_limit=limit,
+            custom_window=window_seconds,
+            db=db,
+        )
+
     async def check_rate_limit(
         self,
         ip: str,

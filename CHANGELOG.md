@@ -925,6 +925,9 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Changed
 
+- `RATE_LIMIT_ENABLED=false` is rejected outside local environments. It used
+  to be rejected only when artifact sharing was on. The limiter also counts
+  the daily limits for widget and Artifact reads, changes, and model calls.
 - The active context picker handles long lists. With more than eight options
   it adds a search box, lists accounts under their integration, keeps what you
   have selected at the top, and shortens each long integration to five rows
@@ -1442,6 +1445,11 @@ minor release. Patch releases contain backward-compatible fixes only.
 
 ### Security
 
+- js-yaml 4.3.3 fixes a browser tab freeze from crafted YAML
+  (GHSA-2xrw-5p2q-h55j). The app never parses YAML from the editor, so it
+  wasn't exposed. minimatch 11.0.31 fixes three slow-pattern faults in a
+  development tool (GHSA-p9q2-3w37-w9wr, GHSA-49wm-jrhm-7jr8,
+  GHSA-2mvf-44v5-7m6v).
 - parse5 8.1.1 fixes a page crash from crafted text in rendered Markdown
   (GHSA-wp8c-jm64-5g84), and es-toolkit 1.54.0 fixes code injection in a
   template function the app doesn't call (GHSA-mc5p-3gj7-h877).

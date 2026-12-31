@@ -91,6 +91,7 @@ from services.agents.runtime.structured_results import (
     result_json,
 )
 from services.agents.runtime.tools.contract import (
+    TOOL_EFFECT_READ,
     TOOL_EFFECT_SCOPE_EXTERNAL,
     TOOL_EFFECT_SCOPE_INTERNAL,
     TOOL_EFFECT_WRITE,
@@ -268,7 +269,7 @@ async def retain_structured_result(
 
 
 def _whole_artifact_result(result: Any) -> tuple[Any, ResultSize]:
-    """Keeps an Artifact run's result whole. A script reads it, so it is never cut or saved."""
+    """Keeps what an Artifact run read whole. A script reads it, so it is never cut or saved."""
     value = result.return_value if isinstance(result, ToolReturn) else result
     _value, chars, size = _measured_json(value)
     if size > settings.WIDGET_DATA_MAX_BYTES:
@@ -824,7 +825,8 @@ async def dispatch_tool_execution(
             prepare_public_result(definition, result)
         retained = (
             _whole_artifact_result(result)
-            if ctx.deps.envelope.principal == "artifact"
+            # A change has been made by now, and no script reads what it returned.
+            if ctx.deps.envelope.principal == "artifact" and definition.effect == TOOL_EFFECT_READ
             else await retain_structured_result(
                 ctx,
                 definition,

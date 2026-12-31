@@ -229,9 +229,9 @@ and write access to the account. Inputs are typed from the tool's schema as a
 lookup's are. Nothing is called. The page check refuses `app.action` or
 `app.actionForm` with a key the version doesn't declare.
 
-**Starting one.** `POST /api/v1/workspaces/{workspace_id}/artifacts/{artifact_id}/actions`
-takes the version, the key, a value for each input, and a request ID that the
-app makes for one click. It needs an editing role.
+**Starting one.** `POST /api/v1/artifacts/{artifact_id}/actions` takes the
+version, the key, a value for each input, and a request ID that the app makes
+for one click. It needs an editing role.
 
 1. The Artifact must be an `html` Artifact of the workspace, and the key one
    the version declares. Anything else is a 404.
@@ -254,7 +254,8 @@ app makes for one click. It needs an editing role.
 run's own routes, which are open only to the person the run belongs to. They
 see the real arguments and can edit them where the tool's card allows it. The
 approval ends after 10 minutes. `artifacts.sweep_finished_artifact_runs`
-cancels one nobody answered, so nothing waits behind a closed tab.
+cancels one nobody answered, so nothing waits behind a closed tab. It locks
+the run and checks it again first, so a decision that arrived in time stands.
 
 **Reading how it ended.** `POST .../actions/{run_id}` returns a status and
 nothing the tool returned. Only the person who started the run can read it,
@@ -265,8 +266,8 @@ and only under the same Artifact.
 | `awaiting_approval`, `running` | Not finished |
 | `done` | The tool made the change |
 | `declined` | The person declined |
-| `failed` | The tool refused or failed |
-| `no_result` | The run ended with no answer from the tool |
+| `failed` | The tool refused or failed, or the connected account refused the change |
+| `no_result` | The run ended with no answer from the tool, or the account's answer couldn't be confirmed |
 | `unavailable`, `limited` | No run was started |
 
 When the status is `done`, the route deletes the answers saved for the
@@ -297,10 +298,10 @@ It reads the card by the run's ID, because the run's conversation is hidden.
 - After `done`, the frame reads every source again.
 
 A field on the card that searches an account, such as a picker, and a
-preview or a file view on the card, read the run's hidden conversation.
-`get_conversation_for_tool_card` finds it for the person the run belongs to,
-and only while the run waits for approval. A search is allowed for the run's
-one tool and no other. Every other conversation route still returns 404.
+preview, a file view, or a save to Files on the card, read the run's hidden
+conversation. `get_conversation_for_tool_card` finds it for the person the run
+belongs to, and only while the run waits for approval and the approval hasn't
+run out. A search is allowed for the run's one tool and no other. Every other conversation route still returns 404.
 
 ## Model calls
 
@@ -320,7 +321,9 @@ the key, and up to 20,000 characters of text. It needs an editing role.
    the version declares. Anything else is a 404.
 2. An earlier version returns `unavailable` with the reason `old_version`.
 3. The model is the workspace's default model. When it can't be built, the
-   answer is `unavailable` with the reason `model_off`.
+   answer is `unavailable` with the reason `model_off`. A default on Azure
+   always answers this way, because a deployment name belongs to an agent.
+   Model calls on Azure are pending.
 4. The service ends the request's transaction, so no transaction is open
    while the model answers.
 5. The request counts against `ARTIFACT_MODEL_DAILY_CALL_LIMIT` (50) for the
@@ -334,7 +337,10 @@ the key, and up to 20,000 characters of text. It needs an editing role.
    [untrusted content frame](../architecture/threat-model.md), with any forged
    marker in it neutralised.
 7. The request sets `max_tokens` to 2,000, so the provider stops a long
-   answer. The answer is never cut after it is paid for.
+   answer. Thinking counts towards that limit, so the request turns thinking
+   off, or asks for the lowest level on a model that can't turn it off. An
+   answer that reached the limit has the status `failed`, and no part of it
+   is shown.
 8. `run_tiered_helper` records the usage under the purpose
    `artifact_model_call`, for the person, with the Artifact's ID and the key.
    The usage page labels it "Artifacts".

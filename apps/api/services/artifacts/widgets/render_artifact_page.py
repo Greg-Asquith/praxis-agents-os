@@ -32,6 +32,11 @@ class _DoctypeFinder(HTMLParser):
             self.end = start + column + len(f"<!{decl}>")
         raise _PageStartedError
 
+    def handle_comment(self, data: str) -> None:
+        # A browser ends <!--> and <!---> at once. The parser reads on to the next -->.
+        if data.startswith((">", "->")):
+            raise _PageStartedError
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         raise _PageStartedError
 

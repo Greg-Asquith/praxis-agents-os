@@ -81,9 +81,9 @@
   "pnpm": {
     "overrides": {
       "dompurify": "3.5.1",
-      "js-yaml": "4.3.2",
+      "js-yaml": "4.3.3",
       "katex": "0.18.2",
-      "minimatch@>=10 <11": "11.0.10"
+      "minimatch@>=10 <12": "11.0.31"
     }
   }
 }

@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.exceptions.general import AppValidationError, NotFoundError
+from core.exceptions.general import NotFoundError
 from models.agent_run import AgentRun
 from models.artifacts import Artifact, ArtifactRevision
 from models.user import User
@@ -76,9 +76,7 @@ async def _source_data(
     source: WidgetSource,
     request: WidgetDataRequest,
 ) -> WidgetDataRead:
-    choices = source.option_values()
-    if request.option is not None and request.option not in choices:
-        raise AppValidationError("This source has no such choice", field="option")
+    source.check_option(request.option)
     if revision.id != artifact.current_version_id:
         return WidgetDataRead(problem="old_version")
     entry = next(

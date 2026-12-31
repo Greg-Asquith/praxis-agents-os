@@ -23,9 +23,9 @@ from models.workspace import Workspace
 from services.agent_runs.domain import RUN_STATUS_COMPLETED, RUN_TRIGGER_ARTIFACT
 from services.agents.runtime.tools.registry import get_runtime_tool_definition
 from services.artifacts.widgets import look_up_source
-from services.artifacts.widgets.run_artifact_call import run_artifact_call
-from services.integrations.account_reads.authorize_account_read import allowed_read_tool
+from services.artifacts.widgets.run_artifact_call import _turns as artifact_turns, run_artifact_call
 from services.integrations.account_reads.domain import AccountReader, AuthorizedRunRead
+from services.integrations.account_reads.utils import allowed_read_tool
 from tests.factories import (
     build_artifact,
     build_artifact_revision,
@@ -344,9 +344,8 @@ async def test_one_person_has_two_artifact_runs_under_way_at_most(
     async with asyncio.timeout(10):
         await notes.started.acquire()
         await notes.started.acquire()
-    # The only way to see that a third run isn't started is to give it time to.
-    with pytest.raises(TimeoutError):
-        await asyncio.wait_for(notes.started.acquire(), timeout=0.2)
+    # Both of the person's turns are taken, so the third call can't start its run.
+    assert artifact_turns[(workspace.id, person.id)].locked()
     notes.gate.set()
     answers = await asyncio.gather(*calls)
 

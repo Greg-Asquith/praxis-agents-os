@@ -20,18 +20,20 @@ from services.agents.models.domain import ModelConfigurationError
 from services.agents.models.resolution import workspace_default_model
 from services.agents.runtime.untrusted import UntrustedContent, frame_untrusted_content
 from services.ai_usage.domain import PURPOSE_ARTIFACT_MODEL_CALL, AIUsageEventData
-from services.artifacts.utils import get_artifact_revision, get_artifact_row
+from services.artifacts.utils import get_declared_version
 from services.artifacts.widgets.schemas import (
     ArtifactModelRequest,
     ArtifactModelResult,
-    read_artifact_settings,
 )
 
 logger = logging.getLogger(__name__)
 
 _TIMEOUT_SECONDS = 60.0
-# Sent to the provider, so a long answer stops there and is never paid for and then cut.
+# Sent to the provider, so a long answer stops there. An answer it cut is never shown.
 _MAX_OUTPUT_TOKENS = 2_000
+# Thinking counts towards the output limit, so the model thinks as little as it can. A Claude
+# model's own default would win over `thinking`, so it is taken out.
+_MODEL_SETTINGS = {"max_tokens": _MAX_OUTPUT_TOKENS, "thinking": False, "anthropic_thinking": None}
 # The Artifact's script is untrusted and so is what it read. The model gets no tools, and is
 # told which part is the task.
 _INSTRUCTIONS = """\
@@ -66,15 +68,10 @@ async def run_artifact_model_call(
     # Imported here: the usage helper and embeddings import each other when this module loads first.
     from services.ai_usage.run_metered_helper import HelperUsage, run_tiered_helper
 
-    artifact = await get_artifact_row(
-        db, workspace_id=workspace.id, artifact_id=artifact_id, workspace_only=True
+    artifact, revision, declared = await get_declared_version(
+        db, workspace_id=workspace.id, artifact_id=artifact_id, version_id=request.version_id
     )
-    revision = await get_artifact_revision(db, artifact=artifact, version_id=request.version_id)
-    declared = read_artifact_settings(revision) if artifact.artifact_type == "html" else None
-    call = next(
-        (item for item in (declared.model_calls if declared else []) if item.key == request.key),
-        None,
-    )
+    call = next((item for item in declared.model_calls if item.key == request.key), None)
     if call is None:
         raise NotFoundError("This Artifact has no such model call", resource_type="artifact")
     if revision.id != artifact.current_version_id:
@@ -82,7 +79,7 @@ async def run_artifact_model_call(
     try:
         resolved = resolve_catalog_model(
             *workspace_default_model(workspace),
-            settings_overrides={"max_tokens": _MAX_OUTPUT_TOKENS},
+            settings_overrides=_MODEL_SETTINGS,
         )
         model = build_model(resolved)
     except ModelConfigurationError:
@@ -120,12 +117,8 @@ async def run_artifact_model_call(
         ),
     ):
         # Commits on its own before the model is called, so a call that fails still counts.
-        limit = await rate_limiter.check_rate_limit(
-            ip="0.0.0.0",  # noqa: S104 - documented sentinel for a subject key
-            endpoint=f"artifact_model:{subject}",
-            limit_type=limit_type,
-            custom_limit=most,
-            custom_window=86_400,
+        limit = await rate_limiter.check_subject_limit(
+            f"artifact_model:{subject}", limit_type=limit_type, limit=most
         )
         if not limit.allowed:
             return ArtifactModelResult(status="limited", reason=reason)
@@ -144,6 +137,8 @@ async def run_artifact_model_call(
                 usage=metered.usage,
                 capabilities=[metered.capability],
             )
+        if result.response.finish_reason == "length":
+            raise ValueError("The answer reached the output limit")
         return result.output.strip()
 
     try:

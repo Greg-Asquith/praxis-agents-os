@@ -37,12 +37,11 @@ async def look_up_source(
     if read.definition.egress == TOOL_EGRESS_ARBITRARY_URL:
         return WidgetDataRead(problem="tool_off")
     await db.commit()
-    limit = await rate_limiter.check_rate_limit(
-        ip="0.0.0.0",  # noqa: S104 - documented sentinel for a person's subject key
-        endpoint=f"widget_data:{reader.workspace.id}:{reader.user.id}",
+    limit = await rate_limiter.check_subject_limit(
+        f"widget_data:{reader.workspace.id}:{reader.user.id}",
         limit_type="artifact_lookups",
-        custom_limit=LOOKUPS_PER_MINUTE,
-        custom_window=60,
+        limit=LOOKUPS_PER_MINUTE,
+        window_seconds=60,
     )
     if not limit.allowed:
         return WidgetDataRead(problem="lookup_limit")

@@ -15,16 +15,16 @@ from models.agent_run import AgentRun
 from models.user import User
 from models.workspace import Workspace
 from services.agent_runs.domain import RUN_TRIGGER_ARTIFACT
-from services.agents.runtime.artifact_call import artifact_call_for_run
-from services.artifacts.utils import get_artifact_revision, get_artifact_row
-from services.artifacts.widgets.run_artifact_call import read_action_result, start_artifact_run
+from services.agents.runtime.artifact_call import ARTIFACT_CALL_KEY, artifact_call_for_run
+from services.artifacts.utils import get_declared_version
+from services.artifacts.widgets.read_action_result import read_action_result
+from services.artifacts.widgets.run_artifact_call import start_artifact_run
 from services.artifacts.widgets.schemas import (
     ArtifactActionRequest,
     ArtifactActionResult,
-    read_artifact_settings,
 )
-from services.integrations.account_reads.authorize_account_read import agent_tool, usable_account
 from services.integrations.account_reads.domain import AccountReader, AccountReadRefusedError
+from services.integrations.account_reads.utils import agent_tool, usable_account
 
 
 async def run_artifact_action(
@@ -48,14 +48,10 @@ async def run_artifact_action(
             an HTML Artifact, a key the version doesn't declare, or a request ID that another
             action used.
     """
-    artifact = await get_artifact_row(
-        db, workspace_id=workspace.id, artifact_id=artifact_id, workspace_only=True
+    artifact, revision, declared = await get_declared_version(
+        db, workspace_id=workspace.id, artifact_id=artifact_id, version_id=request.version_id
     )
-    revision = await get_artifact_revision(db, artifact=artifact, version_id=request.version_id)
-    declared = read_artifact_settings(revision) if artifact.artifact_type == "html" else None
-    action = next(
-        (item for item in (declared.actions if declared else []) if item.key == request.key), None
-    )
+    action = next((item for item in declared.actions if item.key == request.key), None)
     if action is None:
         raise NotFoundError("This Artifact has no such action", resource_type="artifact")
     args = action.args_with(request.values)
@@ -89,12 +85,10 @@ async def run_artifact_action(
     except AccountReadRefusedError as exc:
         return ArtifactActionResult(status="unavailable", reason=exc.reason)
     await db.commit()
-    limit = await rate_limiter.check_rate_limit(
-        ip="0.0.0.0",  # noqa: S104 - documented sentinel for a person's subject key
-        endpoint=f"artifact_action:{workspace.id}:{actor.id}",
+    limit = await rate_limiter.check_subject_limit(
+        f"artifact_action:{workspace.id}:{actor.id}",
         limit_type="artifact_actions",
-        custom_limit=settings.ARTIFACT_ACTION_DAILY_LIMIT,
-        custom_window=86_400,
+        limit=settings.ARTIFACT_ACTION_DAILY_LIMIT,
     )
     if not limit.allowed:
         return ArtifactActionResult(status="limited", reason="daily_limit")
@@ -130,7 +124,7 @@ async def _earlier_result(
             AgentRun.workspace_id == reader.workspace.id,
             AgentRun.user_id == reader.user.id,
             AgentRun.trigger == RUN_TRIGGER_ARTIFACT,
-            AgentRun.metadata_json["artifact_call"]["request_id"].astext == str(request_id),
+            AgentRun.metadata_json[(ARTIFACT_CALL_KEY, "request_id")].astext == str(request_id),
         )
         .execution_options(populate_existing=True)
     )

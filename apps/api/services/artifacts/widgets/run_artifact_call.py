@@ -26,14 +26,9 @@ from services.agent_runs.domain import (
     RUN_STATUS_AWAITING_APPROVAL,
     RUN_STATUS_CANCELLED,
     RUN_TRIGGER_ARTIFACT,
-    TERMINAL_RUN_STATUSES,
 )
 from services.agent_runs.settle_run_family import settle_run_family
-from services.agents.runtime.artifact_call import (
-    ARTIFACT_CALL_KEY,
-    ArtifactCall,
-    artifact_call_for_run,
-)
+from services.agents.runtime.artifact_call import ARTIFACT_CALL_KEY, ArtifactCall
 from services.agents.runtime.dispatch import ARTIFACT_RESULT_TOO_LARGE
 from services.agents.runtime.execution_control import execution_control_for_run
 from services.agents.runtime.heartbeat import agent_run_owner_instance_id
@@ -41,7 +36,6 @@ from services.agents.runtime.persistence import load_message_history
 from services.agents.runtime.run_manager import run_task_registry
 from services.agents.runtime.sinks import NullSink
 from services.agents.runtime.untrusted import unwrap_untrusted_content
-from services.artifacts.widgets.schemas import ArtifactActionResult, ArtifactActionStatus
 from services.integrations.account_reads.domain import (
     AccountReader,
     AccountReadFailedError,
@@ -127,14 +121,19 @@ async def start_artifact_run(
             reader, tool, call=call, integration_resource_id=integration_resource_id
         )
         try:
-            # Shielded, so the timeout stops the run through its own cancel path.
-            await asyncio.shield(started.task)
+            # Waited for, not awaited: a run that was cancelled must not cancel its caller.
+            await asyncio.wait({started.task})
         except asyncio.CancelledError:
+            # The timeout or the caller ended the wait, so the run stops through its own path.
             run_task_registry.cancel(started.run_id)
             raise
-        except Exception:
+        if not started.task.cancelled() and started.task.exception() is not None:
             # The run's row says how it ended.
-            logger.exception("Artifact run stopped early", extra={"run_id": str(started.run_id)})
+            logger.error(
+                "Artifact run stopped early",
+                extra={"run_id": str(started.run_id)},
+                exc_info=started.task.exception(),
+            )
     return started
 
 
@@ -214,7 +213,7 @@ async def _result(db: AsyncSession, started: StartedArtifactRun) -> Any:
         await settle_run_family(db, run_id=run.id, status=RUN_STATUS_CANCELLED)
         await db.commit()
         raise AccountReadRefusedError("tool_off")
-    part = await _answer(
+    part = await tool_call_answer(
         db, conversation_id=started.conversation_id, tool_call_id=started.tool_call_id
     )
     if part is None:
@@ -232,7 +231,7 @@ async def _result(db: AsyncSession, started: StartedArtifactRun) -> Any:
     raise AccountReadFailedError("invalid_request" if asked_again else "provider_error", detail)
 
 
-async def _answer(
+async def tool_call_answer(
     db: AsyncSession, *, conversation_id: UUID, tool_call_id: str
 ) -> BaseToolReturnPart | RetryPromptPart | None:
     """Returns what tool dispatch answered the run's one call with, or None for no answer."""
@@ -244,20 +243,3 @@ async def _answer(
             ):
                 return part
     return None
-
-
-async def read_action_result(db: AsyncSession, run: AgentRun) -> ArtifactActionResult:
-    """Returns how a change stands, from the run's own record. Nothing the tool said is in it."""
-    if run.status == RUN_STATUS_AWAITING_APPROVAL:
-        return ArtifactActionResult(status="awaiting_approval", run_id=run.id)
-    if run.status not in TERMINAL_RUN_STATUSES:
-        return ArtifactActionResult(status="running", run_id=run.id)
-    call = artifact_call_for_run(run)
-    part = await _answer(db, conversation_id=run.conversation_id, tool_call_id=call.tool_call_id)
-    if part is None:
-        return ArtifactActionResult(status="no_result", run_id=run.id)
-    outcome = part.outcome if isinstance(part, BaseToolReturnPart) else "retried"
-    status: ArtifactActionStatus = (
-        "done" if outcome == "success" else "declined" if outcome == "denied" else "failed"
-    )
-    return ArtifactActionResult(status=status, run_id=run.id)

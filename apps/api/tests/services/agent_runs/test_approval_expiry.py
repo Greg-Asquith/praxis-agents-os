@@ -501,6 +501,18 @@ async def test_child_deadline_expires_whole_family(db_session: AsyncSession) -> 
     assert child.run.status == "failed"
 
 
+async def test_sweep_leaves_an_artifact_run_to_its_own_sweep(db_session: AsyncSession) -> None:
+    now = datetime.now(UTC)
+    parked = await _park_approval(db_session, now=now, age_days=8)
+    parked.run.trigger = "artifact"
+    await db_session.flush()
+
+    result = await sweep_expired_agent_run_approvals(db_session, now=now)
+
+    assert result.expired_run_ids == []
+    assert parked.run.status == "awaiting_approval"
+
+
 async def test_unrelated_write_does_not_move_approval_deadline(db_session: AsyncSession) -> None:
     parked = await _park_approval(db_session, now=datetime.now(UTC), age_days=None)
     deadline = parked.run.approval_expires_at

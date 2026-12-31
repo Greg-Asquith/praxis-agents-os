@@ -86,7 +86,7 @@ class ArtifactReadToolResult(BaseModel):
     size_bytes: int
     content_type: str
     widget: WidgetDefinition | None = None
-    # An HTML Artifact's data sources, slots, and prompts, when it has any.
+    # What an HTML Artifact declares, when it declares anything.
     live: ArtifactSettingsDefinition | None = None
     note: str | None = None
 

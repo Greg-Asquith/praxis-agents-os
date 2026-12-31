@@ -159,23 +159,14 @@ async def get_conversation_for_actor(
     lock: bool = False,
 ) -> Conversation:
     """Loads a conversation owned by the current actor. An Artifact run's is never found."""
-    statement = select(Conversation).where(
-        Conversation.id == conversation_id,
-        Conversation.workspace_id == workspace.id,
-        Conversation.user_id == actor.id,
-        Conversation.deleted.is_(False),
-        Conversation.source != CONVERSATION_SOURCE_ARTIFACT,
+    return await _get_own_conversation(
+        db,
+        actor=actor,
+        workspace=workspace,
+        conversation_id=conversation_id,
+        source_allowed=Conversation.source != CONVERSATION_SOURCE_ARTIFACT,
+        lock=lock,
     )
-    if lock:
-        statement = statement.with_for_update().execution_options(populate_existing=True)
-    conversation = await db.scalar(statement)
-    if conversation is None:
-        raise NotFoundError(
-            "Conversation not found",
-            resource_type="conversation",
-            resource_id=str(conversation_id),
-        )
-    return conversation
 
 
 async def get_conversation_for_tool_card(
@@ -197,19 +188,40 @@ async def get_conversation_for_tool_card(
             AgentRun.workspace_id == workspace.id,
             AgentRun.user_id == actor.id,
             AgentRun.status == RUN_STATUS_AWAITING_APPROVAL,
+            # The sweep can run long after the approval ran out.
+            AgentRun.approval_expires_at > func.now(),
             AgentRun.deleted.is_(False),
         )
         .exists()
     )
-    conversation = await db.scalar(
-        select(Conversation).where(
-            Conversation.id == conversation_id,
-            Conversation.workspace_id == workspace.id,
-            Conversation.user_id == actor.id,
-            Conversation.deleted.is_(False),
-            or_(Conversation.source != CONVERSATION_SOURCE_ARTIFACT, waiting),
-        )
+    return await _get_own_conversation(
+        db,
+        actor=actor,
+        workspace=workspace,
+        conversation_id=conversation_id,
+        source_allowed=or_(Conversation.source != CONVERSATION_SOURCE_ARTIFACT, waiting),
     )
+
+
+async def _get_own_conversation(
+    db: AsyncSession,
+    *,
+    actor: User,
+    workspace: Workspace,
+    conversation_id: UUID,
+    source_allowed: ColumnElement[bool],
+    lock: bool = False,
+) -> Conversation:
+    statement = select(Conversation).where(
+        Conversation.id == conversation_id,
+        Conversation.workspace_id == workspace.id,
+        Conversation.user_id == actor.id,
+        Conversation.deleted.is_(False),
+        source_allowed,
+    )
+    if lock:
+        statement = statement.with_for_update().execution_options(populate_existing=True)
+    conversation = await db.scalar(statement)
     if conversation is None:
         raise NotFoundError(
             "Conversation not found",

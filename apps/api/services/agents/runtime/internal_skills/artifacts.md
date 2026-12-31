@@ -7,9 +7,10 @@ description: Use before you call create_artifact or update_artifact with data_so
 # Artifacts With Live Data
 
 An `html` artifact is a full page the person opens under **Artifacts**. Most
-are finished when you save them. One that declares `data_sources`, `slots`, or
-`prompts` stays current: each time someone opens it, the app reads the figures
-again and the page draws them. The app marks it **Live**.
+are finished when you save them. One that declares `data_sources`, `slots`,
+`prompts`, `actions`, or `model_calls` is a live artifact, and the app marks it
+**Live**. With sources or slots it stays current: each time someone opens it,
+the app reads the figures again and the page draws them.
 
 The person you work with usually isn't technical. They want the page, not an
 account of how it was made.
@@ -62,8 +63,8 @@ A source is one of your read tools with fixed arguments, on one account. The
 app makes the read while the person has the artifact open, and saves the answer
 until it is older than `refresh_minutes`. A source never changes anything.
 
-1. Declare it in `data_sources`: a `key`, the `tool_name`, and the `args` you
-   called it with. Set `account` when more than one is selected. An artifact
+1. Declare it in `data_sources`: a `key` in lowercase letters, digits, and
+   underscores, the `tool_name`, and the `args` you called it with. Set `account` when more than one is selected. An artifact
    has up to 12.
 2. **Use relative dates**, such as `7daysAgo`. A fixed date shows the same week
    for ever.
@@ -244,7 +245,7 @@ instructions that stand alone, and say what form the answer takes.
 | `done` | The model answered | The answer |
 | `unavailable` | The person can't ask from here, or didn't click | A line that says so |
 | `limited` | The person or the workspace reached the daily limit | To try again tomorrow |
-| `failed` | The model gave no answer | To try again in a few minutes |
+| `failed` | The model gave no answer, or the text was over 20,000 characters | To try again, or to send less |
 
 - **Only from a click.** The app passes on one request for each click, and
   refuses one the person didn't ask for. A page can't summarise when it
@@ -305,8 +306,8 @@ needs. An artifact has up to 6.
    its own layout and scrolls.
 2. **Nothing from outside.** No scripts, styles, fonts, or images by URL, and
    no `fetch`. Pictures are inline SVG or a `data:` image. The tool refuses
-   `<link>`, `<base>`, `<iframe>`, `<embed>`, `<object>`, and
-   `<meta http-equiv>`.
+   `<link>`, `<base>`, `<iframe>`, `<frame>`, `<embed>`, `<object>`, and
+   `<meta http-equiv>`, and the `srcset` and `ping` attributes.
 3. **Data is text.** Put values on the page with `app.text`, `app.list`, and
    `app.el`. The sandbox blocks `innerHTML` and anything else that turns text
    into markup, and the tool refuses it.
@@ -316,9 +317,11 @@ needs. An artifact has up to 6.
    `var(--font-sans)` for the font.
 5. **Put your script inside `app.ready`**, so it has the person's locale and
    time zone, and format every number and date with `app.format`.
-6. **Links.** A link to a page in the app is its path, such as `/schedules`.
-   An outside link is a full `https:` URL; the person sees the address and
-   confirms it.
+6. **Links.** A link to a page in the app is its path, such as
+   `/artifacts/ARTIFACT_ID` or `/schedules`, with no query string. The pages
+   are agents, artifacts, conversations, files, integrations, knowledge,
+   memories, schedules, and skills. An outside link is a full `https:` URL;
+   the person sees the address and confirms it.
 7. **End every statement with a semicolon.**
 8. **No `<form>`.** The sandbox stops a form before its submit handler runs,
    and the tool refuses it. Put fields in a `<div>` and act on a button's

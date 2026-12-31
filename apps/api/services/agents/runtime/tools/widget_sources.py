@@ -13,9 +13,7 @@ from pydantic_ai import ModelRetry, RunContext
 from core.exceptions.general import AppValidationError
 from services.agents.runtime.context import RuntimeDeps
 from services.agents.runtime.tools.contract import TOOL_EGRESS_ARBITRARY_URL, RuntimeToolDefinition
-from services.agents.runtime.tools.registry import (
-    get_runtime_tool_definition,
-)
+from services.agents.runtime.tools.registry import get_runtime_tool_definition
 from services.agents.runtime.untrusted import UntrustedNode
 from services.artifacts.widgets.input_types import (
     INPUT_NAME_PATTERN,
@@ -35,10 +33,7 @@ from services.artifacts.widgets.schemas import (
     WidgetSource,
     WidgetSwitch,
 )
-from services.integrations.account_reads.authorize_account_read import (
-    allowed_read_tool,
-    authorize_account_read,
-)
+from services.integrations.account_reads.authorize_account_read import authorize_account_read
 from services.integrations.account_reads.domain import (
     AccountReader,
     AccountReadFailedError,
@@ -46,6 +41,7 @@ from services.integrations.account_reads.domain import (
     AuthorizedAccountRead,
     AuthorizedRunRead,
 )
+from services.integrations.account_reads.utils import allowed_read_tool
 from services.integrations.context.domain import ResolvedActiveContext, ResolvedContextEntry
 
 # Leaves the tool time to save after the slowest set of checks.
@@ -223,13 +219,7 @@ async def _authorize(
             key=item.key,
             tool_name=item.tool_name,
             args=item.args,
-            account=WidgetAccount(
-                integration_resource_id=entry.integration_resource_id,
-                provider_key=entry.provider_key,
-                display_name=entry.display_name,
-            )
-            if entry
-            else None,
+            account=WidgetAccount.from_entry(entry),
             agent_id=deps.agent.id,
             refresh_minutes=item.refresh_minutes,
             switch=item.switch,

@@ -24,12 +24,12 @@ class ArtifactSettingsMixin:
         default=262_144,
         ge=1024,
         le=4_194_304,
-        description="Largest answer from a connected account that a widget can show.",
+        description="Largest answer one read can return to a widget or an Artifact.",
     )
     WIDGET_DATA_DAILY_READ_LIMIT: int = Field(
         default=500,
         ge=1,
-        description="Reads of connected accounts for widgets, for each person in a workspace.",
+        description="Reads for widgets and Artifacts, for each person in a workspace.",
     )
     WIDGET_DATA_DAILY_METERED_READ_LIMIT: int = Field(
         default=50,

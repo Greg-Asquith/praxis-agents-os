@@ -22,6 +22,12 @@ type Kit = {
     render: (data: unknown, about: unknown) => void,
     results?: unknown
   ) => Element
+  lookup: (
+    key: string,
+    values: object,
+    render: (data: unknown, about: unknown) => void,
+    target?: unknown
+  ) => void
   action: (key: string, values?: object) => Promise<string>
   actionForm: (target: unknown, key: string, done?: (status: string) => void) => Element
   model: (key: string, text: unknown) => Promise<{ status: string; text: string }>
@@ -236,6 +242,19 @@ describe("widget kit in an Artifact", () => {
     expect(section?.classList.contains("pw-covered")).toBe(false)
     expect(body.querySelector("h1, .pw-error")?.textContent).toBe("Report")
   })
+
+  it("shows a failure in a section that another key has drawn", () => {
+    const { app, body, connect, parse } = loadKit({ artifact: true })
+    body.innerHTML = '<section id="orders"></section>'
+    app.onData("orders", vi.fn(), "#orders")
+    app.onData("returns", vi.fn(), "#orders")
+    parse()
+    const port = connect()
+    port.onmessage?.({ data: { type: "init", theme: "dark", tokens: {} } })
+    port.onmessage?.({ data: { type: "data.result", id: "1", status: "error", message: "No" } })
+    port.onmessage?.({ data: { type: "data.result", id: "2", status: "ok", data: { open: 4 } } })
+    expect(body.querySelector("#orders .pw-section-state")?.textContent).toBe("No")
+  })
 })
 
 describe("widget kit lookups", () => {
@@ -287,6 +306,25 @@ describe("widget kit lookups", () => {
     expect(render.mock.calls).toEqual([[{ notes: 2 }, { savedAt: null, values }]])
     expect(body.querySelector("#found")?.classList.contains("pw-covered")).toBe(false)
   })
+
+  it("frees the form's button when another lookup of the key replaces its own", () => {
+    const { app, body, connect, parse } = loadKit({ artifact: true })
+    body.innerHTML = '<div id="form"></div><section id="found"></section>'
+    app.form("#form", "one", vi.fn(), "#found")
+    parse()
+    const port = connect()
+    const one = [{ name: "query", label: "Search", type: "text", options: [], example: "a" }]
+    port.onmessage?.({ data: { type: "init", theme: "light", tokens: {}, inputs: { one } } })
+    const query = body.querySelector<HTMLInputElement>("#form input")
+    const button = body.querySelector<HTMLButtonElement>("#form button")
+    if (!query || !button) throw new Error("The form did not draw")
+    query.value = "pricing"
+    button.click()
+    expect(button.disabled).toBe(true)
+
+    app.lookup("one", { query: "renewal" }, vi.fn(), "#found")
+    expect(button.disabled).toBe(false)
+  })
 })
 
 describe("widget kit model calls", () => {
@@ -304,6 +342,11 @@ describe("widget kit model calls", () => {
     expect(answer).toEqual({ status: "done", text: "Visits rose." })
     expect(refused.status).toBe("limited")
     expect(refused.text).not.toBe("")
+    // Text the app would refuse is never sent.
+    await expect(app.model("summarise", "x".repeat(20_001))).resolves.toMatchObject({
+      status: "failed",
+    })
+    expect(port.postMessage).toHaveBeenCalledTimes(2)
     expect(port.postMessage).toHaveBeenCalledWith({
       type: "model.run",
       id: "model-1",

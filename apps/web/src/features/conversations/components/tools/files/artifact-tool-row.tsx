@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button"
 import { createArtifactViewUrl } from "@/features/artifacts/api/create-view-url"
 import { artifactQueryOptions } from "@/features/artifacts/api/get-artifact"
 import { artifactVersionContentQueryOptions } from "@/features/artifacts/api/get-artifact-version-content"
+import { LiveBadge } from "@/features/artifacts/components/artifact-badges"
 import { ArtifactPreviewFrame } from "@/features/artifacts/components/artifact-preview-frame"
 import { ArtifactVersionSelector } from "@/features/artifacts/components/artifact-version-selector"
 import { artifactTypeLabel } from "@/features/artifacts/format"
@@ -291,9 +292,7 @@ function CompletedArtifactRow({
             </span>
           </span>
           {result.is_live ? (
-            <Badge title="Shows live data from connected accounts" variant="success">
-              Live
-            </Badge>
+            <LiveBadge />
           ) : (
             <Badge variant="secondary">{artifactTypeLabel(result.artifact_type)}</Badge>
           )}

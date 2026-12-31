@@ -19,9 +19,11 @@ from services.artifacts.schemas import ArtifactRead, ArtifactSummaryRead, Artifa
 from services.artifacts.visibility import visible_artifact_filter
 from services.artifacts.widgets.describe_widget import describe_live_settings, describe_widget
 from services.artifacts.widgets.schemas import (
+    ArtifactSettings,
     LiveSettings,
     LiveSettingsRead,
     WidgetSettings,
+    read_artifact_settings,
     read_live_settings,
 )
 from services.storage.domain import StorageBucket, StorageObjectRef, make_storage_object_ref
@@ -102,12 +104,11 @@ async def check_workspace_share_rate_limit(
     workspace_id: UUID,
 ) -> None:
     """Apply the governance creation limit through the existing IP-keyed store."""
-    result = await rate_limiter.check_rate_limit(
-        ip="0.0.0.0",  # noqa: S104 - documented sentinel for a workspace subject key
-        endpoint=f"artifact_share_create:{workspace_id}",
+    result = await rate_limiter.check_subject_limit(
+        f"artifact_share_create:{workspace_id}",
         limit_type="artifact_share_creation",
-        custom_limit=10,
-        custom_window=3600,
+        limit=10,
+        window_seconds=3600,
         db=db,
     )
     if not result.allowed:
@@ -158,6 +159,25 @@ async def get_artifact_row(
     if artifact is None:
         raise NotFoundError("Artifact not found", resource_type="artifact")
     return artifact
+
+
+async def get_declared_version(
+    db: AsyncSession, *, workspace_id: UUID, artifact_id: UUID, version_id: UUID
+) -> tuple[Artifact, ArtifactRevision, ArtifactSettings]:
+    """Returns a workspace's own Artifact, one version of it, and what that version declares.
+
+    The settings are empty for an Artifact that isn't HTML and for a version that declares nothing.
+
+    Raises:
+        NotFoundError: For an Artifact of another workspace or of the platform, or a version
+            that isn't its own.
+    """
+    artifact = await get_artifact_row(
+        db, workspace_id=workspace_id, artifact_id=artifact_id, workspace_only=True
+    )
+    revision = await get_artifact_revision(db, artifact=artifact, version_id=version_id)
+    declared = read_artifact_settings(revision) if artifact.artifact_type == "html" else None
+    return artifact, revision, declared or ArtifactSettings()
 
 
 async def get_artifact_for_serving(

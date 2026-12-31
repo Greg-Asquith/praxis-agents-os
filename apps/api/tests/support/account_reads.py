@@ -230,6 +230,8 @@ def install_account_change_tool(monkeypatch: pytest.MonkeyPatch) -> FakeChanges:
 
     async def test_add_page(ctx: RunContext[Any], title: str) -> dict[str, Any]:
         async def operation(entry: ResolvedContextEntry) -> dict[str, Any]:
+            if changes.error is not None:
+                raise changes.error
             changes.made.append({"title": title, "account": entry.external_id})
             return {"saved": True}
 

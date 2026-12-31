@@ -89,7 +89,11 @@ async def sweep_expired_agent_run_approvals(
         approval_family_deadline,
         has_live_approval_reservation,
     )
-    from services.agent_runs.domain import RUN_STATUS_AWAITING_APPROVAL, RUN_STATUS_RUNNING
+    from services.agent_runs.domain import (
+        RUN_STATUS_AWAITING_APPROVAL,
+        RUN_STATUS_RUNNING,
+        RUN_TRIGGER_ARTIFACT,
+    )
     from services.agent_runs.settle_run_family import lock_run_family, settle_run_family
 
     configured_days = settings.AGENT_RUN_APPROVAL_EXPIRY_DAYS
@@ -102,6 +106,8 @@ async def sweep_expired_agent_run_approvals(
     expired_wait = and_(
         AgentRun.status == RUN_STATUS_AWAITING_APPROVAL,
         AgentRun.approval_expires_at <= now_utc,
+        # The Artifact sweep cancels an Artifact run, whose wait is minutes long.
+        AgentRun.trigger != RUN_TRIGGER_ARTIFACT,
     )
     # A reservation outlives its owner when the lease or the run's duration ran out.
     stuck_reservation = and_(

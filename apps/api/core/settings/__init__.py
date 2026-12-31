@@ -169,6 +169,9 @@ class Settings(
                 "ARTIFACT_SHARE_DEFAULT_TTL_DAYS must not exceed ARTIFACT_SHARE_MAX_TTL_DAYS"
             )
 
+        if not self.RATE_LIMIT_ENABLED and self.ENVIRONMENT != "local":
+            raise ValueError("RATE_LIMIT_ENABLED must be true outside local environments")
+
         if self.ARTIFACT_SHARING_ENABLED and self.ENVIRONMENT != "local":
             self._validate_artifact_sharing_origin()
 
@@ -278,11 +281,6 @@ class Settings(
 
     def _validate_artifact_sharing_origin(self) -> None:
         """Reject share-link origins that weaken isolation outside local environments."""
-        if not self.RATE_LIMIT_ENABLED:
-            raise ValueError(
-                "RATE_LIMIT_ENABLED must be true when artifact sharing is enabled "
-                "outside local environments"
-            )
         artifact_origin = urlsplit(self.ARTIFACT_ORIGIN)
         artifact_host = (artifact_origin.hostname or "").rstrip(".")
         if not artifact_host:

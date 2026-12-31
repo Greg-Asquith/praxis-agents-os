@@ -383,8 +383,9 @@ The following contracts apply in this area:
   initiating user; configured tool policy and run envelopes still apply.
 - In a run with the `artifact` principal, every tool that makes a change waits
   for approval, including one inside the workspace, and a tool that can't ask
-  is denied. Its result is kept whole: one over `WIDGET_DATA_MAX_BYTES` fails,
-  and none is cut short or saved as a file. See
+  is denied. What it reads is kept whole: an answer over
+  `WIDGET_DATA_MAX_BYTES` fails, and none is cut short or saved as a file. A
+  change's answer has no size check, because the change has been made. See
   [reading through a run](artifacts.md#reading-through-a-run).
 - Artifact create, list, read, and update results share the dedicated
   `ArtifactToolRow`. Discovery rows must preserve structured artifact

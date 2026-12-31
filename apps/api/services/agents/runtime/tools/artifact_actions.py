@@ -13,8 +13,8 @@ from services.agents.runtime.tools.registry import get_runtime_tool_definition
 from services.agents.runtime.tools.widget_sources import LookupInput, pick_account, typed_inputs
 from services.artifacts.widgets.input_types import MAX_SOURCE_INPUTS
 from services.artifacts.widgets.schemas import WIDGET_KEY_PATTERN, ArtifactAction, WidgetAccount
-from services.integrations.account_reads.authorize_account_read import agent_tool
 from services.integrations.account_reads.domain import AccountReader, AccountReadRefusedError
+from services.integrations.account_reads.utils import agent_tool
 
 
 class ArtifactActionDeclaration(BaseModel):
@@ -89,13 +89,7 @@ async def _declare(ctx: RunContext[RuntimeDeps], item: ArtifactActionDeclaration
             label=item.label,
             tool_name=item.tool_name,
             args=item.args,
-            account=WidgetAccount(
-                integration_resource_id=entry.integration_resource_id,
-                provider_key=entry.provider_key,
-                display_name=entry.display_name,
-            )
-            if entry
-            else None,
+            account=WidgetAccount.from_entry(entry),
             agent_id=deps.agent.id,
             inputs=typed_inputs(what, definition, item.inputs),
         )

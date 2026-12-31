@@ -81,7 +81,8 @@ async def update_artifact(
         live = ArtifactSettings(**{**dict(kept), **(live_changes or {})})
     elif live_changes:
         raise AppValidationError(
-            "Only an html artifact can have data sources, slots, or prompts", field="artifact_id"
+            "Only an html artifact can have data sources, slots, prompts, actions, or model calls",
+            field="artifact_id",
         )
     # An Artifact that declares nothing is a plain page, with no settings.
     stored_settings = widget.stored() if widget else live.stored() if live else None

@@ -11,6 +11,7 @@ function runLookup(key, values, render, target, settled) {
   const earlier = lookupIds.get(key)
   if (earlier) {
     setDataState(earlier, "drawn")
+    dataRequests.get(earlier).settled?.()
     dataRequests.delete(earlier)
   }
   lookupCount += 1
@@ -39,9 +40,10 @@ app.lookup = (key, values, render, target) => {
   runLookup(String(key), values || {}, render, target)
 }
 
-// Turns a value written for code, such as ON_HOLD, into words. Any other value is shown as it is.
+// Turns a value written for code, such as ON_HOLD, into words. Any other value is shown as it is,
+// and so is a short one, which is more often a code such as USD.
 function choiceLabel(value) {
-  if (!/^[A-Z0-9_]+$/.test(value)) return value
+  if (!/^[A-Z0-9_]+$/.test(value) || (value.length <= 4 && !value.includes("_"))) return value
   const words = value.replaceAll("_", " ").toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)
 }

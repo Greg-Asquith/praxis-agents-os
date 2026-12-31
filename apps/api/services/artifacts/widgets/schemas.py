@@ -5,7 +5,7 @@
 import json
 import logging
 from datetime import datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -16,10 +16,14 @@ from services.artifacts.widgets.input_types import (
     MAX_SOURCE_INPUTS,
     ArtifactActionInput,
     InputValue,
+    example_args,
     place_inputs,
 )
 from services.integrations.account_reads.domain import AccountReadFailure, AccountReadRefusal
 from utils.digests import sha256_text
+
+if TYPE_CHECKING:
+    from services.integrations.context.domain import ResolvedContextEntry
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +54,16 @@ class WidgetAccount(BaseModel):
     integration_resource_id: UUID
     provider_key: str
     display_name: str
+
+    @classmethod
+    def from_entry(cls, entry: "ResolvedContextEntry | None") -> "WidgetAccount | None":
+        if entry is None:
+            return None
+        return cls(
+            integration_resource_id=entry.integration_resource_id,
+            provider_key=entry.provider_key,
+            display_name=entry.display_name,
+        )
 
 
 class WidgetSwitchOption(BaseModel):
@@ -102,14 +116,11 @@ class WidgetSource(BaseModel):
 
     @model_validator(mode="after")
     def _inputs_fit(self) -> "WidgetSource":
-        if not self.inputs:
-            return self
-        # Not a ValueError, so the agent reads this message and nothing around it.
-        if self.switch is not None:
-            raise AppValidationError("A source takes inputs or a switch, not both.")
-        if len({item.name for item in self.inputs}) != len(self.inputs):
-            raise AppValidationError("Give each input its own name.")
-        self.example_args()
+        if self.inputs:
+            # Not a ValueError, so the agent reads this message and nothing around it.
+            if self.switch is not None:
+                raise AppValidationError("A source takes inputs or a switch, not both.")
+            self.example_args()
         return self
 
     def option_values(self) -> list[str]:
@@ -118,6 +129,11 @@ class WidgetSource(BaseModel):
             return [""]
         others = [item.value for item in self.switch.options if item.value != self.switch.default]
         return [self.switch.default, *others]
+
+    def check_option(self, option: str | None) -> None:
+        """Raises AppValidationError for a choice the source doesn't have."""
+        if option is not None and option not in self.option_values():
+            raise AppValidationError("This source has no such choice", field="option")
 
     def args_for(self, option: str) -> dict[str, Any]:
         """Returns the arguments a value from `option_values` reads with."""
@@ -131,13 +147,7 @@ class WidgetSource(BaseModel):
 
     def example_args(self) -> dict[str, Any]:
         """Returns the arguments a lookup reads with once, before the version is saved."""
-        args = self.args_with({item.name: item.example for item in self.inputs})
-        if args is None:
-            raise AppValidationError(
-                "Leave each input out of args, and give it an example of its own type. An input "
-                "in a list comes straight after the last item that args sets."
-            )
-        return args
+        return example_args(self.args, self.inputs)
 
     def answer_hash(self, option: str) -> str:
         """Names what one choice reads, so an answer saved for something else is never shown."""
@@ -164,14 +174,7 @@ class ArtifactAction(BaseModel):
 
     @model_validator(mode="after")
     def _inputs_fit(self) -> "ArtifactAction":
-        if len({item.name for item in self.inputs}) != len(self.inputs):
-            # Not a ValueError, so the agent reads this message and nothing around it.
-            raise AppValidationError("Give each input its own name.")
-        if self.args_with({item.name: item.example for item in self.inputs}) is None:
-            raise AppValidationError(
-                "Leave each input out of args, and give it an example of its own type. An input "
-                "in a list comes straight after the last item that args sets."
-            )
+        example_args(self.args, self.inputs)
         return self
 
     def args_with(self, values: dict[str, Any]) -> dict[str, Any] | None:
@@ -487,7 +490,7 @@ def _read_settings[T: LiveSettings](revision: ArtifactRevision, model: type[T]) 
         return None
     try:
         return model.model_validate(revision.live_settings)
-    except ValidationError:
+    except (ValidationError, AppValidationError):
         # One bad row must not fail a whole list or page.
         logger.warning("Unreadable settings on artifact revision %s", revision.id)
         return None

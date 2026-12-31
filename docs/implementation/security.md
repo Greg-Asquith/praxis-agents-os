@@ -65,8 +65,12 @@ The following contracts apply in this area:
   host: the artifact host serves only `/artifacts/view/*`,
   `/artifacts/shared/*`, and `/artifacts/files/*` (signed HTML file views), and
   every other host refuses those paths.
-- Outside local environments, artifact sharing requires `RATE_LIMIT_ENABLED`
-  and, by default, an HTTPS `ARTIFACT_ORIGIN` on a separate registrable domain
+- Outside local environments, settings validation rejects
+  `RATE_LIMIT_ENABLED=false`. The limiter also counts the daily limits for
+  widget and Artifact reads, changes, and model calls, so turning it off would
+  remove them.
+- Outside local environments, artifact sharing requires, by default, an HTTPS
+  `ARTIFACT_ORIGIN` on a separate registrable domain
   that `COOKIE_DOMAIN` doesn't cover. To serve share links from the app domain
   instead, set `ARTIFACT_ALLOW_APP_DOMAIN=true`. `ARTIFACT_ORIGIN` can then be
   empty, so `APP_BASE_URL` (which must use HTTPS) serves share links, or a

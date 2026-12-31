@@ -10,12 +10,12 @@ from httpx2 import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.auth.sessions import session_manager
+from core.exceptions.integration import IntegrationValidationError
 from core.settings import settings
 from models.agent import Agent
 from models.agent_run import AgentRun
 from models.artifacts import Artifact, LiveDataSnapshot
-from models.user import User
+from models.integrations import IntegrationResource
 from models.workspace import Workspace, WorkspaceRole
 from services.agent_runs.domain import ARTIFACT_APPROVAL_MINUTES, RUN_TRIGGER_ARTIFACT
 from services.agents.runtime.run_manager import run_task_registry
@@ -35,22 +35,12 @@ from tests.support.account_reads import (
     install_change_tool,
     install_fake_provider,
 )
-from tests.support.auth import bearer_headers
+from tests.support.auth import member_headers
 
 
 @pytest.fixture
 def changes(monkeypatch: pytest.MonkeyPatch) -> FakeChanges:
     return install_change_tool(monkeypatch)
-
-
-async def _headers(db: AsyncSession, workspace: Workspace, role: WorkspaceRole) -> dict:
-    person = build_user(email=f"{role.value}-{uuid4().hex}@example.com")
-    db.add(person)
-    await db.flush()
-    db.add(build_workspace_membership(workspace_id=workspace.id, user_id=person.id, role=role))
-    session = await session_manager.create_session(db, str(person.id))
-    await db.commit()
-    return {**bearer_headers(session["session_token"]), "X-Workspace": workspace.slug}
 
 
 async def _build(
@@ -104,7 +94,7 @@ async def _build(
     db.add(revision)
     await db.flush()
     artifact.current_version_id = revision.id
-    return workspace, artifact, await _headers(db, workspace, WorkspaceRole.MEMBER)
+    return workspace, artifact, await member_headers(db, workspace, WorkspaceRole.MEMBER)
 
 
 async def _ask(
@@ -215,6 +205,81 @@ async def test_a_change_to_a_connected_account_waits_then_reaches_that_account(
     assert pages.made == [{"title": "Pricing", "account": "site-1"}]
 
 
+async def test_a_change_the_account_refuses_is_not_reported_as_done(
+    db_session: AsyncSession, db_async_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_fake_provider(monkeypatch)
+    pages = install_account_change_tool(monkeypatch)
+    pages.error = IntegrationValidationError("The site refused the page.")
+    _workspace, artifact, headers = await _build(
+        db_session, agent_tools=(ACCOUNT_CHANGE_TOOL,), on_account=True
+    )
+
+    asked = (await _ask(db_async_client, artifact, headers, values={"title": "Pricing"})).json()
+    await _decide(db_async_client, headers, asked["run_id"], "approved")
+    ended = (await _outcome(db_async_client, artifact, headers, asked["run_id"])).json()
+
+    assert ended["status"] == "failed"
+
+
+async def test_an_earlier_version_and_a_read_only_account_start_nothing(
+    db_session: AsyncSession, db_async_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_fake_provider(monkeypatch)
+    pages = install_account_change_tool(monkeypatch)
+    _workspace, artifact, headers = await _build(
+        db_session, agent_tools=(ACCOUNT_CHANGE_TOOL,), on_account=True
+    )
+    site = await db_session.scalar(select(IntegrationResource))
+    site.writable = False
+    await db_session.commit()
+
+    read_only = (await _ask(db_async_client, artifact, headers, values={"title": "Pricing"})).json()
+
+    earlier = artifact.current_version_id
+    newer = build_artifact_revision(artifact=artifact, revision_number=2)
+    db_session.add(newer)
+    await db_session.flush()
+    artifact.current_version_id = newer.id
+    await db_session.commit()
+    old = await db_async_client.post(
+        f"/api/v1/artifacts/{artifact.id}/actions",
+        headers=headers,
+        json={
+            "version_id": str(earlier),
+            "key": "add_note",
+            "values": {"title": "Pricing"},
+            "request_id": str(uuid4()),
+        },
+    )
+
+    assert (read_only["status"], read_only["reason"]) == ("unavailable", "no_access")
+    assert (old.json()["status"], old.json()["reason"]) == ("unavailable", "old_version")
+    assert pages.made == []
+    runs = await db_session.scalars(
+        select(AgentRun.id).where(AgentRun.trigger == RUN_TRIGGER_ARTIFACT)
+    )
+    assert runs.all() == []
+
+
+async def test_a_change_with_a_long_answer_is_still_reported_as_done(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    changes: FakeChanges,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The size limit is for what a script reads. A change has been made by then.
+    monkeypatch.setattr(settings, "WIDGET_DATA_MAX_BYTES", 1)
+    _, artifact, headers = await _build(db_session)
+
+    asked = (await _ask(db_async_client, artifact, headers)).json()
+    await _decide(db_async_client, headers, asked["run_id"], "approved")
+    ended = (await _outcome(db_async_client, artifact, headers, asked["run_id"])).json()
+
+    assert ended["status"] == "done"
+    assert len(changes.made) == 1
+
+
 async def test_a_declined_change_is_not_made(
     db_session: AsyncSession, db_async_client: AsyncClient, changes: FakeChanges
 ) -> None:
@@ -225,6 +290,43 @@ async def test_a_declined_change_is_not_made(
     ended = (await _outcome(db_async_client, artifact, headers, asked["run_id"])).json()
 
     assert ended["status"] == "declined"
+    assert changes.made == []
+
+
+async def test_an_approval_that_ran_out_is_refused_even_with_expiry_days_off(
+    db_session: AsyncSession,
+    db_async_client: AsyncClient,
+    changes: FakeChanges,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "AGENT_RUN_APPROVAL_EXPIRY_DAYS", 0)
+    _, artifact, headers = await _build(db_session)
+    asked = (await _ask(db_async_client, artifact, headers)).json()
+    state = (
+        await db_async_client.get(
+            f"/api/v1/agent-runs/{asked['run_id']}/approval-state", headers=headers
+        )
+    ).json()
+    run = await db_session.get(AgentRun, asked["run_id"], populate_existing=True)
+    run.approval_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    await db_session.commit()
+
+    resumed = await db_async_client.post(
+        f"/api/v1/agent-runs/{asked['run_id']}/resume",
+        headers=headers,
+        json={
+            "approval_revision": state["approval_revision"],
+            "decisions": [
+                {
+                    "tool_call_id": state["approvals"][0]["tool_call_id"],
+                    "approval_id": state["approvals"][0]["approval_id"],
+                    "decision": "approved",
+                }
+            ],
+        },
+    )
+
+    assert resumed.status_code == 409
     assert changes.made == []
 
 
@@ -248,11 +350,11 @@ async def test_a_read_only_member_and_another_workspace_start_nothing(
     db_session: AsyncSession, db_async_client: AsyncClient, changes: FakeChanges
 ) -> None:
     workspace, artifact, _ = await _build(db_session)
-    viewer = await _headers(db_session, workspace, WorkspaceRole.READ_ONLY)
+    viewer = await member_headers(db_session, workspace, WorkspaceRole.READ_ONLY)
     elsewhere = build_workspace(slug=f"elsewhere-{uuid4().hex[:8]}")
     db_session.add(elsewhere)
     await db_session.flush()
-    outsider = await _headers(db_session, elsewhere, WorkspaceRole.OWNER)
+    outsider = await member_headers(db_session, elsewhere, WorkspaceRole.OWNER)
 
     assert (await _ask(db_async_client, artifact, viewer)).status_code == 403
     assert (await _ask(db_async_client, artifact, outsider)).status_code == 404
@@ -311,10 +413,9 @@ async def test_only_the_person_who_asked_reads_how_a_change_ended_or_can_reach_i
     db_session: AsyncSession, db_async_client: AsyncClient, changes: FakeChanges
 ) -> None:
     workspace, artifact, headers = await _build(db_session)
-    colleague = await _headers(db_session, workspace, WorkspaceRole.ADMIN)
+    colleague = await member_headers(db_session, workspace, WorkspaceRole.ADMIN)
     asked = (await _ask(db_async_client, artifact, headers)).json()
     run = await db_session.get(AgentRun, asked["run_id"], populate_existing=True)
-    owner = await db_session.get(User, run.user_id)
 
     theirs = await _outcome(db_async_client, artifact, colleague, asked["run_id"])
     approval = await db_async_client.get(
@@ -330,7 +431,6 @@ async def test_only_the_person_who_asked_reads_how_a_change_ended_or_can_reach_i
         f"/api/v1/conversations/{run.conversation_id}/pin", headers=headers, json={"pinned": True}
     )
 
-    assert owner is not None
     assert (theirs.status_code, approval.status_code) == (404, 404)
     assert (reply.status_code, pin.status_code) == (404, 404)
     assert changes.made == []
@@ -340,7 +440,7 @@ async def test_the_card_can_look_things_up_only_for_its_tool_its_owner_and_while
     db_session: AsyncSession, db_async_client: AsyncClient, changes: FakeChanges
 ) -> None:
     workspace, artifact, headers = await _build(db_session)
-    colleague = await _headers(db_session, workspace, WorkspaceRole.ADMIN)
+    colleague = await member_headers(db_session, workspace, WorkspaceRole.ADMIN)
     asked = (await _ask(db_async_client, artifact, headers)).json()
     run = await db_session.get(AgentRun, asked["run_id"], populate_existing=True)
 

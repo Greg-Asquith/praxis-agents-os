@@ -16,6 +16,7 @@ import {
   STREAM_VERSION_HEADER,
 } from "@/features/conversations/stream/protocol"
 import { apiFetch, apiRequest } from "@/lib/api/client"
+import { ApiError } from "@/lib/api/errors"
 
 vi.mock(import("@/lib/api/client"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -182,5 +183,67 @@ describe("ArtifactActionHost", () => {
       await Promise.resolve()
     })
     expect(callsTo("/actions")).toHaveLength(2)
+  })
+
+  it("cancels a change closed while its decision failed to send", async () => {
+    let failSend: () => void = () => undefined
+    resume.mockReturnValue(
+      new Promise<Response>((_resolve, reject) => {
+        failSend = () => {
+          reject(new TypeError("Failed to fetch"))
+        }
+      })
+    )
+    const answer = start()
+    await click("Approve")
+    request.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith("/actions/run-1")
+          ? { status: "awaiting_approval", run_id: "run-1", reason: null }
+          : APPROVAL_STATE
+      )
+    )
+    await click("Close")
+    await act(async () => {
+      failSend()
+      await Promise.resolve()
+    })
+
+    await expect(answer).resolves.toBe("cancelled")
+    expect(callsTo("/agent-runs/run-1/cancel")).toHaveLength(1)
+  })
+
+  it("asks again with the same request ID when the first answer is lost", async () => {
+    const answer = { status: "limited", run_id: null, reason: "daily_limit" }
+    request.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(answer)
+
+    await expect(start()).resolves.toBe("limited")
+
+    const ids = callsTo("/actions").map(
+      ([, options]) => (options as { body?: { request_id?: string } } | undefined)?.body?.request_id
+    )
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).toBe(ids[1])
+  })
+
+  it("says nothing changed when the run ended before the decision arrived", async () => {
+    resume.mockRejectedValue(
+      new ApiError({ status: 409, message: "Not awaiting approval", problem: null })
+    )
+    const answer = start()
+    await vi.waitFor(() => {
+      expect(button("Approve")).toBeDefined()
+    })
+    request.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith("/actions/run-1")
+          ? { status: "no_result", run_id: "run-1", reason: null }
+          : APPROVAL_STATE
+      )
+    )
+
+    await click("Approve")
+
+    await expect(answer).resolves.toBe("cancelled")
   })
 })

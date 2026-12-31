@@ -295,7 +295,6 @@ async def test_a_source_is_read_once_before_a_widget_is_saved_with_it(
     result = await run_scenario(db_session_factory, context, model=model)
 
     assert result.run.status == "completed"
-    assert "can't be a source" in str(seen[1][0][-1].parts)
     assert "period" in str(seen[2][0][-1].parts)
     assert sorted(item["period"] for item in provider.requests) == ["month", "week"]
     async with maintenance_async_db_session() as db:

@@ -79,8 +79,8 @@ from utils.content import ContentScope
 
 _LOAD_GUIDE = "First call load_capability with internal-artifacts."
 _DATA_SOURCES_DESCRIPTION = (
-    "For an html artifact only. Reads of connected accounts that the app repeats for whoever has "
-    "the artifact open, with their own access. Each is one of your read tools with fixed "
+    "For an html artifact only. Reads that the app repeats for whoever has the artifact open, "
+    "with their own access. Each is one of your read tools with fixed "
     "arguments. Every choice is read once before the artifact is saved, and samples in the "
     "result shows the data's shape. The page reads one with app.onData(key, render, target). "
     + _LOAD_GUIDE
@@ -117,7 +117,7 @@ def _result(
     *,
     version_id: UUID,
     scope: ContentScope = ContentScope.WORKSPACE,
-    settings: ArtifactSettings | None = None,
+    live: ArtifactSettings | None = None,
     samples: dict[str, UntrustedNode] | None = None,
 ) -> dict[str, object]:
     return ArtifactToolResult(
@@ -125,7 +125,7 @@ def _result(
         version_id=str(version_id),
         title=artifact.title,
         artifact_type=artifact.artifact_type,
-        live_settings=describe_live_settings(settings) if settings is not None else None,
+        live_settings=describe_live_settings(live) if live is not None else None,
         samples=samples or {},
         reference=_artifact_reference(
             artifact_id=artifact.id,
@@ -425,7 +425,7 @@ async def create_artifact(
         )
     except AppValidationError as exc:
         raise ModelRetry(exc.message) from exc
-    return _result(artifact, version_id=revision.id, settings=live, samples=samples)
+    return _result(artifact, version_id=revision.id, live=live, samples=samples)
 
 
 @runtime_tool(
@@ -523,7 +523,7 @@ async def update_artifact(
     declares = any(
         item is not None for item in (data_sources, slots, prompts, actions, model_calls)
     )
-    settings = None
+    live = None
     samples: dict[str, UntrustedNode] = {}
     try:
         target = await get_artifact_row(
@@ -585,11 +585,11 @@ async def update_artifact(
                 live_changes={name: value for name, value in changes.items() if value is not None},
             )
             version_id = revision.id
-            settings = read_artifact_settings(revision)
+            live = read_artifact_settings(revision)
     except NotFoundError as exc:
         raise ModelRetry("Unknown artifact id") from exc
     except (AppValidationError, AuthorizationError, ConflictError) as exc:
         raise ModelRetry(exc.message) from exc
     return _result(
-        artifact, version_id=version_id, scope=artifact.scope, settings=settings, samples=samples
+        artifact, version_id=version_id, scope=artifact.scope, live=live, samples=samples
     )

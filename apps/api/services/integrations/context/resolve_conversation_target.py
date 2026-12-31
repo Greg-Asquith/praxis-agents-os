@@ -33,7 +33,7 @@ async def resolve_conversation_target(
         actor=actor,
         workspace=workspace,
         conversation_id=conversation_id,
-        # A preview or a file view comes from a tool card, which an Artifact run has too.
+        # A preview, a file view, or a save comes from a tool card, which an Artifact run has too.
         for_tool_card=True,
     )
     resolved = await resolve_active_context_targets(

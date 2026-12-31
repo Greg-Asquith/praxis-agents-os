@@ -122,10 +122,23 @@ export function useArtifactRun({
         failure = error
       }
       const status = await readStatus()
+      if (status === "no_result" && failure instanceof ApiError && failure.status === 409) {
+        // The run ended before the decision arrived, so nothing changed.
+        finish({ status: "cancelled", expired: true })
+        return
+      }
+      if (status === "awaiting_approval" && failure && dismissedRef.current) {
+        // Nothing left the app, and the dialog has closed, so nobody is left to ask.
+        sentRef.current = false
+        cancel({ status: "cancelled" })
+        return
+      }
       if (status === "awaiting_approval" && !dismissedRef.current) {
         // The decision didn't count, or the tool asks a second question.
         const next = await approvalStateQuery.refetch()
         if (failure) {
+          // Nothing left the app, so closing the dialog cancels the run.
+          sentRef.current = false
           throw new Error(
             approvalConflictMessage(failure) ?? "Your decision didn't send. Try again.",
             { cause: failure }

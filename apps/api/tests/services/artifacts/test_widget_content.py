@@ -16,6 +16,7 @@ from services.agents.runtime.tools.widget_sources import WidgetSourceInput
 from services.artifacts.widgets import validate_widget_content
 from services.artifacts.widgets.describe_widget import describe_live_settings
 from services.artifacts.widgets.input_types import ArtifactActionInput
+from services.artifacts.widgets.render_artifact_page import render_artifact_page
 from services.artifacts.widgets.schemas import (
     ArtifactSettings,
     WidgetAccount,
@@ -211,3 +212,14 @@ def _source(item: WidgetSourceInput) -> WidgetSource:
     for option in source.option_values():
         schema.validator.validate_python(source.args_for(option))
     return source
+
+
+@pytest.mark.parametrize("opening", ["<!-->", "<!--->"])
+def test_the_kit_comes_before_a_script_hidden_in_a_comment_a_browser_ends_at_once(
+    opening: str,
+) -> None:
+    page = f"{opening}<script>first()</script>--><!doctype html><p>Orders</p>"
+
+    served = render_artifact_page(page.encode()).decode()
+
+    assert served.index("window.app = app") < served.index("first()")

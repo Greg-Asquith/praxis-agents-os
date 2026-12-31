@@ -56,11 +56,7 @@ def test_production_sharing_requires_https_and_rate_limiting() -> None:
             ARTIFACT_ORIGIN="http://praxis-artifacts.example.net",
         )
     with pytest.raises(ValidationError, match="RATE_LIMIT_ENABLED"):
-        production_settings(
-            ARTIFACT_SHARING_ENABLED=True,
-            ARTIFACT_ORIGIN="https://praxis-artifacts.example.net",
-            RATE_LIMIT_ENABLED=False,
-        )
+        production_settings(RATE_LIMIT_ENABLED=False)
 
 
 def test_production_sharing_rejects_cookie_domain_coverage() -> None:

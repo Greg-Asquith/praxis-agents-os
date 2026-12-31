@@ -60,7 +60,7 @@ export function WidgetSourceList({
       .filter((source) => !source.inputs?.length)
       .map((source) => refreshMinutes ?? source.refresh_minutes)
   )
-  const fastest = refreshRateLabel(Math.min(...rates)).toLowerCase()
+  const fastest = rates.size > 0 ? refreshRateLabel(Math.min(...rates)).toLowerCase() : ""
   const often = rates.size > 1 ? `as often as ${fastest}` : fastest
   return (
     <section className="grid min-w-0 gap-2 text-sm">
@@ -71,7 +71,7 @@ export function WidgetSourceList({
               <h3 className="font-medium">
                 Reads {accounts.size}{" "}
                 {pluralize(accounts.size, readsOnlyAccounts ? "account" : "source")}{" "}
-                {rates.size > 0 ? often : "when you ask"}
+                {often || "when you ask"}
               </h3>
               <p className="text-muted-foreground text-xs">
                 It uses your own access, only while {openIn} is open
@@ -108,7 +108,7 @@ export function WidgetSourceList({
       {modelCalls.length > 0 ? (
         <div className={cn("grid min-w-0 gap-2", sources.length + actions.length > 0 && "mt-2")}>
           <div className="min-w-0">
-            <h3 className="font-medium">What It Can Ask A Model</h3>
+            <h3 className="font-medium">What It Can Ask a Model</h3>
             <p className="text-muted-foreground text-xs">
               Only when you click. It sends what it shows to this workspace&apos;s model.
             </p>
@@ -131,7 +131,13 @@ export function WidgetSourceList({
         </div>
       ) : null}
       <Button
-        aria-controls={`${listId}-reads ${listId}-changes ${listId}-asks`}
+        aria-controls={[
+          sources.length > 0 && `${listId}-reads`,
+          actions.length > 0 && `${listId}-changes`,
+          modelCalls.length > 0 && `${listId}-asks`,
+        ]
+          .filter(Boolean)
+          .join(" ")}
         aria-expanded={showsDetails}
         className="justify-self-start px-0"
         onClick={() => {
@@ -244,12 +250,10 @@ function WidgetAccountRow({
                 <ListDetail key={label} label={label} value={value} />
               ))}
               {source.inputs?.length ? (
-                <span className="flex max-w-full min-w-0 gap-1.5">
-                  <span className="text-muted-foreground shrink-0">When You Ask, With</span>
-                  <span className="min-w-0 break-words">
-                    {source.inputs.map((input) => input.label).join(", ")}
-                  </span>
-                </span>
+                <ListDetail
+                  label="When You Ask, With"
+                  value={source.inputs.map((input) => input.label).join(", ")}
+                />
               ) : showsRates ? (
                 <span className="text-muted-foreground">
                   {refreshRateLabel(source.refresh_minutes)}

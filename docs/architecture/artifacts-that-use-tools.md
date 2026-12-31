@@ -277,8 +277,9 @@ the answer as text.
 - A daily limit applies for each person, and another for the workspace. The
   count is committed before the model is called, and no database transaction
   is open during the call.
-- The output has a token limit, so a long answer is never paid for and then
-  cut.
+- The output has a token limit, so the provider stops a long answer. The
+  model thinks as little as it can, so the limit goes on the answer. An
+  answer that reached the limit is a failure, and no part of it is shown.
 - Usage is recorded under a purpose of its own, `artifact_model_call`, on the
   workspace's own provider account.
 - A model error returns a status and nothing the provider said.

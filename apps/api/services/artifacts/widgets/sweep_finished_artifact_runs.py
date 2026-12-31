@@ -15,7 +15,7 @@ from services.agent_runs.domain import (
     RUN_TRIGGER_ARTIFACT,
     TERMINAL_RUN_STATUSES,
 )
-from services.agent_runs.settle_run_family import settle_run_family
+from services.agent_runs.settle_run_family import lock_run_family, settle_run_family
 
 # Long enough to look into a read that failed. The tool's audit record stays after this.
 ARTIFACT_RUN_RETENTION = timedelta(hours=24)
@@ -35,7 +35,15 @@ async def sweep_finished_artifact_runs(db: AsyncSession) -> None:
         )
     )
     for run_id in unanswered.all():
-        await settle_run_family(db, run_id=run_id, status=RUN_STATUS_CANCELLED)
+        # Read again under the lock: the person may have approved since the list was read.
+        family = await lock_run_family(db, run_id=run_id)
+        if (
+            family
+            and family[0].status == RUN_STATUS_AWAITING_APPROVAL
+            and family[0].approval_expires_at is not None
+            and family[0].approval_expires_at <= now
+        ):
+            await settle_run_family(db, run_id=run_id, status=RUN_STATUS_CANCELLED)
     cutoff = now - ARTIFACT_RUN_RETENTION
     still_needed = (
         select(AgentRun.id)

@@ -5,7 +5,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models.conversation import Conversation
+from models.conversation import CONVERSATION_SOURCE_ARTIFACT, Conversation
 from models.user import User
 from models.workspace import Workspace, WorkspaceMembership
 from services.artifacts.utils import can_edit_artifact
@@ -42,6 +42,8 @@ async def list_home_widgets(
                     Conversation.workspace_id == workspace.id,
                     Conversation.user_id == actor.id,
                     Conversation.deleted.is_(False),
+                    # An Artifact run's conversation can't be opened.
+                    Conversation.source != CONVERSATION_SOURCE_ARTIFACT,
                 )
             )
         )

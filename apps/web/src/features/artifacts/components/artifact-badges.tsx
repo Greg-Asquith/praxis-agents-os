@@ -5,13 +5,7 @@ import { publicationLabel, type ArtifactBadgeSource } from "@/features/artifacts
 
 export function ArtifactBadges({ artifact }: { artifact: ArtifactBadgeSource }) {
   // Only a workspace Artifact shows live data, so the two kinds of badge never meet.
-  if (artifact.is_live) {
-    return (
-      <Badge title="Shows live data from connected accounts" variant="success">
-        Live
-      </Badge>
-    )
-  }
+  if (artifact.is_live) return <LiveBadge />
   if (artifact.scope !== "platform") return null
   const publication = publicationLabel(artifact)
   return (
@@ -19,5 +13,13 @@ export function ArtifactBadges({ artifact }: { artifact: ArtifactBadgeSource }) 
       <Badge variant="secondary">Shared</Badge>
       {publication ? <Badge variant="outline">{publication}</Badge> : null}
     </>
+  )
+}
+
+export function LiveBadge() {
+  return (
+    <Badge title="Stays up to date while it is open in the app" variant="success">
+      Live
+    </Badge>
   )
 }

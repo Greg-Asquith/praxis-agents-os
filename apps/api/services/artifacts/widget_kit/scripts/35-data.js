@@ -161,11 +161,21 @@ function setDataState(id, state, message) {
   showDataState()
 }
 
+const SECTION_STATE_ORDER = { drawn: 0, empty: 1, loading: 2, failed: 3 }
+
 // An Artifact marks the section each key draws, and leaves the rest of the page alone.
 function showSectionStates() {
-  for (const { message, state, target } of dataRequests.values()) {
-    const node = target ? element(target) : null
+  const sections = new Map()
+  for (const request of dataRequests.values()) {
+    const node = request.target ? element(request.target) : null
     if (!node) continue
+    // Two keys can draw one section, which then shows the state that most needs saying.
+    const shown = sections.get(node)
+    if (!shown || SECTION_STATE_ORDER[request.state] > SECTION_STATE_ORDER[shown.state]) {
+      sections.set(node, request)
+    }
+  }
+  for (const [node, { message, state }] of sections) {
     node.querySelector(":scope > .pw-section-state")?.remove()
     node.classList.toggle("pw-covered", state !== "drawn")
     if (state !== "drawn") {

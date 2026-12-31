@@ -53,7 +53,7 @@ async def create_artifact(
         )
     if live is not None and artifact_type != "html":
         raise AppValidationError(
-            "Only an html artifact can have data sources, slots, or prompts",
+            "Only an html artifact can have data sources, slots, prompts, actions, or model calls",
             field="artifact_type",
         )
     # An Artifact that declares nothing is a plain page, with no settings.

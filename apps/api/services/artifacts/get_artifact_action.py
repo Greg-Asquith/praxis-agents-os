@@ -14,7 +14,7 @@ from models.user import User
 from models.workspace import Workspace
 from services.agent_runs.domain import RUN_TRIGGER_ARTIFACT
 from services.agents.runtime.artifact_call import artifact_call_for_run
-from services.artifacts.widgets.run_artifact_call import read_action_result
+from services.artifacts.widgets.read_action_result import read_action_result
 from services.artifacts.widgets.schemas import ArtifactActionResult
 
 
@@ -41,7 +41,7 @@ async def get_artifact_action(
         .execution_options(populate_existing=True)
     )
     call = artifact_call_for_run(run) if run is not None else None
-    if run is None or call is None or call.kind != "action" or call.artifact_id != str(artifact_id):
+    if run is None or call.kind != "action" or call.artifact_id != str(artifact_id):
         raise NotFoundError("This Artifact has no such action", resource_type="artifact")
     result = await read_action_result(db, run)
     if result.status == "done":

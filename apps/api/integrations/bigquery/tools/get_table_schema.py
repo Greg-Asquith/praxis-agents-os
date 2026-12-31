@@ -150,6 +150,6 @@ DEFINITION = RuntimeToolDefinition(
         completed_label="Read BigQuery Table Schema",
         failed_label="Couldn't Read BigQuery Table Schema",
         arg_fields=(ToolFieldPresentation(key="table", label="Table"),),
-        result_fields=(ToolFieldPresentation(key="results", label="Datasets", format="list"),),
+        result_fields=(ToolFieldPresentation(key="results", label="Tables", format="list"),),
     ),
 )

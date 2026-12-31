@@ -88,11 +88,8 @@ async def test_a_list_with_no_window_reads_today(monkeypatch):
         context(entry(), tool_name="outlook_calendar_list_events"), time_zone="Europe/London"
     )
     today = datetime.combine(datetime.now(ZoneInfo("Europe/London")).date(), time())
-    assert (
-        provider.paginate.call_args.kwargs["params"]
-        | calendar_view_bounds(today, today + timedelta(days=1))
-        == provider.paginate.call_args.kwargs["params"]
-    )
+    bounds = calendar_view_bounds(today, today + timedelta(days=1))
+    assert bounds.items() <= provider.paginate.call_args.kwargs["params"].items()
 
 
 async def test_mailbox_level_query_runs_once_per_connection(monkeypatch):

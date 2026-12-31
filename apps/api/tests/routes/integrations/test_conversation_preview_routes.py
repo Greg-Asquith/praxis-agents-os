@@ -2,6 +2,7 @@
 
 """Conversation preview authorisation and provider boundaries."""
 
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -128,6 +129,7 @@ async def test_an_artifact_runs_conversation_gives_previews_only_while_its_run_w
         user_id=user.id,
         trigger="artifact",
         status="awaiting_approval",
+        approval_expires_at=datetime.now(UTC) + timedelta(minutes=10),
     )
     db_session.add(run)
     conversation.source = "artifact"
@@ -148,12 +150,17 @@ async def test_an_artifact_runs_conversation_gives_previews_only_while_its_run_w
         )
 
     waiting = await preview()
+    # The sweep hasn't run yet.
+    run.approval_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    await db_session.commit()
+    expired = await preview()
+    run.approval_expires_at = None
     run.status = "cancelled"
     await db_session.commit()
     ended = await preview()
 
     assert waiting.status_code == 200, waiting.text
-    assert ended.status_code == 404
+    assert (expired.status_code, ended.status_code) == (404, 404)
 
 
 @pytest.mark.parametrize(

@@ -104,6 +104,11 @@ export function ArtifactActionHost({ children }: { children: ReactNode }) {
     [abandon]
   )
 
+  // The change a dialog was opened for. A later one is never settled by an earlier dialog.
+  function changeOf(runId: string) {
+    return activeRef.current?.runId === runId ? activeRef.current : null
+  }
+
   function release() {
     activeRef.current = null
     setPending(null)
@@ -125,10 +130,11 @@ export function ArtifactActionHost({ children }: { children: ReactNode }) {
               {...pending}
               onDone={release}
               onOutcome={(status) => {
-                activeRef.current?.settle(status)
+                changeOf(pending.runId)?.settle(status)
               }}
               onSent={() => {
-                if (activeRef.current) activeRef.current.sent = true
+                const change = changeOf(pending.runId)
+                if (change) change.sent = true
               }}
             />
           </Suspense>

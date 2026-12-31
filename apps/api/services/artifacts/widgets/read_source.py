@@ -12,10 +12,7 @@ from core.settings import settings
 from services.artifacts.widgets.run_artifact_call import run_artifact_call
 from services.artifacts.widgets.schemas import WidgetSource
 from services.artifacts.widgets.utils import clean_widget_data, widget_data_bytes
-from services.integrations.account_reads.authorize_account_read import (
-    allowed_read_tool,
-    authorize_account_read,
-)
+from services.integrations.account_reads.authorize_account_read import authorize_account_read
 from services.integrations.account_reads.domain import (
     AccountReader,
     AccountReadFailedError,
@@ -23,6 +20,7 @@ from services.integrations.account_reads.domain import (
     AuthorizedRunRead,
 )
 from services.integrations.account_reads.read_account import read_account
+from services.integrations.account_reads.utils import allowed_read_tool
 
 
 async def authorize_source(
@@ -63,12 +61,10 @@ async def read_source(
         limits.append(("widget_data_metered_reads", settings.WIDGET_DATA_DAILY_METERED_READ_LIMIT))
     for limit_type, most in limits:
         # Commits on its own before the provider is called, so a read that fails still counts.
-        limit = await rate_limiter.check_rate_limit(
-            ip="0.0.0.0",  # noqa: S104 - documented sentinel for a person's subject key
-            endpoint=f"widget_data:{reader.workspace.id}:{reader.user.id}",
+        limit = await rate_limiter.check_subject_limit(
+            f"widget_data:{reader.workspace.id}:{reader.user.id}",
             limit_type=limit_type,
-            custom_limit=most,
-            custom_window=86_400,
+            limit=most,
         )
         if not limit.allowed:
             raise AccountReadFailedError(

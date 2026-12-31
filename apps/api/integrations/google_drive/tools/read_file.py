@@ -19,6 +19,7 @@ from services.agents.runtime.tools.contract import (
     ToolPresentation,
 )
 from services.agents.runtime.tools.files.utils import agent_model_supports_vision
+from services.integrations.account_reads.domain import AccountReadDeps
 from services.integrations.context.targeted import run_context_targets
 from services.integrations.files import save_tool_result
 from services.integrations.operations import (
@@ -93,7 +94,12 @@ async def google_drive_read_file(
         )
 
     # Google's text for an image is its own reading of it; the agent gets the picture too.
-    wants_image = file.mime_type in IMAGE_TYPES and agent_model_supports_vision(ctx.deps)
+    # A read with no run has no model to show a picture to, and no conversation to keep it on.
+    wants_image = (
+        file.mime_type in IMAGE_TYPES
+        and not isinstance(ctx.deps, AccountReadDeps)
+        and agent_model_supports_vision(ctx.deps)
+    )
     image: tuple[bytes, str] | None = None
 
     async def operation(entry, references):

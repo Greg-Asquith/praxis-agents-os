@@ -12,6 +12,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 
+from core.exceptions.general import AppValidationError
+
 MAX_SOURCE_INPUTS = 6
 MAX_INPUT_OPTIONS = 50
 MAX_INPUT_TEXT_CHARS = 4_000
@@ -106,6 +108,24 @@ def place_inputs(
         value = values[item.name]
         if not item.accepts(value) or not _set_at(placed, item.name.split("."), value):
             return None
+    return placed
+
+
+def example_args(args: dict[str, Any], inputs: list[ArtifactActionInput]) -> dict[str, Any]:
+    """Returns the fixed arguments with each input's example in place.
+
+    Raises:
+        AppValidationError: When two inputs share a name, or an example doesn't fit.
+    """
+    # Not a ValueError, so the agent reads this message and nothing around it.
+    if len({item.name for item in inputs}) != len(inputs):
+        raise AppValidationError("Give each input its own name.")
+    placed = place_inputs(args, inputs, {item.name: item.example for item in inputs})
+    if placed is None:
+        raise AppValidationError(
+            "Leave each input out of args, and give it an example of its own type. An input "
+            "in a list comes straight after the last item that args sets."
+        )
     return placed
 
 

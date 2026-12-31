@@ -110,11 +110,13 @@ function HtmlPreview({
   title: string
   versionId: string
 }) {
-  const { data: artifact, isPending } = useQuery(artifactQueryOptions(artifactId))
-  if (isPending) {
+  const { data: artifact, isFetching, isPending } = useQuery(artifactQueryOptions(artifactId))
+  const version = artifact?.versions.find((item) => item.id === versionId)
+  // A version saved a moment ago isn't in the list yet, and its settings choose the frame.
+  if (isPending || (!version && isFetching)) {
     return <div className={cn("bg-muted/30 animate-pulse rounded-lg border", className)} />
   }
-  const settings = artifact?.versions.find((version) => version.id === versionId)?.live_settings
+  const settings = version?.live_settings
   if (settings) {
     return (
       <ArtifactFrame
